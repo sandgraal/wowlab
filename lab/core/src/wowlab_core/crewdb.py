@@ -633,7 +633,10 @@ class CrewSpy(_Model):
     them and of your deaths it put down to them (some guessed from who had you
     targeted), added up across syncs and never lowered; `in_spy`, whether
     a Spy list read at the last sync still holds them (Spy drops a player
-    not seen for 90 days by default, and one seen as friendly)."""
+    not seen for 90 days by default, and one seen as friendly). `fights`:
+    the fights Spy's lists kept with them (some only in that list, with no
+    sighting); `losses_guessed`: the losses among them that Spy only
+    guessed, from who had you targeted when you died."""
 
     source: Literal["spy"] = "spy"
     last_seen: int | None = None
@@ -656,6 +659,8 @@ class CrewSpy(_Model):
     wins: int = 0
     losses: int = 0
     in_spy: bool = False
+    fights: int = 0
+    losses_guessed: int = 0
 
 
 class CrewRow(crewbook.CrewPlayer):
@@ -665,6 +670,9 @@ class CrewRow(crewbook.CrewPlayer):
     and only the database keeps them)."""
 
     in_game_list: bool = True
+    # Whether the game's list never gave them (M22-02): no group, no match,
+    # never in the list; only a combat log or the Spy addon named them.
+    never_in_game_list: bool = False
     # One player met under two names (§21.3, M20-12): the other stored keys
     # the database keeps with the same GUID, the game's id of a character
     # (a rename or a realm move gives a new key, not a new id). Rows are not
@@ -1539,6 +1547,7 @@ def _public(
         in_current_group=held.in_current_group if held is not None else False,
         other_keys=list(held.other_keys) if held is not None else [],
         in_game_list=bool(row.in_book),
+        never_in_game_list=not _from_book(row),
         also_known_as=list((aliases or {}).get(row.key, [])),
         allied=row.allied,
         faced=row.faced,
@@ -3063,6 +3072,9 @@ def _forget_rows(conn: sqlite3.Connection, keys: Sequence[str]) -> None:
         if spied:  # M22-02: what the Spy addon saw of them
             for statement in _SQL_FORGET_IN_SPY:
                 conn.execute(statement, (key,))
+    if spied:
+        # The next sync reads Spy's files again, as the forget says it will.
+        conn.execute(_SQL_FORGET_SPY_FILES)
     if world:
         _forget_in_log_states(conn, keys)
     if not _has_score(conn):
@@ -4325,6 +4337,28 @@ SPY_SAME_FIGHT_SECONDS = 60
 combat log gave with that player as a foe when Spy's time falls within the
 encounter, or this many seconds before or after it: the record then counts
 it once, from the log."""
+SPY_MATCH_SECONDS = 3600
+"""A fight Spy counted is one of a battleground or arena match's when the
+player was on the other side of a match wowlab keeps and Spy's time falls
+in this many seconds before the match's `at` (when its end was read), or
+`SPY_SAME_FIGHT_SECONDS` after it: Spy runs in battlegrounds by default,
+and the match already counts its fight with them, so Spy's is not counted
+again. Only the player and the time are compared, never a map id (Spy's is
+the UI map, a match's the instance). A match keeps no start time, so the
+window is a bound: an open-world fight with the same player in the hour
+before a match against them is left out too."""
+SPY_KILL_HOWS = ("kill", "pet")
+"""The ways Spy counts a win that are your killing blow: your own kill and
+your pet's. A win Spy credits to your group (`group`: a party or raid
+member's kill, every one in a battleground) or only guesses (`probable`) is
+a fight with no killing blow."""
+SPY_GUESSED_HOW = "targeting"
+"""How Spy counts a loss it only guessed: it puts your death down to the one
+enemy who had you targeted. A loss from the death recap (`recap`) names who
+dealt the killing blow."""
+SPY_FILES_META = "spy_files"
+"""The `meta` row that keeps, at the last Spy sync, each Spy file's path,
+size and change time: the same again, the next sync has nothing to read."""
 
 _SQL_HAS_SPY = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'spy_players'"
 _SQL_PLAYER_KEYS = "SELECT player_key FROM players"
@@ -4380,12 +4414,33 @@ _SQL_SPY_KEYS = (
 # and the open-world encounters a combat log gave with each foe, counted as
 # `_SQL_FIGHTS_WORLD_*` counts them, to leave out a fight the log also kept.
 _SQL_SPY_FIGHTS_ALL = (
-    "SELECT fight_id, player_key, at, result FROM spy_fights ORDER BY at, fight_id"
+    "SELECT fight_id, player_key, at, result, how FROM spy_fights ORDER BY at, fight_id"
 )
 _SQL_SPY_FIGHTS_OF = (
-    "SELECT fight_id, player_key, at, result FROM spy_fights WHERE player_key = ?"
+    "SELECT fight_id, player_key, at, result, how FROM spy_fights WHERE player_key = ?"
     " ORDER BY at, fight_id"
 )
+# Each player's fights in Spy's lists, and of them the losses Spy guessed.
+_SQL_SPY_FIGHT_COUNTS = (
+    "SELECT player_key, count(*), coalesce(sum(result = 'loss' AND how = 'targeting'), 0)"
+    " FROM spy_fights GROUP BY player_key"
+)
+# The players on the other side of each kept match, with the match's time.
+_SQL_MATCH_FOE_TIMES_ALL = (
+    "SELECT mp.player_key, m.at FROM match_players AS mp"
+    " JOIN matches AS m ON m.match_id = mp.match_id WHERE mp.side = 'foes'"
+)
+_SQL_MATCH_FOE_TIMES_OF = (
+    "SELECT mp.player_key, m.at FROM match_players AS mp"
+    " JOIN matches AS m ON m.match_id = mp.match_id"
+    " WHERE mp.side = 'foes' AND mp.player_key = ?"
+)
+_SQL_SPY_FILES_HELD = "SELECT value FROM meta WHERE name = 'spy_files'"
+_SQL_SPY_FILES_SET = (
+    "INSERT INTO meta (name, value) VALUES ('spy_files', ?)"
+    " ON CONFLICT (name) DO UPDATE SET value = excluded.value"
+)
+_SQL_FORGET_SPY_FILES = "DELETE FROM meta WHERE name = 'spy_files'"
 _SQL_WORLD_FOE_SPANS_ALL = (
     "SELECT p.player_key, e.start_at, e.end_at FROM world_encounter_players AS p"
     " JOIN world_encounters AS e ON e.encounter_id = p.encounter_id"
@@ -4788,7 +4843,28 @@ def _spy_words(outcome: SpySyncOutcome) -> str:
     return words
 
 
-def sync_spy(target: Target, survey: spy.SpySurvey) -> SpySyncOutcome:
+def spy_files_held(flavor_folder: str, account: str) -> str | None:
+    """The Spy files' paths, sizes and change times as the last Spy sync
+    saw them (`stamps` of `sync_spy`); None with no database or none kept.
+    Read-only."""
+
+    def use(conn: sqlite3.Connection) -> str | None:
+        row = conn.execute(_SQL_SPY_FILES_HELD).fetchone()
+        return _text(row[0]) if row is not None else None
+
+    got = _read_with(flavor_folder, account, use)
+    return got if isinstance(got, str) else None
+
+
+def spy_already_held(target: Target) -> SpySyncOutcome:
+    """The outcome of a Spy sync a caller skipped because Spy's files are as
+    the last sync saw them (`spy_files_held`): unchanged, nothing read."""
+    path = database_path(target.flavor_folder, target.account)
+    made = SpySyncOutcome(state="unchanged", words="", database=str(path))
+    return made.model_copy(update={"words": _spy_words(made)})
+
+
+def sync_spy(target: Target, survey: spy.SpySurvey, stamps: str | None = None) -> SpySyncOutcome:
     """Take what the Spy addon saw (`survey`: the game account's Spy files,
     read read-only by `spy.survey`) into wowlab's crew database (M22-02),
     every value kept as Spy's own: each sighting (when, where, level, guild,
@@ -4798,7 +4874,9 @@ def sync_spy(target: Target, survey: spy.SpySurvey) -> SpySyncOutcome:
     that would change nothing writes nothing. One transaction under the
     write lock, after today's copy. Never raises for a skipped or misplaced
     sync: the outcome says why. With no character's Spy data, no database
-    is made."""
+    is made. `stamps` (the Spy files' paths, sizes and change times, as the
+    caller listed them before reading) is kept with a sync, so a caller can
+    skip the next one when the files are the same (`spy_files_held`)."""
     path = database_path(target.flavor_folder, target.account)
     taken = _spy_taken(survey)
     base: dict[str, object] = {
@@ -4834,7 +4912,12 @@ def sync_spy(target: Target, survey: spy.SpySurvey) -> SpySyncOutcome:
                 path, meta.get("install_root"), meta.get("flavor_folder"), target.account
             ).words
             return outcome("elsewhere", words)
+        held = conn.execute(_SQL_SPY_FILES_HELD).fetchone()
+        new_stamps = stamps is not None and (held is None or held[0] != stamps)
         if _spy_plan(conn, taken).empty():
+            if new_stamps:
+                with _transaction(conn):
+                    conn.execute(_SQL_SPY_FILES_SET, (stamps,))
             return outcome("unchanged")
         ident = _ident(path)
         with _transaction(conn):
@@ -4843,6 +4926,8 @@ def sync_spy(target: Target, survey: spy.SpySurvey) -> SpySyncOutcome:
                 _daily_copy(conn, path)
             plan = _spy_plan(conn, taken)
             _spy_write(conn, plan)
+            if stamps is not None:
+                conn.execute(_SQL_SPY_FILES_SET, (stamps,))
         return outcome(
             "synced",
             sightings_added=len(plan.sight_inserts),
@@ -4869,9 +4954,11 @@ def sync_spy(target: Target, survey: spy.SpySurvey) -> SpySyncOutcome:
 
 
 def _spy_facts(conn: sqlite3.Connection) -> dict[str, CrewSpy]:
-    """What the Spy addon saw of each player the database keeps it for:
-    the latest sighting, how many it keeps, and across the characters the
-    kill-on-sight mark and Spy's counts (`CrewSpy`)."""
+    """What the Spy addon saw of each player any of its three tables names:
+    the latest sighting, how many it keeps, across the characters the
+    kill-on-sight mark and Spy's counts, and the fights its lists kept
+    (`CrewSpy`). A player only Spy's fights list names has one too, with no
+    sighting."""
     if not _has_spy(conn):
         return {}
     latest: dict[str, tuple[object, ...]] = {}
@@ -4881,9 +4968,15 @@ def _spy_facts(conn: sqlite3.Connection) -> dict[str, CrewSpy]:
     marks: dict[str, list[tuple[object, ...]]] = {}
     for row in conn.execute(_SQL_SPY_PLAYERS_ALL):
         marks.setdefault(str(row[0]), []).append(tuple(row))
+    fought = {str(k): (int(n), int(g)) for k, n, g in conn.execute(_SQL_SPY_FIGHT_COUNTS)}
     out: dict[str, CrewSpy] = {}
-    for key in sorted(set(latest) | set(marks)):
-        fields: dict[str, object] = {"sightings": counts.get(key, 0)}
+    for key in sorted(set(latest) | set(marks) | set(fought)):
+        fight_count, losses_guessed = fought.get(key, (0, 0))
+        fields: dict[str, object] = {
+            "sightings": counts.get(key, 0),
+            "fights": fight_count,
+            "losses_guessed": losses_guessed,
+        }
         seen = latest.get(key)
         if seen is not None:
             (_, by, at, zone, sub, map_id, x, y, level, guessed, cls, race, fac, guild, enemy) = (
@@ -4920,11 +5013,16 @@ def _spy_facts(conn: sqlite3.Connection) -> dict[str, CrewSpy]:
 
 def _spy_fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight]:
     """The fights Spy's lists kept (`key`: one player's), one per row, as
-    the record's `spy` source: a win is your killing blow on them, a loss
-    theirs on you, a probable win a fight with neither (Spy only guessed
-    it). A fight within `SPY_SAME_FIGHT_SECONDS` of an open-world encounter
-    a combat log gave with that player as a foe is that encounter, already
-    counted, so it is left out."""
+    the record's `spy` source. A win Spy counted as your own kill or your
+    pet's (`SPY_KILL_HOWS`) is your killing blow on them; a win it credits
+    to your group (a party or raid member's kill) or only guesses (a
+    probable win) is a fight with no killing blow; a loss is theirs on you,
+    whether from the death recap or guessed from who had you targeted
+    (`CrewSpy.losses_guessed` counts those). A fight already counted
+    elsewhere is left out: one within `SPY_SAME_FIGHT_SECONDS` of an
+    open-world encounter a combat log gave with that player as a foe, and
+    one in the `SPY_MATCH_SECONDS` before a kept match with that player on
+    the other side."""
     if not _has_spy(conn):
         return []
     spans: dict[str, list[tuple[int, int]]] = {}
@@ -4936,6 +5034,15 @@ def _spy_fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight
         )
         for k, start, end in found:
             spans.setdefault(str(k), []).append((int(start), int(end)))
+    before = SPY_MATCH_SECONDS
+    in_matches = (
+        conn.execute(_SQL_MATCH_FOE_TIMES_ALL)
+        if key is None
+        else conn.execute(_SQL_MATCH_FOE_TIMES_OF, (key,))
+    )
+    matched: dict[str, list[int]] = {}
+    for k, at in in_matches:
+        matched.setdefault(str(k), []).append(int(at))
     rows = (
         conn.execute(_SQL_SPY_FIGHTS_ALL)
         if key is None
@@ -4943,9 +5050,11 @@ def _spy_fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight
     )
     near = SPY_SAME_FIGHT_SECONDS
     out: list[nemesis.Fight] = []
-    for fight_id, k, at, result in rows:
+    for fight_id, k, at, result, how in rows:
         when = int(at)
         if any(s - near <= when <= e + near for s, e in spans.get(str(k), ())):
+            continue
+        if any(m - before <= when <= m + near for m in matched.get(str(k), ())):
             continue
         out.append(
             nemesis.Fight(
@@ -4953,7 +5062,7 @@ def _spy_fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight
                 source="spy",
                 row=int(fight_id),
                 at=when,
-                kills=int(result == "win"),
+                kills=int(result == "win" and how in SPY_KILL_HOWS),
                 deaths=int(result == "loss"),
             )
         )
@@ -5123,6 +5232,10 @@ __all__ = [
     "MAX_PLAYERS",
     "MAX_WORLD_ENCOUNTERS",
     "SCHEMA",
+    "SPY_FILES_META",
+    "SPY_GUESSED_HOW",
+    "SPY_KILL_HOWS",
+    "SPY_MATCH_SECONDS",
     "SPY_SAME_FIGHT_SECONDS",
     "AdoptOutcome",
     "CrewDbError",
@@ -5161,6 +5274,8 @@ __all__ = [
     "recheck_world",
     "record_world",
     "scanned_words",
+    "spy_already_held",
+    "spy_files_held",
     "summaries",
     "sync",
     "sync_spy",

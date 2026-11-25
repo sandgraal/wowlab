@@ -804,7 +804,10 @@ records nothing.
   backup of it, WowLab.lua.bak) in this game account's
   SavedVariables folder, in wowlab's snapshots of it, and in wowlab's own
   crew database on this computer, which keeps them after the game's list
-  drops them. Nothing is sent anywhere. The book knows names, not people: a player who renames or moves
+  drops them. While the book is on, that database also keeps what the Spy
+  addon saved for your characters: each player Spy saw, when and where, its
+  kill-on-sight list, its counts and its list of fights. Nothing is sent
+  anywhere. The book knows names, not people: a player who renames or moves
   realm appears as a new entry, and someone else may later take a name you
   rated."
 - `/wowlab crew off` stops recording and keeps what is stored. `/wowlab

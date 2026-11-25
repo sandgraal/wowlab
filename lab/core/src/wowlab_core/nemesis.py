@@ -27,12 +27,17 @@ crew database:
   read: one fight with each player who fought you in it, carrying only
   killing blows: yours on them and theirs on you. A trade counts both.
 
-- **A fight the Spy addon counted** (`spy`, M22-02), from its saved
-  `Encounters` list: one fight with the player Spy named, carrying only a
-  killing blow: a win is yours on them, a loss theirs on you, a probable
-  win (Spy only guessed it) neither. `crewdb` leaves out one that falls
-  within an open-world encounter a combat log gave with that player, so the
-  same fight is not counted twice.
+- **A fight the Spy addon recorded** (`spy`, M22-02), from its saved
+  `Encounters` list: one fight with the player Spy named, carrying at most
+  a killing blow. A win Spy counted as your own kill or your pet's is yours
+  on them; a win it credits to your group (a party or raid member's kill:
+  every one in a battleground) or only guesses (a probable win) is
+  neither; a loss is theirs on you, whether Spy read it from the death
+  recap or guessed it from who had you targeted. Spy's own running counts
+  (`wins`, `loses`) are not fights and are never added. `crewdb` leaves out
+  a Spy fight that falls within an open-world encounter a combat log gave
+  with that player, or in the window before a kept match with them on the
+  other side, so the same fight is not counted twice.
 
 A further source plugs in as one more list of fights: a reader that turns
 its rows into `Fight`s with a new `Source` value, handed to `records` with
@@ -86,11 +91,13 @@ def is_rival(wins: int, losses: int) -> bool:
 # What counts, in words, for the notes that explain a record.
 HOW_COUNTED = (
     "A fight is a battleground or arena match with them on the other side, an open-world "
-    "encounter from a combat log in which they fought you, or a fight the Spy addon counted "
-    "(once only, when a combat log also kept it). Killing blows between the two of you decide "
-    "a nemesis, Spy's wins and losses counting as yours and theirs, and its probable wins as "
-    "neither; the matches your side won or lost against theirs decide a rival team, and never "
-    "a nemesis."
+    "encounter from a combat log in which they fought you, or a fight the Spy addon recorded "
+    "(counted once when a combat log or a kept match also has it). Killing blows between the "
+    "two of you decide a nemesis: a fight Spy recorded as your own or your pet's kill counts "
+    "as your killing blow, and one recorded as your death as theirs, though Spy guesses some "
+    "of those from who had you targeted; a kill Spy credits to your group, and a win it only "
+    "guesses, count as neither. Spy's own running counts are shown apart and never added. The "
+    "matches your side won or lost against theirs decide a rival team, and never a nemesis."
 )
 
 # ─── the input ───────────────────────────────────────────────────────────────

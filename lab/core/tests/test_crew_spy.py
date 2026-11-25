@@ -221,6 +221,8 @@ def test_a_sighting_keeps_what_spy_saw_with_its_source_capture(make: Any) -> Non
         "wins": 0,
         "losses": 0,
         "in_spy": True,
+        "fights": 0,
+        "losses_guessed": 0,
     }
 
 
@@ -290,15 +292,26 @@ def test_list_and_show_say_what_spy_saw_capture(make: Any) -> None:
     listed = env.run("crew", "list")
     assert listed.exit_code == 0, listed.output
     line = next(x for x in listed.stdout.splitlines() if x.startswith(f"  {GORUTHUZ}:"))
-    assert "PALADIN 43 (as Spy saw them)" in line
-    assert "seen by Spy" in line and "The Barrens, Ratchet (map 1413 at 62, 37)" in line
+    assert "PALADIN 43, as Spy saw them" in line
+    # The date and the place apart: the place is where you were, and can be older.
+    assert (
+        f"seen by Spy {_day(1795410775)}; you were in The Barrens, Ratchet when Spy last "
+        "placed them" in line
+    )
     shown = _show(env, GORUTHUZ)
     lines = shown["lines"]
-    assert any(x.startswith("  Seen by Spy: last on ") and "Sandgraal-Rizzen" in x for x in lines)
+    seen_line = next(x for x in lines if x.startswith("  Seen by Spy: last on "))
+    assert "by your character Sandgraal-Rizzen" in seen_line
+    assert "(1 sighting kept, one for each sync that found Spy had seen them again)" in seen_line
     assert (
-        "  Where you stood when Spy last placed them: The Barrens, Ratchet (map 1413 at 62, 37)"
-        in lines
+        "  Where you were when Spy last placed them: The Barrens, Ratchet; Spy's last outdoor "
+        "placement: map 1413 at 62, 37" in lines
     )
+    # No kill-on-sight mark, count or fight: no caveat about them.
+    assert not any("no saved Spy file has shown one yet" in x for x in lines)
+    # Not in the game's list, ever: said so, and from where wowlab has them.
+    assert "  In the game's list: never; wowlab keeps them from what Spy saw" in lines
+    assert shown["player"]["never_in_game_list"] is True
     assert any(
         x.startswith("  As Spy last saw them: level 43, PALADIN, Dwarf, Alliance")
         and x.endswith("hostile to you: yes")
@@ -313,6 +326,20 @@ def test_a_book_never_turned_on_takes_nothing_from_spy_capture(make: Any) -> Non
     report = _sync(env)
     assert report["spy"] is None and report["sync"] is None
     assert not env.db().exists()
+
+
+def test_a_book_turned_off_takes_nothing_from_spy_capture(make: Any) -> None:
+    env = _with_spy(make(book({KEY_A: player()}, on=False)))
+    report = _sync(env)
+    assert report["sync"]["state"] == "synced" and report["spy"] is None
+    assert _db_rows(env, "SELECT count(*) FROM spy_sightings") == [(0,)]
+    said = env.run("crew", "sync")
+    assert "The crew book is turned off, so nothing was taken from the Spy addon's saved data." in (
+        said.stdout
+    )
+    shown = env.run("crew", "show", KEY_A, "--json")
+    assert json.loads(shown.stdout)["spy_sync"] is None
+    assert set(_players(env)) == {KEY_A}
 
 
 # ─── constructed: new sightings, kill on sight, counts ───────────────────────
@@ -344,8 +371,12 @@ def test_kill_on_sight_and_spys_counts_constructed(make: Any) -> None:
     lines = _show(env, SPY_A)["lines"]
     assert "  On Spy's kill-on-sight list: yes, since " + _day(TS + 5) in lines
     assert (
-        "  Spy's own counts: your killing blows on them 2, your deaths it put down to them 1"
-        in lines
+        "  Spy's counts, added up across syncs and your characters: your killing blows on them "
+        "2, your deaths it put down to them 1" in lines
+    )
+    assert (
+        "  Spy's kill-on-sight list, counts and fights are read as Spy's own code writes them; "
+        "no saved Spy file has shown one yet" in lines
     )
     line = next(x for x in env.run("crew", "list").stdout.splitlines() if SPY_A + ":" in x)
     assert "kill on sight in Spy" in line
@@ -599,3 +630,170 @@ def test_two_rows_naming_one_player_at_one_time_sync_once_constructed(make: Any)
     report = _sync(env)["spy"]
     assert report["state"] == "synced" and report["sightings_added"] == 1
     assert _db_rows(env, "SELECT count(*) FROM spy_sightings") == [(1,)]
+
+
+# ─── fix round 1 (2026-11-24) ────────────────────────────────────────────────
+
+
+def test_a_group_win_is_a_fight_with_no_killing_blow_constructed(make: Any) -> None:
+    env = make(_book3())
+    fights = [
+        {"t": TS + 10, "n": SPY_A, "r": "W", "k": "group"},  # a party or raid member's kill
+        {"t": TS + 20, "n": SPY_A, "r": "W", "k": "group"},
+        {"t": TS + 30, "n": SPY_A, "r": "W", "k": "pet"},  # your pet's kill: yours
+        {"t": TS + 40, "n": SPY_A, "r": "L", "k": "targeting"},  # guessed
+        {"t": TS + 50, "n": SPY_A, "r": "L", "k": "recap"},
+    ]
+    _put(env, SANDGRAAL, _spy_file({SPY_A: _row(SPY_A)}, fights=fights))
+    _sync(env)
+    record = _players(env)[SPY_A]["record"]
+    assert record["fights"] == 5
+    assert record["personal"] == {"kills": 1, "deaths": 2, "nemesis": False}
+    shown = _show(env, SPY_A)
+    assert [(f["at"], f["kills"], f["deaths"]) for f in shown["fights"]] == [
+        (TS + 10, 0, 0),
+        (TS + 20, 0, 0),
+        (TS + 30, 1, 0),
+        (TS + 40, 0, 1),
+        (TS + 50, 0, 1),
+    ]
+    seen = shown["player"]["spy"]
+    assert (seen["fights"], seen["losses_guessed"]) == (5, 1)
+    assert (
+        "  Fights Spy recorded: 5; 1 of its losses guessed from who had you targeted"
+        in (shown["lines"])
+    )
+    assert "a kill Spy credits to your group" in nemesis.HOW_COUNTED
+    assert crewdb.SPY_KILL_HOWS == ("kill", "pet")
+
+
+def _put_match(env: Env, at: int, foe: str) -> None:
+    """A constructed battleground match wowlab keeps, `foe` on the other side."""
+    conn = sqlite3.connect(env.db(), isolation_level=None)
+    try:
+        cur = conn.execute(
+            "INSERT INTO matches (at, map, map_id, kind, won) VALUES (?, 'Invented Gulch', 489,"
+            " 'bg', 0)",
+            (at,),
+        )
+        conn.execute(
+            "INSERT INTO match_players (match_id, player_key, side) VALUES (?, ?, 'foes')",
+            (cur.lastrowid, foe),
+        )
+    finally:
+        conn.close()
+
+
+def test_a_spy_fight_in_a_kept_match_is_not_counted_again_constructed(make: Any) -> None:
+    env = make(_book3())
+    end = TS + 2 * crewdb.SPY_MATCH_SECONDS  # when the match's end was read
+    before = crewdb.SPY_MATCH_SECONDS
+    fights = [
+        {"t": end - 600, "n": SPY_A, "r": "L", "k": "recap"},  # in the match
+        {"t": end - before, "n": SPY_A, "r": "W", "k": "kill"},  # at the window's start
+        {"t": end - before - 1, "n": SPY_A, "r": "W", "k": "kill"},  # just before it
+        {"t": end - 600, "n": SPY_B, "r": "L", "k": "recap"},  # not in the match
+    ]
+    _put(env, SANDGRAAL, _spy_file({SPY_A: _row(SPY_A), SPY_B: _row(SPY_B)}, fights=fights))
+    _sync(env)
+    _put_match(env, end, SPY_A)
+    rows = _players(env)
+    a = rows[SPY_A]["record"]
+    assert a["sources"] == {"match": 1, "spy": 1}
+    assert a["personal"] == {"kills": 1, "deaths": 0, "nemesis": False}
+    assert [(f.source, f.at) for f in crewdb.fights(FLAVOR, ACCOUNT, SPY_A)] == [
+        ("match", end),
+        ("spy", end - before - 1),
+    ]
+    assert rows[SPY_B]["record"]["sources"] == {"spy": 1}
+
+
+def test_a_player_only_spys_fights_name_is_one_spy_saw_constructed(make: Any) -> None:
+    env = make(_book3())
+    fights = [{"t": TS + 10, "n": SPY_B, "r": "L", "k": "recap"}]
+    _put(env, SANDGRAAL, _spy_file({SPY_A: _row(SPY_A)}, fights=fights))
+    _sync(env)
+    b = _players(env, "--spy")[SPY_B]
+    assert (b["names_from"], b["region_from"]) == ("spy", "book")
+    assert (b["spy"]["sightings"], b["spy"]["fights"], b["spy"]["last_seen"]) == (1 - 1, 1, None)
+    lines = _show(env, SPY_B)["lines"]
+    assert any(x.endswith("from the name the Spy addon keeps them under)") for x in lines)
+    # Not "dropped by Spy": it never held a row of them.
+    assert not any(x.startswith("  In Spy's list now:") for x in lines)
+
+
+def test_a_guessed_level_is_said_as_a_guess_constructed(make: Any) -> None:
+    env = make(_book3())
+    _put(env, SANDGRAAL, _spy_file({SPY_A: _row(SPY_A, isGuess=True)}))
+    _sync(env)
+    line = next(x for x in env.run("crew", "list").stdout.splitlines() if SPY_A + ":" in x)
+    assert "ROGUE 29 (a guess), as Spy saw them" in line
+    lines = _show(env, SPY_A)["lines"]
+    assert any(x.startswith("  As Spy last saw them: level 29 (a guess), ROGUE") for x in lines)
+
+
+def _account_file(use_data: bool) -> bytes:
+    """A constructed `SpyDB` naming one profile for Sandgraal Rizzen."""
+    lines = [
+        "",
+        "SpyDB = {",
+        '["profileKeys"] = {',
+        '["Sandgraal Rizzen"] = "Default",',
+        "},",
+        '["profiles"] = {',
+        '["Default"] = {',
+        f'["UseData"] = {"true" if use_data else "false"},',
+        "},",
+        "},",
+        "}",
+    ]
+    return (NL.join(lines) + NL).encode()
+
+
+ACCOUNT_SPY = f"WTF/Account/{ACCOUNT}/SavedVariables/Spy.lua"
+
+
+@pytest.mark.parametrize("use_data", [True, False], ids=["constructed-shared", "constructed-own"])
+def test_a_character_taking_shared_rows_gets_the_caveat(make: Any, use_data: bool) -> None:
+    env = make(_book3())
+    _put(env, ACCOUNT_SPY, _account_file(use_data))
+    _put(env, SANDGRAAL, _spy_file({SPY_A: _row(SPY_A)}))
+    lines = _show(env, SPY_A)["lines"]
+    caveat = (
+        "  That character's Spy takes the rows other Spy users share, so this time and place "
+        "may be another user's"
+    )
+    assert (caveat in lines) is use_data
+
+
+def test_crew_list_skips_spys_files_when_they_are_the_same_constructed(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = make(_book3())
+    _put(env, SANDGRAAL, _spy_file({SPY_A: _row(SPY_A)}))
+    assert SPY_A in _players(env)  # the first read takes Spy's data
+    held = _db_rows(env, "SELECT value FROM meta WHERE name = ?", crewdb.SPY_FILES_META)
+    assert held and SANDGRAAL.split("/", 2)[2] in held[0][0]
+    calls: list[object] = []
+    real = crewdb.sync_spy
+    monkeypatch.setattr(crewdb, "sync_spy", lambda *a, **k: calls.append(a) or real(*a, **k))
+    result = env.run("crew", "list", "--json")
+    assert json.loads(result.stdout)["spy_sync"]["state"] == "unchanged" and calls == []
+    # A changed file is read again.
+    _put(env, SANDGRAAL, _spy_file({SPY_A: _row(SPY_A, time=TS + 60)}))
+    assert json.loads(env.run("crew", "list", "--json").stdout)["spy_sync"]["state"] == "synced"
+    assert len(calls) == 1
+    # `crew sync` by hand always reads them.
+    _sync(env)
+    assert len(calls) == 2
+
+
+def test_a_forget_makes_the_next_list_read_spy_again_constructed(make: Any) -> None:
+    env = make(_book3())
+    _put(env, SANDGRAAL, _spy_file({SPY_A: _row(SPY_A)}))
+    assert SPY_A in _players(env)
+    assert env.run("crew", "forget", SPY_A, "--yes").exit_code == 0
+    assert _db_rows(env, "SELECT count(*) FROM meta WHERE name = ?", crewdb.SPY_FILES_META) == [
+        (0,)
+    ]
+    assert SPY_A in _players(env)  # Spy still holds them, as the forget said

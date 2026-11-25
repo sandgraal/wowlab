@@ -5044,20 +5044,24 @@
   // stood), as the command gave them; "never" for a player Spy never saw.
   function crewSpySeen(p) {
     const seen = p.spy && typeof p.spy === "object" ? p.spy : null;
-    if (!seen) return "never";
+    if (!seen) return "not in Spy's data";
     const day = crewDay(seen.last_seen);
-    if (!day) return "on Spy's list, never seen";
+    if (!day) return "in Spy's data, no sighting kept";
+    // The place is where your character was when Spy last placed them,
+    // which can be older than the date: said apart.
     const place = [seen.zone, seen.sub_zone].filter((x) => hubStr(x)).map((x) => visible(x)).join(", ");
-    return place ? day + " in " + place : day;
+    return place ? day + "; you were in " + place + " when Spy last placed them" : day;
   }
 
-  // A player only Spy saw has no class from the crew book: Spy's, said as Spy's.
+  // A player only Spy saw has no class from the crew book: Spy's, said as
+  // Spy's, a level Spy only guessed marked as a guess.
   function crewSpyWho(p) {
     const seen = p.spy && typeof p.spy === "object" ? p.spy : null;
     if (!seen) return "";
     const level = hubNum(seen.level);
-    const who = [crewClass(seen.class_token), level === null ? null : "level " + level].filter(Boolean).join(", ");
-    return who ? who + " (as Spy saw them)" : "";
+    const said = level === null ? null : "level " + level + (seen.level_guessed === true ? " (a guess)" : "");
+    const who = [crewClass(seen.class_token), said].filter(Boolean).join(", ");
+    return who ? who + ", as Spy saw them" : "";
   }
 
   function crewCells(p) {

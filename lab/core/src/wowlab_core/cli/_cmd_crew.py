@@ -100,10 +100,15 @@ _CREW_NOTES = [
     "The class is the game's internal name for it (MAGE, PRIEST, ...), as the game gave it.",
     "Dates are in this computer's time zone.",
     nemesis.HOW_COUNTED,
-    "What the Spy addon saw is Spy's own: the place is where your character stood when Spy "
-    "last placed the player, which can be earlier than when it last saw them, and the "
-    "kill-on-sight list and counts are the ones Spy keeps. wowlab reads Spy's files and never "
-    "changes them.",
+    "What the Spy addon saw is Spy's own, and wowlab takes it only while the crew book is on. "
+    "The place is where your character was when Spy last placed the player, which can be "
+    "earlier than when it last saw them; inside a dungeon Spy names the dungeon but keeps its "
+    "last outdoor map position. With Spy's option to take rows other Spy users share, a row's "
+    "time and place may be another user's. A sighting is kept for each sync that found Spy had "
+    "seen them again. wowlab reads Spy's files and never changes them.",
+    "Spy's kill-on-sight list, its win and loss counts and its list of fights are read as "
+    "Spy's own code writes them; no saved Spy file has shown one yet, so how wowlab reads them "
+    "is unproven. Some of the losses Spy records are guesses from who had you targeted.",
 ]
 _MATCH_NOTE = (
     "A match is kept only when you stayed in it until the scoreboard showed its end. With you "
@@ -194,7 +199,7 @@ class CrewReport(_Out):
     rival_rule: str = nemesis.RIVAL_RULE
     sync: crewdb.SyncOutcome | None = None
     # M22-02: what taking the Spy addon's saved data did (None when it did
-    # not run: no book, or a book never turned on), and the filter `spy`:
+    # not run: no book, or a book not on), and the filter `spy`:
     # only players Spy saw, latest sighting first unless `sort` says
     # otherwise. Each player's `spy` is what Spy saw of them, or null.
     spy_sync: crewdb.SpySyncOutcome | None = None
@@ -433,6 +438,8 @@ def _names_words(p: crewdb.CrewRow) -> str:
         return "from a combat log's name for them"
     if p.names_from == "borrowed":
         return f"from {p.borrowed_from}, the same character by the game's id"
+    if p.names_from == "spy":
+        return "from the name the Spy addon keeps them under"
     return "from the name the crew book keeps"
 
 
@@ -524,15 +531,51 @@ def _from_database(
     )
 
 
-def _crew_sync_spy(opened: _Opened, target: crewdb.Target) -> crewdb.SpySyncOutcome | None:
+def _crew_sync_spy(
+    opened: _Opened, target: crewdb.Target, *, by_hand: bool = False
+) -> crewdb.SpySyncOutcome | None:
     """Take what the Spy addon saved for the chosen book's game account
     (every character's `Spy.lua`, read read-only) into wowlab's crew
-    database (M22-02). Only once the crew book was turned on: nothing is
-    recorded before that, Spy's data included. None when it did not run."""
-    if opened.book.state == "not_turned_on" or opened.where is None or opened.place is None:
+    database (M22-02). Only while the crew book is on: nothing is recorded
+    before it is turned on, and turning it off stops the taking too. None
+    when it did not run. When Spy's files have the same paths, sizes and
+    change times as at the last sync, there is nothing new to read and they
+    are not read again (`crew sync` run by hand always reads them)."""
+    if opened.book.state != "on" or opened.where is None or opened.place is None:
         return None
     _, lay = opened.where
-    return crewdb.sync_spy(target, spy.survey(lay, account=opened.place.account))
+    account = opened.place.account
+    files = spy.spy_files(lay.saved_variables(), account)
+    stamps = json.dumps(sorted([f.path, f.size, f.mtime_ns] for f in files))
+    if not by_hand and crewdb.spy_files_held(target.flavor_folder, target.account) == stamps:
+        return crewdb.spy_already_held(target)
+    return crewdb.sync_spy(target, spy.survey(lay, account=account), stamps)
+
+
+def _crew_spy_shared(opened: _Opened) -> set[str]:
+    """The characters of the chosen book's game account whose Spy profile
+    takes the rows other Spy users share (Spy's `UseData`, off by default),
+    as `seen_by` names them; read read-only from the account's `Spy.lua`.
+    Such a character's row may carry another user's place and time."""
+    if opened.where is None or opened.place is None:
+        return set()
+    _, lay = opened.where
+    files = spy.spy_files(lay.saved_variables(), opened.place.account)
+    accounts: list[spy.SpyAccountData] = []
+    for f in files:
+        if f.scope != "account":
+            continue
+        source = spy.source_of(f, lay.flavor_folder)
+        with contextlib.suppress(*_READ_ERRORS):
+            accounts.append(
+                spy.read_account(lay.flavor_path / f.path, source, root=lay.install_root)
+            )
+    shared: set[str] = set()
+    for f in files:
+        source = spy.source_of(f, lay.flavor_folder)
+        if source.character is not None and spy.uses_shared_data(accounts, source):
+            shared.add(source.character)
+    return shared
 
 
 def _crew_version(opened: _Opened) -> str | None:
@@ -623,9 +666,11 @@ def _row(p: crewbook.CrewPlayer) -> str:
     if not who and isinstance(p, crewdb.CrewRow) and p.spy is not None:
         # A player only the Spy addon saw: what Spy saw, said as Spy's.
         seen = p.spy
-        level = str(seen.level) if seen.level is not None else None
+        level = None
+        if seen.level is not None:
+            level = str(seen.level) + (" (a guess)" if seen.level_guessed else "")
         who = " ".join(x for x in (seen.class_token, level) if x)
-        who = f"{who} (as Spy saw them)" if who else ""
+        who = f"{who}, as Spy saw them" if who else ""
     parts = [who or "class not recorded"]
     if p.met is not None:
         parts.append(f"grouped {p.met} {'time' if p.met == 1 else 'times'}")
@@ -653,27 +698,32 @@ def _row(p: crewbook.CrewPlayer) -> str:
     return f"  {p.key}: " + "; ".join(parts)
 
 
-def _crew_spy_place(seen: crewdb.CrewSpy) -> str | None:
-    """The place Spy last recorded, in words: the zone and subzone, and the
-    map and position on it (Spy's 0 to 1, as percent of the map); None for
+def _crew_spy_place(seen: crewdb.CrewSpy, *, with_map: bool = True) -> str | None:
+    """Where your character was when Spy last placed the player, in words:
+    the zone and subzone and, with `with_map`, Spy's last outdoor placement
+    (the map and the position on it, Spy's 0 to 1 as percent of the map).
+    Inside a dungeon Spy names the dungeon as the zone but keeps the map
+    position it had, so the two can be from different moments. None for
     none."""
-    names = [x for x in (seen.zone, seen.sub_zone) if x]
-    where = ", ".join(names)
-    if seen.map_id is not None:
+    where = ", ".join(x for x in (seen.zone, seen.sub_zone) if x)
+    if with_map and seen.map_id is not None:
         at = ""
         if seen.map_x is not None and seen.map_y is not None:
             at = f" at {seen.map_x * 100:.0f}, {seen.map_y * 100:.0f}"
-        spot = f"map {seen.map_id}{at}"
-        where = f"{where} ({spot})" if where else spot
+        spot = f"Spy's last outdoor placement: map {seen.map_id}{at}"
+        where = f"{where}; {spot}" if where else spot
     return where or None
 
 
 def _crew_spy_row(seen: crewdb.CrewSpy) -> str:
-    """What the Spy addon saw, in `crew list`'s line (M22-02)."""
+    """What the Spy addon saw, in `crew list`'s line (M22-02): when it last
+    saw them and, apart, where you were when it last placed them."""
     words = "known to Spy"
     if seen.last_seen is not None:
-        place = _crew_spy_place(seen)
-        words = f"seen by Spy {_date(seen.last_seen)}" + (f" in {place}" if place else "")
+        place = _crew_spy_place(seen, with_map=False)
+        words = f"seen by Spy {_date(seen.last_seen)}" + (
+            f"; you were in {place} when Spy last placed them" if place else ""
+        )
     return words + ("; kill on sight in Spy" if seen.kos else "")
 
 
@@ -1044,11 +1094,12 @@ def _against_lines(r: nemesis.Record | None) -> list[str]:
     ]
 
 
-def _crew_spy_lines(seen: crewdb.CrewSpy | None) -> list[str]:
+def _crew_spy_lines(seen: crewdb.CrewSpy | None, shared: set[str] | None = None) -> list[str]:
     """What the Spy addon saw of the player, in `crew show` (M22-02): the
-    latest sighting, the place Spy recorded (where your character stood),
-    what Spy saw of them, its kill-on-sight mark and its own counts. None
-    for a player Spy never saw."""
+    latest sighting, the place Spy recorded (where your character was),
+    what Spy saw of them, its kill-on-sight mark, the fights its list kept
+    and its counts. None for a player Spy never saw. `shared`: the
+    characters whose Spy takes rows other Spy users share."""
     if seen is None:
         return []
     lines: list[str] = []
@@ -1058,10 +1109,15 @@ def _crew_spy_lines(seen: crewdb.CrewSpy | None) -> list[str]:
         lines.append(
             f"  Seen by Spy: last on {_date(seen.last_seen)} {_hour_minute(seen.last_seen)}"
             + (f", by your character {by}" if by else "")
-            + f" ({kept} kept)"
+            + f" ({kept} kept, one for each sync that found Spy had seen them again)"
         )
+        if seen.seen_by is not None and seen.seen_by in (shared or set()):
+            lines.append(
+                "  That character's Spy takes the rows other Spy users share, so this time and "
+                "place may be another user's"
+            )
         place = _crew_spy_place(seen)
-        lines.append(f"  Where you stood when Spy last placed them: {place or 'not recorded'}")
+        lines.append(f"  Where you were when Spy last placed them: {place or 'not recorded'}")
         level = None
         if seen.level is not None:
             level = f"level {seen.level}" + (" (a guess)" if seen.level_guessed else "")
@@ -1078,12 +1134,24 @@ def _crew_spy_lines(seen: crewdb.CrewSpy | None) -> list[str]:
     if seen.kos:
         kos = "yes" + (f", since {_date(seen.kos_added)}" if seen.kos_added is not None else "")
     lines.append(f"  On Spy's kill-on-sight list: {kos}")
+    if seen.fights:
+        guessed = (
+            f"; {seen.losses_guessed} of its losses guessed from who had you targeted"
+            if seen.losses_guessed
+            else ""
+        )
+        lines.append(f"  Fights Spy recorded: {seen.fights}{guessed}")
     if seen.wins or seen.losses:
         lines.append(
-            f"  Spy's own counts: your killing blows on them {seen.wins}, your deaths it put "
-            f"down to them {seen.losses}"
+            "  Spy's counts, added up across syncs and your characters: your killing blows on "
+            f"them {seen.wins}, your deaths it put down to them {seen.losses}"
         )
-    if not seen.in_spy:
+    if seen.kos or seen.fights or seen.wins or seen.losses:
+        lines.append(
+            "  Spy's kill-on-sight list, counts and fights are read as Spy's own code writes "
+            "them; no saved Spy file has shown one yet"
+        )
+    if not seen.in_spy and seen.sightings:
         lines.append("  In Spy's list now: no; Spy dropped them, and wowlab keeps what it saw")
     return lines
 
@@ -1198,8 +1266,18 @@ def crew_show(
             )
         lines += _record_lines(player)
         lines += _world_lines(player)
-        lines += _crew_spy_lines(player.spy)
-        if not player.in_game_list:
+        lines += _crew_spy_lines(
+            player.spy, _crew_spy_shared(opened) if player.spy is not None else None
+        )
+        if player.never_in_game_list:
+            # Only a combat log or the Spy addon named them (M22-02).
+            named = [
+                "what Spy saw" if player.spy is not None else "",
+                "a combat log" if player.world_faced or player.world_allied else "",
+            ]
+            source = " and ".join(x for x in named if x) or "a combat log"
+            lines.append(f"  In the game's list: never; wowlab keeps them from {source}")
+        elif not player.in_game_list:
             lines.append(
                 "  In the game's list: no; only wowlab's crew database keeps them now "
                 "(the game dropped or forgot them)"
@@ -1486,6 +1564,10 @@ def crew_matches(
 # ─── sync (§21.3, M20-01) ────────────────────────────────────────────────────
 
 
+# Said by `crew sync` when the book is off (M22-02): off stops the taking.
+_SPY_OFF = "The crew book is turned off, so nothing was taken from the Spy addon's saved data."
+
+
 class CrewSyncReport(_Out):
     """`wowlab crew sync --json`: what a sync of one game account's crew book
     into wowlab's crew database did (`sync`; None when the book was never
@@ -1503,7 +1585,7 @@ class CrewSyncReport(_Out):
     total: int
     words: str
     # M22-02: what taking the Spy addon's saved data did; None when it did
-    # not run (a book never turned on, or a held sync declined).
+    # not run (a book not on, or a held sync declined).
     spy: crewdb.SpySyncOutcome | None = None
 
 
@@ -1545,8 +1627,8 @@ def crew_sync(
     for good, even once the game's list has dropped them, and with it what
     the Spy addon saved for each of the account's characters: each sighting
     (when, where, level, guild, hostile or not), its kill-on-sight list and
-    its counts. Nothing in the game folder is changed, Spy's files
-    included. crew list and crew show do this first.
+    its counts, while the book is on. Nothing in the game folder is
+    changed, Spy's files included. crew list and crew show do this first.
 
     When the book is not the one the database was filled from, or wowlab put
     WowLab.lua back since the last sync (a snapshot restore, an undo or a
@@ -1593,7 +1675,7 @@ def crew_sync(
 
     data = opened.data
     outcome = crewdb.sync(target, data, book, by_hand=True, confirm=ask, reread=_rereader(opened))
-    spied = _crew_sync_spy(opened, target) if outcome.state != "declined" else None
+    spied = _crew_sync_spy(opened, target, by_hand=True) if outcome.state != "declined" else None
     total = len(crewdb.read(target.flavor_folder, target.account))
     words = f"{outcome.words} ({_place_words(place)}, {_AS_OF})" if place else outcome.words
     report = CrewSyncReport(
@@ -1624,6 +1706,8 @@ def crew_sync(
     )
     if not json_out and spied is not None and spied.state != "none" and not repeated:
         (_say_err if spied.state in ("skipped", "elsewhere") else _say)(spied.words)
+    if not json_out and book.state == "off":
+        _say(_SPY_OFF)
     if failed:
         raise typer.Exit(EXIT_ERROR)
 

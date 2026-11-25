@@ -662,7 +662,7 @@ def test_the_list_searches_filters_and_orders_through_the_command_constructed(
         WHERE,
         "none",
         NOTE,
-        "never",
+        "not in Spy's data",
     ]
     assert tab["status"] == "3 players." and tab["toolsHidden"] is False
     assert _bodies(by_met) == [

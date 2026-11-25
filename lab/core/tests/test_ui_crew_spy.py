@@ -53,12 +53,13 @@ def test_the_seen_by_spy_view_and_column_capture(crew_at: Any, tmp_path: Path) -
         _inert(view)
     assert tab["heads"][-1] == "Last seen by Spy"
     rows = {r[0]: r for r in tab["rows"]}
-    assert rows[KEY_A][-1] == "never"
+    assert rows[KEY_A][-1] == "not in Spy's data"
     goruthuz = rows[GORUTHUZ]
-    assert goruthuz[1] == "Paladin, level 43 (as Spy saw them)"
-    # The page's own date (as "Last grouped" shows one), then the place.
-    day, _, place = goruthuz[-1].partition(" in ")
-    assert place == "The Barrens, Ratchet" and day and day != "never"
+    assert goruthuz[1] == "Paladin, level 43, as Spy saw them"
+    # The page's own date (as "Last grouped" shows one), then, apart, where
+    # you were when Spy last placed them.
+    day, _, place = goruthuz[-1].partition("; you were in ")
+    assert place == "The Barrens, Ratchet when Spy last placed them" and day
     # The view is the command's own filter and order.
     assert _bodies(spied) == [
         {"command": ["crew", "list"], "params": {"spied": True, "no_links": True}}
@@ -111,5 +112,45 @@ def test_a_kill_on_sight_player_gets_the_badge_constructed(crew_at: Any, tmp_pat
     assert [(e["cls"], e["tag"]) for e in badges] == [("badge badge-kos", "span")]
     row = next(r for r in tab["rows"] if r[0].startswith(SPY_A))
     assert row[0] == SPY_A + "Kill on sight"
-    day, _, place = row[-1].partition(" in ")
-    assert place == "Invented Vale" and day and day != "never"
+    day, _, place = row[-1].partition("; you were in ")
+    assert place == "Invented Vale when Spy last placed them" and day
+
+
+def _guess_file() -> bytes:
+    """A constructed Spy file: one player whose level Spy only guessed, and
+    one only its kill-on-sight list holds (no sighting)."""
+    other = "Inventspyb-Fakesecond"
+    body = NL.join(
+        [
+            "",
+            "SpyPerCharDB = {",
+            '["version"] = "1.1",',
+            '["PlayerData"] = {',
+            f'["{SPY_A}"] = {{',
+            f'["name"] = "{SPY_A}",',
+            '["class"] = "ROGUE",',
+            '["level"] = 29,',
+            '["isGuess"] = true,',
+            '["time"] = 1795400000,',
+            "},",
+            "},",
+            '["KOSData"] = {',
+            f'["{other}"] = 1795400005,',
+            "},",
+            "}",
+        ]
+    )
+    return (body + NL).encode()
+
+
+def test_a_guess_and_a_player_with_no_sighting_constructed(crew_at: Any, tmp_path: Path) -> None:
+    crew = crew_at(book({KEY_A: player()}))
+    path = crew.root / FLAVOR / SANDGRAAL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(_guess_file())
+    out = _drive(crew, tmp_path / "node", [{"crew_tab": True}])
+    (tab,) = out["steps"]
+    _inert(tab)
+    rows = {r[0]: r for r in tab["rows"]}
+    assert rows[SPY_A][1] == "Rogue, level 29 (a guess), as Spy saw them"
+    assert rows["Inventspyb-Fakesecond" + "Kill on sight"][-1] == "in Spy's data, no sighting kept"

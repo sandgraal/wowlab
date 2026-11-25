@@ -48,3 +48,11 @@ def test_the_term_2_sentence_is_the_same_in_all_four_places() -> None:
 
 def test_the_sentence_names_wowlabs_own_database() -> None:
     assert "in wowlab's own crew database on this computer" in _flat(cli.CREW_BOOK_SENTENCE)
+
+
+def test_the_sentence_names_what_is_kept_of_spys_data() -> None:
+    # M22-02: the crew database also keeps what the Spy addon saved, while the book is on.
+    assert (
+        "While the book is on, that database also keeps what the Spy addon saved for your "
+        "characters" in _flat(cli.CREW_BOOK_SENTENCE)
+    )
