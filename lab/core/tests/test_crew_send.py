@@ -637,3 +637,42 @@ def test_the_undo_of_a_send_does_not_hold_the_next_sync_but_a_merge_s_does_const
     assert env.sync().held == []
     env.gate("sv merge (1 file)", env.data() + b"\r\n")
     assert env.sync().held == ["put_back"]
+
+
+def test_the_undo_of_a_send_the_game_saved_over_still_holds_the_sync_constructed(
+    make: Any,
+) -> None:
+    """Security review, round 2: guard's undo does not check that the file
+    is as the send left it. A rating set in game after the send (the game
+    saves the book with the table kept) is taken back by the undo, so that
+    undo is a put-back and the next sync is held, as before M22-04."""
+    from wowlab_core import crewedit
+
+    env = _built(make)
+    done = _send(env)
+    rated = crewedit.set_field(env.data(), KEY_B, "rating", "bad")  # the game's save
+    assert desktable.DESK_VARIABLE.encode() in rated
+    env.file.write_bytes(rated)
+    listed = env.run("crew", "list")
+    assert listed.exit_code == 0, (listed.stdout, listed.stderr)
+    assert env.rows()[KEY_B].rating == "bad"
+    result = env.run_bare("undo", "--yes", f"--expect={done.transaction}")
+    assert result.exit_code == 0, (result.stdout, result.stderr)
+    assert b'"bad"' not in env.data()
+    out = env.sync()
+    assert out.held == ["put_back"], out.words
+    assert env.rows()[KEY_B].rating == "bad"  # the database kept it
+
+
+def test_a_hand_edited_list_of_players_is_refused_in_words_constructed(make: Any) -> None:
+    """Code review, round 2 (constructed hostile table): `players` as a list
+    makes a forget refuse in the player's words, never an assert."""
+    env = _built(make)
+    env.file.write_bytes(
+        env.data() + b'WowLabDeskDB = {\r\n["schema"] = 1,\r\n["players"] = {1, 2},\r\n}\r\n'
+    )
+    before = env.data()
+    result = env.run("crew", "forget", "--all", "--yes")
+    assert result.exit_code == 1, (result.stdout, result.stderr)
+    assert "in a shape wowlab never writes" in result.stderr
+    assert "Traceback" not in result.stderr and env.data() == before

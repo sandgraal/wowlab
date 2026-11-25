@@ -138,8 +138,9 @@ _BEFORE_SCHEMA = re.compile(r"\.before-schema-[0-9]+\Z")
 # records for the game's tooltip beside the book and leaves the book as it is.
 _CREW_WRITE = re.compile(r"crew (forget|rate|note|send) \([0-9]+ players?\)\Z")
 # The label of `crew send` alone: its undo takes out only the records it
-# wrote beside the book (guard refuses the undo if the file changed after
-# it), so that undo leaves the book as the last sync saw it too.
+# wrote beside the book, so that undo leaves the book as the last sync saw
+# it, when nothing changed the file between the send and the undo (guard's
+# undo does not check that: `_wrote_book` compares the hashes).
 _CREW_SEND = re.compile(r"crew send \([0-9]+ players?\)\Z")
 
 # ─── SQL: constant strings only ──────────────────────────────────────────────
@@ -1823,21 +1824,30 @@ def _same_folder(a: str, b: str) -> bool:
 
 
 def _wrote_book(
-    record: guard.HistoryRecord, target: Target, labels: Mapping[str, str] | None = None
+    record: guard.HistoryRecord,
+    target: Target,
+    by_id: Mapping[str, guard.HistoryRecord] | None = None,
 ) -> bool:
     """Whether a journal record changed this account's `WowLab.lua` and is
-    not a crew write command's own (an undo counts whatever it undoes, but
-    the undo of a `crew send`, which only takes out the records it wrote
-    beside the book; `labels` maps each record's id to its label)."""
+    not a crew write command's own. An undo counts whatever it undoes, but
+    the undo of a `crew send` that found the file exactly as the send left
+    it (its `before` for the file is the send's `after`): that undo only
+    takes out the records the send wrote beside the book. An undo of a send
+    after the game saved over it (a rating set in game, say) puts the older
+    book back, and counts. `by_id` maps each record's id to the record."""
     if record.rolled_back:
         return False
     if record.undoes is None and _CREW_WRITE.fullmatch(record.label):
         return False
-    if record.undoes is not None and _CREW_SEND.fullmatch((labels or {}).get(record.undoes, "")):
-        return False
     if not _same_folder(record.flavor_path, target.flavor_path):
         return False
     want = target.file.replace("\\", "/").casefold()
+    undone = (by_id or {}).get(record.undoes) if record.undoes is not None else None
+    if undone is not None and _CREW_SEND.fullmatch(undone.label):
+        sent = {c.after for c in undone.paths if c.path.replace("\\", "/").casefold() == want}
+        found = {c.before for c in record.paths if c.path.replace("\\", "/").casefold() == want}
+        if found and found == sent:
+            return False
     return any(
         c.path.replace("\\", "/").casefold() == want and c.before != c.after for c in record.paths
     )
@@ -1860,8 +1870,8 @@ def _journal(
         if since not in ids:
             return ["journal_record_gone"], newest
         later = records[ids.index(since) + 1 :]
-    labels = {r.id: r.label for r in records}
-    if any(_wrote_book(r, target, labels) for r in later):
+    by_id = {r.id: r for r in records}
+    if any(_wrote_book(r, target, by_id) for r in later):
         return ["put_back"], newest
     return [], newest
 

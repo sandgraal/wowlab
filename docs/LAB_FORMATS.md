@@ -2071,8 +2071,9 @@ Dated entries, newest last. Each names the fixture that prompted it.
   with the table twice is refused, not edited. Whether the client writes
   the table back unchanged at logout (believed: the addon never touches
   it, so it saves what it loaded) is **[verify]** until a capture. The
-  client keeps only the saved variables an installed addon's TOC declares,
-  so `crew send` refuses while the installed lab-addon does not declare
+  client is believed to keep only the saved variables an installed addon's
+  TOC declares (from memory, **[verify]**: send with an older TOC, log in
+  and out, and see whether `WowLabDeskDB` is gone), so `crew send` refuses while the installed lab-addon does not declare
   `WowLabDeskDB`. The kill-on-sight keys come from Spy's `KOSData` keys
   (§4.4), assumed to be the crew book's `<First>-<Second>` form on Forever
   **[verify]** on other game versions; a key that is not a crew key

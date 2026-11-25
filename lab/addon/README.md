@@ -882,8 +882,10 @@ records nothing.
   asks the client nothing for the line: every value comes from the two
   saved tables. The game is believed to save the table back as it loaded
   it, since the addon never touches it **[verify]**: send, log in, log
-  out, and check that `WowLabDeskDB` is unchanged. The game keeps only the
-  saved variables the installed addon declares, so after updating wowlab
+  out, and check that `WowLabDeskDB` is unchanged. The game is believed to
+  keep only the saved variables the installed addon declares **[verify]**
+  (with an older addon: send, log in and out, and see whether the table is
+  gone), so after updating wowlab
   run `wowlab addon install lab` (game closed); `wowlab crew send` refuses
   while the installed addon is missing or older and does not declare
   `WowLabDeskDB`. Spy is assumed to name a player as the crew book does

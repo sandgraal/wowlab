@@ -95,8 +95,8 @@ _ADDON_MISSING = (
 )
 _ADDON_OLD = (
     "The WowLab addon installed in this game folder is an older one that does not keep these "
-    "records: the game would drop them when you next log out. Close the game, run `wowlab "
-    "addon install lab` to update it, then send them. Nothing was changed."
+    "records: the game would likely drop them when you next log out. Close the game, run "
+    "`wowlab addon install lab` to update it, then send them. Nothing was changed."
 )
 _BOOK_OFF = "The line shows only while the crew book is on in game: type /wowlab crew on."
 

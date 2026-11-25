@@ -179,8 +179,8 @@ def rows_from(
             found[key] = (row, last or 0)
     for key in sorted(wanted - found.keys()):
         row = row_for(key, None, pvp.get(key), kos=True)
-        assert row is not None
-        found[key] = (row, 0)
+        if row is not None:  # always: a kill-on-sight mark makes a row
+            found[key] = (row, 0)
     ranked = sorted(
         found.values(),
         key=lambda x: (not (x[0].nemesis or x[0].rival or x[0].kos), -x[1], x[0].key),
@@ -402,6 +402,18 @@ def without(data: bytes, keys: Collection[str] | None) -> bytes:
     }
     if not drop:
         return data
+    # What the check below compares with: a keyed table, as wowlab writes
+    # it. Anything else (a hand-edited list) is refused in the player's
+    # words, never with an assert (review of M22-04, round 2).
+    loaded = document.to_python()
+    whole = loaded.get(DESK_VARIABLE)
+    held = whole.get("players") if isinstance(whole, dict) else None
+    if not isinstance(whole, dict) or not isinstance(held, dict):
+        raise DeskTableError(
+            "The records for the game in this file hold their players in a shape wowlab never "
+            "writes, so wowlab does not change them. Nothing was changed; `wowlab undo` of the "
+            "send that wrote them, or a new `wowlab crew send`, replaces them."
+        )
     kept = _dropped(players, drop)
     entries = list(table.entries)
     entries[at] = entries[at]._replace(value=kept)
@@ -415,13 +427,8 @@ def without(data: bytes, keys: Collection[str] | None) -> bytes:
     assignments = list(document.assignments)
     assignments[index] = assignments[index]._replace(value=table._replace(entries=tuple(entries)))
     out = luadata.serialize(document._replace(assignments=tuple(assignments)))
-    loaded = document.to_python()
     expected = dict(loaded)
-    whole = loaded[DESK_VARIABLE]
-    assert isinstance(whole, dict)
     desk = dict(whole)
-    held = desk.get("players")
-    assert isinstance(held, dict)
     desk["players"] = {
         k: v for k, v in held.items() if not (wanted is None or crewbook.fold(str(k)) in wanted)
     }
