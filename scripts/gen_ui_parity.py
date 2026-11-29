@@ -475,7 +475,8 @@ def problems(
         if leaf.excluded is None and command not in controlled and command not in form_only:
             out.append(
                 f"{command!r} has no control in the UI and no reason in FORM_ONLY: "
-                "add a control, or say why it has none"
+                f"add a control to the page and to CONTROLS in {GENERATOR}, "
+                "or say in FORM_ONLY why it has none"
             )
     return out
 

@@ -165,7 +165,8 @@ def test_undo_has_a_control_on_backups() -> None:
 def test_a_new_command_with_no_control_and_no_reason_fails_constructed(page: Any) -> None:
     assert _problems(page, _with_dummy()) == [
         "'reach-dummy' has no control in the UI and no reason in FORM_ONLY: "
-        "add a control, or say why it has none"
+        "add a control to the page and to CONTROLS in scripts/gen_ui_parity.py, "
+        "or say in FORM_ONLY why it has none"
     ]
 
 
