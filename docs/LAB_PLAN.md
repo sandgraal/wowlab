@@ -5700,6 +5700,7 @@ ADR-0032 of 2026-10-21, which the owner accepted the same day (M16-01).
    *Amended 2026-11-17 (M13-07):* seven commands, with `macros fix` added.
    *Amended 2026-11-19 (M19-03):* ten commands, with `crew forget`, `crew
    rate` and `crew note` added.
+   *Amended 2026-11-24 (M22-04):* eleven commands, with `crew send` added.
    A test pins it. The network promise is one generated block in the same
    way.
    - `doctor` is **offline by default**.
@@ -6802,7 +6803,7 @@ Each is the smallest thing that does the job; say so and it changes.
 7. `crew forget` clears the game's `WowLab.lua.bak` too (the security
    review's advice: left alone it keeps the record for as long as the
    addon is off).
-8. A note over 200 bytes is refused, not cut.
+8. A note over 2,000 bytes is refused, not cut (200 before the 2026-11-20 amendment above).
 9. **The owner said yes on 2026-11-19: build it, on the command line only
    (`wowlab ui` does not offer it).** As it was put to the owner: `wowlab snap rm`
    (M19-09). ADR-0036's term 5 speaks of the player removing snapshots and

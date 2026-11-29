@@ -398,19 +398,27 @@ def test_a_linked_server_row_says_the_server_may_replace_it(entry_id: str) -> No
 
 
 _SYNC_CELL = "gate (CurseForge sync may restore)"
-_SYNC = "; if the CurseForge app's addon sync is on, it may write its own copy over this file"
-# M22-26: the rows of `WTF/Account/**/SavedVariables/*.lua`, the files the
-# CurseForge app's SavedVariables sync may write back.
-_SYNC_ROWS = ("client-savedvariables", "account-savedvariables", "character-savedvariables")
+_SYNC = (
+    "; if the CurseForge app's addon sync backs up your SavedVariables, "
+    "it may write its own copy over this file"
+)
+# M22-26: the SavedVariables files wowlab can edit, which the CurseForge
+# app's addon sync (its SavedVariables backup) may write back.
+_SYNC_ROWS = (
+    "client-savedvariables",
+    "account-blizzard-savedvariables",
+    "account-savedvariables",
+    "character-savedvariables",
+)
 
 
 def test_the_curseforge_sync_rows_are_the_savedvariables_files() -> None:
-    """M22-26: exactly the three `<Addon>.lua` SavedVariables rows carry the
-    CurseForge sync cell; the `.lua.bak` row, the account's Blizzard
-    `SavedVariables.lua` and the folder rows do not."""
+    """M22-26: exactly the SavedVariables files wowlab can edit (the three
+    `<Addon>.lua` rows and the account's `SavedVariables.lua`) carry the
+    CurseForge sync cell; the `.lua.bak` row and the folder rows do not."""
     rows = sorted(e.id for e in filemap.load().entries if e.edit == _SYNC_CELL)
     assert rows == sorted(_SYNC_ROWS)
-    for entry_id in ("savedvariables-backup", "account-blizzard-savedvariables"):
+    for entry_id in ("savedvariables-backup", "savedvariables-folder"):
         assert _entry(entry_id).edit != _SYNC_CELL, entry_id
 
 

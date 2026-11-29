@@ -48,11 +48,15 @@ _GATE = "gate"
 _GATE_WORDS = "yes, through wowlab's write gate only, with the client closed"
 _SERVER_MAY_REPLACE = "(server may replace)"
 _SERVER_WORDS = "; the server may replace it at login (sync settings: wowlab doctor)"
-# M22-26: an addon's saved data, which the CurseForge app's SavedVariables
-# sync may write back from its own copy (`docs/LAB_FILE_MAP.md`, the
-# SavedVariables rows; what it writes and when is unconfirmed).
+# M22-26: an addon's saved data, which the CurseForge app's addon sync (its
+# SavedVariables backup) may write back from its own copy
+# (`docs/LAB_FILE_MAP.md`, the SavedVariables rows; what it writes and when
+# is unconfirmed).
 _SYNC_MAY_RESTORE = "(CurseForge sync may restore)"
-_SYNC_WORDS = "; if the CurseForge app's addon sync is on, it may write its own copy over this file"
+_SYNC_WORDS = (
+    "; if the CurseForge app's addon sync backs up your SavedVariables, "
+    "it may write its own copy over this file"
+)
 _UNCLASSIFIED_WORDS = "no file-map row; wowlab does not know what this file is"
 _UNCLASSIFIED_FOLDER_WORDS = "no file-map row; wowlab does not know what this folder is"
 # The same words as `layout`'s reason for such a path (M13-29).

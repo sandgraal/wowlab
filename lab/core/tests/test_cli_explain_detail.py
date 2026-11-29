@@ -1272,7 +1272,8 @@ def test_a_file_under_a_onedrive_placeholder_promises_no_write(
         "cloud placeholder, a deduplicated file or a file compressed with compact /EXE), "
         "or inside one"
         # M22-26: the row's own caveat stays, as the server's does.
-        "; if the CurseForge app's addon sync is on, it may write its own copy over this file"
+        "; if the CurseForge app's addon sync backs up your SavedVariables, it may write its "
+        "own copy over this file"
     )
     assert report.snapshot is not None and report.snapshot.live == "differs"
     assert not any(h.argv[:1] == ["snap"] for h in report.hints), [h.command for h in report.hints]

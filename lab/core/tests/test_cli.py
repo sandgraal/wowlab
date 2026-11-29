@@ -1817,11 +1817,12 @@ def test_explain_names_the_curseforge_sync_on_a_savedvariables_file(root: Path) 
     out = ok("explain", SYNDICATOR).stdout
     assert (
         "written by:   The game, on logout or `/reload`; the CurseForge app may also write it, "
-        "if its addon sync is on"
+        "if its addon sync backs up SavedVariables"
     ) in out
     assert (
         "edit:         yes, through wowlab's write gate only, with the client closed; if the "
-        "CurseForge app's addon sync is on, it may write its own copy over this file"
+        "CurseForge app's addon sync backs up your SavedVariables, it may write its own copy "
+        "over this file"
     ) in out
     report = _json(cli.ExplainReport, "explain", SYNDICATOR)
     assert report.verdict.words.endswith("it may write its own copy over this file")
