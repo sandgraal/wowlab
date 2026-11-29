@@ -636,7 +636,9 @@ class CrewSpy(_Model):
     not seen for 90 days by default, and one seen as friendly). `fights`:
     the fights Spy's lists kept with them (some only in that list, with no
     sighting); `losses_guessed`: the losses among them that Spy only
-    guessed, from who had you targeted when you died."""
+    guessed, from who had you targeted when you died; `fights_in_matches`:
+    those within a kept battleground or arena match against them, counted
+    in that match's fight."""
 
     source: Literal["spy"] = "spy"
     last_seen: int | None = None
@@ -661,6 +663,10 @@ class CrewSpy(_Model):
     in_spy: bool = False
     fights: int = 0
     losses_guessed: int = 0
+    # Of `fights`, those in a battleground or arena match wowlab keeps with
+    # them on the other side: counted in that match's fight, as its killing
+    # blows, not as fights of their own.
+    fights_in_matches: int = 0
 
 
 class CrewRow(crewbook.CrewPlayer):
@@ -1647,7 +1653,11 @@ def read(
             book_region_at,
             frozenset(spied),
         )
-        records = _records(conn, world)
+        split = _spy_split(conn, None)
+        records = _records(conn, world, split)
+        for who, n in split.in_matches().items():
+            if who in spied:
+                spied[who] = spied[who].model_copy(update={"fights_in_matches": n})
         return [_public(r, book, aliases, world, namings[r.key], records, spied) for r in rows]
     except sqlite3.Error as exc:
         raise CrewDbError(f"The crew database {path} cannot be read ({exc}).") from exc
@@ -4338,15 +4348,18 @@ combat log gave with that player as a foe when Spy's time falls within the
 encounter, or this many seconds before or after it: the record then counts
 it once, from the log."""
 SPY_MATCH_SECONDS = 3600
-"""A fight Spy counted is one of a battleground or arena match's when the
+"""A fight Spy counted is part of a battleground or arena match when the
 player was on the other side of a match wowlab keeps and Spy's time falls
 in this many seconds before the match's `at` (when its end was read), or
-`SPY_SAME_FIGHT_SECONDS` after it: Spy runs in battlegrounds by default,
-and the match already counts its fight with them, so Spy's is not counted
-again. Only the player and the time are compared, never a map id (Spy's is
-the UI map, a match's the instance). A match keeps no start time, so the
-window is a bound: an open-world fight with the same player in the hour
-before a match against them is left out too."""
+`SPY_SAME_FIGHT_SECONDS` after it: Spy runs in battlegrounds by default.
+It is then not a fight of its own: its killing blow (yours or theirs)
+folds into that match's fight, as the combat log's battleground kill pairs
+will (M22-15), so the match stays one fight and the killing blow is kept.
+Only the player and the time are compared, never a map id (Spy's is the UI
+map, a match's the instance). A match keeps no start time, so the window
+is a bound, an hour: that a Forever battleground ends within it is **[verify]**,
+and an open-world fight with the same player in the hour before a match
+against them folds into it too."""
 SPY_KILL_HOWS = ("kill", "pet")
 """The ways Spy counts a win that are your killing blow: your own kill and
 your pet's. A win Spy credits to your group (`group`: a party or raid
@@ -4427,11 +4440,11 @@ _SQL_SPY_FIGHT_COUNTS = (
 )
 # The players on the other side of each kept match, with the match's time.
 _SQL_MATCH_FOE_TIMES_ALL = (
-    "SELECT mp.player_key, m.at FROM match_players AS mp"
+    "SELECT mp.player_key, m.match_id, m.at FROM match_players AS mp"
     " JOIN matches AS m ON m.match_id = mp.match_id WHERE mp.side = 'foes'"
 )
 _SQL_MATCH_FOE_TIMES_OF = (
-    "SELECT mp.player_key, m.at FROM match_players AS mp"
+    "SELECT mp.player_key, m.match_id, m.at FROM match_players AS mp"
     " JOIN matches AS m ON m.match_id = mp.match_id"
     " WHERE mp.side = 'foes' AND mp.player_key = ?"
 )
@@ -4875,8 +4888,10 @@ def sync_spy(target: Target, survey: spy.SpySurvey, stamps: str | None = None) -
     write lock, after today's copy. Never raises for a skipped or misplaced
     sync: the outcome says why. With no character's Spy data, no database
     is made. `stamps` (the Spy files' paths, sizes and change times, as the
-    caller listed them before reading) is kept with a sync, so a caller can
-    skip the next one when the files are the same (`spy_files_held`)."""
+    caller listed them before reading) is kept with a sync in which every
+    Spy file was read, so a caller can skip the next one when the files are
+    the same (`spy_files_held`); after a file that could not be read the
+    stamps are not kept, and the next sync reads every file again."""
     path = database_path(target.flavor_folder, target.account)
     taken = _spy_taken(survey)
     base: dict[str, object] = {
@@ -4913,7 +4928,10 @@ def sync_spy(target: Target, survey: spy.SpySurvey, stamps: str | None = None) -
             ).words
             return outcome("elsewhere", words)
         held = conn.execute(_SQL_SPY_FILES_HELD).fetchone()
-        new_stamps = stamps is not None and (held is None or held[0] != stamps)
+        # Kept only when every Spy file was read: one that could not be read
+        # (a passing lock, a permission put back) is read again next time.
+        keep = stamps is not None and not survey.errors
+        new_stamps = keep and (held is None or held[0] != stamps)
         if _spy_plan(conn, taken).empty():
             if new_stamps:
                 with _transaction(conn):
@@ -4926,7 +4944,7 @@ def sync_spy(target: Target, survey: spy.SpySurvey, stamps: str | None = None) -
                 _daily_copy(conn, path)
             plan = _spy_plan(conn, taken)
             _spy_write(conn, plan)
-            if stamps is not None:
+            if keep:
                 conn.execute(_SQL_SPY_FILES_SET, (stamps,))
         return outcome(
             "synced",
@@ -5011,20 +5029,40 @@ def _spy_facts(conn: sqlite3.Connection) -> dict[str, CrewSpy]:
     return out
 
 
-def _spy_fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight]:
-    """The fights Spy's lists kept (`key`: one player's), one per row, as
-    the record's `spy` source. A win Spy counted as your own kill or your
-    pet's (`SPY_KILL_HOWS`) is your killing blow on them; a win it credits
-    to your group (a party or raid member's kill) or only guesses (a
-    probable win) is a fight with no killing blow; a loss is theirs on you,
-    whether from the death recap or guessed from who had you targeted
-    (`CrewSpy.losses_guessed` counts those). A fight already counted
-    elsewhere is left out: one within `SPY_SAME_FIGHT_SECONDS` of an
-    open-world encounter a combat log gave with that player as a foe, and
-    one in the `SPY_MATCH_SECONDS` before a kept match with that player on
-    the other side."""
+@dataclasses.dataclass
+class _SpySplit:
+    """Spy's fights as the record takes them: `fights`, the ones that are
+    fights of their own (the record's `spy` source), and `folded`, the
+    killing blows of the ones within a kept match against that player, by
+    (player, match id): [your killing blows, theirs, how many fights]."""
+
+    fights: list[nemesis.Fight] = dataclasses.field(default_factory=list)
+    folded: dict[tuple[str, int], list[int]] = dataclasses.field(default_factory=dict)
+
+    def in_matches(self) -> dict[str, int]:
+        """How many of each player's Spy fights folded into matches."""
+        out: dict[str, int] = {}
+        for (key, _), (_, _, n) in self.folded.items():
+            out[key] = out.get(key, 0) + n
+        return out
+
+
+def _spy_split(conn: sqlite3.Connection, key: str | None) -> _SpySplit:
+    """The fights Spy's lists kept (`key`: one player's), as the record
+    takes them. A win Spy counted as your own kill or your pet's
+    (`SPY_KILL_HOWS`) is your killing blow on them; a win it credits to
+    your group (a party or raid member's kill) or only guesses (a probable
+    win) has no killing blow; a loss is theirs on you, whether from the
+    death recap or guessed from who had you targeted (`CrewSpy.losses_guessed`
+    counts those). A fight within `SPY_SAME_FIGHT_SECONDS` of an open-world
+    encounter a combat log gave with that player as a foe is that encounter,
+    already counted, and is left out. A fight within `SPY_MATCH_SECONDS`
+    before a kept match with that player on the other side (the nearest
+    such match) is part of it: its killing blows fold into that match's
+    fight (`_SpySplit.folded`). Every other is a fight of its own."""
+    split = _SpySplit()
     if not _has_spy(conn):
-        return []
+        return split
     spans: dict[str, list[tuple[int, int]]] = {}
     if _has_world(conn):
         found = (
@@ -5034,39 +5072,45 @@ def _spy_fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight
         )
         for k, start, end in found:
             spans.setdefault(str(k), []).append((int(start), int(end)))
-    before = SPY_MATCH_SECONDS
     in_matches = (
         conn.execute(_SQL_MATCH_FOE_TIMES_ALL)
         if key is None
         else conn.execute(_SQL_MATCH_FOE_TIMES_OF, (key,))
     )
-    matched: dict[str, list[int]] = {}
-    for k, at in in_matches:
-        matched.setdefault(str(k), []).append(int(at))
+    matched: dict[str, list[tuple[int, int]]] = {}
+    for k, match_id, at in in_matches:
+        matched.setdefault(str(k), []).append((int(match_id), int(at)))
     rows = (
         conn.execute(_SQL_SPY_FIGHTS_ALL)
         if key is None
         else conn.execute(_SQL_SPY_FIGHTS_OF, (key,))
     )
     near = SPY_SAME_FIGHT_SECONDS
-    out: list[nemesis.Fight] = []
+    before = SPY_MATCH_SECONDS
     for fight_id, k, at, result, how in rows:
-        when = int(at)
-        if any(s - near <= when <= e + near for s, e in spans.get(str(k), ())):
+        who, when = str(k), int(at)
+        kills = int(result == "win" and how in SPY_KILL_HOWS)
+        deaths = int(result == "loss")
+        if any(s - near <= when <= e + near for s, e in spans.get(who, ())):
             continue
-        if any(m - before <= when <= m + near for m in matched.get(str(k), ())):
+        around = [(m, t) for m, t in matched.get(who, ()) if t - before <= when <= t + near]
+        if around:
+            # The nearest match that ended at or after Spy's time, else the
+            # one that ended just before it. When M22-15 lands, the combat
+            # log's kill pairs of a match replace the Spy fights folded into
+            # it here, so a killing blow is not counted twice.
+            match_id, _ = min(around, key=lambda m: (m[1] < when, abs(m[1] - when)))
+            held = split.folded.setdefault((who, match_id), [0, 0, 0])
+            held[0] += kills
+            held[1] += deaths
+            held[2] += 1
             continue
-        out.append(
+        split.fights.append(
             nemesis.Fight(
-                key=str(k),
-                source="spy",
-                row=int(fight_id),
-                at=when,
-                kills=int(result == "win" and how in SPY_KILL_HOWS),
-                deaths=int(result == "loss"),
+                key=who, source="spy", row=int(fight_id), at=when, kills=kills, deaths=deaths
             )
         )
-    return out
+    return split
 
 
 # ─── the record against each opponent (M22-03) ───────────────────────────────
@@ -5115,11 +5159,19 @@ _SQL_FIGHTS_WORLD_OF = (
 )
 
 
-def _match_tallies(conn: sqlite3.Connection) -> list[nemesis.Tally]:
+def _match_tallies(
+    conn: sqlite3.Connection, folded: Mapping[tuple[str, int], list[int]] | None = None
+) -> list[nemesis.Tally]:
     """Each player's match fights, totalled: the rows `_SQL_FIGHTS_MATCHES_*`
     list, read as two plain scans (the matches, then every player on the
     other side) and added up here, which measured faster than a `GROUP BY`
-    joining the two."""
+    joining the two. `folded`: the killing blows of Spy's fights within a
+    match (`_SpySplit.folded`), counted in it."""
+    blows: dict[str, list[int]] = {}
+    for (who, _), (kills, deaths, _) in (folded or {}).items():
+        held_blows = blows.setdefault(who, [0, 0])
+        held_blows[0] += kills
+        held_blows[1] += deaths
     results = {
         int(match_id): (int(at), won)
         for match_id, at, won in conn.execute(_SQL_TALLY_MATCH_RESULTS)
@@ -5137,7 +5189,17 @@ def _match_tallies(conn: sqlite3.Connection) -> list[nemesis.Tally]:
         held[3] = min(held[3], at)
         held[4] = max(held[4], at)
     return [
-        nemesis.Tally(str(key), "match", n, 0, 0, int(wins), int(losses), first, last)
+        nemesis.Tally(
+            str(key),
+            "match",
+            n,
+            blows.get(str(key), [0, 0])[0],
+            blows.get(str(key), [0, 0])[1],
+            int(wins),
+            int(losses),
+            first,
+            last,
+        )
         for key, (n, wins, losses, first, last) in sums.items()
     ]
 
@@ -5155,20 +5217,27 @@ def _world_tallies(world: dict[str, _WorldPart]) -> list[nemesis.Tally]:
     ]
 
 
-def _records(conn: sqlite3.Connection, world: dict[str, _WorldPart]) -> dict[str, nemesis.Record]:
+def _records(
+    conn: sqlite3.Connection, world: dict[str, _WorldPart], split: _SpySplit | None = None
+) -> dict[str, nemesis.Record]:
     """Each player's record against you, by stored key, from every source's
     tallies; a player with no fight has none. Spy's fights (M22-02) are few
-    and each one is checked against the combat log's encounters, so they
-    are totalled from their rows (`_spy_fights`)."""
-    spied = nemesis.tally_of(_spy_fights(conn, None))
-    return nemesis.records_from([*_match_tallies(conn), *_world_tallies(world), *spied])
+    and each one is checked against the combat log's encounters and the
+    kept matches, so they are totalled from their rows (`_spy_split`); the
+    ones within a match fold into that match's fight."""
+    split = split if split is not None else _spy_split(conn, None)
+    spied = nemesis.tally_of(split.fights)
+    tallies = [*_match_tallies(conn, split.folded), *_world_tallies(world), *spied]
+    return nemesis.records_from(tallies)
 
 
 def _fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight]:
     """The fights the database keeps (`key`: one player's), one per source
     row, oldest first within each source: the rows `_records` totals,
-    Spy's fights (M22-02) last; a battleground's kill pairs (M22-15) fold
-    into the match's fight, as its `kills` and `deaths`, in both places."""
+    Spy's fights of their own (M22-02) last. A Spy fight within a kept
+    match folds into that match's fight, as its `kills` and `deaths`, in
+    both places, as a battleground's kill pairs will (M22-15)."""
+    split = _spy_split(conn, key)
     in_matches = (
         conn.execute(_SQL_FIGHTS_MATCHES_ALL)
         if key is None
@@ -5182,11 +5251,13 @@ def _fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight]:
             at=int(at),
             place=_text(map_name),
             team=nemesis.team_result(None if won is None else bool(won)),
+            kills=split.folded.get((str(k), int(match_id)), [0, 0, 0])[0],
+            deaths=split.folded.get((str(k), int(match_id)), [0, 0, 0])[1],
         )
         for k, match_id, at, map_name, won in in_matches
     ]
     if not _has_world(conn):
-        return out + _spy_fights(conn, key)
+        return out + split.fights
     in_world = (
         conn.execute(_SQL_FIGHTS_WORLD_ALL)
         if key is None
@@ -5204,14 +5275,15 @@ def _fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight]:
         )
         for k, encounter_id, start, zone, killed_by_you, killed_you in in_world
     ]
-    return out + _spy_fights(conn, key)
+    return out + split.fights
 
 
 def fights(flavor_folder: str, account: str, key: str | None = None) -> list[nemesis.Fight]:
     """The fights wowlab's crew database keeps (`key`: only that player's,
     by stored key), each one source row: a kept match with the player on the
-    other side, a kept open-world encounter in which they fought you, or a
-    fight the Spy addon counted that no such encounter already holds.
+    other side (with the killing blows of the Spy fights within it), a
+    kept open-world encounter in which they fought you, or a fight the Spy
+    addon counted that neither already holds.
     Their record (`CrewRow.record`) is these added up. Empty when there is
     no database yet."""
 

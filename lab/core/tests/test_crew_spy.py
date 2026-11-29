@@ -223,6 +223,7 @@ def test_a_sighting_keeps_what_spy_saw_with_its_source_capture(make: Any) -> Non
         "in_spy": True,
         "fights": 0,
         "losses_guessed": 0,
+        "fights_in_matches": 0,
     }
 
 
@@ -308,7 +309,7 @@ def test_list_and_show_say_what_spy_saw_capture(make: Any) -> None:
         "placement: map 1413 at 62, 37" in lines
     )
     # No kill-on-sight mark, count or fight: no caveat about them.
-    assert not any("no saved Spy file has shown one yet" in x for x in lines)
+    assert not any("has not yet been checked against a real Spy file" in x for x in lines)
     # Not in the game's list, ever: said so, and from where wowlab has them.
     assert "  In the game's list: never; wowlab keeps them from what Spy saw" in lines
     assert shown["player"]["never_in_game_list"] is True
@@ -375,8 +376,8 @@ def test_kill_on_sight_and_spys_counts_constructed(make: Any) -> None:
         "2, your deaths it put down to them 1" in lines
     )
     assert (
-        "  Spy's kill-on-sight list, counts and fights are read as Spy's own code writes them; "
-        "no saved Spy file has shown one yet" in lines
+        "  How wowlab reads Spy's kill-on-sight list, counts and fights has not yet been "
+        "checked against a real Spy file" in lines
     )
     line = next(x for x in env.run("crew", "list").stdout.splitlines() if SPY_A + ":" in x)
     assert "kill on sight in Spy" in line
@@ -684,7 +685,7 @@ def _put_match(env: Env, at: int, foe: str) -> None:
         conn.close()
 
 
-def test_a_spy_fight_in_a_kept_match_is_not_counted_again_constructed(make: Any) -> None:
+def test_a_spy_fight_in_a_kept_match_counts_in_that_match_constructed(make: Any) -> None:
     env = make(_book3())
     end = TS + 2 * crewdb.SPY_MATCH_SECONDS  # when the match's end was read
     before = crewdb.SPY_MATCH_SECONDS
@@ -699,13 +700,38 @@ def test_a_spy_fight_in_a_kept_match_is_not_counted_again_constructed(make: Any)
     _put_match(env, end, SPY_A)
     rows = _players(env)
     a = rows[SPY_A]["record"]
-    assert a["sources"] == {"match": 1, "spy": 1}
-    assert a["personal"] == {"kills": 1, "deaths": 0, "nemesis": False}
-    assert [(f.source, f.at) for f in crewdb.fights(FLAVOR, ACCOUNT, SPY_A)] == [
-        ("match", end),
-        ("spy", end - before - 1),
+    # The two Spy fights within the match are not fights of their own, and
+    # their killing blows are kept: they fold into the match's fight.
+    assert a["fights"] == 2 and a["sources"] == {"match": 1, "spy": 1}
+    assert a["personal"] == {"kills": 2, "deaths": 1, "nemesis": False}
+    assert a["team"] == {"wins": 0, "losses": 1, "rival": False}
+    assert [(f.source, f.at, f.kills, f.deaths) for f in crewdb.fights(FLAVOR, ACCOUNT, SPY_A)] == [
+        ("match", end, 1, 1),
+        ("spy", end - before - 1, 1, 0),
     ]
+    assert rows[SPY_A]["spy"]["fights_in_matches"] == 2
     assert rows[SPY_B]["record"]["sources"] == {"spy": 1}
+    assert rows[SPY_B]["spy"]["fights_in_matches"] == 0
+    lines = _show(env, SPY_A)["lines"]
+    assert (
+        "  Fights Spy recorded: 3; 2 of them within battleground or arena matches wowlab "
+        "keeps, counted in those matches" in lines
+    )
+
+
+def test_a_spy_death_in_three_matches_makes_a_nemesis_constructed(make: Any) -> None:
+    env = make(_book3())
+    base = TS + 2 * crewdb.SPY_MATCH_SECONDS
+    ends = [base, base + 7200, base + 14400]
+    fights = [{"t": t - 300, "n": SPY_A, "r": "L", "k": "recap"} for t in ends]
+    _put(env, SANDGRAAL, _spy_file({SPY_A: _row(SPY_A)}, fights=fights))
+    _sync(env)
+    for t in ends:
+        _put_match(env, t, SPY_A)
+    record = _players(env)[SPY_A]["record"]
+    assert record["fights"] == 3 and record["sources"] == {"match": 3}
+    assert record["personal"] == {"kills": 0, "deaths": 3, "nemesis": True}
+    assert list(_players(env, "--nemeses")) == [SPY_A]
 
 
 def test_a_player_only_spys_fights_name_is_one_spy_saw_constructed(make: Any) -> None:

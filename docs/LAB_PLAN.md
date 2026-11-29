@@ -7820,9 +7820,10 @@ battleground, `Forever.lua`) or only guesses (probable) is a fight with no
 killing blow; a loss is theirs, from the death recap or guessed from who
 had you targeted. A Spy fight within 60 s (`SPY_SAME_FIGHT_SECONDS`) of an
 open-world encounter a combat log kept with that player as a foe is that
-encounter, and one in the hour (`SPY_MATCH_SECONDS`) before a kept match
-with that player on the other side is that match's (Spy runs in
-battlegrounds by default, `Spy.lua`); neither is counted again.
+encounter and is not counted again; one in the hour (`SPY_MATCH_SECONDS`)
+before a kept match with that player on the other side is part of that
+match (Spy runs in battlegrounds by default, `Spy.lua`): its killing blow
+folds into the match's fight (fix round 2).
 Spy's `wins` and `loses` are shown as Spy's own counts and are not added to
 the record (they count the same fights as `Encounters`, with no time to
 tell them apart). **Reading:** each row carries `spy` (`CrewSpy`, `source`
@@ -7850,7 +7851,7 @@ sync` by hand always reads them, and a forget deletes the row so the next
 sync reads Spy again. **Battlegrounds:** a match's own `at` is when its
 end was read and it keeps no start, so the window is a bound: an
 open-world Spy fight with the same player in the hour before a match
-against them is left out too. Only the player and the time are compared,
+against them goes with that match too (fix round 2: folded, not left out). Only the player and the time are compared,
 never a map id. **Who Spy saw:** a player any of the three tables names
 (its fights list alone included) is one Spy saw: `names_from` `spy`, the
 book's region, `CrewRow.spy` with no sighting, listed by `--spy`.
@@ -7867,6 +7868,24 @@ share (`UseData`: the time and place may be another user's), and adds one
 line, when a kill-on-sight mark, count or fight is shown, that these are
 read as Spy's code writes them. The term-2 sentence (§20.5) names what
 the database keeps of Spy's data.
+
+*Fix round 2 (2026-11-29, M22-02 code and domain re-review; supersedes the
+notes above where they differ).* **A Spy fight within a kept match** (in
+the `SPY_MATCH_SECONDS` before its `at`, or 60 s after, against a player
+on its other side; the nearest such match) is not a fight of its own and
+is no longer left out: its killing blow, yours or theirs, folds into that
+match's fight (`kills`, `deaths`), so the match stays one fight with its
+team result and the killing blow counts toward Nemesis. When M22-15
+lands, the combat log's kill pairs of a match replace the Spy fights
+folded into it (`crewdb._spy_split`), so none is counted twice. `CrewSpy`
+gains `fights_in_matches`, and `crew show` says how many of the Spy fights
+count in matches. The hour is a bound on a battleground's length: that a
+Forever battleground ends within it is **[verify]**. **Caveat words:** "how
+wowlab reads Spy's kill-on-sight list, counts and fights has not yet been
+checked against a real Spy file", in the notes and on `crew show`'s line.
+**Stamps:** `spy_files` is kept only after a sync in which every Spy file
+was read, so a file that could not be read once is read again by the next
+`crew list`.
 
 ### 21.4 The terms of ADR-0036, for the new store
 

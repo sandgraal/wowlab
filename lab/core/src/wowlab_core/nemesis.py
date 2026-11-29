@@ -36,8 +36,10 @@ crew database:
   recap or guessed it from who had you targeted. Spy's own running counts
   (`wins`, `loses`) are not fights and are never added. `crewdb` leaves out
   a Spy fight that falls within an open-world encounter a combat log gave
-  with that player, or in the window before a kept match with them on the
-  other side, so the same fight is not counted twice.
+  with that player, so the same fight is not counted twice; one in the
+  window before a kept match with them on the other side is part of that
+  match, and its killing blow folds into the match's fight, as the
+  battleground kill pairs of M22-15 will.
 
 A further source plugs in as one more list of fights: a reader that turns
 its rows into `Fight`s with a new `Source` value, handed to `records` with
@@ -92,8 +94,8 @@ def is_rival(wins: int, losses: int) -> bool:
 HOW_COUNTED = (
     "A fight is a battleground or arena match with them on the other side, an open-world "
     "encounter from a combat log in which they fought you, or a fight the Spy addon recorded "
-    "(counted once when a combat log or a kept match also has it). Killing blows between the "
-    "two of you decide a nemesis: a fight Spy recorded as your own or your pet's kill counts "
+    "(one a combat log also kept counts once, and one within a kept match counts in that "
+    "match, its killing blow kept). Killing blows between the two of you decide a nemesis: a fight Spy recorded as your own or your pet's kill counts "
     "as your killing blow, and one recorded as your death as theirs, though Spy guesses some "
     "of those from who had you targeted; a kill Spy credits to your group, and a win it only "
     "guesses, count as neither. Spy's own running counts are shown apart and never added. The "

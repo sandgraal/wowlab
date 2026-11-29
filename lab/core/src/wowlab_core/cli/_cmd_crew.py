@@ -106,9 +106,10 @@ _CREW_NOTES = [
     "last outdoor map position. With Spy's option to take rows other Spy users share, a row's "
     "time and place may be another user's. A sighting is kept for each sync that found Spy had "
     "seen them again. wowlab reads Spy's files and never changes them.",
-    "Spy's kill-on-sight list, its win and loss counts and its list of fights are read as "
-    "Spy's own code writes them; no saved Spy file has shown one yet, so how wowlab reads them "
-    "is unproven. Some of the losses Spy records are guesses from who had you targeted.",
+    "How wowlab reads Spy's kill-on-sight list, counts and fights has not yet been checked "
+    "against a real Spy file. Some of the losses Spy records are guesses from who had you "
+    "targeted. A fight Spy recorded within a battleground or arena match wowlab keeps counts "
+    "in that match, its killing blow kept.",
 ]
 _MATCH_NOTE = (
     "A match is kept only when you stayed in it until the scoreboard showed its end. With you "
@@ -1140,7 +1141,13 @@ def _crew_spy_lines(seen: crewdb.CrewSpy | None, shared: set[str] | None = None)
             if seen.losses_guessed
             else ""
         )
-        lines.append(f"  Fights Spy recorded: {seen.fights}{guessed}")
+        in_matches = (
+            f"; {seen.fights_in_matches} of them within battleground or arena matches wowlab "
+            "keeps, counted in those matches"
+            if seen.fights_in_matches
+            else ""
+        )
+        lines.append(f"  Fights Spy recorded: {seen.fights}{in_matches}{guessed}")
     if seen.wins or seen.losses:
         lines.append(
             "  Spy's counts, added up across syncs and your characters: your killing blows on "
@@ -1148,8 +1155,8 @@ def _crew_spy_lines(seen: crewdb.CrewSpy | None, shared: set[str] | None = None)
         )
     if seen.kos or seen.fights or seen.wins or seen.losses:
         lines.append(
-            "  Spy's kill-on-sight list, counts and fights are read as Spy's own code writes "
-            "them; no saved Spy file has shown one yet"
+            "  How wowlab reads Spy's kill-on-sight list, counts and fights has not yet been "
+            "checked against a real Spy file"
         )
     if not seen.in_spy and seen.sightings:
         lines.append("  In Spy's list now: no; Spy dropped them, and wowlab keeps what it saw")
