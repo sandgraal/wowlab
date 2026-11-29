@@ -7023,6 +7023,7 @@
     box.replaceChildren(
       ...backup.lines.filter((b) => !flavor || "f:" + b.flavor === flavor).map((b) => backupLine(b, several)),
     );
+    byId("backup-undo").disabled = backup.busy;
     drawHomeStatus();
   }
 
@@ -7101,6 +7102,25 @@
     showTab("commands");
     byId("run").focus();
   }
+
+  // Opens the Commands tab on `undo`, which takes back the most recent
+  // change wowlab made: the player asks for the plan there, and Confirm
+  // runs it, as for any change. It names nothing, so no field is filled in.
+  function undoLastChange() {
+    const button = Array.from(byId("commands").querySelectorAll("button"))
+      .find((b) => b.textContent === "undo" && !b.disabled);
+    if (!button) {
+      backupSay("This page does not offer undo: run wowlab undo in a terminal.", true);
+      return;
+    }
+    button.click();
+    showTab("commands");
+    byId("run").focus();
+  }
+
+  byId("backup-undo").addEventListener("click", () => {
+    if (!backup.busy) undoLastChange();
+  });
 
   // ─── the command list ───
 

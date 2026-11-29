@@ -433,11 +433,12 @@
 <div id="backup" class="panel backup" role="region" aria-labelledby="backup-heading">
 <h3 id="backup-heading">Backup</h3>
 <ul id="backup-lines" class="backup-lines"></ul>
+<div class="backup-tools"><button id="backup-undo" class="backup-undo" type="button" title="Opens the Commands tab, where you see what undoing would put back before anything changes">Undo the last change…</button></div>
 <p id="backup-status" role="status"></p>
 <pre id="backup-diff" class="plan-lines" hidden></pre>
 </div>
 <details class="about"><summary>About this data</summary>
-<p class="intro">Only Take a backup now writes, with <code>wowlab snap create</code>, and only into wowlab's own store, never your game folder.</p>
+<p class="intro">Only Take a backup now writes, with <code>wowlab snap create</code>, and only into wowlab's own store, never your game folder. Undo the last change opens the Commands tab on <code>wowlab undo</code>, which takes back the most recent change wowlab made to your game files: it shows what it would put back, and changes nothing until you confirm.</p>
 </details>
 </section>
 <section id="addons-view" role="tabpanel" aria-labelledby="sec-addons" hidden>
