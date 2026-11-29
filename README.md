@@ -202,8 +202,8 @@ Features marked 🆕 are new since v0.1.0.
 $ wowlab explain WTF/Account/<ACCOUNT>/SavedVariables/DBM-Party-Vanilla.lua
 WTF/Account/<ACCOUNT>/SavedVariables/DBM-Party-Vanilla.lua (in flavor folder _classic_beta_)
   what:         An addon's saved data for the whole account
-  written by:   The game, on logout or `/reload`
-  edit:         yes, through wowlab's write gate only, with the client closed
+  written by:   The game, on logout or `/reload`…
+  edit:         yes, through wowlab's write gate only, with the client closed…
   file-map row: account-savedvariables
 …
 
