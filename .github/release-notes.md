@@ -146,6 +146,7 @@ Scripts that read `wowlab … --json` depend on the models behind it. Each relea
   - `CrewReport` gains the filter `spy`, and its `sort` may be `spy`.
 - `CrewSyncReport` (`crew sync --json`) gains `spy`, shaped as `spy_sync` above.
 - `CrewEditReport` (`crew forget --json`) gains `spy_keeps`: the players forgotten whom the Spy addon's own saved data still holds.
+- Fixed, no model changed: table downloads from wago.tools work again. Since 2026-11-29 wago names the file in its `Content-Disposition` header without quotes, and wowlab refused every table as an unexpected response, so `db2 fetch`, `names fetch`, `lookup --fetch`, `char model`, `char twink` and the explorer's Download names failed, in v0.4.0 too. The check that the file is exactly the table and build asked for stays.
 
 **Since v0.3.0**, every change adds something; nothing was removed or renamed:
 
