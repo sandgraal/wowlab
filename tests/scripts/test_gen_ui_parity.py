@@ -241,6 +241,27 @@ def test_a_section_that_is_not_one_part_fails(page: Any, section: str, count: in
     ) in found
 
 
+def test_a_control_run_from_two_parts_needs_both(page: Any) -> None:
+    """The crew book's rate, note and forget are run from two parts of the
+    script; naming only one leaves the other's runs unlisted."""
+    [control] = [c for c in gen.CONTROLS if "crew rate" in c.commands]
+    assert len(control.parts) == 2
+    one = tuple(
+        dataclasses.replace(c, section=c.parts[0]) if c is control else c for c in gen.CONTROLS
+    )
+    found = _problems(page, controls=one)
+    [second] = [t for t, _ in gen.sections(page.js) if t.startswith(control.parts[1])]
+    for command in control.commands:
+        assert f"page.js runs {command!r} in {second!r}, and no control there lists it" in found
+    both = tuple(
+        dataclasses.replace(c, section=(*c.parts, "no such part")) if c is control else c
+        for c in gen.CONTROLS
+    )
+    assert _problems(page, controls=both) == [
+        "control Characters > Crew > Rate, note, forget: 0 parts of page.js start 'no such part', not one"
+    ]
+
+
 def test_a_command_the_page_runs_that_no_control_lists_fails_constructed(page: Any) -> None:
     """A run added to the backups part of the script (constructed), with no
     control naming it, is a problem even though the command has a reason."""

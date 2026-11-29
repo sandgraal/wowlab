@@ -63,16 +63,22 @@ class Control:
     `anchor` is the element: an `id` in `page.html`, or a string literal in
     `page.js` for one the script makes (a class name, a button's words).
     `section` starts the title of the part of `page.js` that runs it (the
-    text after `// ─── `); each command in `commands` must be run there.
+    text after `// ─── `), or of each part, when the script runs it from
+    more than one; each command in `commands` must be run there.
     `explorer` marks the Explorer's Preview, which runs the views `explain`
     reports (`_cmd_filemap._VIEWS`), not a command the script names."""
 
     where: str
     name: str
     anchor: str
-    section: str
+    section: str | tuple[str, ...]
     commands: tuple[str, ...]
     explorer: bool = False
+
+    @property
+    def parts(self) -> tuple[str, ...]:
+        """The titles `section` starts, as a tuple."""
+        return (self.section,) if isinstance(self.section, str) else self.section
 
 
 CONTROLS: tuple[Control, ...] = (
@@ -199,8 +205,15 @@ CONTROLS: tuple[Control, ...] = (
         "Characters > Crew",
         "Rate, note, forget",
         "crew-actions",
-        "the crew book",
+        ("the crew book", "the record on the in-game tooltip"),
         ("crew rate", "crew note", "crew forget"),
+    ),
+    Control(
+        "Characters > Crew",
+        "Send records to the game",
+        "crew-send",
+        "the record on the in-game tooltip",
+        ("crew send",),
     ),
     Control(
         "Characters > Crew",
@@ -429,13 +442,16 @@ def problems(
         label = f"control {control.where} > {control.name}"
         if not _anchored(control.anchor, page):
             out.append(f"{label}: its element {control.anchor!r} is not in the page")
-        matches = [text for title, text in parts if title.startswith(control.section)]
-        if len(matches) != 1:
-            out.append(
-                f"{label}: {len(matches)} parts of page.js start {control.section!r}, not one"
-            )
-            matches = []
-        ran = runs_in(matches[0], leaves) if matches else set()
+        ran: set[str] = set()
+        found_all = True
+        for start in control.parts:
+            matches = [text for title, text in parts if title.startswith(start)]
+            if len(matches) != 1:
+                out.append(f"{label}: {len(matches)} parts of page.js start {start!r}, not one")
+                found_all = False
+            else:
+                ran |= runs_in(matches[0], leaves)
+        where = " or ".join(repr(start) for start in control.parts)
         for command in control.commands:
             if command not in leaves:
                 out.append(f"{label}: {command!r} is not a command")
@@ -446,8 +462,8 @@ def problems(
             if control.explorer:
                 if command not in views:
                     out.append(f"{label}: {command!r} is not a view explain offers")
-            elif matches and command not in ran:
-                out.append(f"{label}: {command!r} is not run in {control.section!r}")
+            elif found_all and command not in ran:
+                out.append(f"{label}: {command!r} is not run in {where}")
         if control.explorer:
             for command in sorted(views - set(control.commands)):
                 out.append(f"{label}: explain offers {command!r}, which it does not list")
@@ -455,7 +471,9 @@ def problems(
     for title, text in parts:
         for command in sorted(runs_in(text, leaves)):
             if not any(
-                title.startswith(c.section) and command in c.commands and not c.explorer
+                any(title.startswith(start) for start in c.parts)
+                and command in c.commands
+                and not c.explorer
                 for c in controls
             ):
                 out.append(f"page.js runs {command!r} in {title!r}, and no control there lists it")

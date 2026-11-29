@@ -92,6 +92,7 @@ it), *refused* (with the reason), or *not offered*.
 | `crew forget` | `NAME`, `--all`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Rate, note, forget |
 | `crew rate` | `NAME`, `RATING`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Rate, note, forget |
 | `crew note` | `NAME`, `TEXT`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Rate, note, forget |
+| `crew send` | `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Send records to the game |
 | `live recap` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Live > Latest match, last save |
 | `spy list` | `--search`, `--kos`, `--enemies`, `--character`, `--sort`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Seen by Spy |
 | `spy show` | `NAME`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Seen by Spy |
@@ -133,6 +134,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Crew | Download the map table | `crew-maps-fetch` | `db2 fetch` |
 | Characters > Crew | A player's page | `crew-player` | `crew show` |
 | Characters > Crew | Rate, note, forget | `crew-actions` | `crew rate`, `crew note`, `crew forget` |
+| Characters > Crew | Send records to the game | `crew-send` | `crew send` |
 | Characters > Crew | Blizzard profile | `bnet-crew-panel` | `blizzard show`, `blizzard fetch` |
 | Characters > Crew | Seen by Spy | `spy-panel` | `spy list`, `spy show` |
 | Characters > Look up | Search | `lookup-query` | `lookup` |
@@ -149,4 +151,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (76) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (77) |
