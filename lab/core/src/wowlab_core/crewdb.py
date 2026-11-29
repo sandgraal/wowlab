@@ -786,6 +786,12 @@ class CrewRow(crewbook.CrewPlayer):
     # sighting and its place, the kill-on-sight mark, Spy's own counts.
     # None for a player Spy never saw.
     spy: CrewSpy | None = None
+    # The player's portrait (M22-10): an address on Blizzard's render host
+    # that a saved Blizzard profile of this player holds (`bnet`, fetched
+    # only on the player's click), checked by `pictures.portrait_url`; None
+    # when no profile is saved or it holds no portrait. Never made up from
+    # a name. Set by the crew commands, with `links`.
+    portrait: str | None = None
 
 
 class CrewMatchRow(_Model):

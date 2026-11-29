@@ -155,7 +155,9 @@ def test_the_link_is_static_markup_with_no_href() -> None:
 
 def test_the_csp_is_unchanged(server: Any) -> None:
     csp = first_stage._page(server).headers["Content-Security-Policy"]
-    assert "wowforeverbuilds" not in csp and "https:" not in csp
+    # M22-10: the picture hosts are in `img-src` only (test_ui_pictures.py).
+    rest = re.sub(r"img-src [^;]*", "", csp)
+    assert "wowforeverbuilds" not in csp and "https:" not in rest
     assert "connect-src 'self'" in csp and "default-src 'none'" in csp
 
 

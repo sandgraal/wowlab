@@ -30,7 +30,7 @@ import test_ui_account as hub_tab
 import test_ui_character_page as page_tab
 import test_ui_home as home_tab
 
-from wowlab_core import gamedata, twink, ui
+from wowlab_core import gamedata, pictures, twink, ui
 
 both = page_tab.both
 home = page_tab.home
@@ -108,10 +108,12 @@ def _drive(folder: Path, scenario: dict[str, Any]) -> dict[str, Any]:
 
 @pytest.fixture
 def tables(home: Path) -> Path:
-    """The recorded tables of `BUILD` in the server's stand-in data folder."""
+    """The recorded tables of `BUILD` in the server's stand-in data folder:
+    the panel's own and, since M22-10, the item icon tables `char twink`
+    downloads with them, so the run downloads nothing."""
     folder = gamedata.default_cache_dir() / "tables" / BUILD
     folder.mkdir(parents=True)
-    for table in twink.TABLES:
+    for table in dict.fromkeys([*twink.TABLES, *pictures.ITEM_ICON_TABLES]):
         whole = WAGO / f"{table}.{BUILD}.csv"
         source = whole if whole.is_file() else WAGO / f"{table}.{BUILD}.subset.csv"
         shutil.copyfile(source, folder / f"{table}.csv")
@@ -210,7 +212,9 @@ def test_the_links_are_static_markup_with_no_href() -> None:
 
 def test_the_csp_is_unchanged_by_the_panel(server: Any) -> None:
     csp = page_tab.first_stage._page(server).headers["Content-Security-Policy"]
-    assert "forevertwinking" not in csp.lower() and "https:" not in csp
+    # M22-10: `https:` only in `img-src`, for the two picture hosts.
+    rest = [d for d in csp.split(";") if not d.strip().startswith("img-src ")]
+    assert "forevertwinking" not in csp.lower() and "https:" not in ";".join(rest)
     assert "connect-src 'self'" in csp and "default-src 'none'" in csp
 
 

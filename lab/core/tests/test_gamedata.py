@@ -980,6 +980,46 @@ def test_content_disposition_must_name_exactly_the_table_and_build(
     assert _tree(h.cache) == set()
 
 
+# M22-10: the shape recorded on 2026-11-29 for every table fetched then, the
+# filename a bare token (RFC 6266 allows it), with the table and build named
+# here (docs/DATA_SOURCES.md, breakage log of that date).
+def test_a_bare_token_filename_naming_the_table_and_build_is_accepted(
+    make: Callable[..., Harness],
+) -> None:
+    headers = {
+        "content-type": "text/csv; charset=UTF-8",
+        "content-disposition": f"attachment; filename={TABLE}.{BUILD}.csv",
+    }
+    h = make(lambda request: httpx.Response(200, headers=headers, content=CSV_BYTES))
+    assert h.data.table(TABLE, BUILD).read_bytes() == CSV_BYTES
+
+
+@pytest.mark.parametrize(
+    "disposition",
+    [
+        pytest.param(
+            f"attachment; filename={TABLE}.{OTHER_BUILD}.csv", id="constructed-other-build"
+        ),
+        pytest.param(f"attachment; filename=x{TABLE}.{BUILD}.csv", id="constructed-prefixed"),
+        pytest.param(f"attachment; filename={TABLE}.{BUILD}.csv.html", id="constructed-suffixed"),
+        pytest.param("attachment; filename=", id="constructed-empty"),
+        pytest.param('attachment; filename=""', id="constructed-empty-quoted"),
+        pytest.param(
+            f"attachment; filename*=UTF-8''{TABLE}.{BUILD}.csv", id="constructed-star-only"
+        ),
+        pytest.param(f"attachment; xfilename={TABLE}.{BUILD}.csv", id="constructed-other-param"),
+    ],
+)
+def test_a_bare_token_filename_is_still_checked_constructed(
+    make: Callable[..., Harness], disposition: str
+) -> None:
+    headers = {"content-type": "text/csv; charset=UTF-8", "content-disposition": disposition}
+    h = make(lambda request: httpx.Response(200, headers=headers, content=CSV_BYTES))
+    with pytest.raises(UnexpectedResponse, match="Content-Disposition"):
+        h.data.table(TABLE, BUILD)
+    assert _tree(h.cache) == set()
+
+
 # ─── fix round 1: Retry-After as an HTTP-date ────────────────────────────────
 
 

@@ -128,7 +128,10 @@ DOWNLOAD_DEADLINE_SECONDS = 1800.0
 
 _TABLE_NAME = re.compile(r"[A-Za-z0-9_]+")
 _BUILD_STRING = re.compile(r"[0-9]+(\.[0-9]+){3}")
-_DISPOSITION_FILENAME = re.compile(r'(?:^|;)\s*filename="([^"]*)"', re.IGNORECASE)
+# The filename as a quoted string (recorded 2026-09-21) or as a bare token
+# (recorded 2026-11-29: `attachment; filename=<Table>.<build>.csv`, RFC 6266
+# allows both). `filename*=` is a different parameter and never matches.
+_DISPOSITION_FILENAME = re.compile(r'(?:^|;)\s*filename=(?:"([^"]*)"|([^\s";]+))', re.IGNORECASE)
 _INSTALL_MARKER = ".build.info"  # what makes a directory an install (LAB_PLAN §6.1)
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 _ASCII_DIGITS = re.compile(r"[0-9]+")
@@ -501,7 +504,8 @@ class WagoSource:
                 )
             return
         match = _DISPOSITION_FILENAME.search(disposition)
-        if match is None or match.group(1) != expected.filename:
+        named = None if match is None else match.group(1) or match.group(2)
+        if named != expected.filename:
             raise UnexpectedResponse(
                 url, f"asked for {expected.filename!r}, got Content-Disposition {disposition!r}"
             )

@@ -30,6 +30,7 @@ import pydantic
 import typer
 
 from wowlab_core import (
+    bnet,
     combatlog,
     crewbook,
     crewdb,
@@ -42,6 +43,7 @@ from wowlab_core import (
     links,
     luadata,
     nemesis,
+    pictures,
     region,
     snapshot,
     spy,
@@ -595,12 +597,36 @@ def _crew_profile_links(p: crewdb.CrewRow, version: str | None) -> list[crewdb.P
     return list(links.profiles(p.first_name or None, p.second_name, p.region, version=version))
 
 
+def _crew_portrait(p: crewdb.CrewRow, game: bnet.Game | None) -> str | None:
+    """The player's portrait (M22-10): the address a saved Blizzard profile
+    of this player holds, or None when none is saved (nothing is fetched).
+    A row with no second name or no region has no saved profile."""
+    if game is None or p.second_name is None or p.region is None or not p.first_name:
+        return None
+    try:
+        name = bnet.parse_name(f"{p.first_name}-{p.second_name}")
+        profile, _ = bnet.load_profile(game.label, p.region, name)
+    except (bnet.BnetError, OSError, ValueError):
+        return None
+    return pictures.portrait_of(profile.portrait) if profile is not None else None
+
+
 def _linked(rows: Sequence[crewdb.CrewRow], opened: _Opened) -> list[crewdb.CrewRow]:
-    """The rows a report shows, each with its profile links (M21-05). Built
-    for those rows only, and only for output that shows them: about a
-    third of a millisecond a player."""
+    """The rows a report shows, each with its profile links (M21-05) and
+    its portrait from a saved Blizzard profile (M22-10). Built for those
+    rows only, and only for output that shows them: about a third of a
+    millisecond a player, and one folder look-up for the portrait."""
     version = _crew_version(opened)
-    return [r.model_copy(update={"links": _crew_profile_links(r, version)}) for r in rows]
+    game = bnet.game_for_version(version)
+    return [
+        r.model_copy(
+            update={
+                "links": _crew_profile_links(r, version),
+                "portrait": _crew_portrait(r, game),
+            }
+        )
+        for r in rows
+    ]
 
 
 def _rereader(opened: _Opened) -> Callable[[], bytes] | None:

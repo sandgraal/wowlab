@@ -464,6 +464,27 @@ Recorded, not specified. The fixture for the builds endpoint and for one
 small table's CSV export are the reference for `gamedata`
 (`docs/DATA_SOURCES.md`).
 
+*Amended 2026-11-29 (M22-10):* the icon of an item or a spell, read from
+the tables (recorded at 1.60.1.70888 and 1.60.1.71037; the ticket's
+"ItemDisplayInfo or SpellMisc → the icon file name" is resolved):
+
+- `ItemDisplayInfo` has no icon column at these builds. An item's icon is
+  `Item.IconFileDataID`; when that is 0 (1,616 of 32,009 items, most of
+  Forever's new ones), the item's appearance's
+  `ItemAppearance.DefaultIconFileDataID`, through
+  `ItemModifiedAppearance.ItemID` → `ItemAppearanceID` (modifier 0 first).
+- A spell's icon is `SpellMisc.SpellIconFileDataID` (`SpellMisc.SpellID`
+  names the spell; a spell can have one row per `DifficultyID`, 0 first).
+- A FileDataID becomes a file name through `ManifestInterfaceData`: `ID`
+  is the FileDataID, `FilePath` the folder (`Interface\ICONS\` for an
+  icon, in any case) and `FileName` the file (`INV_Sword_04.blp`, `.blp`
+  in any case). The game tables hold no other name for an icon.
+- Wowhead's icon CDN names the same icon `inv_sword_04`
+  (`https://wow.zamimg.com/images/wow/icons/medium/inv_sword_04.jpg`):
+  lower case, no `.blp`, a space as `-`. A name with an apostrophe, a dot
+  or another character has no confirmed CDN form **[verify]**; `pictures`
+  shows no icon for it.
+
 ## 10. The install's archives: `.build.info`, `Data/config`, `.idx`, `data.NNN`, BLTE, encoding, root (M15-03 to M15-05)
 
 Reference: https://wowdev.wiki/CASC, https://wowdev.wiki/TACT and
@@ -2148,3 +2169,4 @@ Dated entries, newest last. Each names the fixture that prompted it.
   player's row out of the table, and `--all` empties it, in `WowLab.lua`
   and `WowLab.lua.bak`, keeping `count` right. The table is refused over
   4 MiB.
+- **2026-11-29, §9, `fixtures/wago/ManifestInterfaceData.1.60.1.70888.subset.csv` and its siblings (M22-10).** The icon chain is recorded: an item's icon is `Item.IconFileDataID` or its appearance's default, a spell's `SpellMisc.SpellIconFileDataID`, each named by `ManifestInterfaceData`; `ItemDisplayInfo`, which the ticket named, has no icon column. The ticket's deliverable is unchanged (the icons come from the game tables).

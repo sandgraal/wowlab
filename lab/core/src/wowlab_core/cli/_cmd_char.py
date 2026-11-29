@@ -31,6 +31,7 @@ from wowlab_core import (
     luadata,
     macrocheck,
     macroplace,
+    pictures,
     region,
     simexport,
     snapshot,
@@ -1518,6 +1519,15 @@ class CharItemLink(_Out):
     link: links.Link | links.NoLink
 
 
+class CharItemIcon(_Out):
+    """One filled slot's item icon (M22-10): the slot number as `slots`
+    gives it and the icon's address on Wowhead's icon CDN, read from the
+    game tables for this game version (`pictures.item_icons`)."""
+
+    slot: int
+    url: str
+
+
 class CharGearReport(_Out):
     """`wowlab char gear --json`: one character's equipped gear from the
     lab-addon's `gear` record, slot by slot in the client's slot order, each
@@ -1556,6 +1566,12 @@ class CharGearReport(_Out):
     # link set`), each checked again as it is read; empty for a character
     # kept only in a backup.
     saved_links: list[CharLinkRow] = Field(default_factory=list)
+    # Each filled slot's item icon (M22-10), for the slots whose item has
+    # one in the game tables cached for this game version (never fetched
+    # here); `icons_absent` says why there are none, None when they were
+    # read. The page loads each picture from the icon CDN itself.
+    item_icons: list[CharItemIcon] = Field(default_factory=list)
+    icons_absent: str | None = None
     # "Open my talents" (M21-07): WoW Forever Builds' talent calculator with
     # the record's class talents, or no link and why, placed with the
     # game's talent tables in wowlab's cache (never fetched here; when they
@@ -1697,6 +1713,30 @@ def _header_lines(report: CharGearReport) -> list[str]:
     ]
 
 
+def _icon_tables_words(version: str) -> str:
+    names = [f'"{name}"' for name in pictures.ITEM_ICON_TABLES]
+    return (
+        "the item icon tables are not downloaded for this game version; the Twink panel of "
+        "wowlab ui downloads them, or run wowlab db2 fetch <table> --build "
+        f"{version} for each of {', '.join(names[:-1])} and {names[-1]}"
+    )
+
+
+def _item_icons(item_ids: Iterable[int], version: str | None) -> tuple[dict[int, str], str | None]:
+    """Each item's icon address from the game tables cached for `version`
+    (M22-10), and why there are none (None when they were read). Never
+    fetches and never raises."""
+    if version is None:
+        return {}, "wowlab cannot tell this game folder's version, so it has no item icons"
+    try:
+        found = pictures.item_icons(item_ids, version)
+    except (ValueError, gamedata.GameDataError, OSError) as exc:
+        return {}, f"the item icon tables could not be read: {exc}"
+    if found is None:
+        return {}, _icon_tables_words(version)
+    return found, None
+
+
 def _talents_line(talents: talentlink.TalentsLink) -> str:
     """`char gear`'s line for "Open my talents" (M21-07): the address, or why
     there is none and, when the game's talent tables are missing, which they
@@ -1801,6 +1841,7 @@ def _gear_report(
     first, second = charname.split_folder(
         character_folder, numeric=charname.is_numeric_folder(realm_folder)
     )
+    icons, icons_absent = _item_icons((s.item_id for s in filled if s.item_id is not None), version)
     return CharGearReport(
         flavor_folder=flavor_folder,
         character=character,
@@ -1836,6 +1877,12 @@ def _gear_report(
         purist=_purist_look(
             record, identity, filled, charname.game_name(first, second), version=version
         ),
+        item_icons=[
+            CharItemIcon(slot=s.slot, url=icons[s.item_id])
+            for s in filled
+            if s.item_id is not None and s.item_id in icons
+        ],
+        icons_absent=icons_absent,
         dressing=dressing.build(identity, filled, version=version, level=level),
     )
 
@@ -2293,6 +2340,60 @@ def _twink_tables(
     return tables, missing, overlay.report()
 
 
+def _twink_icons(version: str, panel: twink.TwinkPanel) -> tuple[twink.TwinkPanel, list[str]]:
+    """`panel` with each worn and candidate item's icon (M22-10), from the
+    item icon tables of `version`, downloaded once with the panel's own
+    when they are not cached yet, and the ones this run downloaded. A table
+    that cannot be downloaded or read leaves the panel without icons: the
+    pictures are not what the panel is for."""
+    got: list[str] = []
+    icons: dict[int, str] | None = None
+    with _open_gamedata() as data:
+        try:
+            missing = gamedata.missing_tables(
+                pictures.ITEM_ICON_TABLES, version, cache_dir=data.cache_dir
+            )
+            if missing:
+                _note(
+                    "wowlab: downloading {} item icon tables for {} from wago.tools (once for "
+                    "this game version)",
+                    len(missing),
+                    version,
+                )
+            for name in missing:
+                data.table(name, version)
+                got.append(name)
+            ids = [
+                item.item_id
+                for s in panel.slots
+                for item in (s.worn, *s.candidates)
+                if item is not None and item.item_id is not None
+            ]
+            icons = pictures.item_icons(ids, version, cache_dir=data.cache_dir)
+        except (ValueError, gamedata.GameDataError, OSError):
+            icons = None
+    if not icons:
+        return panel, got
+
+    def worn(w: twink.TwinkWorn | None) -> twink.TwinkWorn | None:
+        if w is None or w.item_id is None or w.item_id not in icons:
+            return w
+        return w.model_copy(update={"icon": icons[w.item_id]})
+
+    slots = [
+        s.model_copy(
+            update={
+                "worn": worn(s.worn),
+                "candidates": [
+                    c.model_copy(update={"icon": icons.get(c.item_id)}) for c in s.candidates
+                ],
+            }
+        )
+        for s in panel.slots
+    ]
+    return panel.model_copy(update={"slots": slots}), got
+
+
 def _twink_stats(stats: Sequence[twink.TwinkStat]) -> str:
     return ", ".join(f"{s.amount} {s.name.replace('_', ' ')}" for s in stats) or "no stats"
 
@@ -2408,6 +2509,9 @@ def char_twink(
         )
     except twink.TwinkError as exc:
         raise CliError(str(exc), EXIT_USAGE) from exc
+    icon_tables: list[str] = []
+    if chosen.version is not None:  # _twink_tables refused a folder with none
+        panel, icon_tables = _twink_icons(chosen.version, panel)
     report = CharTwinkReport(
         character=f"{target.realm_folder}/{target.character_folder}",
         file=target.path,
@@ -2415,7 +2519,7 @@ def char_twink(
         flavor_folder=chosen.folder,
         twink=panel,
         config_source=source.source,
-        downloaded=downloaded,
+        downloaded=[*downloaded, *(t for t in icon_tables if t not in downloaded)],
     )
     if json_out:
         _emit(report)

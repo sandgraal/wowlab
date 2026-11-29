@@ -39,8 +39,10 @@ A refusal answers 403 `{"error": "host" | "origin" | "token"}`. Every
 response, refusals and errors included, carries the same
 Content-Security-Policy, which allows the server itself, the page's own
 inline script and style by hash, and `data:` fonts named by the page's own
-hashed code (`font-src data:`, ADR-0035), and nothing else, and no CORS
-header. The page shell is template text in this package (`templates/`),
+hashed code (`font-src data:`, ADR-0035), pictures from exactly two hosts,
+Wowhead's icon CDN and Blizzard's render host (`img-src` only, ADR-0040
+(1), M22-10: the player's browser fetches them, the server never does),
+and nothing else, and no CORS header. The page shell is template text in this package (`templates/`),
 assembled into one document: a `<script src>` would be a request without the
 token. Its style has two parts that are not template text, both after
 `page.css`: the rules that draw an item name in its quality colour, made
@@ -471,7 +473,8 @@ def _shell() -> tuple[bytes, str]:
             f"style-src {_hash_source(style)} {looks_style}",
             "font-src data:",
             "connect-src 'self'",
-            "img-src 'self'",
+            # ADR-0040 (1), M22-10: the two picture hosts, and img-src only.
+            "img-src 'self' " + " ".join(_image_origins().values()),
             "frame-ancestors 'none'",
             "base-uri 'none'",
             "form-action 'none'",
@@ -1457,11 +1460,22 @@ def _link_origins() -> dict[str, str]:
         return {}
 
 
+def _image_origins() -> dict[str, str]:
+    """The picture origins by kind (M22-10, ADR-0040 (1)): Wowhead's icon
+    CDN and Blizzard's render host, the only names `img-src` adds to the
+    server itself. The page shows a picture only when its address is https:
+    with exactly the origin listed for its kind."""
+    from wowlab_core import pictures
+
+    return dict(pictures.ORIGINS)
+
+
 def _commands_body(leaves: Mapping[tuple[str, ...], _Leaf]) -> bytes:
     """The `/api/commands` body. The home folder is data from the machine,
     like a file name: escaped as a run's output is. `<`, `>` and `&` occur
     only inside JSON strings, so translating the whole document is safe.
-    `link_origins` is the page's allowlist of outside origins (M21-03)."""
+    `link_origins` is the page's allowlist of outside origins (M21-03),
+    `image_origins` that of the picture hosts (M22-10)."""
     return (
         json.dumps(
             {
@@ -1469,6 +1483,7 @@ def _commands_body(leaves: Mapping[tuple[str, ...], _Leaf]) -> bytes:
                 "home": _home(),
                 "sep": os.sep,
                 "link_origins": _link_origins(),
+                "image_origins": _image_origins(),
             },
             ensure_ascii=True,
         )

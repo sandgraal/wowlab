@@ -298,7 +298,8 @@ def test_the_served_shell_carries_one_font_face_per_file_and_font_src_data(
         "style-src": [_hash(style), _hash(lookspage._STYLE)],
         "font-src": ["data:"],
         "connect-src": ["'self'"],
-        "img-src": ["'self'"],
+        # M22-10 (ADR-0040 (1)): the two picture hosts.
+        "img-src": ["'self'", "https://wow.zamimg.com", "https://render.worldofwarcraft.com"],
         "frame-ancestors": ["'none'"],
         "base-uri": ["'none'"],
         "form-action": ["'none'"],

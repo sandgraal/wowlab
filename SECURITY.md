@@ -72,7 +72,15 @@ not a pseudonym. If you find one of these in a fixture, do this:
   another host; it names the region, the game and the character's names,
   and sends the client ID and secret only to Blizzard's sign-in address.
   Anything else it sends, any other host it reaches, or a request made
-  without the player asking, is a vulnerability.
+  without the player asking, is a vulnerability. The pictures `wowlab ui`
+  shows (ADR-0040 (1)) are loaded by the player's browser, never by
+  wowlab, from exactly two origins, the only ones the page's CSP names in
+  `img-src`: Wowhead's icon CDN (`https://wow.zamimg.com`, the request
+  naming the icon, from the game tables) and Blizzard's render host
+  (`https://render.worldofwarcraft.com`, the path a saved profile fetch
+  returned). A picture address that is not built and checked by wowlab
+  from those, any other origin in the CSP, or any other directive
+  widened, is a vulnerability.
 - **Secrets.** The project needs no credentials of its own. The player's
   Blizzard API client is kept 0600 in wowlab's settings folder (never in the
   install or the repository); the secret appearing in any output, log,
