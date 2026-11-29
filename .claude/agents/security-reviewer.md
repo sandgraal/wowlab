@@ -47,10 +47,15 @@ does not need. Assume the code is honest and check anyway.
   grep them for email addresses, BattleTags, `Player-<n>-<hex>` GUIDs and
   account folder names; look inside addon data for friend lists, guild
   rosters and whisper logs; check the index row says what was rewritten.
-- Nothing uploads. The only network client is `gamedata`, it talks only to
-  the game-data source (ADR-0022), and it sends nothing read from an install
-  beyond a build string. Responses are treated as data: no path from a
-  response reaches the filesystem unchecked.
+- Nothing uploads. There are two network clients. `gamedata` talks only to
+  the game-data source (ADR-0022) and sends nothing read from an install
+  beyond a build string; `lookup --fetch` downloads through it. `bnet`
+  (M22-11, ADR-0040) talks only to Blizzard's API and sign-in hosts, only
+  when the player runs a `blizzard` command or presses its button with their
+  own API client, and sends the region, the game and one character's first
+  and second name; the client secret goes only to the sign-in host and is
+  never logged. Responses are treated as data: no path from a response
+  reaches the filesystem unchecked.
 
 ## GitHub (`.github/**`)
 
