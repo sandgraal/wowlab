@@ -236,27 +236,36 @@ trees = [
 # the `#` part: the `IndividualSimSettings` message (proto/ui.proto) in
 # protobuf's binary form, zlib-wrapped deflate, then standard base64
 # (`ui/sim/state/sim_links.ts`, `encodeLinkHash`; `wowsimcli decodelink`
-# reads the same, cmd/wowsimcli/cmd/decode_link.go). The page reads the hash
-# once on load (`tryParseUrlLocation`, after the saved settings), then
-# clears it. The address and its `?i=` part are `link_sites.toml`'s `[sim]`.
+# reads the same, cmd/wowsimcli/cmd/decode_link.go). The sim reads the hash
+# when it is built (`tryParseUrlLocation`, `ui/sim/sim.ts` lines 211-214) and
+# applies it after the page's saved settings (`ui/sim/state/persistence.ts`
+# lines 52-70), then clears it, and saves the result over that spec page's
+# saved settings. The address and its `?i=` part are `link_sites.toml`'s
+# `[sim]`.
 #
 # `?i=` names the setting categories the page applies from the link
 # (`ui/sim/constants/sim_settings.ts`, `SIM_CATEGORY_KEYS`): `g` Gear and
 # `t` Talents. Player.fromProto (`ui/sim/player/player.ts`, lines 1572-1620)
-# applies the equipment under Gear and the talent string under Talents, and
-# applies the race only under Miscellaneous, which also sets the spec's
-# options, the reaction time, the distance from the target, the professions
-# and the healing model from the same message: a link that carried them
-# empty would reset them, so the link carries Gear and Talents only, and the
-# race stays as the sim page has it. Without `?i=`, every category but the
-# UI settings is applied (`LINK_DEFAULT_CATEGORIES`), the empty encounter
-# and buffs among them. The player's level has no field: the sim models one
-# level (`[format] level`).
+# applies, under Gear, the equipment (new empty gear when the message has
+# none), the item swap (off, with none) and the bonus stats (none); under
+# Talents, the talent string (none when the message has none). So a link
+# names only the categories its message carries: a category it named and
+# did not carry would clear the page's own. An item or enchant the sim's
+# database lacks is left empty without a warning (`database.ts`,
+# `lookupEquipmentSpec`). The race is applied only under Miscellaneous,
+# which also sets the spec's options, the reaction time, the distance from
+# the target, the professions and the healing model from the same message,
+# so a link that carried only the race would reset those: the race is left
+# out. Without `?i=`, every category but the UI settings is applied
+# (`LINK_DEFAULT_CATEGORIES`), the empty encounter and buffs among them. The
+# player's level has no field: the sim models one level (`[format] level`).
+# `categories` is every category a link may carry, in the order the address
+# names them; `link_sites.toml`'s `[sim] categories` must be the same.
 [link]
 categories = "gt"
 # `ProtoVersion`'s `current_version_number` at the pinned commit
 # (proto/common.proto line 31): the sim stamps both `api_version` fields of
-# what it writes with it.
+# what it writes with it. The page reads no `api_version` from a link.
 api_version = 2
 
 # The field numbers, each read from the pinned commit's proto files. Only
@@ -268,7 +277,7 @@ api_version = 2
 settings_api_version = 15  # IndividualSimSettings.api_version (proto/ui.proto line 395)
 settings_player = 3  # IndividualSimSettings.player (proto/ui.proto line 401)
 player_api_version = 54  # Player.api_version (proto/api.proto line 28)
-player_class = 2  # Player.class: the Class enum, numbered by ChrClasses id (proto/common.proto line 138)
+player_class = 2  # Player.class (proto/api.proto line 33): the Class enum, numbered by ChrClasses id
 player_equipment = 3  # Player.equipment (proto/api.proto line 35)
 player_talents = 39  # Player.talents_string (proto/api.proto line 76)
 equipment_items = 1  # EquipmentSpec.items (proto/common.proto line 711)
@@ -282,8 +291,10 @@ item_enchant = 3  # ItemSpec.enchant (line 704; 4 and 5, the gems, are reserved)
 # opens the page of the talent tree with the most points (`trees`: one page
 # per tree, in `[talents.<class>]`'s order; a tie goes to the first of them),
 # or `default` when the record has no talent string or no points. Feral Bear
-# has its own page, which no tree picks. That Discipline goes to the healer
-# page is wowlab's choice, not the sim's.
+# has its own page, which no tree picks; the link's note names the class's
+# other pages. Discipline goes to the healer page, whose presets include a
+# Discipline build (`ui/specs/priest/healer/presets.ts` line 40,
+# `DiscTalents`).
 [link.pages.druid]
 trees = ["balance", "feralcat", "restoration"]
 tree_names = ["Balance", "Feral Combat", "Restoration"]

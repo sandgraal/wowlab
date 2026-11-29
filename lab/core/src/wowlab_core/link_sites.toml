@@ -357,22 +357,26 @@ address = "https://purist.pages.dev/#2|Sandgraal%20Rizzen|5.0.1.1.9.forever|0.0.
 # ─── a character in WoWSims (M22-17) ───────────────────────────────────────
 #
 # Not a template: the address is the origin, the room's path with the sim's
-# class and spec words, `query`, `#`, then the settings as `simlink` writes
-# them (base64 text; `wowsims_format.toml`'s `[link]` says what they hold).
-# Read from wowsims/forever at the commit `wowsims_format.toml` names:
+# class and spec words, `query` followed by the categories the message
+# carries, `#`, then the settings as `simlink` writes them (base64 text;
+# `wowsims_format.toml`'s `[link]` says what they hold). Read from
+# wowsims/forever at the commit `wowsims_format.toml` names:
 # `tools/vite/spec_pages.mts` (one page per `<class>/<spec>/`, under
 # `/forever/`), `ui/features/import-export/exporters/link.ts` (the page's
 # own address, the hash, and `?i=` naming the categories when they are not
 # the default ones) and `ui/sim/constants/sim_settings.ts` (`g` Gear, `t`
-# Talents). `query` and `[link] categories` must agree (a test checks it).
-# `max_hash` bounds the text: a full set of gear and talents is about 300
-# characters.
+# Talents). The page applies exactly the categories `?i=` names, and clears
+# an applied one the message does not carry, so the address names only
+# those it carries: `categories` lists the ones a link may name, in their
+# order, and must equal `[link] categories` (a test checks it). `max_hash`
+# bounds the text: a full set of gear and talents is about 300 characters.
 
 [sim]
 site = "wowsims"
 label = "Open in WoWSims"
 rooms = { forever = "/forever/{class}/{spec}/" }
-query = "?i=gt"
+query = "?i="
+categories = "gt"
 max_hash = 4096
 
 [[sim.example]]
@@ -380,6 +384,7 @@ recorded = "[verify]: built from the owner's Sandgraal Rizzen (the macos-70888 f
 version = "1.60.1.70888"
 sim_class = "warlock"
 spec = "dps"
+categories = "gt"
 hash = "eNqTihfglAriYgBDZo4pIkBikggXG0e/scCGZCDdayxwEkQvzAPRzBxXFYGcTrAkAxSycZwQEfiaAqQf1YDEmTmmR+xiYjYwMtrAzFTBBACcahSv"
 address = "https://www.wowsims.com/forever/warlock/dps/?i=gt#eNqTihfglAriYgBDZo4pIkBikggXG0e/scCGZCDdayxwEkQvzAPRzBxXFYGcTrAkAxSycZwQEfiaAqQf1YDEmTmmR+xiYjYwMtrAzFTBBACcahSv"
 

@@ -2175,7 +2175,7 @@ def char_sim_export(
         gear_absent=gear_absent,
         fmt=fmt,
     )
-    opened = simlink.build(sim.export, version=chosen.version, fmt=fmt)
+    opened = simlink.build(sim.export, version=chosen.version, left_out=sim.left_out, fmt=fmt)
     notes = _char_notes(record)
     if how == "latest":
         notes.append(

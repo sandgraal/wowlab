@@ -164,14 +164,19 @@ def test_the_shipped_example_is_the_recorded_export() -> None:
 
 
 def test_the_links_categories_are_the_format_files() -> None:
-    assert links.load_link_sites().sim.query == "?i=" + FMT.link.categories
+    sim = links.load_link_sites().sim
+    assert (sim.query, sim.categories) == ("?i=", FMT.link.categories)
     assert FMT.link.categories == "gt"
 
 
 def test_the_race_and_the_level_are_listed_as_not_in_the_link() -> None:
     made = _build()
     assert [x.what for x in made.left_out] == ["race", "level"]
-    assert "choose it on the sim's page" in made.left_out[0].why
+    assert made.left_out[0].why == (
+        "a link can set the race only by also resetting the spec's options, reaction time and "
+        "distance from the target, so it is left out; the pasted text carries it, or choose it "
+        "on the sim's page"
+    )
     assert "level 60" in made.left_out[1].why
     settings = decode_link(made.url or "")
     assert "race" not in settings["player"] and "unknown" not in settings["player"]
@@ -183,15 +188,81 @@ def test_the_note_names_the_page_and_says_it_is_not_confirmed() -> None:
     assert "not yet confirmed" in made.note and "[verify]" not in made.note
 
 
-def test_an_export_without_talents_or_gear_still_links_constructed() -> None:
-    export = {"class": "warlock", "flavor": "forever"}
+def test_an_export_with_neither_talents_nor_gear_gets_no_link_constructed() -> None:
+    """A link naming a category it does not carry clears it on the sim's
+    page; with nothing to carry there is no link."""
+    made = simlink.build(
+        {"class": "warlock", "flavor": "forever"},
+        version=VERSION,
+        left_out=[
+            simexport.LeftOut(what="talents", why="the game table TraitNodeEntry is not cached"),
+            simexport.LeftOut(what="gear", why="the record has no gear section"),
+        ],
+    )
+    assert made.url is None and made.carries == []
+    assert made.why == "the export holds neither gear nor talents to open in the sim"
+    assert [(x.what, x.why) for x in made.left_out] == [
+        ("talents", "the game table TraitNodeEntry is not cached; the sim's page keeps its own"),
+        ("gear", "the record has no gear section; the sim's page keeps its own"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("missing", "letters", "carries"),
+    [("talents", "g", ["gear"]), ("gear", "t", ["talents"])],
+    ids=lambda v: f"constructed: {v!r}",
+)
+def test_the_address_names_only_what_the_message_carries_constructed(
+    missing: str, letters: str, carries: list[str]
+) -> None:
+    export = copy.deepcopy(EXPORT)
+    export.pop(missing)
+    why = f"the export's own reason for the {missing}"
+    made = simlink.build(
+        export, version=VERSION, left_out=[simexport.LeftOut(what=missing, why=why)]
+    )
+    assert made.url is not None, made.why
+    assert page_and_query(made.url)[2] == f"i={letters}"
+    assert made.carries == carries
+    player = decode_link(made.url)["player"]
+    assert ("equipment" in player, "talents_string" in player) == (
+        "gear" in carries,
+        "talents" in carries,
+    )
+    assert (missing, f"{why}; the sim's page keeps its own") in [
+        (x.what, x.why) for x in made.left_out
+    ]
+    assert f"with this character's {carries[0]}, after" in made.note
+    assert "gear and talents" not in made.note
+    assert ("bonus stats" in made.note) is ("gear" in carries)
+    assert ("does not know is left empty" in made.note) is ("gear" in carries)
+
+
+def test_an_empty_talent_string_is_carried_as_no_points_constructed() -> None:
+    export = {**copy.deepcopy(EXPORT), "talents": ""}
     made = _build(export)
-    assert made.url is not None
-    assert without_order(decode_link(made.url)) == {
-        "api_version": 2,
-        "player": {"api_version": 2, "class": 9},
-    }
-    assert made.left_out == []
+    assert made.url is not None and page_and_query(made.url)[2] == "i=gt"
+    assert "talents_string" not in decode_link(made.url)["player"]  # proto3: "" is not written
+    assert made.carries == ["gear", "talents"]
+
+
+@pytest.mark.parametrize(
+    "talents", ["-----", "1-2-3-4", "---", "1 2", "+1"], ids=lambda v: f"constructed: {v!r}"
+)
+def test_a_talent_string_of_more_trees_than_the_class_has_is_refused_constructed(
+    talents: str,
+) -> None:
+    made = _build({**copy.deepcopy(EXPORT), "talents": talents})
+    assert made.url is None and made.why == "the talent string is not one the sim's link takes"
+
+
+def test_the_note_says_what_opening_replaces_and_saves() -> None:
+    note = _build().note
+    assert (
+        "replaces the page's gear and talents, resets its bonus stats and turns its item " in note
+    )
+    assert "saves that over its own saved settings for that page" in note
+    assert "does not know is left empty there without a warning" in note
 
 
 # ─── the page ────────────────────────────────────────────────────────────────
@@ -223,12 +294,18 @@ def test_the_page_is_the_tree_with_the_most_points(
 
 def test_the_picked_words_name_the_tree() -> None:
     assert simlink.page_of("druid", "5-5", FMT)[2] == (
-        "the page of the talent tree with the most points, Balance"
+        "the page of the talent tree with the most points, Balance; the class's other pages "
+        "are Feral Cat, Feral Bear, Restoration"
     )
     assert simlink.page_of("druid", "0-55", FMT)[2] == (
-        "the page of the talent tree with the most points, Feral Combat"
+        "the page of the talent tree with the most points, Feral Combat; the class's other "
+        "pages are Balance, Feral Bear, Restoration"
     )
-    assert "no talent points" in simlink.page_of("shaman", None, FMT)[2]
+    assert simlink.page_of("shaman", None, FMT)[2] == (
+        "the record has no talent points to choose a page by; the class's other pages are "
+        "Enhancement, Restoration"
+    )
+    assert simlink.page_of("warlock", "022", FMT)[2] == "the class's one page"
 
 
 def test_every_class_has_a_page_per_tree_and_every_page_is_the_sims() -> None:
