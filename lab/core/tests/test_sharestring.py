@@ -433,10 +433,24 @@ def test_a_refusal_quotes_nothing_of_the_string_constructed() -> None:
         assert secret not in str(caught.value)
 
 
+def test_long_keys_are_refused_before_their_paths_are_built_constructed() -> None:
+    cap = sharestring.MAX_PATH_CHARS
+    fits = {"k" * cap: 1}
+    assert sharestring.read(cbor_string("!GSE3!", fits)).rows[0].path == "k" * cap
+    with pytest.raises(ShareError, match=f"keys longer than {cap} characters in all"):
+        sharestring.read(cbor_string("!GSE3!", {"k" * (cap + 1): 1}))
+    # Short keys, deep enough to pass the cap together.
+    deep: object = 1
+    for _ in range(cap // 8 + 1):
+        deep = {"abcdefg": deep}
+    with pytest.raises(ShareError, match="keys longer than"):
+        sharestring.read(cbor_string("!GSE3!", deep))
+
+
 def test_two_keys_that_read_the_same_are_refused_constructed() -> None:
     # A byte-string key and a text-string key with the same text.
     raw = b"\xa2\x41a\x01\x61a\x02"
-    with pytest.raises(ShareError, match="two keys of the table at the top read the same"):
+    with pytest.raises(ShareError, match="two keys of one of its tables read the same"):
         sharestring.read("!GSE3!" + b64(deflate(raw)))
 
 

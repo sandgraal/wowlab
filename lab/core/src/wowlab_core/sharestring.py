@@ -33,8 +33,9 @@ never cut short: `MAX_TEXT_CHARS` of text; the game's own
 `zlib.decompressobj` with `max_length`, so an inflate bomb stops at the cap;
 `EncodingDeserializeSizeLimit` bytes of serialized data, nesting no deeper
 than `EncodingStackSizeLimit` (the documented `C_EncodingUtil` constants,
-`clientlists.encoding_limits()`); and `MAX_VALUES` values, so a small string
-of empty tables cannot fill the memory. Base64 outside its alphabet, a
+`clientlists.encoding_limits()`); `MAX_VALUES` values, so a small string
+of empty tables cannot fill the memory; and `MAX_PATH_CHARS` of keys above
+any one value, so a deep string of long keys cannot either. Base64 outside its alphabet, a
 compressed stream cut short or followed by more bytes, CBOR outside the
 reader's subset (`questiedb.decode_cbor`) and an unknown EllesmereUI tag
 are refused with where they were found, and nothing of the string is
@@ -75,6 +76,7 @@ from wowlab_core.snapshot import make_private_dirs
 
 __all__ = [
     "FORMATS",
+    "MAX_PATH_CHARS",
     "MAX_ROWS",
     "MAX_TEXT_CHARS",
     "MAX_VALUES",
@@ -107,9 +109,12 @@ __all__ = [
 MAX_TEXT_CHARS = 16 * 1024 * 1024
 """The longest share string read, in characters, whitespace taken out. A
 large ElvUI profile is tens of thousands."""
-MAX_VALUES = 500_000
+MAX_VALUES = 200_000
 """The most values one string may hold, keys and tables included. A whole
 ElvUI profile holds a few thousand."""
+MAX_PATH_CHARS = 512
+"""The longest place of one value (its keys, as `ShareRow.path` writes
+them). An addon's keys are short names; a longer path is refused."""
 MAX_ROWS = 5000
 """The most values a report lists, and the most differences a comparison
 lists; the rest are counted."""
@@ -741,6 +746,9 @@ def _scalar(value: object) -> tuple[RowType, str]:
     raise TypeError(type(value))  # pragma: no cover - the readers return no other
 
 
+_TOO_LONG = f"a value in it sits under keys longer than {MAX_PATH_CHARS} characters in all"
+
+
 def _walk(value: object) -> Iterator[tuple[str, RowType, str]]:
     """Every value as (path, type, text), depth first, in the string's order."""
     stack: list[tuple[str, object]] = [("", value)]
@@ -752,11 +760,16 @@ def _walk(value: object) -> Iterator[tuple[str, RowType, str]]:
             seen: set[str] = set()
             children: list[tuple[str, object]] = []
             for key, child in pairs:
+                if isinstance(key, (bytes, str)) and len(key) > MAX_PATH_CHARS:
+                    raise ShareError(_TOO_LONG)
                 segment = _segment(key)
                 if segment in seen:
-                    raise ShareError(f"two keys of the table at {path or 'the top'} read the same")
+                    raise ShareError("two keys of one of its tables read the same")
                 seen.add(segment)
-                children.append((_join(path, segment), child))
+                place = _join(path, segment)
+                if len(place) > MAX_PATH_CHARS:
+                    raise ShareError(_TOO_LONG)
+                children.append((place, child))
             stack.extend(reversed(children))
             continue
         kind, text = _scalar(node)
@@ -901,9 +914,13 @@ def compare_config(
     cvars: list[ConfigCVar] = []
     for key, value in overrides.items():
         name = _scalar(key)[1] if isinstance(key, (bytes, str, int)) else str(key)
+        if len(name) > MAX_PATH_CHARS:
+            raise ShareError(
+                f"a CVar name in this profile is longer than {MAX_PATH_CHARS} characters"
+            )
         if isinstance(value, (list, dict)):
-            raise ShareError(f"the CVar {name} of this profile is not a single value")
-        shown = _scalar(value)[1]
+            raise ShareError("a CVar of this profile is not a single value")
+        shown = _cut(_scalar(value)[1])[0]
         found = doc.get(name) if doc is not None else None
         if found is None:
             cvars.append(
