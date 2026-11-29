@@ -4629,7 +4629,7 @@ def _spy_row_ok(key: str, p: spy.SpyPlayer) -> bool:
     0 to `COUNTER_MAX`. Never quotes the row."""
     texts = (p.zone, p.sub_zone, p.guild, p.class_token, p.race, p.faction)
     return (
-        _key_ok(key)
+        key_ok(key)
         and all(_text_ok(t) for t in texts)
         and (p.level is None or 0 <= p.level <= LEVEL_MAX)
         and _spy_time_ok(p.time)
@@ -4693,7 +4693,7 @@ def _spy_taken(survey: spy.SpySurvey) -> _SpyTaken:
             taken.held.add((k, seen_by))
             if k in in_rows or (k, seen_by) in taken.marks:
                 continue  # its row was taken, or left out, above
-            if not _key_ok(k):
+            if not key_ok(k):
                 taken.left_out += 1
                 continue
             taken.marks[(k, seen_by)] = _SpyMark(
@@ -4703,7 +4703,7 @@ def _spy_taken(survey: spy.SpySurvey) -> _SpyTaken:
             name = e.name
             if (
                 name is None
-                or not _key_ok(name)
+                or not key_ok(name)
                 or e.time is None
                 or not _spy_time_ok(e.time)
                 or e.result is None
