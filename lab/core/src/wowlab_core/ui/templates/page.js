@@ -7822,6 +7822,198 @@
     });
   }
 
+  // ─── share strings (M22-19) ───
+  // The Addons view's Share strings panel: a pasted string is read with
+  // `share show --json`, compared with `share diff --json` (with another
+  // string, or a GRIP-EMS CVar profile with Config.wtf, `--config`), and kept
+  // with `share save --json`. The string goes to the command as its argument,
+  // never through a file. What a string holds is text from someone else: it
+  // reaches the page only through `visible()`, as text, never in an
+  // attribute, a class or an id.
+  const shareView = {
+    seq: 0, // the latest run; an earlier one draws nothing
+    shown: null, // the ShareShowReport on show
+  };
+  // The server reads at most 64 KiB of a request; a longer string is said to
+  // be too long here rather than refused there.
+  const SHARE_MAX_CHARS = 60000;
+  const SHARE_ROWS = 2000;
+
+  function shareSay(text, isError) {
+    const node = byId("share-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  // A table from rows of cell texts; every cell is text.
+  function shareTable(caption, heads, rows) {
+    const table = make("table");
+    table.appendChild(make("caption", caption));
+    const head = make("tr");
+    for (const text of heads) head.appendChild(make("th", text));
+    const thead = make("thead");
+    thead.appendChild(head);
+    table.appendChild(thead);
+    const body = make("tbody");
+    for (const cells of rows) {
+      const tr = make("tr");
+      for (const cell of cells) tr.appendChild(make("td", visible(String(cell))));
+      body.appendChild(tr);
+    }
+    table.appendChild(body);
+    return table;
+  }
+
+  function shareValue(type, value, cut) {
+    const text = typeof value === "string" ? value : "";
+    const more = cut ? "…" : "";
+    return type === "text" ? "“" + text + more + "”" : text + more;
+  }
+
+  function shareFacts(facts) {
+    const list = make("ul");
+    list.className = "share-facts";
+    for (const fact of listOf(facts)) {
+      if (fact && typeof fact.name === "string" && typeof fact.value === "string") {
+        list.appendChild(make("li", visible(fact.name + ": " + fact.value)));
+      }
+    }
+    return list;
+  }
+
+  function shareWords(report) {
+    return typeof report.words === "string" ? visible(report.words) : "";
+  }
+
+  function drawShareShow(report) {
+    const box = byId("share-result");
+    box.replaceChildren();
+    box.appendChild(make("p", shareWords(report)));
+    if (listOf(report.facts).length) box.appendChild(shareFacts(report.facts));
+    const rows = listOf(report.rows).map((row) => [
+      row.path || "(the whole string)", shareValue(row.type, row.value, row.cut)]);
+    if (rows.length) box.appendChild(shareTable("Values", ["Where", "Value"], rows));
+    if (report.rows_left_out) {
+      box.appendChild(make("p", pluralWord(report.rows_left_out, " more value") +
+        " not listed here; wowlab share show --rows lists more."));
+    }
+    byId("share-config").hidden = !(report.kind === "grip-cvar" && report.state === "decoded");
+  }
+
+  function drawShareDiff(report) {
+    const box = byId("share-result");
+    box.replaceChildren();
+    box.appendChild(make("p", shareWords(report)));
+    const c = report.comparison;
+    const cfg = report.config;
+    if (c && listOf(c.changes).length) {
+      box.appendChild(shareTable("Differences", ["Where", "Change", "First", "Second"],
+        listOf(c.changes).map((ch) => [
+          ch.path, ch.change,
+          ch.before === null || ch.before === undefined ? "" : shareValue(ch.before_type, ch.before),
+          ch.after === null || ch.after === undefined ? "" : shareValue(ch.after_type, ch.after),
+        ])));
+      if (c.changes_left_out) {
+        box.appendChild(make("p", pluralWord(c.changes_left_out, " more difference") + " not listed here."));
+      }
+    }
+    if (cfg && listOf(cfg.cvars).length) {
+      const states = { same: "the same", differs: "different", not_set: "not set" };
+      box.appendChild(shareTable("CVars", ["CVar", "Profile", "Config.wtf", ""],
+        listOf(cfg.cvars).map((cv) => [
+          cv.name, cv.profile_value,
+          typeof cv.config_value === "string" ? cv.config_value : "",
+          states[cv.state] || "",
+        ])));
+    }
+  }
+
+  // The text in a box, or null after saying why there is none to send.
+  function sharePasted(id) {
+    const text = byId(id).value.trim();
+    if (!text) {
+      shareSay("Paste a share string first.", true);
+      return null;
+    }
+    if (text.length > SHARE_MAX_CHARS) {
+      shareSay("This string is too long for the page. Save it in a text file and run " +
+        "wowlab share show --file with that file.", true);
+      return null;
+    }
+    return text;
+  }
+
+  // One run's reply drawn by `draw`, unless a later run started meanwhile.
+  // `run` starts the command; the commands are named where it is called.
+  async function shareRun(name, busy, run, draw) {
+    const seq = ++shareView.seq;
+    shareSay(busy, false);
+    const reply = await run();
+    if (seq !== shareView.seq) return;
+    const report = reply.data;
+    if (reply.error || !report || typeof report !== "object") {
+      shareSay(reply.error ? shown(reply.error) : "wowlab " + name +
+        " printed something this page does not know.", true);
+      return;
+    }
+    draw(report);
+  }
+
+  async function showShare() {
+    const text = sharePasted("share-text");
+    if (text === null) return;
+    await shareRun("share show", "Reading the string…",
+      () => runJson(["share", "show"], { string: text, rows: SHARE_ROWS }), (report) => {
+        shareView.shown = report;
+        drawShareShow(report);
+        shareSay("", false);
+      });
+  }
+
+  async function diffShare() {
+    const first = sharePasted("share-text");
+    if (first === null) return;
+    const second = sharePasted("share-other");
+    if (second === null) return;
+    if (first.length + second.length > SHARE_MAX_CHARS) {
+      shareSay("These two strings are too long for the page together. Save them in text " +
+        "files and run wowlab share diff --file with each.", true);
+      return;
+    }
+    await shareRun("share diff", "Comparing…",
+      () => runJson(["share", "diff"], { strings: [first, second], rows: SHARE_ROWS }), (report) => {
+        drawShareDiff(report);
+        shareSay("", false);
+      });
+  }
+
+  async function configShare() {
+    const text = sharePasted("share-text");
+    if (text === null) return;
+    await shareRun("share diff", "Comparing with your game settings…",
+      () => runJson(["share", "diff"], { strings: [text], config: true, rows: SHARE_ROWS }), (report) => {
+        drawShareDiff(report);
+        shareSay("", false);
+      });
+  }
+
+  async function saveShare() {
+    const text = sharePasted("share-text");
+    if (text === null) return;
+    await shareRun("share save", "Keeping a copy…",
+      () => runJson(["share", "save"], { string: text }), (report) => {
+        shareSay(typeof report.words === "string" ? shown(report.words) : "Kept.", false);
+      });
+  }
+
+  byId("share-show").addEventListener("click", () => showShare());
+  byId("share-diff").addEventListener("click", () => diffShare());
+  byId("share-config").addEventListener("click", () => configShare());
+  byId("share-save").addEventListener("click", () => saveShare());
+  byId("share-text").addEventListener("input", () => {
+    byId("share-config").hidden = true;
+  });
+
   // ─── practice (M22-20) ───
   // One stretch of your play from a combat log, from `log practice --json`:
   // the log's segments as a table, and a row's button reads that segment's

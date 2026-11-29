@@ -41,6 +41,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, BinaryIO
 
+import _share_build as _share
 import platformdirs
 import psutil
 import pytest
@@ -541,6 +542,17 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["blizzard", "fetch", "Sandgraal-Rizzen", "--region", "us"],
         ["blizzard", "login"],
         ["blizzard", "logout"],
+        # M22-19: constructed share strings (`_share_build.py`): each kind of
+        # answer, a refusal, a comparison, the Config.wtf one and a save into
+        # the redirected data folder.
+        ["share", "show", _share.elvui({"a": {"b": 1}}, "profile", "Main"), "--notes"],
+        ["share", "show", "!GSE3!+QUJD"],
+        ["share", "show", "!WA:2!abc"],
+        ["share", "show", "not a share string"],
+        ["share", "show", "!E2!@@@@"],
+        ["share", "diff", _share.elvui({"a": 1}), _share.elvui({"a": 2, "b": "x"}), "--notes"],
+        ["share", "diff", _share.grip_cvar({"lodObjectCullSize": 14}, label="Mine"), "--config"],
+        ["share", "save", _share.elvui({"a": 1}, "global", None)],
         ["snap", "diff", "{A}", "{B}"],
         # M16-04: the archive is written outside the install, then read back
         # (the store already holds it, so the import adds nothing).
