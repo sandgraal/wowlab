@@ -16,8 +16,8 @@ The record keeps two parts apart (owner ruling, 2026-11-23):
   the matches you played against them. It decides the **rival team**
   (`is_rival`, `RIVAL_RULE`), and never the nemesis.
 
-Two sources feed it today; each is read by `crewdb` from wowlab's own crew
-database:
+Three sources feed it today; each is read by `crewdb` from wowlab's own
+crew database:
 
 - **A battleground or arena match** (`match`), from the game's scoreboard:
   one fight with every player on the other side, carrying only its team
@@ -26,6 +26,20 @@ database:
 - **An open-world encounter** (`world`), from a combat log `crew scan-log`
   read: one fight with each player who fought you in it, carrying only
   killing blows: yours on them and theirs on you. A trade counts both.
+
+- **A fight the Spy addon recorded** (`spy`, M22-02), from its saved
+  `Encounters` list: one fight with the player Spy named, carrying at most
+  a killing blow. A win Spy counted as your own kill or your pet's is yours
+  on them; a win it credits to your group (a party or raid member's kill:
+  every one in a battleground) or only guesses (a probable win) is
+  neither; a loss is theirs on you, whether Spy read it from the death
+  recap or guessed it from who had you targeted. Spy's own running counts
+  (`wins`, `loses`) are not fights and are never added. `crewdb` leaves out
+  a Spy fight that falls within an open-world encounter a combat log gave
+  with that player, so the same fight is not counted twice; one in the
+  window before a kept match with them on the other side is part of that
+  match, and its killing blow folds into the match's fight, as the
+  battleground kill pairs of M22-15 will.
 
 A further source plugs in as one more list of fights: a reader that turns
 its rows into `Fight`s with a new `Source` value, handed to `records` with
@@ -78,10 +92,14 @@ def is_rival(wins: int, losses: int) -> bool:
 
 # What counts, in words, for the notes that explain a record.
 HOW_COUNTED = (
-    "A fight is a battleground or arena match with them on the other side, or an open-world "
-    "encounter from a combat log in which they fought you. Killing blows between the two of "
-    "you decide a nemesis; the matches your side won or lost against theirs decide a rival "
-    "team, and never a nemesis."
+    "A fight is a battleground or arena match with them on the other side, an open-world "
+    "encounter from a combat log in which they fought you, or a fight the Spy addon recorded "
+    "(one a combat log also kept counts once, and one within a kept match counts in that "
+    "match, its killing blow kept). Killing blows between the two of you decide a nemesis: a fight Spy recorded as your own or your pet's kill counts "
+    "as your killing blow, and one recorded as your death as theirs, though Spy guesses some "
+    "of those from who had you targeted; a kill Spy credits to your group, and a win it only "
+    "guesses, count as neither. Spy's own running counts are shown apart and never added. The "
+    "matches your side won or lost against theirs decide a rival team, and never a nemesis."
 )
 
 # ─── the input ───────────────────────────────────────────────────────────────
@@ -90,7 +108,7 @@ HOW_COUNTED = (
 # The kill pairs of a battleground's combat log (M22-15) are not a new
 # fight: they fold into that match's fight (its `kills` and `deaths`
 # beside its `team`), so a match stays one fight per player.
-Source = Literal["match", "world"]
+Source = Literal["match", "world", "spy"]
 Result = Literal["win", "loss"]
 
 
@@ -100,10 +118,10 @@ class _Model(BaseModel):
 
 class Fight(_Model):
     """One player against you in one source row: the player's stored key,
-    the source (`match` or `world`), the row's id in that source (a match's
-    or an open-world encounter's id in wowlab's crew database), when it
-    started (`at`, seconds since the epoch), the map or zone as the client
-    named it; the personal part, your killing blows on them (`kills`) and
+    the source (`match`, `world` or `spy`), the row's id in that source (a
+    match's, an open-world encounter's or a Spy fight's id in wowlab's crew
+    database), when it started (`at`, seconds since the epoch), the map or
+    zone as the client named it (none for a Spy fight); the personal part, your killing blows on them (`kills`) and
     theirs on you (`deaths`); and the team part, your side's result against
     theirs (`team`: `win`, `loss`, or None when the row has no team result
     or the client gave no winner)."""
@@ -151,7 +169,7 @@ class Record(_Model):
     """One player's record against you, for a player with at least one
     fight (a player with none has no record: None, `null` in JSON): the
     fights, the start of the first and of the latest (`first`, `last`), how many fights
-    each source gave (`sources`, by source name: `match`, `world`), and the
+    each source gave (`sources`, by source name: `match`, `world`, `spy`), and the
     two parts, `personal` and `team`, kept apart."""
 
     fights: int = 0
