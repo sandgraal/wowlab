@@ -611,18 +611,21 @@ def _crew_portrait(p: crewdb.CrewRow, game: bnet.Game | None) -> str | None:
     return pictures.portrait_of(profile.portrait) if profile is not None else None
 
 
-def _linked(rows: Sequence[crewdb.CrewRow], opened: _Opened) -> list[crewdb.CrewRow]:
-    """The rows a report shows, each with its profile links (M21-05) and
-    its portrait from a saved Blizzard profile (M22-10). Built for those
-    rows only, and only for output that shows them: about a third of a
-    millisecond a player, and one folder look-up for the portrait."""
+def _linked(
+    rows: Sequence[crewdb.CrewRow], opened: _Opened, *, links: bool = True
+) -> list[crewdb.CrewRow]:
+    """The rows a report shows, each with its portrait from a saved Blizzard
+    profile (M22-10) and, unless `links` is False (`--no-links`), its
+    profile links (M21-05). Built for those rows only, and only for output
+    that shows them: about a third of a millisecond a player for the links,
+    and one folder look-up for the portrait."""
     version = _crew_version(opened)
     game = bnet.game_for_version(version)
     return [
         r.model_copy(
             update={
-                "links": _crew_profile_links(r, version),
                 "portrait": _crew_portrait(r, game),
+                **({"links": _crew_profile_links(r, version)} if links else {}),
             }
         )
         for r in rows
@@ -1016,7 +1019,7 @@ def crew_list(
         # The text lists no link, so only the JSON pays for building them;
         # the Crew tab's list asks for none (`--no-links`: it shows them only
         # for the player opened, from crew show).
-        players=_linked(shown, opened) if json_out and not no_links else shown,
+        players=_linked(shown, opened, links=not no_links) if json_out else shown,
         unread=_unread(book),
         places=opened.places,
         words=words,

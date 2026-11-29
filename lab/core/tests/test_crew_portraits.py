@@ -101,7 +101,9 @@ def test_constructed_a_saved_address_the_check_refuses_gives_no_portrait(
     assert _rows(env)[KEY_A]["portrait"] is None
 
 
-def test_no_links_means_no_portrait_either(make: Any) -> None:
+def test_the_list_without_links_still_carries_the_portrait(make: Any) -> None:
+    # The Crew tab asks for its list with --no-links; a portrait is not a link.
     env = make(book({KEY_A: player()}))
     _save(KEY_A, [("avatar", AVATAR)])
-    assert _rows(env, "--no-links")[KEY_A]["portrait"] is None
+    row = _rows(env, "--no-links")[KEY_A]
+    assert row["portrait"] == AVATAR and row["links"] == []
