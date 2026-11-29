@@ -6802,7 +6802,7 @@ Each is the smallest thing that does the job; say so and it changes.
 7. `crew forget` clears the game's `WowLab.lua.bak` too (the security
    review's advice: left alone it keeps the record for as long as the
    addon is off).
-8. A note over 200 bytes is refused, not cut.
+8. A note over 2,000 bytes is refused, not cut (200 before the 2026-11-20 amendment above).
 9. **The owner said yes on 2026-11-19: build it, on the command line only
    (`wowlab ui` does not offer it).** As it was put to the owner: `wowlab snap rm`
    (M19-09). ADR-0036's term 5 speaks of the player removing snapshots and

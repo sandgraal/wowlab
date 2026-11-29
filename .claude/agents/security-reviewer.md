@@ -51,7 +51,7 @@ does not need. Assume the code is honest and check anyway.
   the game-data source (ADR-0022) and sends nothing read from an install
   beyond a build string; `lookup --fetch` downloads through it. `bnet`
   (M22-11, ADR-0040) talks only to Blizzard's API and sign-in hosts, only
-  when the player runs a `blizzard` command or presses its button with their
+  when the player runs `blizzard fetch` or presses the page's Fetch button with their
   own API client, and sends the region, the game and one character's first
   and second name; the client secret goes only to the sign-in host and is
   never logged. Responses are treated as data: no path from a response
