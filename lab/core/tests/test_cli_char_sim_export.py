@@ -9,6 +9,8 @@ test). The expected stdout is the recorded export of `test_simexport.py`,
 **[verify]** until the owner imports it into WoWSims (M21-O2). Nothing is
 fetched (the cache is the only source of the table, and a test that would
 reach the network fails), and nothing reads or writes a real install.
+`--link` (M22-17) prints the same export as WoWSims' share link; what the
+link holds is graded in `test_simlink.py`, and nothing opens it here.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ import platformdirs
 import pytest
 from typer.testing import CliRunner
 
-from wowlab_core import cli, gamedata, install, simexport
+from wowlab_core import cli, gamedata, install, links, simexport
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 LAUNCH = FIXTURES / "macos-70888"
@@ -247,3 +249,61 @@ def test_the_help_names_the_json_model_behind_the_form_feed() -> None:
     assert done.exit_code == 0
     assert "WoWSims" in done.stdout and "CharSimExportReport" not in done.stdout
     assert "JSON: CharSimExportReport." in (cli.char_sim_export.__doc__ or "")
+
+
+# ─── --link: the same export as WoWSims' share link (M22-17) ─────────────────
+
+LINK_PAGE = "https://www.wowsims.com/forever/warlock/dps/?i=gt#"
+
+
+def test_link_prints_the_address_alone_constructed(launch: Path, cached: Path) -> None:
+    before = _tree(launch)
+    done = run("--link")
+    assert done.exit_code == 0, done.output
+    [address] = done.stdout.splitlines()
+    assert address.startswith(LINK_PAGE) and done.stdout == address + "\n"
+    assert EXPECTED.strip() not in done.stdout
+    err = done.stderr.splitlines()
+    assert any(line.startswith("Not in the link: race: ") for line in err)
+    assert any(line.startswith("Not in the link: level: ") for line in err)
+    assert err[-1].endswith("notes: --notes shows them")
+    assert _tree(launch) == before
+
+
+def test_json_carries_the_link_beside_the_export_constructed(launch: Path, cached: Path) -> None:
+    report = cli.CharSimExportReport.model_validate_json(run("--json").stdout)
+    link = run("--link").stdout.strip()
+    assert report.link.url == link
+    assert (report.link.page, report.link.page_name) == ("warlock/dps", "Warlock")
+    assert [x.what for x in report.link.left_out] == ["race", "level"]
+    assert report.link.note in report.notes and report.sim.note in report.notes
+    # The link carries the export's own talents and gear (test_simlink.py
+    # reads the message back field by field).
+    assert report.sim.export["talents"] == "022"
+
+
+def test_the_default_output_is_unchanged_and_names_link_in_the_notes(
+    launch: Path, cached: Path
+) -> None:
+    done = run("--notes")
+    assert done.exit_code == 0, done.output
+    assert done.stdout == EXPECTED
+    assert "--link prints the address that opens it in WoWSims instead." in done.stderr
+    assert "Open in WoWSims opens the sim's Warlock page" in done.stderr
+
+
+def test_link_with_out_is_refused_before_reading_constructed(launch: Path, user_data: Path) -> None:
+    done = run("--link", "--out", "x.json")
+    assert done.exit_code == 2
+    assert "give one" in done.stderr
+    assert not (user_data / "sim-exports").exists()
+
+
+def test_link_with_no_link_exits_1_and_says_why_constructed(
+    launch: Path, cached: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(links, "room_of", lambda _version: None)
+    done = run("--link")
+    assert done.exit_code == 1
+    assert "no WoWSims link: WoWSims has no sim wowlab knows for this game version" in done.stderr
+    assert done.stdout == ""
