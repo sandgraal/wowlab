@@ -212,7 +212,7 @@ def page_of(klass: str, talents: str | None, fmt: simexport.SimFormat) -> tuple[
             picked = "the class's one page"
     else:
         spec = pages.default
-        picked = "the class's first page, as the record has no talent points to choose by"
+        picked = "the record has no talent points to choose a page by"
         if len(set(pages.trees)) == 1:
             picked = "the class's one page"
     name = klass.capitalize()

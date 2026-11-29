@@ -132,9 +132,9 @@ def test_a_click_draws_the_reports_address_and_note(
     out = _drive(tmp_path / "node", scenario)
     before, clicked = _steps(out)
     # Before the click: no link and no run of sim-export.
-    assert before["openHidden"] is True and before["hrefAttr"] is None
+    assert before["openHidden"] is True and before["href"] is None
     assert clicked["openHidden"] is False
-    assert clicked["href"] == link["url"] and clicked["hrefAttr"] == link["url"]
+    assert clicked["href"] == link["url"]
     assert (
         clicked["openTitle"] == "Opens WoWSims in a new tab with this character's gear and talents"
     )
@@ -150,6 +150,7 @@ def test_no_link_shows_the_reason_constructed(server: Any, both: Path, tmp_path:
 
     [_, clicked] = _steps(_drive(tmp_path / "node", _with_link(server, change)))
     assert clicked["openHidden"] is True and clicked["hrefAttr"] is None
+    assert clicked["href"] is None
     assert clicked["openNote"] == (
         "No Open in WoWSims link: the export names no class the sim has<b>x</b>."
     )
@@ -179,6 +180,7 @@ def test_a_hostile_address_gets_no_href_constructed(
     out = _drive(tmp_path / "node", _with_link(server, change))
     [_, clicked] = _steps(out)
     assert clicked["openHidden"] is True and clicked["hrefAttr"] is None
+    assert clicked["href"] is None
     assert clicked["openNote"] == (
         "The WoWSims address in the report is not one this page links to, so no link is shown."
     )
@@ -195,4 +197,5 @@ def test_a_link_of_another_shape_draws_nothing_constructed(
 
         [_, clicked] = _steps(_drive(tmp_path / "node", _with_link(server, change)))
         assert clicked["openHidden"] is True and clicked["hrefAttr"] is None
+        assert clicked["href"] is None
         assert clicked["openNote"] == ""
