@@ -134,7 +134,14 @@ _DAILY = re.compile(r"\.daily-([0-9]{4}-[0-9]{2}-[0-9]{2})\Z")
 _BEFORE_SCHEMA = re.compile(r"\.before-schema-[0-9]+\Z")
 # The labels the crew write commands give their write-gate changes:
 # "crew forget (3 players)", "crew rate (1 player)", "crew note (1 player)".
-_CREW_WRITE = re.compile(r"crew (forget|rate|note) \([0-9]+ players?\)\Z")
+# Also `crew send` with its count (M22-04), which writes only the
+# records for the game's tooltip beside the book and leaves the book as it is.
+_CREW_WRITE = re.compile(r"crew (forget|rate|note|send) \([0-9]+ players?\)\Z")
+# The label of `crew send` alone: its undo takes out only the records it
+# wrote beside the book, so that undo leaves the book as the last sync saw
+# it, when nothing changed the file between the send and the undo (guard's
+# undo does not check that: `_wrote_book` compares the hashes).
+_CREW_SEND = re.compile(r"crew send \([0-9]+ players?\)\Z")
 
 # ─── SQL: constant strings only ──────────────────────────────────────────────
 
@@ -1542,7 +1549,7 @@ def _bytes_of(text: str) -> int | None:
         return None
 
 
-def _key_ok(key: str) -> bool:
+def key_ok(key: str) -> bool:
     """`Name-Realm`: a `-` with text after it (§20.1: a key ending in `-` is
     never written), within `KEY_MAX_BYTES`. The key is otherwise opaque and
     kept as stored (§20.2)."""
@@ -1644,7 +1651,7 @@ def _pvp_problem(pvp: crewbook.CrewPvp | None) -> str | None:
 def _entry_problem(p: crewbook.CrewPlayer, pvp: crewbook.CrewPvp | None = None) -> str | None:
     """Why one player's entry is outside what a sync takes, in wowlab's
     words (as the reader gives its reasons), never quoting the entry."""
-    if not _key_ok(p.key):
+    if not key_ok(p.key):
         return (
             f"the key is not Name-Realm within {KEY_MAX_BYTES} bytes of text, so it is not synced"
         )
@@ -1737,7 +1744,7 @@ def _match_problem(m: crewbook.CrewMatch) -> str | None:
     if len(m.team) > MATCH_SIDE_MAX or len(m.foes) > MATCH_SIDE_MAX:
         return f"a side of it lists more than {MATCH_SIDE_MAX} names, so it is not synced"
     keys = [*m.team, *m.foes]
-    if not all(_key_ok(k) for k in keys):
+    if not all(key_ok(k) for k in keys):
         return (
             f"a name in it is not Name-Realm within {KEY_MAX_BYTES} bytes of text, so it is "
             "not synced"
@@ -1816,9 +1823,18 @@ def _same_folder(a: str, b: str) -> bool:
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
-def _wrote_book(record: guard.HistoryRecord, target: Target) -> bool:
+def _wrote_book(
+    record: guard.HistoryRecord,
+    target: Target,
+    by_id: Mapping[str, guard.HistoryRecord] | None = None,
+) -> bool:
     """Whether a journal record changed this account's `WowLab.lua` and is
-    not a crew write command's own (an undo counts whatever it undoes)."""
+    not a crew write command's own. An undo counts whatever it undoes, but
+    the undo of a `crew send` that found the file exactly as the send left
+    it (its `before` for the file is the send's `after`): that undo only
+    takes out the records the send wrote beside the book. An undo of a send
+    after the game saved over it (a rating set in game, say) puts the older
+    book back, and counts. `by_id` maps each record's id to the record."""
     if record.rolled_back:
         return False
     if record.undoes is None and _CREW_WRITE.fullmatch(record.label):
@@ -1826,6 +1842,12 @@ def _wrote_book(record: guard.HistoryRecord, target: Target) -> bool:
     if not _same_folder(record.flavor_path, target.flavor_path):
         return False
     want = target.file.replace("\\", "/").casefold()
+    undone = (by_id or {}).get(record.undoes) if record.undoes is not None else None
+    if undone is not None and _CREW_SEND.fullmatch(undone.label):
+        sent = {c.after for c in undone.paths if c.path.replace("\\", "/").casefold() == want}
+        found = {c.before for c in record.paths if c.path.replace("\\", "/").casefold() == want}
+        if found and found == sent:
+            return False
     return any(
         c.path.replace("\\", "/").casefold() == want and c.before != c.after for c in record.paths
     )
@@ -1848,7 +1870,8 @@ def _journal(
         if since not in ids:
             return ["journal_record_gone"], newest
         later = records[ids.index(since) + 1 :]
-    if any(_wrote_book(r, target) for r in later):
+    by_id = {r.id: r for r in records}
+    if any(_wrote_book(r, target, by_id) for r in later):
         return ["put_back"], newest
     return [], newest
 
@@ -3649,7 +3672,7 @@ def _world_players(e: worldpvp.WorldEncounter) -> tuple[list[worldpvp.WorldPlaye
     left_out = e.players_left_out
     sides = {"foe": 0, "ally": 0}
     for p in e.players:
-        if not _key_ok(p.key):
+        if not key_ok(p.key):
             left_out += 1
             continue
         held = by_key.get(p.key)
