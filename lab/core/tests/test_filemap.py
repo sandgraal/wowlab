@@ -221,6 +221,29 @@ def test_entries_expose_the_edit_column() -> None:
         fm.entry("no-such-entry")
 
 
+@pytest.mark.parametrize(
+    "entry_id", ["client-savedvariables", "account-savedvariables", "character-savedvariables"]
+)
+def test_a_savedvariables_row_names_the_curseforge_sync(entry_id: str) -> None:
+    """M22-26: the CurseForge app's SavedVariables sync (on in M22-25's
+    capture) is a possible writer of `WTF/Account/**/SavedVariables/*.lua`.
+    The row says so to a player, in *Written by* and the Edit cell, is still
+    gated, and its notes keep what it writes and when unconfirmed."""
+    entry = load().entry(entry_id)
+    assert entry.gated
+    assert entry.edit == "gate (CurseForge sync may restore)"
+    assert entry.written_by.endswith(
+        "; the CurseForge app may also write it, if its addon sync is on"
+    )
+    assert "CurseForge" in entry.notes and "**[verify]**" in entry.notes
+    row = next(
+        line
+        for line in render_section("flavor").splitlines()
+        if line.startswith(f"| {entry.doc_path} |")
+    )
+    assert "CurseForge sync may restore" in row
+
+
 # ─── player text and spec notes (M16-17) ─────────────────────────────────────
 
 # The spec's documents: every top-level doc but INSTALL.md, which is written

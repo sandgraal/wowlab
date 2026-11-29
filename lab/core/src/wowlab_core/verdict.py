@@ -3,7 +3,8 @@ it back, and the words `explain` and `tree --explain` print (M13-21,
 `docs/LAB_PLAN.md` §15.6).
 
 The level comes from the file map's Edit cell, and the mapping is fixed:
-`gate` and `gate (…)` are `gate`; `no` is `no`; `—`, a folder row, is
+`gate` and `gate (…)` are `gate` (`gate (server may replace)` and, since
+M22-26, `gate (CurseForge sync may restore)` add their own words); `no` is `no`; `—`, a folder row, is
 `folder`; `n/a` is `not_applicable`. `unclassified` means only that the file
 map has no row for the path. An Edit cell outside that set is an error, so a
 new cell in `filemap.toml` fails the test that maps every cell.
@@ -47,6 +48,11 @@ _GATE = "gate"
 _GATE_WORDS = "yes, through wowlab's write gate only, with the client closed"
 _SERVER_MAY_REPLACE = "(server may replace)"
 _SERVER_WORDS = "; the server may replace it at login (sync settings: wowlab doctor)"
+# M22-26: an addon's saved data, which the CurseForge app's SavedVariables
+# sync may write back from its own copy (`docs/LAB_FILE_MAP.md`, the
+# SavedVariables rows; what it writes and when is unconfirmed).
+_SYNC_MAY_RESTORE = "(CurseForge sync may restore)"
+_SYNC_WORDS = "; if the CurseForge app's addon sync is on, it may write its own copy over this file"
 _UNCLASSIFIED_WORDS = "no file-map row; wowlab does not know what this file is"
 _UNCLASSIFIED_FOLDER_WORDS = "no file-map row; wowlab does not know what this folder is"
 # The same words as `layout`'s reason for such a path (M13-29).
@@ -300,6 +306,8 @@ def _edit_words(edit: str, level: Level, tier: str, *, restorable: bool, folder:
         rest = edit[len(_GATE) :].strip()
         if rest == _SERVER_MAY_REPLACE:
             words = _GATE_WORDS + _SERVER_WORDS
+        elif rest == _SYNC_MAY_RESTORE:
+            words = _GATE_WORDS + _SYNC_WORDS
         else:
             words = _GATE_WORDS + (f" {rest}" if rest else "")
     elif level == "no":
@@ -368,6 +376,7 @@ def verdict_of(
     if link:
         tier = entry.tier if entry is not None else ""
         server = entry is not None and entry.edit == f"{_GATE} {_SERVER_MAY_REPLACE}"
+        synced = entry is not None and entry.edit == f"{_GATE} {_SYNC_MAY_RESTORE}"
         return Verdict(
             level="unclassified" if entry is None else edit_level(entry.edit),
             restorable=None,
@@ -375,6 +384,7 @@ def verdict_of(
             words=("no file-map row; " if entry is None else "")
             + _LINK_WORDS
             + (_SERVER_WORDS if server else "")
+            + (_SYNC_WORDS if synced else "")
             + (_TIER_B_WORDS if tier == "B" else ""),
             link=True,
         )

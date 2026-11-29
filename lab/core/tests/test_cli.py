@@ -1810,6 +1810,27 @@ def test_explain_words_for_edit_and_tier(root: Path) -> None:
     assert "edit:         —; a folder, see the files in it" in folder
 
 
+def test_explain_names_the_curseforge_sync_on_a_savedvariables_file(root: Path) -> None:
+    """M22-26: an addon's SavedVariables file names the CurseForge app as a
+    possible writer, in who writes it and in whether wowlab may edit it, in
+    the text and in the `--json` the Explorer shows."""
+    out = ok("explain", SYNDICATOR).stdout
+    assert (
+        "written by:   The game, on logout or `/reload`; the CurseForge app may also write it, "
+        "if its addon sync is on"
+    ) in out
+    assert (
+        "edit:         yes, through wowlab's write gate only, with the client closed; if the "
+        "CurseForge app's addon sync is on, it may write its own copy over this file"
+    ) in out
+    report = _json(cli.ExplainReport, "explain", SYNDICATOR)
+    assert report.verdict.words.endswith("it may write its own copy over this file")
+    assert report.plain is not None
+    assert "CurseForge app may also write it" in report.plain.written_by
+    # The backup next to it is Edit `no` and says nothing of the sync.
+    assert "CurseForge" not in ok("explain", BAK).stdout
+
+
 def test_explain_prints_tier_and_reader_only_when_verbose(root: Path) -> None:
     """M16-17: by default `explain` answers what the file is, who writes it
     and whether wowlab may edit it, and names its file-map row; the tier,
