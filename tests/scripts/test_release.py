@@ -89,6 +89,20 @@ INSTALL_V030 = (
     f"wowlab-0.3.0-py3-none-any.whl#sha256={WHEEL_V030_SHA256}"
 )
 
+# The SHA-256 of the v0.4.0 wheel as published: the wheel's line in the
+# release's own SHA256SUMS, downloaded on 2026-11-29. It is also the hash in
+# the release notes' install line, which the release workflow wrote, and
+# PyPI's sha256 for the same file.
+WHEEL_V040_SHA256 = "d0a892531aa7f1d5fe275da2df2219f530ec0641c98ab5cc224e86d1da929ba0"
+
+# The line the README gives for v0.4.0, copied byte for byte from the
+# published release notes: what `install_line` prints for 0.4.0.
+INSTALL_V040 = (
+    "uv tool install --python 3.12 "
+    "https://github.com/sandgraal/wowlab/releases/download/v0.4.0/"
+    f"wowlab-0.4.0-py3-none-any.whl#sha256={WHEEL_V040_SHA256}"
+)
+
 
 # ─── the workflow ─────────────────────────────────────────────────────────────
 
