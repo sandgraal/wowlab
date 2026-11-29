@@ -714,9 +714,16 @@ def test_a_spy_fight_in_a_kept_match_counts_in_that_match_constructed(make: Any)
     assert rows[SPY_B]["spy"]["fights_in_matches"] == 0
     lines = _show(env, SPY_A)["lines"]
     assert (
-        "  Fights Spy recorded: 3; 2 of them within battleground or arena matches wowlab "
-        "keeps, counted in those matches" in lines
+        "  Fights Spy recorded: 3; 2 of them in the hour before a kept match against them "
+        "ended, counted in that match (taken as part of it, a guess wowlab has not checked yet)"
+        in lines
     )
+    noted = " ".join(env.run("crew", "list", "--notes").stdout.split())
+    assert (
+        "A fight Spy recorded within, or in the hour before the end of, a battleground or arena "
+        "match wowlab keeps against that player counts in that match" in noted
+    )
+    assert noted.count("not yet confirmed") == 1
 
 
 def test_a_spy_death_in_three_matches_makes_a_nemesis_constructed(make: Any) -> None:

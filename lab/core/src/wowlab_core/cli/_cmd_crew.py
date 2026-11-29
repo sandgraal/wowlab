@@ -108,8 +108,9 @@ _CREW_NOTES = [
     "seen them again. wowlab reads Spy's files and never changes them.",
     "How wowlab reads Spy's kill-on-sight list, counts and fights has not yet been checked "
     "against a real Spy file. Some of the losses Spy records are guesses from who had you "
-    "targeted. A fight Spy recorded within a battleground or arena match wowlab keeps counts "
-    "in that match, its killing blow kept.",
+    "targeted. A fight Spy recorded within, or in the hour before the end of, a battleground "
+    "or arena match wowlab keeps against that player counts in that match, its killing blow "
+    "kept; that a battleground is over within the hour is a guess wowlab has not checked yet.",
 ]
 _MATCH_NOTE = (
     "A match is kept only when you stayed in it until the scoreboard showed its end. With you "
@@ -1142,8 +1143,9 @@ def _crew_spy_lines(seen: crewdb.CrewSpy | None, shared: set[str] | None = None)
             else ""
         )
         in_matches = (
-            f"; {seen.fights_in_matches} of them within battleground or arena matches wowlab "
-            "keeps, counted in those matches"
+            f"; {seen.fights_in_matches} of them in the hour before a kept match against them "
+            "ended, counted in that match (taken as part of it, a guess wowlab has not checked "
+            "yet)"
             if seen.fights_in_matches
             else ""
         )
