@@ -34,7 +34,9 @@ both = page_tab.both
 home = page_tab.home
 server = page_tab.server
 _TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
-PAGE = "https://www.wowsims.com/forever/warlock/dps/?i=gt#"
+# No game table is cached in the server's data folder, so the export has no
+# talents and the link carries the gear only (`?i=g`): the page keeps its own.
+PAGE = "https://www.wowsims.com/forever/warlock/dps/?i=g#"
 
 _VIEW = r"""
 ctx.URL = URL;
@@ -128,7 +130,8 @@ def test_a_click_draws_the_reports_address_and_note(
     scenario = _with_link(server)
     report = sim_tab._report(scenario)
     link = report["link"]
-    assert link["url"].startswith(PAGE)
+    assert link["url"].startswith(PAGE) and link["carries"] == ["gear"]
+    assert "talents" in [x["what"] for x in link["left_out"]]
     out = _drive(tmp_path / "node", scenario)
     before, clicked = _steps(out)
     # Before the click: no link and no run of sim-export.
