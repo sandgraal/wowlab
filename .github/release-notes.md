@@ -134,6 +134,18 @@ Scripts that read `wowlab … --json` depend on the models behind it. Each relea
 
 - New: `PracticeReport` (`log practice --json`): one combat log's segments, or one segment's summary for a practice session: `file`, `logs`, `gap`, `segments`, `segments_left_out`, `summary`, `timings`, `timing_build`, `fetch` and `notes`.
 - New: `CrewSendReport` (`crew send --json`): the records written, or that would be written, into one game account's `WowLab.lua` for the line the lab-addon adds to a player's tooltip in game: `flavor_folder`, `account`, `file`, `day` (the day the table says it was written), `players`, `nemeses`, `rivals`, `kos`, `left_out` (past `limit`, and Spy keys that are not a player name as the crew book keeps one, counted alone in `spy_keys_left_out`), `addon` (`declared` or `unknown` whether the installed WowLab addon keeps the table, with `addon_detail`), `before` (the table the file held: `schema_number`, `day`, `players`; null when none), `book_state`, `spy_unreadable`, `changed`, `written`, `transaction`, the pin `--expect` takes (`target_sha256` and `written_sha256`), `sync` (the crew database's sync run first) and `notes`.
+- `CrewReport` (`crew list --json`) and `CrewShowReport` (`crew show --json`) carry what the Spy addon saved, taken into wowlab's crew database while the crew book is on:
+  - `spy_sync`: what taking Spy's saved data did. It holds `state` (`synced`, `unchanged`, `none`, `skipped` or `elsewhere`), `words`, `database`, `characters`, `files_unread`, and the counts `sightings_added`, `sightings_updated`, `fights_added`, `players_added`, `marks_changed`, `left_out` and `players_left_out`. It is null when it did not run.
+  - Each player gains `spy`, null for a player Spy never saw:
+    - `source` (always `spy`);
+    - the latest sighting: `last_seen`, `seen_by`, `zone`, `sub_zone`, `map_id`, `map_x`, `map_y`, `level`, `level_guessed`, `class_token`, `race`, `faction`, `guild`, `is_enemy`;
+    - `sightings`, `kos`, `kos_added`, `wins`, `losses`, `in_spy`;
+    - `fights`, `losses_guessed` and `fights_in_matches`.
+  - Each player also gains `never_in_game_list`.
+  - `names_from` may be `spy`, a record's `sources` may hold `spy`, and `fights[].source` may be `spy`. A match's fight may now carry `kills` and `deaths`, from the Spy fights within it.
+  - `CrewReport` gains the filter `spy`, and its `sort` may be `spy`.
+- `CrewSyncReport` (`crew sync --json`) gains `spy`, shaped as `spy_sync` above.
+- `CrewEditReport` (`crew forget --json`) gains `spy_keeps`: the players forgotten whom the Spy addon's own saved data still holds.
 
 **Since v0.3.0**, every change adds something; nothing was removed or renamed:
 
