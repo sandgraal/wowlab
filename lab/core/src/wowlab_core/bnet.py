@@ -107,11 +107,13 @@ __all__ = [
     "load_games",
     "load_profile",
     "parse_name",
+    "profile_key",
     "profiles_dir",
     "read_credentials",
     "render_url",
     "save_credentials",
     "save_profile",
+    "saved_profile_keys",
     "urllib_send",
 ]
 
@@ -1111,6 +1113,23 @@ _RECORD_NAME = re.compile(r"\A(\d{8}T\d{12}Z)-[0-9a-f]{8}\.json\Z")
 def _key(game: str, region: str, name: Name) -> str:
     text = "\0".join((game, region, name.first.lower(), (name.second or "").lower()))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
+def profile_key(game: str, region: str, name: Name) -> str:
+    """The name of the folder under `profiles_dir()` a character's saved
+    fetches are kept in."""
+    return _key(game, region, name)
+
+
+def saved_profile_keys() -> frozenset[str]:
+    """The folder names under `profiles_dir()`, one per character with a
+    saved fetch (`profile_key`), read once so a long list (the crew book's,
+    M22-10) asks the file system one question, not one per player. Empty
+    when there is no such folder or it cannot be read."""
+    try:
+        return frozenset(p.name for p in profiles_dir().iterdir() if p.is_dir())
+    except OSError:
+        return frozenset()
 
 
 def _character_dir(game: str, region: str, name: Name) -> Path:

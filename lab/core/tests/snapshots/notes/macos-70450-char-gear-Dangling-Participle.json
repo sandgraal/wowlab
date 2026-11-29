@@ -282,6 +282,8 @@
   "region": null,
   "region_absent": "the portal setting in WTF/Config.wtf is \"test\", not one of us, eu, kr, tw, cn",
   "saved_links": [],
+  "item_icons": [],
+  "icons_absent": "the item icon tables are not downloaded for this game version; the Twink panel of wowlab ui downloads them, or run wowlab db2 fetch <table> --build 1.60.1.69913 for each of \"Item\", \"ItemModifiedAppearance\", \"ItemAppearance\" and \"ManifestInterfaceData\"",
   "talents": {
     "link": {
       "link": "talents",
