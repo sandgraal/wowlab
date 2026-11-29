@@ -6665,9 +6665,12 @@ match, and your own rating and note. It keeps them in WowLab.lua
 (and probably the game's backup of it, WowLab.lua.bak) in this game
 account's SavedVariables folder, in wowlab's snapshots of it, and in
 wowlab's own crew database on this computer, which keeps them after the
-game's list drops them. Nothing is sent anywhere. The book knows names, not people: a player who renames or
-moves realm appears as a new entry, and someone else may later take a name
-you rated."
+game's list drops them. While the book is on, that database also keeps
+what the Spy addon saved for your characters: each player Spy saw, when
+and where, its kill-on-sight list, its counts and its list of fights.
+Nothing is sent anywhere. The book knows names, not people: a player who
+renames or moves realm appears as a new entry, and someone else may later
+take a name you rated."
 
 (Changed 2026-11-19, owner decision: your own side in a battleground or
 arena counts (from 2026-11-20 both teams do, below); and whether the game's backup holds the book
@@ -6681,6 +6684,10 @@ README's, identical.)
 
 (Changed 2026-11-20, M20-11, by the owner's decision of that date: the
 sentence names both teams and what the game shows of each player.)
+
+(Changed 2026-11-24, M22-02 fix round 1: the sentence names what the
+crew database keeps of the Spy addon's saved data, which it takes only
+while the book is on.)
 
 `sv dump`, `snap diff`, the plans of `undo`, `snap restore` and `sv
 merge`, `--json` output and `wowlab ui` showing these records locally is
@@ -7774,6 +7781,114 @@ in the table, "a place the game's map table does not hold", never a match
 (`MatchRecap.unknown_map`). Not yet confirmed: a
 battleground's and a raid's zone line (no log enters one); `InstanceType`
 4; whether map 2996 can be entered.
+
+*As built (2026-11-24, M22-02; with the amendment of 2026-11-24 on Spy-only
+rows).* **What a sync takes from Spy.** `crew sync`, and `crew list` and
+`crew show`, which sync first, read every character's `Spy.lua` of the
+book's game account through `spy.survey` (read-only, L1; Spy's files are
+never written) and take it into the database with `crewdb.sync_spy`, after
+the book's own sync and only while the book is `on` (ADR-0039: nothing is
+recorded before the book is turned on; fix round 1: turning it off stops
+the taking too). One
+transaction under the write lock, after today's copy; a sync that would
+change nothing writes nothing (state `unchanged`), so a re-sync is
+idempotent; with no character's Spy data, nothing is read or made (`none`).
+**Store:** schema 8, after the `.before-schema-7` copy, three tables, each
+keyed by the player and the character whose file it came from (`seen_by`,
+`<digits or realm folder>/<character folder>`): `spy_sightings` (one row
+per Spy `time` a sync saw: zone, subzone, map id and position, level and
+whether Spy guessed it, class, race, faction, guild, `isEnemy`; a new time
+adds a row, the same time with other values updates it), `spy_players`
+(whether the character's list holds them now, the kill-on-sight mark from
+`KOSData` with its time, and Spy's `wins` and `loses`, added up across
+syncs beside the value last shown, as the book's counters are, never
+lowered; a player a read character's list no longer holds is marked off it
+and off its kill-on-sight list, its counts kept), and `spy_fights` (one row
+per `Encounters` entry, told apart by character, time, player and result).
+**Key:** the row's `name`, else its table key, in the `<First>-<Second>`
+form on Forever; a key with no `-` followed by text, text over 256 bytes, a level over 1,000, a time out of range, a
+count over 10,000,000, or a fight with no name, time or known result is
+left out and counted (`left_out`), and a player past `MAX_PLAYERS` is left
+out with all Spy saw of them. **A Spy-only player** gets a players row
+(never in the game's list, no group, no match), named by Spy's key
+(`names_from` `spy`, after `game`, `log` and `borrowed`; on a second-name
+flavor its two parts are the first and second name) and placed in the
+book's recorded region (`region_from` `book`), else the settings'. No query
+that removes or hides a player "held by nothing else" removes or hides one
+Spy saw (`recheck_world`, the set-aside rule, `doctor`'s counts). **The
+record:** Spy's fights are a third source, `spy`: a win Spy counted as your
+own kill or your pet's (`SPY_KILL_HOWS`) is your killing blow; a win it
+credits to your group (a party or raid member's kill, every one in a
+battleground, `Forever.lua`) or only guesses (probable) is a fight with no
+killing blow; a loss is theirs, from the death recap or guessed from who
+had you targeted. A Spy fight within 60 s (`SPY_SAME_FIGHT_SECONDS`) of an
+open-world encounter a combat log kept with that player as a foe is that
+encounter and is not counted again; one in the hour (`SPY_MATCH_SECONDS`)
+before a kept match with that player on the other side is part of that
+match (Spy runs in battlegrounds by default, `Spy.lua`): its killing blow
+folds into the match's fight (fix round 2).
+Spy's `wins` and `loses` are shown as Spy's own counts and are not added to
+the record (they count the same fights as `Encounters`, with no time to
+tell them apart). **Reading:** each row carries `spy` (`CrewSpy`, `source`
+`spy`): the latest sighting and its place, how many sightings are kept,
+the kill-on-sight mark, Spy's counts, and whether Spy's list still holds
+them. `crew list --spy` (the view's own order is `--sort spy`, latest seen
+first); the row's "seen by Spy DATE in PLACE" and "kill on sight in Spy";
+`crew show`'s Spy lines; `--json` gains `spy_sync` (list, show) and `spy`
+(sync). **Forget:** `crew forget` deletes the key's rows in all three
+tables of the database and every copy and, when Spy's own files still hold
+the player, says that the next sync takes them again unless they are
+removed in Spy (`spy_keeps` in `--json`). **UI:** the Crew tab's Matches
+box gains "Seen by Spy", the Order box "Latest seen by Spy first", the
+table a "Last seen by Spy" column and a "Kill on sight" badge. Not yet
+confirmed: Spy's `wins`, `loses`, `kos`, `reason` and `Encounters` (none
+in the capture), read as Spy's code writes them.
+
+*Fix round 1 (2026-11-24, M22-02 code and domain review; supersedes the
+note above where they differ).* **When:** only while the book is `on`;
+`crew sync` says when an off book took nothing from Spy. **Cost:** the
+`meta` row `spy_files` keeps each Spy file's path, size and change time at
+the last sync; `crew list` and `crew show` skip reading Spy's files when
+they are the same (a 10,000-row file had made each list 2.9 s), `crew
+sync` by hand always reads them, and a forget deletes the row so the next
+sync reads Spy again. **Battlegrounds:** a match's own `at` is when its
+end was read and it keeps no start, so the window is a bound: an
+open-world Spy fight with the same player in the hour before a match
+against them goes with that match too (fix round 2: folded, not left out). Only the player and the time are compared,
+never a map id. **Who Spy saw:** a player any of the three tables names
+(its fights list alone included) is one Spy saw: `names_from` `spy`, the
+book's region, `CrewRow.spy` with no sighting, listed by `--spy`.
+`CrewSpy` gains `fights` and `losses_guessed` (the losses Spy guessed from
+targeting, said in `crew show`); `CrewRow` gains `never_in_game_list`,
+and `crew show` says "never in the game's list" for a row only a combat
+log or Spy named. **Words:** the list row and the Crew tab give the date
+and, apart, where you were when Spy last placed them; `crew show` labels
+the map position as Spy's last outdoor placement (inside a dungeon Spy
+names the dungeon but keeps the old position), says how sightings are
+kept, gives Spy's counts as added up across syncs and characters, marks a
+guessed level, says when the character's Spy takes rows other Spy users
+share (`UseData`: the time and place may be another user's), and adds one
+line, when a kill-on-sight mark, count or fight is shown, that these are
+read as Spy's code writes them. The term-2 sentence (§20.5) names what
+the database keeps of Spy's data.
+
+*Fix round 2 (2026-11-29, M22-02 code and domain re-review; supersedes the
+notes above where they differ).* **A Spy fight within a kept match** (in
+the `SPY_MATCH_SECONDS` before its `at`, or 60 s after, against a player
+on its other side; the nearest such match) is not a fight of its own and
+is no longer left out: its killing blow, yours or theirs, folds into that
+match's fight (`kills`, `deaths`), so the match stays one fight with its
+team result and the killing blow counts toward Nemesis. When M22-15
+lands, the combat log's kill pairs of a match replace the Spy fights
+folded into it (`crewdb._spy_split`), so none is counted twice. `CrewSpy`
+gains `fights_in_matches`, and `crew show` says how many of the Spy fights
+count in matches. The hour is a bound on a battleground's length: that a
+Forever battleground ends within it is **[verify]**. **Caveat words:** "how
+wowlab reads Spy's kill-on-sight list, counts and fights has not yet been
+checked against a real Spy file", in the notes and on `crew show`'s line.
+**Stamps:** `spy_files` is kept only after a sync in which every Spy file
+was read, so a file that could not be read once is read again by the next
+`crew list`.
 
 ### 21.4 The terms of ADR-0036, for the new store
 
