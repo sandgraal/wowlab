@@ -1029,6 +1029,10 @@ def test_content_disposition_filename_may_be_a_token_or_a_quoted_string(
             f'attachment; name="x; filename={NAME}"', id="constructed-inside-another-quoted-value"
         ),
         pytest.param(
+            f'attachment; name="x; filename={NAME};"',
+            id="constructed-inside-another-quoted-value-before-semicolon",
+        ),
+        pytest.param(
             f'attachment; filename="{NAME}; x"', id="constructed-quoted-embedded-semicolon"
         ),
         pytest.param(f"attachment; filename ={NAME}", id="constructed-space-before-equals"),

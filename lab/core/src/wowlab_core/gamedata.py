@@ -128,8 +128,9 @@ DOWNLOAD_DEADLINE_SECONDS = 1800.0
 
 _TABLE_NAME = re.compile(r"[A-Za-z0-9_]+")
 _BUILD_STRING = re.compile(r"[0-9]+(\.[0-9]+){3}")
-# Content-Disposition, read as RFC 6266 parameters: a disposition type, then
-# `; name=value` pairs whose value is a token or a quoted string. wago sent the
+# Content-Disposition, read by a strict reading of RFC 6266 (no whitespace
+# around `=`): a disposition type, then `; name=value` pairs whose value is a
+# token or a quoted string. wago sent the
 # filename quoted (recorded 2026-09-21) and since 2026-11-29 sends it as a bare
 # token (`attachment; filename=<Table>.<build>.csv`); both are accepted. The
 # whole header is tokenised, so a `filename=` inside another parameter's quoted
