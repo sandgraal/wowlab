@@ -59,13 +59,13 @@ Added 2026-11-30 (M23-10, ADR-0041). The page can wear the current character's f
 
 - `faction-accent` is the header's bottom rule. It passes 4.5:1 on its ground and on a scrim over any picture, so words may be drawn in it.
 - `faction-ground` is the top of the page's gradient. The gradient fades to `bg`.
-- `faction-scrim` is the ground of the header, panels, the detail pane and character cards while a faction is set.
+- `faction-scrim` is the ground of the header, the tab strip, each view (a pane with the card radius and 16 px padding), the panels, the detail pane and the character cards while a faction is set.
 
-**The look with no art.** Each faction has a gradient and its own motif, drawn in CSS from lines and rings: a diamond lattice for the Alliance, a triangular grid for the Horde, and rings for neutral. They are original geometry. No Blizzard emblem, crest or logo is redrawn.
+**The look with no art.** Each faction has a gradient and its own motif, drawn in CSS from lines and rings: a square diamond lattice for the Alliance, a slanted rhombus lattice (lines at 60° and 120°) for the Horde, and rings for neutral. They are original geometry. No Blizzard emblem, crest or logo is redrawn.
 
-**The background layer.** A fixed `.art-ground` sits behind the page and holds two stacked `<img>` elements (`alt=""`, `decoding="async"`, `fetchpriority="low"`, `object-fit: cover`). A picture shows when it has the class `on`. The swap crossfades over 400 ms, and is instant under `prefers-reduced-motion`. While a faction is set, the page's own ground is transparent, so the layer shows between the cards.
+**The background layer.** A fixed `.art-ground` sits behind the page and holds two stacked `<img>` elements (`alt=""`, `decoding="async"`, `fetchpriority="low"`, `object-fit: cover`). A picture shows when it has the class `on`. The swap crossfades over 400 ms, and is instant under `prefers-reduced-motion`. While a faction is set, the page's own ground is transparent, so the layer shows in the gutters around the view and between the header, the tab strip and the view.
 
-**Text never sits on a picture.** A panel over art is at least 0.92 opaque. No rule that styles an art box or anything inside one sets a text colour. `test_ui_contrast.py` grades each faction as a colour scheme of its own at 4.5:1, with every scrim laid over white and over black.
+**Text never sits on a picture.** Every text block of the page sits in a scrim at least 0.92 opaque: page titles, intros and the About this data disclosures are inside their view's pane. No rule that styles an art box or anything inside one sets a text colour. `test_ui_contrast.py` grades each faction as a colour scheme of its own at 4.5:1, with every scrim laid over white and over black. It also walks the page shell and fails any element whose own text would be drawn on the bare page ground.
 
 **No layout shift.** Each box keeps its shape before its picture arrives:
 

@@ -46,6 +46,7 @@ import subprocess
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -754,6 +755,8 @@ def test_panels_over_art_are_at_least_92_percent_opaque() -> None:
     painted = {s for r in over if any(n in r.decls for n in _BACKGROUND) for s in r.selectors}
     assert {
         "[data-faction] .banner",
+        "[data-faction] .tabs",
+        "[data-faction] main > section",
         "[data-faction] .panel",
         "[data-faction] .parchment",
         "[data-faction] .char-card",
@@ -764,6 +767,135 @@ def test_panels_over_art_are_at_least_92_percent_opaque() -> None:
         for rule in over:
             for _rgb, alpha in _background(rule, scheme):
                 assert alpha >= 0.92, (name, rule.selectors, alpha)
+
+
+_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}  # fmt: skip
+_SIMPLE = re.compile(r"[a-z][a-z0-9]*|\.[\w-]+")
+
+
+@dataclass
+class _Element:
+    tag: str
+    classes: tuple[str, ...]
+    parent: _Element | None
+    text: str = ""
+    children: list[_Element] | None = None
+
+
+class _Shell(HTMLParser):
+    """The page shell as a tree of elements, with each one's own text."""
+
+    def __init__(self, html: str) -> None:
+        super().__init__()
+        self.root = _Element("#document", (), None, children=[])
+        self._open = self.root
+        self.feed(html)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        classes = tuple((dict(attrs).get("class") or "").split())
+        element = _Element(tag, classes, self._open, children=[])
+        assert self._open.children is not None
+        self._open.children.append(element)
+        if tag not in _VOID:
+            self._open = element
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in _VOID:
+            return
+        while self._open.tag != tag:
+            assert self._open.parent is not None, tag
+            self._open = self._open.parent
+        assert self._open.parent is not None
+        self._open = self._open.parent
+
+    def handle_data(self, data: str) -> None:
+        self._open.text += data
+
+
+def _simple(part: str, element: _Element | None) -> bool:
+    """`tag`, `.class` or `tag.class`, nothing else (a new form fails)."""
+    words = _SIMPLE.findall(part)
+    assert "".join(words) == part, f"the shell grade cannot read {part!r}"
+    return element is not None and all(
+        word[1:] in element.classes if word.startswith(".") else word == element.tag
+        for word in words
+    )
+
+
+def _matches(selector: str, element: _Element) -> bool:
+    """A scrim selector after `[data-faction]`: `x` or `x > y`."""
+    parts = [p.strip() for p in selector.split(">")]
+    assert len(parts) in (1, 2) and all(parts), f"the shell grade cannot read {selector!r}"
+    if len(parts) == 2:
+        return _simple(parts[1], element) and _simple(parts[0], element.parent)
+    return _simple(parts[0], element)
+
+
+def _on_raw_art(rules: list[Rule], html: str) -> list[str]:
+    """Under `[data-faction]` the page's ground is the art layer unless a
+    faction rule gives `html` or `body` a ground at least 0.92 opaque. Then
+    each element of the shell from `body` down holds no text of its own until
+    a faction rule gives it a scrim (every ground it paints at least 0.92
+    opaque, in every faction): the elements whose own text would be drawn
+    on a picture. The art layer itself and the visually hidden are skipped."""
+    schemes = _faction_schemes(rules)
+    scrims: list[str] = []
+    for rule in rules:
+        for selector in rule.selectors:
+            plain = re.sub(r"^\[data-faction\]\s+", "", selector)
+            if rule.media or plain == selector or not any(n in rule.decls for n in _BACKGROUND):
+                continue
+            paints = [_background(rule, scheme) for scheme in schemes.values()]
+            if all(p and all(alpha >= 0.92 for _rgb, alpha in p) for p in paints):
+                scrims.append(plain)
+    if any(page in scrims for page in ("html", "body")):
+        return []
+    shell = _Shell(html)
+    (top,) = [e for e in shell.root.children or [] if e.tag == "html"]
+    (body,) = [e for e in top.children or [] if e.tag == "body"]
+    found: list[str] = []
+
+    def walk(element: _Element, path: str) -> None:
+        for child in element.children or []:
+            where = f"{path} > {child.tag}{''.join('.' + c for c in child.classes)}"
+            if child.tag == "script" or {"art-ground", "unseen"} & set(child.classes):
+                continue
+            if any(_matches(s, child) for s in scrims):
+                continue
+            if child.text.strip():
+                found.append(f"{where}: {child.text.strip()[:40]!r}")
+            walk(child, where)
+
+    walk(body, "body")
+    return found
+
+
+def test_no_text_of_the_shell_sits_on_raw_art() -> None:
+    """The structural half of "text never sits on a picture": the faction
+    scheme's text grade above sees only grounds, so it cannot tell a page
+    title on the bare page ground (the art) from one in a panel."""
+    html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    assert _on_raw_art(_rules(), html) == []
+
+
+def test_constructed_text_on_the_bare_page_ground_is_caught() -> None:
+    """With the view's scrim taken away, the page titles and intros are on
+    the picture; a line of text loose in `main` is too."""
+    html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    rules = _rules()
+    bare = [
+        Rule(
+            r.media, tuple(s for s in r.selectors if s != "[data-faction] main > section"), r.decls
+        )
+        for r in rules
+    ]
+    found = _on_raw_art(bare, html)
+    assert any("h2.page-title" in f for f in found) and any("p.intro" in f for f in found)
+    loose = html.replace("<main>", "<main><p>loose words</p>", 1)
+    assert any("loose words" in f for f in _on_raw_art(rules, loose))
+    # an opaque page ground under the faction puts nothing on the art
+    opaque = [*rules, Rule("", ("[data-faction] body",), {"background": "var(--bg)"})]
+    assert _on_raw_art(opaque, loose) == []
 
 
 def test_no_rule_that_paints_art_sets_a_text_colour() -> None:

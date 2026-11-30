@@ -979,9 +979,9 @@ span.gear-name { cursor: auto; }
 .fill-19 { width: 95%; }
 .fill-20 { width: 100%; }
 
-/* ─── art (COMPANION.md, Art): the page's ground is a fixed layer of two
-   stacked pictures, crossfaded; text never sits on a picture, so no rule
-   here sets a text colour, and the panels over it are scrims ─── */
+/* ─── art (COMPANION.md, Art): a fixed layer of two stacked pictures,
+   crossfaded; text never sits on a picture, so no rule here sets a text
+   colour ─── */
 .art-ground { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .art-ground, .art-hero { background: var(--faction-pattern), linear-gradient(180deg, var(--faction-ground), var(--bg) 80%); }
 .art-ground img, .art-hero img, .art-logo img, .art-crest img, .art-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -993,8 +993,13 @@ span.gear-name { cursor: auto; }
 .art-crest { width: 96px; aspect-ratio: 1; }
 .art-icon { width: 40px; aspect-ratio: 1; border-radius: 12px; }
 .art-logo img, .art-crest img { object-fit: contain; }
+/* the page's own ground is the art: every text block of the shell sits in a
+   scrim, each view and the tab strip a pane of their own, the art showing
+   in the gutters and between them */
 [data-faction] body { background: transparent; }
-[data-faction] .banner, [data-faction] .panel, [data-faction] .parchment, [data-faction] .char-card { background: var(--faction-scrim); }
+[data-faction] .banner, [data-faction] .tabs, [data-faction] main > section, [data-faction] .panel, [data-faction] .parchment, [data-faction] .char-card { background: var(--faction-scrim); }
+[data-faction] .tabs, [data-faction] main > section { border-radius: var(--radius-card); }
+[data-faction] main > section { padding: var(--space-4); }
 [data-faction] .banner { border-bottom-color: var(--faction-accent); }
 @media (prefers-reduced-motion: reduce) {
   .art-ground img { transition: none; }
