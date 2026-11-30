@@ -18,10 +18,10 @@ The owner made three choices in the same session:
 The owner approved the plan. The decision is ADR-0041, which the owner
 accepted on 2026-11-30.
 
-**This file is a plan, not the backlog.** `docs/BACKLOG.md` holds the
-current wave only (ADR-0024). When M22's review closes and the owner picks
-M23, one docs PR moves the tickets below into the backlog and adds a
-`LAB_PLAN.md` section that points here.
+**This file is the plan; the tickets live in `docs/BACKLOG.md`** under
+"Milestone M23". On 2026-11-30 the owner said to run M23 now, alongside
+M22's open tickets, an exception to ADR-0024's one-wave rule for this wave
+only.
 
 ## What the player gets
 
