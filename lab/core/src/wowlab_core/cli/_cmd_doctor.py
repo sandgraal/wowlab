@@ -172,8 +172,14 @@ class CrewBookSummary(_Out):
     # names given as secret values (`names_secret`) or not as text
     # (`no_names`), a scoreboard call missing (`no_call`), or a run that is
     # not a record (`unreadable`). `readable` is about the scoreboard only:
-    # the match is recorded only if the player's own side is known as well.
+    # the match is recorded only once the player's own side is known as well.
     probe_pvp_states: list[ProbeRunState] = Field(default_factory=list)
+    # For each run, in the same order: whether a side to tell the player's own
+    # by was there at that run (the first row's `faction` field, or the
+    # player's own side read), for a `readable` run after the winner was
+    # reported; null for any other run. False rules recording out at that
+    # run; true does not rule it in (the addon tries again at each pass).
+    probe_pvp_side_known: list[bool | None] = Field(default_factory=list)
 
 
 class CrewDatabaseSummary(_Out):
@@ -577,6 +583,7 @@ def _crew_books(lay: layout.Layout) -> list[CrewBookSummary]:
         if book.state == "not_turned_on":
             continue
         runs = [[CrewProbeItem(name=i.name, value=i.value) for i in run] for run in book.probe_pvp]
+        states = [_probe_state(run) for run in runs]
         out.append(
             CrewBookSummary(
                 account=sv.account,
@@ -586,7 +593,11 @@ def _crew_books(lay: layout.Layout) -> list[CrewBookSummary]:
                 unread=len(book.unread),
                 reason=None,
                 probe_pvp=runs,
-                probe_pvp_states=[_probe_state(run) for run in runs],
+                probe_pvp_states=states,
+                probe_pvp_side_known=[
+                    _probe_side_known(n, run, state)
+                    for n, (run, state) in enumerate(zip(runs, states, strict=True))
+                ],
             )
         )
     return out
@@ -640,7 +651,7 @@ def _probe_state(run: list[CrewProbeItem]) -> ProbeRunState:
     the scoreboard conditions its match record needs (both scoreboard calls,
     a row count, a first row read as a table, its name a plain string and not
     a secret value). Whether the match was then recorded also needs the
-    player's own side, which `_probe_run_summary` adds to the words."""
+    player's own side (`_probe_side_known`)."""
     values = {i.name: i.value for i in run}
     if not run or set(values) == {"?"}:
         return "unreadable"
@@ -662,9 +673,29 @@ def _probe_state(run: list[CrewProbeItem]) -> ProbeRunState:
     return "readable"
 
 
-def _probe_run_summary(n: int, run: list[CrewProbeItem], state: ProbeRunState) -> str:
+def _probe_side_known(n: int, run: list[CrewProbeItem], state: ProbeRunState) -> bool | None:
+    """For a `readable` run after the winner was reported (only then does the
+    crew book record a match), whether a side to tell the player's own by was
+    there: the first row's `faction` field, or the player's own side read.
+    None for any other run.
+
+    A stand-in with limits: the first row is taken to stand for every row,
+    the player's own included [verify]; a `faction` field that is there may
+    still be a secret value, which the addon's row copy drops; and the addon
+    finds the player's own row by GUID or key, which the probe does not
+    record, and tries again at each pass. So False rules recording out at
+    this run, and True never rules it in."""
+    if n < 1 or state != "readable":
+        return None
+    return "faction" in _probe_fields(run) or any(i.name == "own_side" for i in run)
+
+
+def _probe_run_summary(
+    n: int, run: list[CrewProbeItem], state: ProbeRunState, side_known: bool | None
+) -> str:
     """One run of the scoreboard probe in player words, from its state
-    (`_probe_state`) and its fixed names and values only."""
+    (`_probe_state`), whether a side was known (`_probe_side_known`), and its
+    fixed names and values only."""
     from wowlab_core import crewbook
 
     if state == "unreadable":
@@ -700,10 +731,13 @@ def _probe_run_summary(n: int, run: list[CrewProbeItem], state: ProbeRunState) -
     held = f"all {believed}" if present == len(expected) else f"{present} of {believed}"
     unnamed = sum(1 for i in run if i.name == "fields.?")
     more = f", and {unnamed} more wowlab does not name" if unnamed else ""
-    own = any(i.name == "own_side" for i in run)
+    # The side clause follows `_probe_side_known`, a stand-in that can rule
+    # recording out but never in (see its docstring), so it says what was
+    # not known at this check, never that the match was not recorded.
     side = (
-        "; but your own side could not be told, so the match is not recorded"
-        if "faction" not in fields and not own
+        ", but your own side was not known at this check; the crew book records a match "
+        "only once it is"
+        if side_known is False
         else ""
     )
     return f"readable ({listed}; names present, {held}{more}){side}"
@@ -713,12 +747,16 @@ def _crew_probe_lines(book: CrewBookSummary) -> list[str]:
     """The crew book's scoreboard probe block (M20-03), one plain line per
     run (`_probe_run_summary`); the raw names and values are behind --notes
     (`_crew_probe_note`)."""
-    states = book.probe_pvp_states
-    return [
-        f"    Battleground scoreboard, {_probe_when(n)}: "
-        + _probe_run_summary(n, run, states[n] if n < len(states) else _probe_state(run))
-        for n, run in enumerate(book.probe_pvp)
-    ]
+    out: list[str] = []
+    for n, run in enumerate(book.probe_pvp):
+        states, sides = book.probe_pvp_states, book.probe_pvp_side_known
+        state = states[n] if n < len(states) else _probe_state(run)
+        side = sides[n] if n < len(sides) else _probe_side_known(n, run, state)
+        out.append(
+            f"    Battleground scoreboard, {_probe_when(n)}: "
+            + _probe_run_summary(n, run, state, side)
+        )
+    return out
 
 
 def _crew_probe_note(book: CrewBookSummary) -> str | None:

@@ -380,7 +380,8 @@ DOCTOR_FIELDS: dict[str, Treatment] = {
     # names and `?`).
     "flavors.crew_books.probe_pvp.name": REDACT,
     "flavors.crew_books.probe_pvp.value": AS_IS,
-    # What each run of the probe says (2026-11-30): a closed literal.
+    # What each run of the probe says (2026-11-30): a closed literal. Its
+    # `probe_pvp_side_known` is true, false or null, no text.
     "flavors.crew_books.probe_pvp_states": AS_IS,
     # wowlab's crew database of a game account (M20-02, ADR-0036 term 4):
     # the account folder, and the path, which names it and the home folder

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import sys
+import typing
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -33,7 +34,6 @@ import pytest
 from typer.testing import CliRunner
 
 from wowlab_core import cli, crewbook, layout, profiles, snapshot
-from wowlab_core.cli._cmd_doctor import ProbeRunState
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "parser"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -398,8 +398,8 @@ SECOND_RUNS: dict[str, tuple[Any, str, str]] = {
     "readable-no-own-side": (
         _no_own_side(),
         "readable",
-        f"readable (12 players listed; names present, 2 of {BELIEVED}); but your own side "
-        "could not be told, so the match is not recorded",
+        f"readable (12 players listed; names present, 2 of {BELIEVED}), but your own side "
+        "was not known at this check; the crew book records a match only once it is",
     ),
     "names-secret": (
         probe_run(rows=17, name_string=False, name_secret=True),
@@ -462,9 +462,30 @@ def test_constructed_doctor_sums_up_each_scoreboard_check_in_one_line(
     assert f"Battleground scoreboard check of game account {ACCOUNT}" in notes, notes
     assert "at the first check in the match: calls.GetScoreInfo true" in notes, notes
     assert "requested false" in notes and "score_events 3" in notes, notes
-    # --json gives each run's state beside the raw block.
+    # --json gives each run's state, and for a readable run after the winner
+    # whether a side was known, beside the raw block.
     (summary,) = _books(_report(_doctor(env, "--json")))
     assert summary.probe_pvp_states == ["no_rows", state]
+    side = None if state != "readable" else case != "readable-no-own-side"
+    assert summary.probe_pvp_side_known == [None, side]
+    assert ("your own side" in main) is (side is False), main
+
+
+def test_constructed_doctor_says_nothing_of_the_side_at_the_first_check(
+    make: Callable[..., Env],
+) -> None:
+    """A match is recorded only after the winner is reported, so the first
+    check's side is not said, even when it was not known then."""
+    env = make(_probe_book(_no_own_side(), probe_run(rows=0, fields={})))
+    main, _ = _main_and_notes(env)
+    assert (
+        f"Battleground scoreboard, at the first check in the match: readable (12 players "
+        f"listed; names present, 2 of {BELIEVED}) "
+    ) in main + " ", main
+    assert "your own side" not in main, main
+    (summary,) = _books(_report(_doctor(env, "--json")))
+    assert summary.probe_pvp_states == ["readable", "no_rows"]
+    assert summary.probe_pvp_side_known == [None, None]
 
 
 def test_constructed_doctor_notes_name_the_believed_fields_not_seen(
@@ -487,6 +508,7 @@ def test_constructed_doctor_json_keeps_the_raw_probe_block(make: Callable[..., E
     assert ("rows", 0) in {(i.name, i.value) for i in first}
     assert {("rows", 17), ("fields.mmrChange", "number")} <= {(i.name, i.value) for i in last}
     assert summary.probe_pvp_states == ["no_rows", "readable"]
+    assert summary.probe_pvp_side_known == [None, True]
 
 
 def test_constructed_doctor_with_no_probe_adds_no_scoreboard_line_or_note(
@@ -556,8 +578,29 @@ def test_constructed_doctor_redact_json_carries_no_record_field() -> None:
         "probe_pvp",
         # 2026-11-30: each run's state, a closed literal (`ProbeRunState`).
         "probe_pvp_states",
+        # and whether a side was known at it: true, false or null.
+        "probe_pvp_side_known",
     }
-    assert cli.CrewBookSummary.model_fields["probe_pvp_states"].annotation == (list[ProbeRunState])
+    fields = cli.CrewBookSummary.model_fields
+    # The states' members written out here, so widening the alias fails.
+    states = fields["probe_pvp_states"].annotation
+    assert typing.get_origin(states) is list
+    (member,) = typing.get_args(states)
+    assert typing.get_origin(member) is typing.Literal
+    assert typing.get_args(member) == (
+        "readable",
+        "no_rows",
+        "rows_unknown",
+        "names_secret",
+        "no_names",
+        "no_row",
+        "no_call",
+        "unreadable",
+    )
+    side = fields["probe_pvp_side_known"].annotation
+    assert typing.get_origin(side) is list
+    (member,) = typing.get_args(side)
+    assert set(typing.get_args(member)) == {bool, type(None)}
     assert set(cli.CrewProbeItem.model_fields) == {"name", "value"}
 
 
