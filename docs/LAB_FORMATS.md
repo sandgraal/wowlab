@@ -1203,6 +1203,145 @@ Questie's record as the one that also installs it. The app itself sees no
 problem: QuestieTrace's latest file equals the installed one, and the
 record is not flagged as modified.
 
+## 18. Addon share strings (pasted text, not files; M22-19)
+
+A share string is one line an addon prints for the player to copy, and
+reads back when one is pasted into its import box: a profile, a set of
+sequences, a CVar profile. `wowlab share` (`wowlab_core.sharestring`)
+reads one as data: nothing in it is run (L3), and nothing is written
+anywhere but wowlab's own data folder.
+
+**This section is an open L8 gap.** It is written from the addons' own
+sources below, read 2026-11-29 for the format only (no code is copied),
+and not yet from a real capture: until the owner exports one string per
+addon in game and commits it through `scripts/lab_capture.py --file`
+with a provenance row, the reader is graded only on strings built by
+`lab/core/tests/_share_build.py` the way each addon builds its own
+(constructed, labelled), and every **[verify]** below stays open.
+
+- ElvUI `Game/Shared/General/Distributor.lua` (tukui-org/ElvUI at
+  `318769c1`, all rights reserved).
+- GSE `GSE/API/Serialisation.lua` (TimothyLuke/GSE-Advanced-Macro-Compiler
+  at `d6d699a4`, licence "other").
+- lazygrip-gg `src/lib/workshop/serialization.ts`, `cvarProfileDecoder.ts`
+  and `limits.ts` (lazygrip/lazygrip-gg at `67409a42`, MIT), the GRIP-EMS
+  website's own decoder.
+- EllesmereUI `EllesmereUI_Profiles.lua` (EllesmereGaming/EllesmereUI at
+  `862d58a9`, all rights reserved).
+
+**The prefix** says what a string is. It is matched exactly (case
+counts), longest first, after every space, tab and line break is taken
+out (a pasted string may be wrapped):
+
+| Prefix | Addon | What | Encoding |
+|---|---|---|---|
+| `!GSE3!+` | GSE | a sequence sealed by gse.tools (GSE's "packed" envelope) | not read |
+| `!GSE3!` | GSE | sequences | C_EncodingUtil |
+| `!E2!` | ElvUI | a profile, private, global or filters settings | C_EncodingUtil, with a trailer |
+| `!E1!` | ElvUI | the earlier format, which ElvUI now asks to be upgraded | not read |
+| `!EMS1!`, `!GRIP1!` | GRIP-EMS | sequences | C_EncodingUtil |
+| `!GEMSCP1!` | GRIP-EMS | a CVar profile | C_EncodingUtil |
+| `!FRG1!` | GRIP-EMS | a forge export | not read |
+| `!EUI_` | EllesmereUI | a profile | LibDeflate print |
+| `!EUI<tag>_` | EllesmereUI | one feature's own string (Talent Reminders, for one) | LibDeflate print |
+| `!EUICDM_` | EllesmereUI | a cooldown bar layout in its retired format (EllesmereUI 5.1.2 dropped it; its own importer refuses it) | not read |
+| `!WA:2!` | WeakAuras | an aura export | not read |
+
+The ticket wrote `GEMSCP1` for the CVar profile; lazygrip-gg's decoder,
+which mirrors GRIP-EMS's `Import/Serialization.lua`, writes and detects
+`!GEMSCP1!`, and that is what wowlab matches (lazygrip-gg matches every
+prefix without case; wowlab does not) **[verify]** against a string
+exported in game. A string with no prefix here is "not a share string
+wowlab recognises". `!WA:2!` is LibDeflate's print alphabet of LibSerialize
+data **[verify]**; it is named and not decoded.
+
+**C_EncodingUtil** (`!GSE3!`, `!E2!`, `!EMS1!`, `!GRIP1!`, `!GEMSCP1!`): the
+client's own pipeline, `EncodeBase64(CompressString(SerializeCBOR(t),
+Deflate))`.
+
+- Base64: the standard alphabet (`A-Z a-z 0-9 + /`), `=` padding up to two
+  characters; a missing pad is accepted, a length no base64 text has
+  (`len % 4 == 1`) is refused. GSE's decoder passes `string.sub(data, 6)`,
+  which keeps the prefix's last `!`, to `DecodeBase64`, so the client's
+  decoder skips characters outside the alphabet **[verify]**; wowlab
+  refuses them.
+- Deflate: raw (no zlib header, `zlib.decompress(data, -15)`), as ElvUI
+  names `Enum.CompressionMethod.Deflate` and GSE uses `CompressString`'s
+  default **[verify]** (lazygrip-gg falls back to zlib and gzip; wowlab
+  does not). A stream cut short, or followed by more bytes, is refused.
+- CBOR (RFC 8949) as the client writes a Lua table: every string a byte
+  string; a table whose keys run 1..n an array, any other a map. Read by
+  `questiedb.decode_cbor` (§14's subset): a tag, an indefinite length,
+  `undefined`, a simple value, a map key that is not an integer or a
+  string, and a key given twice are refused.
+- ElvUI only: inside the compressed data, the CBOR is followed by
+  `::<type>::<profile name>` (a profile) or `::<type>` (private, global,
+  filters). ElvUI's `GetExportInfo` splits it with `(.+)::([^:]-)::(.-)$`,
+  then `(.+)::([^:]-)$`, taking the type only if it is one of the four;
+  wowlab splits the same way, looking only in the last 4096 bytes. So a
+  profile name holding `::` cannot be read, by ElvUI or by wowlab.
+- GRIP-EMS CVar profile: a map with `format` = `"GEMSCP1"`, `overrides`
+  (CVar name to value), and `label`, `author`, `addonVersion`,
+  `exportedAt` (Unix seconds), `wowPatch`, `wowBuild`, `wowInterface`,
+  `overrideCount`. `share diff --config` compares `overrides` with the
+  flavor's `Config.wtf` SET lines (§5): names without case, values as text,
+  or as numbers when both are; a value's Lua text (`tostring`) for a float
+  is not known **[verify]**, so `0.5` against `"0.50000"` counts as the same
+  and `0.5` against `"0.45000001788139"` as different.
+- GSE: its export dialog (`GSE_GUI/Export.lua` `compileExport`, at
+  `d6d699a4`) always writes the envelope `{type = "COLLECTION", payload =
+  {Sequences = {[name] = sequence}, Variables = {[name] = variable},
+  Macros = {[name] = macro}, ElementCount = n}}` (with `Collections`, the
+  package's element names, when it has a name and two or more elements); a
+  bare sequence is what older code sent, and is read too. A string holds
+  protected content when the bare object or any element of the envelope
+  matches one of GSE's rules (`GSE/API/Serialisation.lua`): a sequence's
+  `MetaData.noExport` (on the object, or on the second item of the
+  `{name, object}` pair it is stored as; `IsProtectedContent`); a
+  variable's own `noExport`, or protected content (`shareableVariable`);
+  a macro whose `GSEProtected` is a string, or protected content
+  (`shareableMacro`); or an element that is itself a sealed `!GSE3!+`
+  blob, which is never decoded. Such a string is shown as protected
+  content, with none of its values. The dialog's "human readable" form
+  wraps the string in a Markdown header and fence; wowlab reads only the
+  string itself, pasted alone **[verify]**.
+
+**LibDeflate print** (`!EUI_`, `!EUI<tag>_`): `EncodeForPrint` of
+`CompressDeflate` (raw Deflate) of EllesmereUI's own serializer.
+
+- The alphabet is `a-z A-Z 0-9 ( )`, values 0 to 63 in that order. Each
+  three bytes are one 24-bit number, first byte lowest, written as four
+  characters, lowest six bits first; the last one or two bytes as two or
+  three characters. A length of `4n + 1` cannot be written. (It is
+  base64 of the bit-reversed bytes with each 6-bit group bit-reversed,
+  which is how wowlab decodes it.)
+- The serializer: `s<length>:<bytes>` a string, `n<number>;` a number (Lua's
+  `tostring`: `inf`, `nan` and the like are kept as text), `T`, `F`, `N`,
+  and `{` … `}` a table, whose plain values are its array part and whose
+  `K<key><value>` pairs the rest. wowlab refuses an unknown tag, a string
+  longer than the bytes left, a table never closed, a key that is not a
+  whole number or a string, a key given twice, and bytes after the value
+  (EllesmereUI's own reader skips some of these).
+- A profile's payload is `{version, type = "full", data, client, meta}`,
+  `client = "forever"` on a string made on WoW Forever.
+
+**Caps.** Each is refused with what it passed, never cut short, and the
+refusal quotes nothing of the string: 16 Mi characters of text; the
+client's documented `EncodingDecompressSizeLimit` (104,857,600 bytes) of
+inflated data, read through a streaming `decompressobj` 1 MiB at a time,
+so a bomb stops one byte past the cap; `EncodingDeserializeSizeLimit`
+(104,857,600) bytes of serialized data; nesting no deeper than
+`EncodingStackSizeLimit` (100), for CBOR and for EllesmereUI's serializer
+alike; 200,000 values in one string; and 512 characters of keys above any
+one value (its path). Memory stays near the inflated data: it is never
+copied whole (ElvUI's trailer is cut off in place, each value is copied
+out of it once), a value's path text is built only for a listed row, a
+listed value's text is at most 2,000 characters (bytes are read as UTF-8
+a megabyte at a time, and only the first 1,000 bytes of other bytes are
+written as hex), and a comparison holds a SHA-256 of each text value,
+never its text. The three client limits are read
+from `client_lists/encoding-limit.txt` (§13, M22-18), not written here.
+
 ## Amendments
 
 Dated entries, newest last. Each names the fixture that prompted it.

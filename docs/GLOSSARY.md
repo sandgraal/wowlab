@@ -137,6 +137,8 @@ Anything weekly is anchored to the character's region, never to the local machin
 
 **SavedVariables** — a Lua file per addon where it persists data. Written on logout or `/reload`, read on login or `/reload`. **This is the only I/O channel available to an addon — addons cannot make network requests.** Two consequences: data leaves the game only when an external process reads these files, and that process always sees the *previous* session, never the live one. The client also rewrites them on exit, so an external edit made while the game runs is lost without warning.
 
+**Share string (export string, import string)** — one line of text an addon prints for the player to copy, and reads back when it is pasted into its import box: a UI profile (ElvUI's `!E2!…`), a set of macro sequences (GSE's `!GSE3!…`), a CVar profile (GRIP-EMS's `!GEMSCP1!…`). **It is not a file and the game never sees it**: it is the copy-paste route between players or between machines, and the settings it carries reach the game only when the addon imports it and writes them to its SavedVariables at the next logout or `/reload`. Each addon packs it its own way, most now through the client's `C_EncodingUtil` (CBOR, then Deflate, then base64), and the prefix says which (`docs/LAB_FORMATS.md` §18). A string GSE calls *packed* (`!GSE3!+`) is sealed by its website, gse.tools (protected or subscriber-only content); it is encrypted, and wowlab never decrypts it.
+
 **WTF folder** — where configuration and SavedVariables live, one per flavor. Path shape, with the flavor folder discovered, never assumed:
 `<install>/<flavor folder>/WTF/Account/<ACCOUNT>/SavedVariables/<AddonName>.lua`
 (account-wide) and `…/<ACCOUNT>/<Realm>/<Character>/SavedVariables/<AddonName>.lua`

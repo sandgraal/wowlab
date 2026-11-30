@@ -176,7 +176,21 @@ _BNET_FILES = (
     ".build.info or .flavor.info, and when it is a link; the file is refused when it is a link "
     "or not a regular file"
 )
+_SHARE = "lab/core/src/wowlab_core/sharestring.py"
+_SHARE_FILES = (
+    "saved share strings (M22-19): only <user data>/wowlab/shares/<date>-<kind>-<12 hex>.txt "
+    "(or the folder a test gives), whose folder save() refuses, before and after creating it, "
+    "when it or any folder above it holds .build.info or .flavor.info"
+)
 ALLOWED: dict[tuple[str, str], str] = {
+    (_SHARE, "from wowlab_core.snapshot import make_private_dirs"): _SHARE_FILES
+    + "; imports the folder maker for the shares folder only",
+    (_SHARE, "make_private_dirs(folder)"): _SHARE_FILES
+    + "; the shares folder and its missing parents (0700 under the user data directory)",
+    (_SHARE, 'with temporary.open("xb") as handle:'): _SHARE_FILES
+    + "; a new temp name beside the file (x mode)",
+    (_SHARE, "temporary.replace(target)"): _SHARE_FILES + "; the temp file onto it, whole",
+    (_SHARE, "temporary.unlink(missing_ok=True)"): _SHARE_FILES + "; its own temp file",
     (_BNET, "from wowlab_core.snapshot import make_private_dirs"): _BNET_FILES
     + "; imports the folder maker for the blizzard folder only",
     (_BNET, "make_private_dirs(folder, outside=outside)  # 0700 (M16-78)"): (

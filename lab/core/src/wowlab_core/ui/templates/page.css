@@ -742,6 +742,17 @@ span.gear-name { cursor: auto; }
 .sources-clear, .sources-loose { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .sources-note { margin: var(--space-1) 0; color: var(--muted); overflow-wrap: anywhere; }
 .sources-error { margin: var(--space-1) 0; color: var(--ruin); overflow-wrap: anywhere; }
+.share { padding: 20px var(--space-5); }
+.share h3 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 18px; line-height: 24px; font-weight: 600; }
+.share-intro, .share-note { color: var(--muted); }
+.share textarea { width: 100%; max-width: none; font-family: var(--font-mono); font-size: 13px; }
+.share-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.share-compare { margin: 0 0 var(--space-3); }
+.share-compare summary { cursor: pointer; }
+#share-status.error { color: var(--ruin); }
+.share-result { max-width: 100%; overflow-x: auto; }
+.share-result td { overflow-wrap: anywhere; }
+.share-facts { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-4); }
 #sources-status { margin: var(--space-2) 0 0; color: var(--muted); overflow-wrap: anywhere; }
 #sources-status:empty { display: none; }
 #sources-status.error { color: var(--ruin); }
