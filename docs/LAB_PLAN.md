@@ -69,7 +69,10 @@ discovery.
   API for one character's public profile, only on a command or a click and
   only with the player's own API client: it names the region, the game and
   the character's names, and sends the client ID and secret only to
-  Blizzard's sign-in address.
+  Blizzard's sign-in address. *Amended 2026-11-30 (M23, ADR-0041):* `artsgdb`
+  asks SteamGridDB for art with the player's own key, under ADR-0041 (2)'s
+  trigger; it sends a game name or number and the kind of picture, never a
+  character or anything from the install.
 - **The repository is public, so fixtures are scrubbed.** Anything captured
   from a real install passes through the scrub tool before it is committed
   (§8).
