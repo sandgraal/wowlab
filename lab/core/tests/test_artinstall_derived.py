@@ -24,7 +24,14 @@ from typing import Any
 
 import pytest
 
-from wowlab_core.artinstall import Character, TableRows, candidates, load_config, range_for_version
+from wowlab_core.artinstall import (
+    Character,
+    TableRows,
+    candidates,
+    load_config,
+    range_for_version,
+    trimmed,
+)
 from wowlab_core.artstore import Crop
 
 FIXTURE = (
@@ -191,6 +198,7 @@ def test_each_faction_crest_list_and_background_is_the_recorded_one(faction: str
         assert got.crop == (_crop(want["crop"]) if "crop" in want else None)
     (bg,) = candidates("background", character, TABLES, ENTRY)
     assert bg.file_id == art["background"]["file_id"] and bg.crop is None
+    assert bg.trim == "opaque"
 
 
 def test_the_logos_are_the_recorded_members_in_order() -> None:
@@ -199,3 +207,30 @@ def test_the_logos_are_the_recorded_members_in_order() -> None:
     assert [(g.entry, g.file_id, g.crop) for g in got] == [
         (w["entry"], w["file_id"], _crop(w["crop"])) for w in FACTS["logos"]
     ]
+
+
+@pytest.mark.parametrize("faction", sorted(FACTS["factions"]))
+def test_constructed_a_background_of_the_recorded_size_trims_to_the_recorded_box(
+    faction: str,
+) -> None:
+    """Constructed pixels laid out as the fixture records the real loading
+    screen: its size, transparent bands outside the box its alpha >= 128
+    fills, and a faint (alpha 17) row against each band edge, which the
+    trim must not take in. The trim gives back the recorded box."""
+    bg = FACTS["factions"][faction]["background"]
+    width, height, box = bg["width"], bg["height"], bg["opaque_box"]
+    clear, faint, solid = (
+        bytes(4) * width,
+        bytes((5, 5, 5, 17)) * width,
+        b"\x40\x50\x60\xff" * width,
+    )
+    rows = []
+    for y in range(height):
+        if box["top"] <= y < box["bottom"]:
+            rows.append(solid)
+        elif y in (box["top"] - 1, box["bottom"]):
+            rows.append(faint)
+        else:
+            rows.append(clear)
+    got = trimmed(b"".join(rows), width, height)
+    assert got == _crop(box)

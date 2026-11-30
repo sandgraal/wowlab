@@ -31,6 +31,7 @@ from wowlab_core.artinstall import (
     range_for_version,
 )
 from wowlab_core.artstore import ArtStore, Crop
+from wowlab_core.gamedata import GameDataError, TableNotPublished
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "parser"))
 
@@ -90,7 +91,7 @@ def _bgra_blp(width: int, height: int, pixel: object) -> bytes:
 def _rgba(width: int, height: int, pixel: object, box: tuple[int, int, int, int]) -> bytes:
     left, top, right, bottom = box
     return b"".join(
-        pixel(x, y)  # type: ignore[operator]
+        bytes(pixel(x, y))  # type: ignore[operator]
         for y in range(top, bottom)
         for x in range(left, right)
     )
@@ -495,23 +496,216 @@ def test_fill_all_answers_every_slot(tmp_path: Path) -> None:
     assert got["crest"].entry == "crest-alliance"  # file:900 is not local
 
 
+# ─── a reason for every empty slot ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("slot", "character", "reason"),
+    [
+        ("class_icon", Character(), "the character's class is not known"),
+        ("spec_icon", Character(), "the character's specialization is not known"),
+        ("spec_icon", Character(spec_id=11), "specialization 11 is of class 0, which"),
+        ("race_icon", Character(sex="male"), "the character's race is not known"),
+        ("race_icon", Character(race_id=1), "the character's sex is not known"),
+        ("race_icon", Character(race_id=77, sex="male"), "race 77 is not in this build's ChrRaces"),
+        (
+            "race_icon",
+            Character(race_id=9, sex="male"),
+            "race 9's client string 'Harronir' has no icon in art_install.toml",
+        ),
+        ("crest", Character(), "the character's faction is not known"),
+        ("crest", Character(faction="neutral"), "names no crest for the neutral faction"),
+        ("background", Character(faction="neutral"), "no background for the neutral faction"),
+    ],
+    ids=lambda v: f"constructed-{v}" if isinstance(v, str) else "constructed",
+)
+def test_constructed_each_empty_slot_says_why(
+    tmp_path: Path, slot: artinstall.InstallSlot, character: Character, reason: str
+) -> None:
+    filled = _reader(tmp_path, FakeFiles({})).fill(slot, character)
+    assert filled.image is None and filled.passed_over == []
+    assert filled.reason is not None and filled.reason.startswith("no install art: ")
+    assert reason in filled.reason
+
+
+def test_constructed_an_entry_with_no_slot_line_says_so(tmp_path: Path) -> None:
+    bare = CONFIG.split('class_icon = "')[0] + "\n[range.faction.alliance]\ncrest = []\n"
+    reader = ArtInstall(
+        product=PRODUCT,
+        version=VERSION,
+        files=FakeFiles({}),
+        tables=TableRows(lambda name: _tables()[name]),
+        store=ArtStore(tmp_path / "art"),
+        config=load_config(bare),
+    )
+    said = {f.slot: f.reason for f in reader.fill_all(ALLIANCE_HUMAN_MALE)}
+    assert "'test' entry names no class icon" in (said["class_icon"] or "")
+    assert "'test' entry names no spec icon" in (said["spec_icon"] or "")
+    assert "'test' entry names no logo" in (said["logo"] or "")
+    assert "has no icon in art_install.toml" in (said["race_icon"] or "")
+    assert "names no background for the alliance faction" in (said["background"] or "")
+    horde = reader.fill("crest", Character(faction="horde"))
+    assert "names no art for the horde faction" in (horde.reason or "")
+
+
+# ─── what raises ─────────────────────────────────────────────────────────────
+
+
+def test_constructed_a_table_the_source_cannot_give_raises(tmp_path: Path) -> None:
+    def read(name: str) -> Iterable[Mapping[str, str]]:
+        raise TableNotPublished(name, VERSION)
+
+    reader = ArtInstall(
+        product=PRODUCT,
+        version=VERSION,
+        files=FakeFiles({}),
+        tables=TableRows(read),
+        store=ArtStore(tmp_path / "art"),
+        config=load_config(CONFIG),
+    )
+    with pytest.raises(GameDataError):
+        reader.fill("class_icon", ALLIANCE_HUMAN_MALE)
+
+
+def test_constructed_a_game_store_that_will_not_open_raises(tmp_path: Path) -> None:
+    def opener() -> FakeFiles:
+        raise casc.CascMissingError("no Data folder")
+
+    reader = ArtInstall(
+        product=PRODUCT,
+        version=VERSION,
+        files=opener,
+        tables=TableRows(lambda name: _tables()[name]),
+        store=ArtStore(tmp_path / "art"),
+        config=load_config(CONFIG),
+    )
+    with pytest.raises(casc.CascMissingError):
+        reader.fill("class_icon", ALLIANCE_HUMAN_MALE)
+
+
+# ─── the background's letterbox ──────────────────────────────────────────────
+
+BAND_W, BAND_H = 6, 10
+
+
+def _banded(x: int, y: int) -> tuple[int, int, int, int]:
+    """A constructed loading screen: rows 0 and 9 transparent bands, rows 1
+    and 8 a faint band edge (alpha 17), rows 2-7 the picture, its first
+    column at alpha 127 (under the line) and the rest opaque."""
+    if y in (1, 8):
+        return (9, 9, 9, 17)
+    if 2 <= y <= 7:
+        return (x, y, 50, 127 if x == 0 else 255)
+    return (0, 0, 0, 0)
+
+
+def test_constructed_a_background_is_trimmed_to_its_opaque_rows_and_columns(
+    tmp_path: Path,
+) -> None:
+    reader = _reader(tmp_path, FakeFiles({400: _bgra_blp(BAND_W, BAND_H, _banded)}))
+    filled = reader.fill("background", ALLIANCE_HUMAN_MALE)
+    assert filled.image is not None and filled.key is not None
+    assert (filled.key.crop, filled.key.trim) == (None, "opaque")
+    w, h, rgba = _stored(reader, filled.image.sha256)
+    assert (w, h) == (5, 6)
+    assert rgba == _rgba(BAND_W, BAND_H, _banded, (1, 2, 6, 8))
+
+
+def test_constructed_the_trim_is_for_the_background_only(tmp_path: Path) -> None:
+    reader = _reader(tmp_path, FakeFiles({100: _bgra_blp(BAND_W, BAND_H, _banded)}))
+    filled = reader.fill("class_icon", ALLIANCE_HUMAN_MALE)
+    assert filled.image is not None and filled.key is not None and filled.key.trim is None
+    assert (filled.image.width, filled.image.height) == (BAND_W, BAND_H)
+
+
+@pytest.mark.parametrize(
+    ("pixel", "why"),
+    [
+        (lambda x, y: (1, 2, 3, 0), "no pixel is opaque"),
+        (lambda x, y: (1, 2, 3, 255 if y < 4 else 0), "the box is under half the height"),
+        (lambda x, y: (1, 2, 3, 255 if x < 2 else 0), "the box is under half the width"),
+        (lambda x, y: (1, 2, 3, 255), "the box is the whole picture"),
+    ],
+    ids=lambda v: f"constructed-{v}" if isinstance(v, str) else "constructed",
+)
+def test_constructed_a_background_with_no_fair_box_is_kept_whole(
+    tmp_path: Path, pixel: object, why: str
+) -> None:
+    reader = _reader(tmp_path, FakeFiles({400: _bgra_blp(BAND_W, BAND_H, pixel)}))
+    filled = reader.fill("background", ALLIANCE_HUMAN_MALE)
+    assert filled.image is not None, why
+    w, h, rgba = _stored(reader, filled.image.sha256)
+    assert (w, h) == (BAND_W, BAND_H), why
+    assert rgba == _rgba(BAND_W, BAND_H, pixel, (0, 0, BAND_W, BAND_H)), why
+
+
+def test_constructed_the_trim_keys_its_own_image(tmp_path: Path) -> None:
+    """L5: the trimmed picture and the whole one of the same file are two keys."""
+    files = FakeFiles({400: _bgra_blp(BAND_W, BAND_H, _banded)})
+    reader = _reader(tmp_path, files)
+    trimmed = reader.fill("background", ALLIANCE_HUMAN_MALE)
+    assert trimmed.key is not None
+    whole_key = trimmed.key.model_copy(update={"trim": None})
+    assert reader.store.install_entry(whole_key) is None
+    assert reader.store.install_entry(trimmed.key) == trimmed.image
+
+
 # ─── L6 ──────────────────────────────────────────────────────────────────────
 
+_L6 = (
+    re.compile(r"(?<![\d.x])\d{5,}(?![\d.])"),  # a file id or build number
+    re.compile(r"(?<![\d.])\d+(?:\.\d+){2,}"),  # a dotted client version
+    re.compile(r"_(?:retail|classic|forever|ptr|beta|xptr|anniversary)[a-z_]*_"),
+    re.compile(
+        r"(?<![A-Za-z0-9])wow(?:_[a-z0-9_]*|t|f|z|e|dev|xptr|livetest|classic[a-z_]*)?"
+        r"(?![A-Za-z0-9])"
+    ),
+)
 
-def test_the_module_names_no_file_id_flavor_product_or_build() -> None:
-    """No number of five digits or more and no flavor folder or product code
-    in the library's code (docstrings and comments included)."""
-    text = SRC.read_text(encoding="utf-8")
-    assert re.findall(r"(?<![\d.x])\d{5,}(?![\d.])", text) == []
-    assert re.findall(r"_(?:retail|classic|forever|ptr|beta)[a-z_]*_", text) == []
-    assert re.findall(r"wow_|wowt|wowf|wowz|wowxptr|wowlivetest", text) == []
+
+def _l6_findings(text: str) -> list[str]:
+    found = [m.group(0) for pattern in _L6 for m in pattern.finditer(text)]
     tree = ast.parse(text)
-    big = [
-        n.value
+    found += [
+        str(n.value)
         for n in ast.walk(tree)
         if isinstance(n, ast.Constant)
         and isinstance(n.value, int)
         and not isinstance(n.value, bool)
         and n.value > 4096
     ]
-    assert big == []
+    return found
+
+
+def test_the_module_names_no_file_id_flavor_product_or_build() -> None:
+    """No number of five digits or more, no dotted version, no flavor folder
+    and no product code in the library's code (docstrings and comments
+    included), and no int literal past a texture's side."""
+    assert _l6_findings(SRC.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    ("planted", "caught"),
+    [
+        ("X = 516949", "516949"),
+        ('V = "1.60.1.71139"', "1.60.1.71139"),
+        ('V = "1.15.9"', "1.15.9"),
+        ("V = (2, 5, 6)  # 2.5.6", "2.5.6"),
+        ('P = "wow"', "wow"),
+        ('P = "wowt"', "wowt"),
+        ('P = "wowf"', "wowf"),
+        ('P = "wow_classic_era"', "wow_classic_era"),
+        ('P = "wowclassic"', "wowclassic"),
+        ('F = "_forever_"', "_forever_"),
+        ('F = "_classic_era_"', "_classic_era_"),
+        ("N = 8200", "8200"),
+    ],
+    ids=lambda v: f"constructed-{v}",
+)
+def test_constructed_the_l6_scan_catches(planted: str, caught: str) -> None:
+    text = SRC.read_text(encoding="utf-8") + "\n" + planted + "\n"
+    assert caught in _l6_findings(text)
+
+
+def test_constructed_the_l6_scan_lets_the_package_name_and_short_versions_through() -> None:
+    assert _l6_findings('import wowlab_core\nV = "1.60"\nB = "2"\nN = 4096\n') == []

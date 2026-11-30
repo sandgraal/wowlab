@@ -13,8 +13,12 @@ recorded. Then every slot the fixture names is filled into a store in
 `tmp_path`: each class and spec icon, each race icon of either sex, each
 faction's crest and background and the logo. The PNG stored for each must
 decode to the very pixels M23-02 recorded (the MD5 of the RGBA of the file
-or of the atlas member's crop), from the first entry of each list. L1: every
-file opened under the install is opened read-only.
+or of the atlas member's crop), from the first entry of each list. A
+background is the exception: it is stored trimmed to its opaque box, so the
+whole picture is decoded here too, its MD5 checked against the recorded
+one, and the stored PNG must be the recorded `opaque_box`'s rows and columns
+of it, by `TRIMMED_MD5` (computed on the owner's install, 2026-11-30, client
+closed). L1: every file opened under the install is opened read-only.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ from typing import Any
 
 import pytest
 
-from wowlab_core import casc
+from wowlab_core import blp, casc
 from wowlab_core.artinstall import ArtInstall, Character, InstallSlot, TableRows
 from wowlab_core.artstore import ArtStore
 from wowlab_core.gamedata import GameData, WagoSource
@@ -53,6 +57,12 @@ TABLES = (
     "LoadingScreens",
     "FactionGroup",
 )
+# The MD5 of the RGBA of each background's recorded `opaque_box`, by file id.
+TRIMMED_MD5: dict[int, str] = {
+    7963776: "636c18161da63fc5a578157262b8e2b3",
+    7963779: "cd24c6ae991cef5a631ff2163309adc3",
+    7963775: "b4410e16f224ea730c12f9bf63425337",
+}
 _WRITING = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 _OPENED: list[list[tuple[str, int]]] = []
 
@@ -135,7 +145,25 @@ def test_live_every_slot_stores_the_recorded_pixels(tmp_path: Path) -> None:
             got = reader.store.read_image(filled.image.sha256)
             assert got is not None
             width, height, md5 = _rgba_md5(got[1])
-            assert md5 == want["rgba_md5"], (slot, character)
+            if slot == "background":
+                assert filled.key.trim == "opaque"
+                whole = blp.decode(source.read(want["file_id"]))
+                assert (
+                    hashlib.md5(whole.rgba, usedforsecurity=False).hexdigest() == (want["rgba_md5"])
+                )
+                box = want["opaque_box"]
+                line = whole.width * 4
+                rows = b"".join(
+                    whole.rgba[y * line + box["left"] * 4 : y * line + box["right"] * 4]
+                    for y in range(box["top"], box["bottom"])
+                )
+                expected = hashlib.md5(rows, usedforsecurity=False).hexdigest()
+                print(f"background {want['file_id']}: trimmed MD5 {expected}")
+                assert (width, height) == (box["right"] - box["left"], box["bottom"] - box["top"])
+                assert md5 == expected, (slot, character)
+                assert md5 == TRIMMED_MD5[want["file_id"]]
+            else:
+                assert md5 == want["rgba_md5"], (slot, character)
             print(
                 f"{slot} {character.model_dump(exclude_none=True)}: file {want['file_id']} "
                 f"{width}x{height} {len(got[1])} bytes "

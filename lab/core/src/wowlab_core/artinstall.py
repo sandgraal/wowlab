@@ -18,8 +18,9 @@ An entry of the file is one of:
 - ``Table.Column`` (``class_icon``, ``spec_icon``, ``background_column``):
   the column of the slot's own row (the class's ``ChrClasses`` row, the
   spec's ``ChrSpecialization`` row, the faction's ``LoadingScreens`` row);
-- an atlas member, by ``UiTextureAtlasMember.CommittedName`` (matched
-  without regard to case, as the client does): the member's
+- an atlas member, by ``UiTextureAtlasMember.CommittedName``, matched
+  without regard to case (that the client matches atlas names so is
+  **[verify]**; each name the shipped file lists matches one row): the member's
   ``UiTextureAtlas`` row names the texture and its size, and the member's
   ``Committed*`` box is the crop, ``[Left, Right) x [Top, Bottom)``;
 - ``file:<id>``: a whole file, where no atlas holds the picture;
@@ -31,12 +32,22 @@ when its row or member is not in the build, its file is not local, is
 encrypted or does not decode, its atlas's size in the table is not the
 texture's (no scale is guessed), its crop falls outside the texture, or the
 picture is larger than the store takes. A slot with nothing left has no
-install art, and the resolver (M23-08) takes the next source.
+install art, and the resolver (M23-08) takes the next source. A slot with
+no candidate at all says why (the class, spec, race, sex or faction is not
+known; the race's client string or the faction has no entry; the spec row is
+one ``spec_skip_class_ids`` skips), in words ``wowlab art show`` can display.
+
+A ``background`` is trimmed to the box its pixels of alpha at least 128 fill
+(the loading screens carry transparent letterbox bands that would show under
+``object-fit: cover``): whole edge rows and columns only, the box computed
+from the decoded picture, never named here. When the box is empty, or under
+half the picture's width or height, the whole picture is kept. The result is
+keyed with ``trim="opaque"``.
 
 The texture is read through ``casc`` (read-only, L1), decoded through
 ``blp``, cropped by slicing its RGBA rows, encoded through ``png``, sniffed
 through ``imagesniff`` and stored through ``ArtStore.put_install``, keyed by
-the product, the full version, the file id and the crop. A key the store
+the product, the full version, the file id, the crop and the trim. A key the store
 already holds is not read or decoded again, and never replaced (L5).
 """
 
@@ -77,13 +88,17 @@ __all__ = [
     "InstallSlot",
     "PassedOver",
     "Range",
+    "Resolved",
     "Sex",
     "TableRows",
     "Tables",
     "candidates",
     "crop_rgba",
     "load_config",
+    "opaque_box",
     "range_for_version",
+    "resolve",
+    "trimmed",
 ]
 
 InstallSlot = Literal["class_icon", "spec_icon", "race_icon", "crest", "background", "logo"]
@@ -325,7 +340,16 @@ class Candidate(_Model):
     file_id: int | None = None
     crop: Crop | None = None
     atlas_size: tuple[int, int] | None = None
+    trim: Literal["opaque"] | None = None
     missing: str | None = None
+
+
+class Resolved(_Model):
+    """A slot's candidates, in the order they are tried; when there is
+    none, ``reason`` says why, in words for a person."""
+
+    candidates: list[Candidate] = []
+    reason: str | None = None
 
 
 class PassedOver(_Model):
@@ -356,8 +380,9 @@ def _int(text: str | None) -> int | None:
 
 
 def _row(tables: Tables, table: str, column: str, value: str) -> Mapping[str, str] | None:
-    """The one row whose ``column`` is ``value`` (case-insensitive for a
-    name column), or None when none is or more than one is."""
+    """The one row whose ``column`` is ``value`` without regard to case
+    (a name column; that the client compares so is [verify]), or None when
+    none is or more than one is."""
     want = value.lower()
     found = [r for r in tables.rows(table) if (r.get(column) or "").lower() == want]
     return found[0] if len(found) == 1 else None
@@ -382,6 +407,8 @@ def _column(
 
 
 def _member(tables: Tables, name: str) -> Candidate:
+    # Matched without regard to case, as M23-02's reading did; that the
+    # client does so is [verify] (each shipped name matches one row).
     found = [
         r
         for r in tables.rows("UiTextureAtlasMember")
@@ -434,56 +461,90 @@ def _listed(
     return _member(tables, entry)
 
 
-def candidates(
-    slot: InstallSlot, character: Character, tables: Tables, entry: Range
-) -> list[Candidate]:
+def _none(reason: str) -> Resolved:
+    return Resolved(reason=f"no install art: {reason}")
+
+
+def resolve(slot: InstallSlot, character: Character, tables: Tables, entry: Range) -> Resolved:
     """A slot's candidates for one character, in the order they are tried,
-    from the build's tables and the range's entry. Reads no file (pure but
-    for ``tables``). An empty list: the slot has no install art."""
+    from the build's tables and the range's entry, or why there is none.
+    Reads no file (pure but for ``tables``)."""
     if slot == "class_icon":
-        if entry.class_icon is None or character.class_id is None:
-            return []
+        if entry.class_icon is None:
+            return _none(f"art_install.toml's {entry.label!r} entry names no class icon")
+        if character.class_id is None:
+            return _none("the character's class is not known")
         table, column = entry.class_icon.split(".", 1)
         row = _by_id(tables, table, character.class_id)
-        return [_column(entry.class_icon, table, column, row, f"class {character.class_id}")]
+        found = _column(entry.class_icon, table, column, row, f"class {character.class_id}")
+        return Resolved(candidates=[found])
     if slot == "spec_icon":
-        if entry.spec_icon is None or character.spec_id is None:
-            return []
+        if entry.spec_icon is None:
+            return _none(f"art_install.toml's {entry.label!r} entry names no spec icon")
+        if character.spec_id is None:
+            return _none("the character's specialization is not known")
         table, column = entry.spec_icon.split(".", 1)
         row = _by_id(tables, table, character.spec_id)
-        if row is not None and _int(row.get("ClassID")) in set(entry.spec_skip_class_ids):
-            return []
-        return [_column(entry.spec_icon, table, column, row, f"spec {character.spec_id}")]
+        class_id = _int(row.get("ClassID")) if row is not None else None
+        if class_id is not None and class_id in set(entry.spec_skip_class_ids):
+            return _none(
+                f"specialization {character.spec_id} is of class {class_id}, which "
+                "art_install.toml skips (it is no class's specialization)"
+            )
+        found = _column(entry.spec_icon, table, column, row, f"spec {character.spec_id}")
+        return Resolved(candidates=[found])
     if slot == "race_icon":
-        if character.race_id is None or character.sex is None:
-            return []
+        if character.race_id is None:
+            return _none("the character's race is not known")
+        if character.sex is None:
+            return _none("the character's sex is not known, so neither is its race icon")
         race = _by_id(tables, "ChrRaces", character.race_id)
         if race is None:
-            return []
-        template = entry.race_icon.get(race.get("ClientFileString") or "")
+            return _none(f"race {character.race_id} is not in this build's ChrRaces")
+        client = race.get("ClientFileString") or ""
+        template = entry.race_icon.get(client)
         if template is None:
-            return []
-        return [_member(tables, template.replace(_SEX_FIELD, character.sex))]
+            return _none(
+                f"race {character.race_id}'s client string {client!r} has no icon in "
+                "art_install.toml"
+            )
+        return Resolved(candidates=[_member(tables, template.replace(_SEX_FIELD, character.sex))])
     if slot == "logo":
-        return [_listed(tables, e, lambda _t: None, "the logo") for e in entry.logo]
+        if not entry.logo:
+            return _none(f"art_install.toml's {entry.label!r} entry names no logo")
+        return Resolved(
+            candidates=[_listed(tables, e, lambda _t: None, "the logo") for e in entry.logo]
+        )
     if character.faction is None:
-        return []
+        return _none("the character's faction is not known")
     art = entry.faction.get(character.faction)
     if art is None:
-        return []
+        return _none(f"art_install.toml names no art for the {character.faction} faction")
     if slot == "crest":
         faction = character.faction
+        if not art.crest:
+            return _none(f"art_install.toml names no crest for the {faction} faction")
 
         def own(table: str) -> Mapping[str, str] | None:
             return _row(tables, table, "InternalName", faction)
 
-        return [_listed(tables, e, own, f"the {faction} faction") for e in art.crest]
+        return Resolved(
+            candidates=[_listed(tables, e, own, f"the {faction} faction") for e in art.crest]
+        )
     # background
     if art.background is None or entry.background_column is None:
-        return []
+        return _none(f"art_install.toml names no background for the {character.faction} faction")
     table, column = entry.background_column.split(".", 1)
     row = _by_id(tables, table, art.background)
-    return [_column(entry.background_column, table, column, row, f"row {art.background}")]
+    found = _column(entry.background_column, table, column, row, f"row {art.background}")
+    return Resolved(candidates=[found.model_copy(update={"trim": "opaque"})])
+
+
+def candidates(
+    slot: InstallSlot, character: Character, tables: Tables, entry: Range
+) -> list[Candidate]:
+    """``resolve``'s candidates alone; an empty list: no install art."""
+    return resolve(slot, character, tables, entry).candidates
 
 
 # ─── reading, cropping and storing ──────────────────────────────────────────
@@ -493,6 +554,42 @@ class _PassOverError(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+_HALF = bytes(0 if a < 128 else 1 for a in range(256))  # alpha below 128 becomes 0
+
+
+def opaque_box(rgba: bytes, width: int, height: int) -> Crop | None:
+    """The smallest box of whole rows and columns holding every pixel whose
+    alpha is at least 128 (a loading screen's band edges carry a faint
+    alpha, which a box of "not 0" would take in), or None when none is."""
+    alpha = rgba[3::4].translate(_HALF)
+    top = bottom = None
+    left, right = width, 0
+    for y in range(height):
+        row = alpha[y * width : (y + 1) * width]
+        stripped = row.lstrip(b"\x00")
+        if not stripped:
+            continue
+        top = y if top is None else top
+        bottom = y + 1
+        left = min(left, width - len(stripped))
+        right = max(right, len(row.rstrip(b"\x00")))
+    if top is None or bottom is None:
+        return None
+    return Crop(x=left, y=top, width=right - left, height=bottom - top)
+
+
+def trimmed(rgba: bytes, width: int, height: int) -> Crop | None:
+    """The opaque box to keep, or None to keep the whole picture: when there
+    is no box, when it is under half the picture's width or height, or when
+    it is the whole picture."""
+    box = opaque_box(rgba, width, height)
+    if box is None or box.width * 2 < width or box.height * 2 < height:
+        return None
+    if (box.width, box.height) == (width, height):
+        return None
+    return box
 
 
 def crop_rgba(rgba: bytes, width: int, crop: Crop) -> bytes:
@@ -511,7 +608,13 @@ class ArtInstall:
     them (they key what is stored, L5); ``files`` is the flavor's opened
     ``casc.CascSource`` (or a function opening it, called only when a slot
     has a candidate the store does not hold yet); ``tables`` the build's
-    game tables."""
+    game tables.
+
+    ``fill`` raises what the opener raises (a missing or broken game store:
+    a ``casc.CascError`` or an ``install`` error) and what the tables raise
+    (a table its source cannot give: ``gamedata.GameDataError``); the caller
+    reports them. A file the opened store cannot stat or read is passed
+    over, as one that is not local."""
 
     def __init__(
         self,
@@ -538,21 +641,21 @@ class ArtInstall:
             self._opened = files() if callable(files) else files
         return self._opened
 
+    def resolve(self, slot: InstallSlot, character: Character) -> Resolved:
+        if self.range is None:
+            return _none(f"art_install.toml has no entry for version {self.version}")
+        return resolve(slot, character, self.tables, self.range)
+
     def candidates(self, slot: InstallSlot, character: Character) -> list[Candidate]:
-        return [] if self.range is None else candidates(slot, character, self.tables, self.range)
+        return self.resolve(slot, character).candidates
 
     def fill(self, slot: InstallSlot, character: Character) -> Filled:
-        """The slot's install art, decoded into the store if it is not there.
-        A table the tables' source cannot give raises that source's error
-        (``gamedata.GameDataError``); the caller says so, as for any fetch."""
-        if self.range is None:
-            return Filled(
-                slot=slot,
-                reason=f"no install art: art_install.toml has no entry for version {self.version}",
-            )
-        found = self.candidates(slot, character)
+        """The slot's install art, decoded into the store if it is not there
+        (what it raises: the class docstring)."""
+        resolved = self.resolve(slot, character)
+        found = resolved.candidates
         if not found:
-            return Filled(slot=slot, reason=f"no install art: this build names none for {slot}")
+            return Filled(slot=slot, reason=resolved.reason)
         passed: list[PassedOver] = []
         for cand in found:
             if cand.missing is not None or cand.file_id is None:
@@ -565,6 +668,7 @@ class ArtInstall:
                 version=self.version or "",
                 file_id=cand.file_id,
                 crop=cand.crop,
+                trim=cand.trim,
             )
             held = self.store.install_entry(key)
             if held is not None:
@@ -604,10 +708,10 @@ class ArtInstall:
             self._decoded.move_to_end(fdid)
             return self._decoded[fdid]
         source = self._source()
-        state = source.stat(fdid)
-        if state.state != "local":
-            raise _PassOverError(f"file {fdid} is {state.words}")
         try:
+            state = source.stat(fdid)
+            if state.state != "local":
+                raise _PassOverError(f"file {fdid} is {state.words}")
             data = source.read(fdid)
             if whole:
                 header = blp.parse_header(data)
@@ -638,6 +742,10 @@ class ArtInstall:
                     f"at most {MAX_DIMENSION} a side"
                 )
             width, height, rgba = image.width, image.height, image.rgba
+            box = trimmed(rgba, width, height) if cand.trim == "opaque" else None
+            if box is not None:
+                width, height = box.width, box.height
+                rgba = crop_rgba(image.rgba, image.width, box)
         else:
             if cand.atlas_size != (image.width, image.height):
                 raise _PassOverError(
