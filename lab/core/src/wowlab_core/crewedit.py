@@ -20,6 +20,12 @@ each is written back at the schema it was read at: no edit changes
 `team` and `foes`, and a forget of every player empties `matches`; `probe`,
 `warned`, `matched`, schema 3's `region` and any field this wowlab does not
 know keep their bytes.
+
+Schema 4 (M22-12): a forget also takes out of the book's `whispers`,
+`invites` and `trades` every entry of a forgotten player, and every whisper
+or Trade line whose text names one (as `names_left` looks for a name), and
+a forget of every player empties the three lists; the switches (`reads`)
+keep their bytes.
 """
 
 from __future__ import annotations
@@ -29,7 +35,7 @@ import unicodedata
 from collections.abc import Callable, Collection
 from typing import Literal
 
-from wowlab_core import crewbook, luadata
+from wowlab_core import crewbook, crewchat, luadata
 from wowlab_core.errors import WowlabError
 from wowlab_core.luadata import Entry, KeyStyle, LuaDocument, LuaString, LuaTable
 from wowlab_core.luaquote import lua_quote
@@ -45,6 +51,8 @@ _CURRENT = "current"
 # Schema 2 (§21.2): the match list, and the two lists of keys in each entry.
 _MATCHES = "matches"
 _SIDES = ("team", "foes")
+# Schema 4 (M22-12): the chat lists.
+_CHAT_LISTS = ("whispers", "invites", "trades")
 
 
 class CrewEditError(WowlabError, ValueError):
@@ -289,6 +297,9 @@ def _keys(book: _Book) -> list[str]:
             key = _entry_key(entry)
             if key is not None:
                 out.setdefault(key, None)
+    if book.read.chat is not None:  # schema 4 (M22-12): who each chat line is from
+        for key in book.read.chat.who_keys():
+            out.setdefault(key, None)
     return list(out)
 
 
@@ -353,6 +364,14 @@ def _drop_keys(keys: Collection[str], schema: int | None) -> Callable[[dict[str,
         for name in (_PLAYERS, _CURRENT):
             if name in book:
                 book[name] = _dropped(book[name], keys)
+        if schema is not None and schema >= 4:
+            for name in _CHAT_LISTS:
+                value = book.get(name)
+                if isinstance(value, list):
+                    kept = [
+                        v for v in value if not (isinstance(v, dict) and crewchat.held_by(v, keys))
+                    ]
+                    book[name] = kept if kept else {}
         matches = book.get(_MATCHES)
         if schema is None or schema < 2 or not isinstance(matches, (dict, list)):
             return
@@ -397,6 +416,40 @@ def _matches_without(book: _Book, drop: Callable[[int, Entry], bool]) -> LuaTabl
     return matches._replace(entries=tuple(out)) if changed else None
 
 
+def _chat_without(book: _Book, keys: Collection[str]) -> dict[str, LuaTable]:
+    """Schema 4 (M22-12): each chat list of the book with every entry of a
+    forgotten player, or whose text names one, taken out (`crewchat.held_by`);
+    only the lists that change. A list that is not the plain list the
+    lab-addon writes is refused, so nothing of the player can stay in it."""
+    if book.read.schema_number is None or book.read.schema_number < 4:
+        return {}
+    loaded = book.loaded.get(crewbook.CREW_VARIABLE)
+    out: dict[str, LuaTable] = {}
+    for name in _CHAT_LISTS:
+        table = book.field(name)
+        if table is None or not table.entries:
+            continue
+        values = loaded.get(name) if isinstance(loaded, dict) else None
+        if (
+            not isinstance(values, list)
+            or len(values) != len(table.entries)
+            or any(e.style != KeyStyle.POSITIONAL for e in table.entries)
+        ):
+            raise CrewEditError(
+                f"The crew book's {name} list is not in the shape the lab-addon writes, so "
+                "wowlab cannot take the player out of it. Nothing was changed."
+            )
+        rows = values
+
+        def drop(i: int, _: Entry, rows: list[object] = rows) -> bool:
+            row = rows[i]
+            return isinstance(row, dict) and crewchat.held_by(row, keys)
+
+        if any(drop(i, e) for i, e in enumerate(table.entries)):
+            out[name] = _without(table, drop)
+    return out
+
+
 def forget(data: bytes, keys: Collection[str]) -> bytes:
     """`data` with every player in `keys` (stored keys) removed from the
     book's `players` and `current`: their entries, and an entry of `current`
@@ -419,6 +472,7 @@ def forget(data: bytes, keys: Collection[str]) -> bytes:
     matches = _matches_without(book, drop)
     if matches is not None:
         new[_MATCHES] = matches
+    new.update(_chat_without(book, wanted))
     if not new:
         return data
     out = book.replaced(new)
@@ -437,6 +491,8 @@ def forget_all(data: bytes) -> bytes:
     names = [_PLAYERS, _CURRENT]
     if book.read.schema_number is not None and book.read.schema_number >= 2:
         names.append(_MATCHES)
+    if book.read.schema_number is not None and book.read.schema_number >= 4:
+        names.extend(_CHAT_LISTS)  # M22-12
     new: dict[str, LuaTable] = {}
     for name in names:
         table = book.field(name)
@@ -551,19 +607,18 @@ def _word_char(c: str) -> bool:
 
 
 def _folded(text: str, fold: bool) -> tuple[str, list[int]]:
-    """`text` (NFC) folded char by char as `crewbook.fold` folds it (case
-    folding, spaces and the two apostrophes left out), with the index in
-    the NFC text each folded character came from. Without `fold`, the text
-    as it is."""
+    """`text` (NFC) folded char by char as `crewchat.name_fold` folds it
+    (case folding, spaces and the two apostrophes left out, and, from M22-12
+    fix round 1, format characters left out, compatibility forms taken and
+    every dash as `-`), with the index in the NFC text each folded character
+    came from. Without `fold`, the text as it is."""
     t = unicodedata.normalize("NFC", text)
     if not fold:
         return t, list(range(len(t)))
     chars: list[str] = []
     owner: list[int] = []
     for i, c in enumerate(t):
-        if c in _IGNORED:
-            continue
-        for f in c.casefold():
+        for f in crewchat.name_fold(c):
             chars.append(f)
             owner.append(i)
     return "".join(chars), owner
@@ -613,6 +668,7 @@ def names_left(data: bytes, keys: Collection[str]) -> list[NameSpot]:
     is left."""
     wanted = [k for k in keys if crewbook.fold(k)]
     folded = {crewbook.fold(k) for k in wanted}
+    deep = {crewchat.name_fold(k) for k in wanted} - {""}
     spots: list[NameSpot] = []
     loaded = luadata.parse(data).to_python()
     for path, text in _strings(loaded, ()):
@@ -621,8 +677,8 @@ def names_left(data: bytes, keys: Collection[str]) -> list[NameSpot]:
                 spots.append(_spot(path))
         else:
             # The cheap test first: most strings hold no form of the name.
-            plain = crewbook.fold(text)
-            if any(f in plain for f in folded) and any(_bounded_in(text, k) for k in wanted):
+            plain = crewchat.name_fold(text)
+            if any(f in plain for f in deep) and any(_bounded_in(text, k) for k in wanted):
                 spots.append(_spot(path))
     if not spots:
         whole = data.decode("utf-8", "surrogateescape")

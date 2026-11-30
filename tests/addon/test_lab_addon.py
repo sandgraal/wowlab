@@ -63,6 +63,7 @@ CREW_PROBE_1: str = _CONSTRUCTED.CREW_PROBE_1
 CREW_PROBE: str = _CONSTRUCTED.CREW_PROBE_2  # M20-04: schema 2
 CREW_MIGRATE: str = _CONSTRUCTED.CREW_MIGRATE
 CREW_MIGRATE_3: str = _CONSTRUCTED.CREW_MIGRATE_3  # M21-12: schema 3
+CREW_MIGRATE_4: str = _CONSTRUCTED.CREW_MIGRATE_4  # M22-12: schema 4
 CREW_PVP_ENTRY_STORE: str = _CONSTRUCTED.CREW_PVP_ENTRY_STORE
 CREW_PVP_WINNER_STORE: str = _CONSTRUCTED.CREW_PVP_WINNER_STORE
 _CREW_READ: str = _CONSTRUCTED._CREW_READ
@@ -305,6 +306,8 @@ CREW_SCHEMA_DECL_1 = "local CREW_SCHEMA = 1"
 CREW_SCHEMA_DECL = "local CREW_SCHEMA = 2"
 # M21-12: the real file is at schema 3 (CREW_PINS_3).
 CREW_SCHEMA_DECL_3 = "local CREW_SCHEMA = 3"
+# M22-12: the real file is at schema 4 (CREW_PINS_4).
+CREW_SCHEMA_DECL_4 = "local CREW_SCHEMA = 4"
 # Core.lua's one call of it: in its slash handler, a statement of its own,
 # handing on exactly the typed text.
 CREW_COMMAND_CALLER = "SlashCmdList.WOWLAB"
@@ -446,9 +449,61 @@ CREW_PINS_3 = _CrewPins(
 )
 
 
+# M22-12 (schema 4): schema 3's pins with the schema 4 declaration, the
+# migration that takes a schema 1, 2 or 3 book to 4 (CREW_MIGRATE_4), and the
+# chat events (CREW_CHAT_EVENTS), registered only by the pinned armChat with
+# the pinned chat handlers (CREW_CHAT_HANDLERS). Every rule of schema 3
+# applies.
+CREW_CHAT_GATE = CREW_GATE
+# Each chat event and the one handler it may be registered with, and that
+# handler pinned whole: Core.lua calls it as fn(event, ...); it names only the
+# client's documented positions it needs and hands them, untouched, to its
+# keeper (whose first use of each is `secret`, tests/addon/test_m22_12_chat.py).
+CREW_CHAT_HANDLER_OF = {
+    "CHAT_MSG_WHISPER": "onWhisperIn",
+    "CHAT_MSG_WHISPER_INFORM": "onWhisperOut",
+    "PARTY_INVITE_REQUEST": "onInvite",
+    "CHAT_MSG_CHANNEL": "onChannel",
+}
+CREW_CHAT_EVENTS = frozenset(CREW_CHAT_HANDLER_OF)
+_WHISPER_PARAMS = "( _ , said , sender , _ , _ , _ , _ , _ , _ , _ , _ , _ , guid )"
+CREW_CHAT_HANDLERS = {
+    "onWhisperIn": (
+        f"local function onWhisperIn {_WHISPER_PARAMS} {CREW_GATE} "
+        "keepWhisper ( false , said , sender , guid ) end"
+    ),
+    "onWhisperOut": (
+        f"local function onWhisperOut {_WHISPER_PARAMS} {CREW_GATE} "
+        "keepWhisper ( true , said , sender , guid ) end"
+    ),
+    "onInvite": (
+        "local function onInvite ( _ , sender , _ , _ , _ , _ , _ , guid ) "
+        f"{CREW_GATE} keepInvite ( sender , guid ) end"
+    ),
+    "onChannel": (
+        "local function onChannel "
+        "( _ , said , sender , _ , _ , _ , _ , zone , _ , base , _ , _ , guid ) "
+        f"{CREW_GATE} keepTrade ( said , sender , zone , base , guid ) end"
+    ),
+}
+# The one function that registers them.
+CREW_CHAT_ARMER = "armChat"
+CREW_PINNED_4 = {**CREW_PINNED_1, "crewMigrate": CREW_MIGRATE_4}
+CREW_PINS_4 = _CrewPins(
+    4,
+    CREW_SCHEMA_DECL_4,
+    CREW_PROBE,
+    CREW_COMMAND_HEAD,
+    CREW_PINNED_4,
+    CREW_EVENTS,
+    CREW_COMPARANDS_2,
+)
+
+
 def _crew_pins(tokens: list[Token]) -> _CrewPins:
     """CREW_PINS_1 for a source that declares `local CREW_SCHEMA = 1` and not
     `= 2`; CREW_PINS_3 (M21-12) for one that declares `= 3` and neither of the
+    others; CREW_PINS_4 (M22-12) for one that declares `= 4` and none of the
     others; CREW_PINS_2 for every other."""
     n = len(CREW_SCHEMA_DECL_1.split(" "))
     rendered = {_render(tokens[k : k + n]) for k in range(len(tokens) - n + 1)}
@@ -456,6 +511,12 @@ def _crew_pins(tokens: list[Token]) -> _CrewPins:
         return CREW_PINS_1
     if CREW_SCHEMA_DECL_3 in rendered and not rendered & {CREW_SCHEMA_DECL_1, CREW_SCHEMA_DECL}:
         return CREW_PINS_3
+    if CREW_SCHEMA_DECL_4 in rendered and not rendered & {
+        CREW_SCHEMA_DECL_1,
+        CREW_SCHEMA_DECL,
+        CREW_SCHEMA_DECL_3,
+    }:
+        return CREW_PINS_4
     return CREW_PINS_2
 
 
@@ -904,13 +965,35 @@ def _statement_at(tokens: list[Token], start: int, length: int) -> str:
     return _render(tokens[start : start + length])
 
 
+def _private_event_problems(path: Path, tokens: list[Token]) -> list[str]:
+    """Every string that names a private event (PRIVATE_EVENT). M22-12
+    (ADR-0040 (3)): Crew.lua at schema 4 may name the chat events of
+    CREW_CHAT_EVENTS, each once, as the event of an `ns.On` in armChat
+    (`_crew_on_call_ok` holds the rest); no `BN_` or `CLUB_` event, and no
+    other chat event, in any file."""
+    flow = _Flow(path, tokens) if path.name == CREW_FILE else None
+    chat_ok = flow is not None and _crew_pins(tokens).schema >= 4
+    bad: list[str] = []
+    for k, t in enumerate(tokens):
+        if t.kind != "string" or not PRIVATE_EVENT.match(t.text):
+            continue
+        if chat_ok and flow is not None and t.text in CREW_CHAT_EVENTS:
+            fn = flow.function_at(k)
+            named = [x for x in tokens if x.kind == "string" and x.text == t.text]
+            if (
+                fn is not None
+                and flow.labels.get(fn.head) == CREW_CHAT_ARMER
+                and _render(tokens[k - 4 : k]) == "ns . On ("
+                and len(named) == 1
+            ):
+                continue
+        bad.append(f"{_where(path, t)} {t.text}")
+    return bad
+
+
 @pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.name)
 def test_sources_register_no_private_events(path: Path) -> None:
-    bad = [
-        f"{_where(path, t)} {t.text}"
-        for t in _tokens(path)
-        if t.kind == "string" and PRIVATE_EVENT.match(t.text)
-    ]
+    bad = _private_event_problems(path, _tokens(path))
     assert not bad, bad
 
 
@@ -4800,6 +4883,11 @@ class _SectionScan:
             return True  # a presence test, `type(UnitName)`: not a call of it
         if ref.head is None:
             return False
+        if ref.function == "secret" and "secret" in allowed:
+            # Pinned whole: its value goes only to `pcall(issecretvalue, ...)`.
+            # M22-12: a chat event's values reach it first, so a given value
+            # may be tested here (and nowhere else outside a gated function).
+            return True
         if ref.function in {"crewBlocked", "secret"} & allowed:
             return not ref.given  # pinned whole
         if ref.function == "crewLoaded" and "crewLoaded" in allowed:
@@ -6964,6 +7052,15 @@ def _crew_on_call_ok(flow: _Flow, s: int, core_events: set[str]) -> bool:
         return False
     fn = flow.function_at(k)
     pins = _crew_pins(t)
+    if fn is not None and t[k + 4].text in CREW_CHAT_EVENTS:
+        # M22-12: a chat event, at schema 4 only, registered only in the
+        # gated armChat, with its own pinned handler.
+        return (
+            pins.schema >= 4
+            and flow.labels.get(fn.head) == CREW_CHAT_ARMER
+            and _crew_gated(flow, fn.head)
+            and _crew_chat_handler_ok(flow, k + 6, t[k + 4].text)
+        )
     if fn is not None:
         # Fix round 4: inside, only the events §20.1 names for the book.
         # M20-04: at schema 2 also the probe's two (CREW_PVP_EVENTS).
@@ -7028,6 +7125,23 @@ def _crew_handler_ok(flow: _Flow, h: int, gated: bool) -> bool:
         ):
             return False
     return True
+
+
+def _crew_chat_handler_ok(flow: _Flow, h: int, event: str) -> bool:
+    """M22-12: the handler named at token h of a chat event's `ns.On` is the
+    one CREW_CHAT_HANDLER_OF names for that event: a local function, never
+    assigned again, whose text is its CREW_CHAT_HANDLERS pin."""
+    t = flow.tokens
+    name = t[h].text
+    if CREW_CHAT_HANDLER_OF.get(event) != name:
+        return False
+    decl = flow.resolve(name, h)
+    if decl is None or decl.function is None:
+        return False
+    if any(r.rstrip(".") == name and flow.resolve(name, ts) is decl for r, ts in flow.rebound):
+        return False
+    head = decl.function
+    return _render(t[head - 1 : flow.block_end(head) + 1]) == CREW_CHAT_HANDLERS[name]
 
 
 def _pcall_literal(t: list[Token], head: int) -> bool:
@@ -8857,6 +8971,9 @@ def test_m20_04_the_schema_is_read_from_the_declaration() -> None:
     # M21-12: a source that declares schema 3 alone gets the schema 3 pins.
     assert _crew_pins(tokenize("local CREW_SCHEMA = 3\n")) is CREW_PINS_3
     assert _crew_pins(tokenize("local CREW_SCHEMA = 2\nlocal CREW_SCHEMA = 3\n")) is CREW_PINS_2
+    # M22-12: schema 4 alone gets the schema 4 pins; with another, schema 2's.
+    assert _crew_pins(tokenize("local CREW_SCHEMA = 4\n")) is CREW_PINS_4
+    assert _crew_pins(tokenize("local CREW_SCHEMA = 3\nlocal CREW_SCHEMA = 4\n")) is CREW_PINS_3
     assert _crew_pins([]) is CREW_PINS_2
     assert CREW_PINS_1.pinned == CREW_PINNED_1 and CREW_PINS_1.events == CREW_EVENTS_1
     # M20-11: the probe's three helpers are no longer pinned.
@@ -8924,12 +9041,15 @@ class TestM2005Activation:
     failure as a real one."""
 
     def test_the_real_crew_lua_keeps_the_schema_2_rules(self) -> None:
-        # M21-12: the real file is at schema 3 now, graded with CREW_PINS_3,
+        # M21-12: the real file was at schema 3, graded with CREW_PINS_3,
         # which are schema 2's with the schema 3 declaration and migration.
+        # M22-12: it is at schema 4 now, graded with CREW_PINS_4 (schema 3's
+        # with the schema 4 declaration and migration; the chat events have
+        # their own pinned handlers, `_crew_chat_handler_ok`).
         crew = ADDON / CREW_FILE
         text = crew.read_text(encoding="utf-8")
-        assert _crew_pins(tokenize(text)) is CREW_PINS_3
-        bad = _crew_problems(crew, text, CREW_PINS_3)
+        assert _crew_pins(tokenize(text)) is CREW_PINS_4
+        bad = _crew_problems(crew, text, CREW_PINS_4)
         assert not bad, bad
 
 
