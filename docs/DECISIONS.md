@@ -748,7 +748,7 @@ The owner wants opponents and their own characters shown as fully as the game an
 
 ## ADR-0041 — Art in `wowlab ui`: the player's own install and SteamGridDB, cached locally
 
-**Status:** Proposed (2026-11-30)
+**Status:** Accepted (2026-11-30) — owner decision in session ("Accept and merge", answering the conductor's question whether to accept ADR-0041 and merge PR #743). The conductor made the status edit on the owner's explicit instruction.
 
 **Context:** On 2026-11-30 the owner asked for `wowlab ui` to become image-led and dynamic, drawing on the World of Warcraft art at SteamGridDB "and any other legal ones": heroes, logos and icons chosen by the character's race and class, and, for an Alliance character, an Alliance background across the whole UI. In the same session the owner chose three things: both sources (the player's install and SteamGridDB), SteamGridDB on whenever the player has set a key, and a wave of its own (M23). The plan is `docs/handoffs/M23-art-proposal.md`.
 

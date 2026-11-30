@@ -15,8 +15,8 @@ The owner made three choices in the same session:
 - **SteamGridDB** runs whenever the player has set a key, with no separate switch.
 - **Wave:** this is a wave of its own, M23.
 
-The owner approved the plan. The decision is ADR-0041, which stays
-`Proposed` until the owner accepts it.
+The owner approved the plan. The decision is ADR-0041, which the owner
+accepted on 2026-11-30.
 
 **This file is a plan, not the backlog.** `docs/BACKLOG.md` holds the
 current wave only (ADR-0024). When M22's review closes and the owner picks
@@ -143,7 +143,7 @@ ticket needs a `[TEST]`/`[IMPL]` split, because none touches `luadata.py`,
 | Id | Size | Title | Deps | Extra reviewer |
 |---|---|---|---|---|
 | M23-01 | XS | ADR-0041 and this plan (this PR) | – | – |
-| M23-O1 | Owner | Accept ADR-0041, create a SteamGridDB key, curate `art_picks.toml`, settle the defaults below | 01 | – |
+| M23-O1 | Owner | Create a SteamGridDB key, curate `art_picks.toml`, settle the defaults below (ADR-0041 was accepted on 2026-11-30) | 01 | – |
 | M23-02 | S | Spike: install art sources across flavors | – | domain |
 | M23-03 | S | `httpsget.py`, the fetcher taken out of `bnet.py` | – | security |
 | M23-04 | S | `imagesniff.py` | – | security |
