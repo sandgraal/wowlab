@@ -2104,9 +2104,9 @@ yet, and a fixture produced by the thing under test proves nothing).
 
   *Amended 2026-11-17 (owner decision, M18-15):* the Lab test suites on
   Windows and macOS, `lab (windows)` and `lab (macos)`, are off pull
-  requests; the app build and smoke jobs (`macos-app.yml`,
-  `windows-app.yml`) still run on a pull request that touches packaging or
-  dependencies, unchanged. `windows.yml` no longer runs on a pull request touching
+  requests; the app build and smoke jobs (the two app workflows, deleted
+  on 2026-11-30, below) still ran on a pull request that touched packaging
+  or dependencies, unchanged. `windows.yml` no longer runs on a pull request touching
   `lab/**` (the 2026-10-17 trigger above is gone), and the macOS `lab`
   suite, until then the `lab-desktop` job of `ci.yml` that ran on every
   pull request, moved to `.github/workflows/macos.yml`. Both run after each
@@ -2116,12 +2116,20 @@ yet, and a fixture produced by the thing under test proves nothing).
 
   *Amended 2026-11-24 (owner decision, ADR-0031 amendment of 2026-11-24,
   M22-24):* Windows is paused. `windows.yml` has no nightly trigger and
-  `windows-app.yml` no pull-request trigger; both run only when started by
-  hand, and `release.yml` builds no Windows app (its three Windows jobs
-  carry `if: false`). A Windows regression is not looked for until Windows
+  runs only when started by hand. (The Windows app's workflow and its three
+  release jobs, paused the same day, were deleted on 2026-11-30, below.) A
+  Windows regression is not looked for until Windows
   resumes; the library keeps its Windows paths and `skipif` tests, and what
   the paused suite last found is in `docs/DATA_SOURCES.md`, "The paused
   Windows suite".
+
+  *Amended 2026-11-30 (owner decision, "drop both apps and ship PyPI only";
+  ADR-0031 and ADR-0038 amendments of 2026-11-30, M22-31):* the macOS and
+  Windows apps are withdrawn. Their workflows, `packaging/`, the app jobs of
+  `release.yml` and `tests/packaging/` are deleted; a release carries the
+  wheel, the sdist and `SHA256SUMS`, and the same wheel and sdist go to
+  PyPI. Resuming Windows means the test suite only. `macos.yml`, the Lab
+  suite on macOS, is not an app build and is unchanged.
 
   *Amended 2026-11-18 (owner decisions, M15-21; the measurements are in
   `docs/handoffs/test-time-2026-11.md`):* what runs when.
@@ -5993,7 +6001,7 @@ snapshots that wowlab already has, and writes only through `guard`.
 | CW-2 | **Timeline**: a character's item level, gold, currencies and gear changes over time, from dated lab-addon records kept in the store at each snapshot | `snapshot`, `labaddon` | M |
 | CW-3 | **Back up before patch day**: one button on the home tab for a snapshot, its diff against the previous one in player words, and undo | `snapshot`, M16-10 plan lines | S |
 | CW-4 | **Patch-day card**: `addons check` and unreadable SavedVariables shown on the home tab | M16-34 | S |
-| CW-5 | **Packaging**: a double-click launcher on macOS as a release asset (from the owner's `install-wowlab-app.sh`) and a frozen binary on Windows. Needs an ADR-0031 amendment, Proposed | release workflow | M |
+| CW-5 | **Packaging**: a double-click launcher on macOS as a release asset (from the owner's `install-wowlab-app.sh`) and a frozen binary on Windows. Needs an ADR-0031 amendment, Proposed. *Withdrawn 2026-11-30, below.* | release workflow | M |
 | CW-6 | Whether the lab-addon records what CW-1 and CW-2 need (gold, last played, item level); a schema change only if it does not | lab-addon, M16-45 | S |
 | CW-7 | Owner and volunteers: one retail capture from the owner's own install (M17-10), and one human Windows run (M13-02) recruited through M16-32's announcement | — | owner |
 
@@ -6186,7 +6194,9 @@ orphans, with the caveat under it by the same rule. Every SavedVariables
 file of both real captures reads; the failures are graded on constructed
 files, some of them a real capture cut short.
 
-*CW-5, amended 2026-11-12 (M17-13):* ADR-0031's amendment of that date and ADR-0038 are accepted. The macOS download is a frozen PyInstaller app, not a launcher over a clone; the owner's `install-wowlab-app.sh` is the model only for what a double-click does. M17-08 and M17-09 carry the details.
+*CW-5, amended 2026-11-30 (owner decision, "drop both apps and ship PyPI only"; ADR-0031 and ADR-0038 amendments of that day, M22-31):* both apps are withdrawn. Releases ship the wheel, the sdist and `SHA256SUMS` on GitHub and the same wheel and sdist on PyPI, and nothing else; install is `uv tool install wowlab` or `pipx install wowlab`. The amendment of 2026-11-12 below is history. Earlier releases keep their app downloads.
+
+*CW-5, amended 2026-11-12 (M17-13):* ADR-0031's amendment of that date and ADR-0038 are accepted. The macOS download is a frozen app, not a launcher over a clone; the owner's `install-wowlab-app.sh` is the model only for what a double-click does. M17-08 and M17-09 carry the details.
 
 **Order.** The wave starts after M16-05 (the launch-client session and
 its capture). v0.2 (M16-33, M16-32) ships before the wave's review

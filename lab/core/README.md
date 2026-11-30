@@ -29,11 +29,12 @@ character, and **Take a backup now** saves your setup.
 If you installed v0.1.0, which was called `wowlab-core`, run
 `uv tool uninstall wowlab-core` first.
 
-There is also a Mac app, for Apple silicon only, and a Windows app, which
-no person has yet tried on a real Windows install. Neither needs a
-terminal. They are on the [releases page](https://github.com/sandgraal/wowlab/releases), along
-with a way to check that a download is the one wowlab's release workflow
-built.
+With [pipx](https://pipx.pypa.io/) instead of uv, run `pipx install wowlab`.
+There is no Mac app and no Windows app: install from PyPI as above, or
+install a release's own wheel from the
+[releases page](https://github.com/sandgraal/wowlab/releases), which also
+shows how to check that a download is the one wowlab's release workflow
+built. Windows is not supported for now.
 
 ## More
 

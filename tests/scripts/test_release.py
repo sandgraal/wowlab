@@ -132,23 +132,14 @@ def test_the_only_trigger_is_a_pushed_v_tag() -> None:
 def test_the_token_is_read_only_except_on_the_release_job() -> None:
     assert _workflow()["permissions"] == {"contents": "read"}
     jobs = _jobs()
-    # M17-08 added the macOS app's build and smoke jobs, read-only like the
-    # rest, and `app_release`, which attaches the app to the published release
-    # (tests/packaging/test_macos_app.py grades the three). M17-09 added the
-    # Windows app's three, the same way (tests/packaging/test_windows_app.py),
-    # paused since 2026-11-24 but kept, permissions and all (WINDOWS_PAUSED).
+    # M22-31 (ADR-0031 and ADR-0038 amendments of 2026-11-30): the macOS and
+    # Windows app jobs are gone; these six are every job there is.
     assert set(jobs) == {
         "version",
         "test",
         "build",
         "smoke",
         "release",
-        "app",
-        "app_smoke",
-        "app_release",
-        "windows_app",
-        "windows_app_smoke",
-        "windows_app_release",
         "pypi",
     }
     writer = {"contents": "write", "id-token": "write", "attestations": "write"}
@@ -158,12 +149,6 @@ def test_the_token_is_read_only_except_on_the_release_job() -> None:
         "build": None,
         "smoke": None,
         "release": writer,
-        "app": None,
-        "app_smoke": None,
-        "app_release": writer,
-        "windows_app": None,
-        "windows_app_smoke": None,
-        "windows_app_release": writer,
         # M16-32: trusted publishing needs the OIDC token and nothing else.
         "pypi": {"id-token": "write"},
     }
@@ -177,77 +162,64 @@ def test_every_publish_waits_for_the_release_environment() -> None:
         "build": None,
         "smoke": None,
         "release": "release",
-        "app": None,
-        "app_smoke": None,
-        # The one exception, by owner decision (2026-11-12, M17-08): attaching
-        # the macOS app runs on its own once `release` is published. It is
-        # gated by `release` itself, which the owner approved for this `v*`
-        # tag in the same run, and its write permissions are its own.
-        "app_release": None,
-        "windows_app": None,
-        "windows_app_smoke": None,
-        # M17-09: the Windows app is attached the same way.
-        "windows_app_release": None,
         # M16-32: the PyPI upload waits for the owner's approval of the same
         # environment, and PyPI's trusted publisher is bound to it, so no job
-        # outside it (the attach jobs hold `id-token: write`) can publish.
+        # outside it can publish.
         "pypi": "release",
     }
-    for name in ("app_release", "windows_app_release"):
-        attach = jobs[name]
-        assert "release" in attach["needs"]
-        if name in WINDOWS_PAUSED:
-            # Paused (M22-24): it never runs, whatever `release` did.
-            assert attach["if"] is False
-        else:
-            assert "if" not in attach  # the implicit success(): only after `release` succeeded
-        assert attach["permissions"] == {
-            "contents": "write",
-            "id-token": "write",
-            "attestations": "write",
-        }
+    # `release` is the only job that can write to the repository.
+    assert [n for n, j in jobs.items() if "contents" in (j.get("permissions") or {})] == ["release"]
     data = _workflow()
     assert data.get("on", data.get(True)) == {"push": {"tags": ["v*"]}}
 
 
-# ─── Windows, paused ──────────────────────────────────────────────────────────
-# ADR-0031 amendment of 2026-11-24 (owner decision; M22-24): a release builds
-# no Windows app. The three Windows jobs stay in release.yml with `if: false`;
-# resuming is deleting those three lines and emptying this set.
-WINDOWS_PAUSED = frozenset({"windows_app", "windows_app_smoke", "windows_app_release"})
+# ─── No apps ──────────────────────────────────────────────────────────────────
+# ADR-0031 and ADR-0038 amendments of 2026-11-30 (owner decision, M22-31): a
+# release builds no macOS app and no Windows app, only the wheel, the sdist
+# and SHA256SUMS, and the same wheel and sdist on PyPI.
 
 
-def test_the_windows_jobs_are_paused_and_no_other_job_is() -> None:
+# The app names, split so that the ticket's repository-wide grep for them
+# (M22-31's acceptance) finds only the history it allows, not these pins.
+APP_WORKFLOWS = ("macos" + "-app.yml", "windows" + "-app.yml")
+APP_WORDS = ("py" + "installer", "macos" + "-arm64", "windows" + "-x64")
+
+
+def test_no_job_is_switched_off_and_no_lint_is_ignored() -> None:
     jobs = _jobs()
-    assert {n for n, j in jobs.items() if j.get("if") is False} == WINDOWS_PAUSED
-    text = WORKFLOW.read_text(encoding="utf-8")
-    assert text.count("\n    if: false\n") == len(WINDOWS_PAUSED)
-    assert "PAUSED since 2026-11-24 (ADR-0031 amendment of 2026-11-24" in text
-    # The actionlint ignore below would also let a constant `if` on a step
-    # through, so no step carries an `if` at all (none did before the pause).
+    # The paused Windows jobs (`if: false`, M22-24) went with the apps, and
+    # so did the actionlint ignore that let them through.
+    assert [n for n, j in jobs.items() if "if" in j] == []
     assert [(job, step.get("name")) for job, step in _steps() if "if" in step] == []
-    # actionlint calls a constant condition an error; the one ignore that
-    # lets `if: false` through is scoped to release.yml and to that message.
-    config = yaml.safe_load((ROOT / ".github" / "actionlint.yaml").read_text(encoding="utf-8"))
-    assert config == {
-        "paths": {
-            ".github/workflows/release.yml": {
-                "ignore": ['constant expression "false" in condition'],
-            },
-        },
-    }
+    assert not (ROOT / ".github" / "actionlint.yaml").exists()
+    assert not (ROOT / ".github" / "actionlint.yml").exists()
 
 
-def test_the_release_notes_and_install_guide_say_windows_is_not_supported() -> None:
+def test_no_app_is_built_anywhere() -> None:
+    workflows = ROOT / ".github" / "workflows"
+    for name in APP_WORKFLOWS:
+        assert not (workflows / name).exists(), name
+    assert not (ROOT / "packaging").exists()
+    assert not (ROOT / "scripts" / "app_smoke.py").exists()
+    for workflow in sorted(workflows.glob("*.yml")):
+        text = workflow.read_text(encoding="utf-8").lower()
+        for word in APP_WORDS:
+            assert word not in text, (workflow.name, word)
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8").lower()
+    assert APP_WORDS[0] not in pyproject
+
+
+def test_the_release_notes_and_install_guide_say_the_apps_are_gone() -> None:
     notes = TEMPLATE.read_text(encoding="utf-8")
     assert "Windows is not supported for now" in notes
-    assert "this release has no Windows app" in notes
-    # No Windows zip is offered for this release, and none to verify.
-    assert "windows-x64" not in notes
-    assert "## The Windows app" not in notes
+    assert "There is no Mac app and no Windows app any more: install wowlab from PyPI." in notes
+    assert notes.count("no Mac app and no Windows app") == 1
+    for gone in (*APP_WORDS[1:], "## The Mac app", "## The Windows app"):
+        assert gone not in notes
     install = (ROOT / "docs" / "INSTALL.md").read_text(encoding="utf-8")
     assert "**Windows is not supported for now**" in install
-    assert "Releases after\nv0.3.0 come with no Windows app." in install
+    for gone in (*APP_WORDS[1:], "## The Mac app", "## The Windows app"):
+        assert gone not in install
 
 
 def _would_run(jobs: dict[str, Any]) -> set[str]:
@@ -270,40 +242,21 @@ def _would_run(jobs: dict[str, Any]) -> set[str]:
     return {name for name in jobs if runs(name)}
 
 
-def test_a_release_run_builds_no_windows_asset() -> None:
+def test_a_release_run_builds_no_app() -> None:
     # The release's plan, worked out from release.yml as data: what a pushed
-    # `v*` tag runs, with every job green (the repository has no other release
-    # dry run; the attach job's own steps are run against a stand-in `gh` in
-    # tests/packaging/test_macos_app.py, which leaves a release holding the
-    # wheel, the sdist, SHA256SUMS and the macOS zip only).
+    # `v*` tag runs, with every job green (the repository has no other
+    # release dry run).
     jobs = _jobs()
     running = _would_run(jobs)
-    assert running == {
-        "version",
-        "test",
-        "build",
-        "smoke",
-        "release",
-        "app",
-        "app_smoke",
-        "app_release",
-        "pypi",
-    }
-    assert not running & WINDOWS_PAUSED
+    assert running == {"version", "test", "build", "smoke", "release", "pypi"}
     for name in running:
         job = jobs[name]
-        assert "windows" not in str(job["runs-on"]), name
+        assert job["runs-on"] == "ubuntu-latest", name
         for step in job["steps"]:
             uses = step.get("uses", "")
             if uses.startswith(("actions/upload-artifact@", "actions/download-artifact@")):
-                assert step["with"]["name"] != "windows-app", name
-            if uses.startswith("actions/attest-build-provenance@"):
-                assert "windows" not in str(step["with"]), name
-            # Nothing that runs names the Windows zip in a command; only
-            # app_release's OTHER_ZIP env names it, to check a zip a past
-            # release may hold.
-            assert "windows-x64" not in step.get("run", ""), name
-    assert {n for n in running if "windows-x64" in str(jobs[n].get("env", {}))} == {"app_release"}
+                assert step["with"]["name"] == "release", name
+            assert ".zip" not in step.get("run", ""), name
 
 
 def test_every_action_is_pinned_to_a_commit() -> None:
@@ -328,14 +281,6 @@ def test_no_secret_but_the_job_token_and_only_where_it_publishes() -> None:
     ]
     assert holders == [
         ("release", "Create the release"),
-        # M17-08: reads the published SHA256SUMS, then uploads the app and the new sums.
-        ("app_release", "The release's SHA256SUMS is one this job may write"),
-        ("app_release", "Upload the app, unless the release has it"),
-        ("app_release", "Upload SHA256SUMS with the zip's line"),
-        # M17-09: the same three steps for the Windows app.
-        ("windows_app_release", "The release's SHA256SUMS is one this job may write"),
-        ("windows_app_release", "Upload the app, unless the release has it"),
-        ("windows_app_release", "Upload SHA256SUMS with the zip's line"),
     ]
     for name, job in _jobs().items():
         assert "github.token" not in str(job.get("env", {})), name
@@ -386,11 +331,7 @@ def test_the_version_check_gates_every_other_job() -> None:
         assert jobs[name]["needs"] == "version", name
     assert jobs["smoke"]["needs"] == ["version", "build"]
     for name in jobs:
-        if name in WINDOWS_PAUSED:
-            # Paused (M22-24): `if: false` only ever skips; it gates nothing open.
-            assert jobs[name]["if"] is False, name
-        else:
-            assert "if" not in jobs[name], name
+        assert "if" not in jobs[name], name
     # The tagged commit is on main: a release is built from reviewed code only.
     runs = [s.get("run", "") for s in version["steps"]]
     assert 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main' in runs
@@ -589,8 +530,9 @@ def test_bootstrap_applies_the_rulesets_and_the_release_environment() -> None:
     assert '"reviewers":[{"type":"User","id":$owner_id}]' in text
     assert '"custom_branch_policies":true' in text
     assert "-f name='v*' -f type=tag" in text
-    # Immutable releases stay off: the macOS app is attached after publishing
-    # (owner decision 2026-11-12, M17-08). The script reports, never enables.
+    # Immutable releases: since the apps went (M22-31) nothing is attached
+    # after publishing, and turning them on is the owner's call. The script
+    # reports the setting, never changes it.
     assert "immutable-releases" in text
     assert not re.search(r"-X\s+PUT\s+\S*immutable-releases", text)
 
