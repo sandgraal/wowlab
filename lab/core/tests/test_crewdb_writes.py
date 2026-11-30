@@ -759,6 +759,7 @@ def _as_schema_1(env: Env) -> None:
             "spy_players",
             "spy_fights",
             "bg_kills",
+            "bg_unknown_deaths",
         ):
             conn.execute(f"DROP TABLE {table}")
         for index in ("last_at", "rating", "faced", "allied"):
