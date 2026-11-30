@@ -49,7 +49,7 @@ To try wowlab without installing it, this downloads it from PyPI, the Python pac
 uvx --python 3.12 wowlab ui
 ```
 
-To install it, so that `wowlab` works in any new terminal (`uv tool upgrade wowlab` updates it later; with [pipx](https://pipx.pypa.io/) instead of uv, `pipx install wowlab`):
+To install it, so that `wowlab` works in any new terminal (`uv tool upgrade wowlab` updates it later; with [pipx](https://pipx.pypa.io/) instead of uv, `pipx install --python python3.12 wowlab`):
 
 <!-- not-run: an install, from the network -->
 ```bash

@@ -265,9 +265,11 @@ def test_the_platform_claims_match_ci() -> None:
         "There is no Mac app and no Windows app any more: install wowlab from PyPI, "
         "with the lines below. Windows is not supported for now."
     ) in screen
-    assert "`pipx install wowlab`" in screen
-    # Split so the ticket's repository-wide grep for the app names stays clean.
-    for gone in ("macos" + "-arm64", "windows" + "-x64", "the-mac-app"):
+    assert (
+        "(`uv tool upgrade wowlab` updates it later; with [pipx](https://pipx.pypa.io/) "
+        "instead of uv, `pipx install --python python3.12 wowlab`):"
+    ) in screen
+    for gone in ("macos-arm64", "windows-x64", "the-mac-app"):
         assert gone not in _readme()
     assert "CI runs the test suite on Windows" not in _readme()
 

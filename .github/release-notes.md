@@ -140,10 +140,10 @@ There is no Mac app and no Windows app any more: install wowlab from PyPI. Earli
 With [uv](https://docs.astral.sh/uv/) installed:
 
 ```
-uv tool install wowlab
+uv tool install --python 3.12 wowlab
 ```
 
-or, with [pipx](https://pipx.pypa.io/), `pipx install wowlab`. To install this release's wheel from GitHub instead, with its hash on the line:
+or, with [pipx](https://pipx.pypa.io/), `pipx install --python python3.12 wowlab`. To install this release's wheel from GitHub instead, with its hash on the line:
 
 ```
 {{INSTALL}}

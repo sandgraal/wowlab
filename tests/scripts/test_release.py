@@ -179,10 +179,9 @@ def test_every_publish_waits_for_the_release_environment() -> None:
 # and SHA256SUMS, and the same wheel and sdist on PyPI.
 
 
-# The app names, split so that the ticket's repository-wide grep for them
-# (M22-31's acceptance) finds only the history it allows, not these pins.
-APP_WORKFLOWS = ("macos" + "-app.yml", "windows" + "-app.yml")
-APP_WORDS = ("py" + "installer", "macos" + "-arm64", "windows" + "-x64")
+# The withdrawn apps' workflow files and the words that named their builds.
+APP_WORKFLOWS = ("macos-app.yml", "windows-app.yml")
+APP_WORDS = ("pyinstaller", "macos-arm64", "windows-x64")
 
 
 def test_no_job_is_switched_off_and_no_lint_is_ignored() -> None:
@@ -212,14 +211,48 @@ def test_no_app_is_built_anywhere() -> None:
 def test_the_release_notes_and_install_guide_say_the_apps_are_gone() -> None:
     notes = TEMPLATE.read_text(encoding="utf-8")
     assert "Windows is not supported for now" in notes
-    assert "There is no Mac app and no Windows app any more: install wowlab from PyPI." in notes
+    assert (
+        "There is no Mac app and no Windows app any more: install wowlab from PyPI. "
+        "Earlier releases keep their app downloads, but none is built from now on."
+    ) in notes
     assert notes.count("no Mac app and no Windows app") == 1
+    # PyPI first, pipx on Python 3.12 beside it, the GitHub wheel line after.
+    assert "```\nuv tool install --python 3.12 wowlab\n```" in notes
+    assert "or, with [pipx](https://pipx.pypa.io/), `pipx install --python python3.12 wowlab`." in (
+        notes
+    )
+    assert notes.index("uv tool install --python 3.12 wowlab") < notes.index("{{INSTALL}}")
     for gone in (*APP_WORDS[1:], "## The Mac app", "## The Windows app"):
         assert gone not in notes
     install = (ROOT / "docs" / "INSTALL.md").read_text(encoding="utf-8")
     assert "**Windows is not supported for now**" in install
     for gone in (*APP_WORDS[1:], "## The Mac app", "## The Windows app"):
         assert gone not in install
+    assert (
+        "There is no Mac app and no Windows app: since 2026-11-30 wowlab is\n"
+        "installed from PyPI (or from a release's wheel), on every platform.\n"
+        "v0.2.1 to v0.5.0 also came with a Mac app, and v0.2.1 to v0.3.0 with a\n"
+        "Windows app; those downloads stay on their release pages, unsupported, and\n"
+        "no newer one is built.\n"
+    ) in install
+    assert (
+        "With [pipx](https://pipx.pypa.io/) instead of uv, run\n"
+        "`pipx install --python python3.12 wowlab`, and `pipx upgrade wowlab` later.\n"
+        "pipx does not download Python: wowlab needs Python 3.12, so\n"
+        "`python3.12` has to be installed already.\n"
+    ) in install
+    core = (ROOT / "lab" / "core" / "README.md").read_text(encoding="utf-8")
+    assert (
+        "With [pipx](https://pipx.pypa.io/) instead of uv, run "
+        "`pipx install --python python3.12 wowlab`.\n"
+        "There is no Mac app and no Windows app: install from PyPI as above, or\n"
+        "install a release's own wheel from the\n"
+        "[releases page](https://github.com/sandgraal/wowlab/releases), which also\n"
+        "shows how to check that a download is the one wowlab's release workflow\n"
+        "built. Windows is not supported for now.\n"
+    ) in core
+    for gone in (*APP_WORDS[1:], "Mac app, for Apple silicon", "Neither needs a"):
+        assert gone not in core
 
 
 def _would_run(jobs: dict[str, Any]) -> set[str]:

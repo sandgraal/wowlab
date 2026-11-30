@@ -40,8 +40,8 @@ The first run prints this too, before it does anything else (ADR-0031):
 ## Platforms
 
 wowlab is developed on macOS. **Windows is not supported for now**: since
-2026-11-24 the test suite no longer runs on Windows. Windows support may come back later; until then the
-wheel may still install there, untested. Linux is **untested**: a
+2026-11-24 the test suite no longer runs on Windows. Windows support may
+come back later; until then the wheel may still install there, untested. Linux is **untested**: a
 platform is called supported only when CI runs the test suite on it and a
 person has run the first run below on a real install of it (ADR-0031).
 There is no native Linux client, so a Linux install means Wine, Lutris or
@@ -67,11 +67,14 @@ opens the browser view. For a quick check of what wowlab sees, in the
 terminal and without installing it, run `uvx --python 3.12 wowlab doctor`.
 To install it, run
 `uv tool install --python 3.12 wowlab`; later, `uv tool upgrade wowlab`
-updates it to the newest release. With [pipx](https://pipx.pypa.io/)
-instead of uv, `pipx install wowlab` installs it and `pipx upgrade wowlab`
-updates it. `--python 3.12` keeps wowlab on the Python
+updates it to the newest release. `--python 3.12` keeps wowlab on the Python
 it is developed on. Without it, uv uses a Python 3.12 or later that it
 finds on your computer, and downloads one when it finds none.
+
+With [pipx](https://pipx.pypa.io/) instead of uv, run
+`pipx install --python python3.12 wowlab`, and `pipx upgrade wowlab` later.
+pipx does not download Python: wowlab needs Python 3.12, so
+`python3.12` has to be installed already.
 
 Since v0.2.1, PyPI's files are the release's files. The release workflow
 uploads to PyPI the very wheel and sdist it built for the GitHub release,
