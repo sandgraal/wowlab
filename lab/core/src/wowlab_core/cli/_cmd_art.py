@@ -3,25 +3,41 @@
 `show` resolves each slot of a character (or, with `--all`, of every
 character with a lab record in the flavor) through `wowlab_core.art`,
 from wowlab's art store, the packaged picks and the cached race table
-only: it fetches nothing and writes nothing. `fill` asks the art sources
-for the slots that show only their gradient; until the install-art reader
-and the SteamGridDB client are built, both are stand-ins that fetch and
-store nothing and say so (`_art_fillers`, `_art_install_source` and
-`_art_game_source` are where they plug in). `choices`, `pin`, `unpin` and
-`level` read and change the player's pins and the art level; `list` and
-`clear` show and empty the store, a clear keeping pinned images unless
-`--pins` drops the pins first. Every change is to wowlab's own data
-folder; nothing in the install is read but the lab-addon's records, and
-nothing there is written (L1).
+only (the install art it names is what the store holds, found through the
+game tables already downloaded; the SteamGridDB pictures, through the kept
+lists): it fetches nothing and writes nothing. `fill` asks the art sources
+for the slots whose better pictures are missing: the install first
+(`artinstall`, reading the game's files read-only, with the game tables
+already downloaded), then, at level `full`, SteamGridDB (`artsgdb`, with
+the player's own key, one request budget per run). `_art_fillers`,
+`_art_install_source` and `_art_game_source` are where they plug in.
+`choices`, `pin`, `unpin` and `level` read and change the player's pins
+and the art level; `list` and `clear` show and empty the store, a clear
+keeping pinned images unless `--pins` drops the pins first; `key set` and
+`key remove` keep and forget the SteamGridDB key (M23-06), in a terminal
+only. Every change is to wowlab's own folders; nothing in the install is
+written (L1).
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import Annotated, get_args
+from typing import Annotated, NamedTuple, get_args
 
 import typer
 
-from wowlab_core import art, artstore, bnet, gamedata, gear, labaddon, layout
+from wowlab_core import (
+    art,
+    artinstall,
+    artsgdb,
+    artstore,
+    bnet,
+    casc,
+    gamedata,
+    gear,
+    install,
+    labaddon,
+    layout,
+)
 from wowlab_core.artstore import ArtLevel, Slot
 from wowlab_core.cli._common import (
     EXIT_USAGE,
@@ -49,30 +65,80 @@ from wowlab_core.errors import WowlabError
 
 # ─── where the art sources plug in ───────────────────────────────────────────
 
-_INSTALL_NOT_BUILT = "wowlab cannot read art from your game folder yet"
-_SGDB_NOT_BUILT = "wowlab cannot download art from SteamGridDB yet"
+_NO_GAME_LISTS = (
+    "wowlab has no SteamGridDB list yet (wowlab art fill gets them, with a key kept by "
+    "wowlab art key set)"
+)
+
+
+class _Where(NamedTuple):
+    """The install and flavor a character was found in: where its install
+    art is read from."""
+
+    install: install.Install
+    flavor: install.Flavor
 
 
 def _art_store() -> artstore.ArtStore:
     return artstore.ArtStore()
 
 
-def _art_install_source() -> art.InstallArtSource:
-    """What the install-art reader has stored (a stand-in until it is built)."""
-    return art.NoInstallArt()
+def _cached_tables(version: str) -> artinstall.TableRows:
+    """The game tables already downloaded for ``version``; one that is not
+    raises, so a slot that needs it has no install art (nothing is
+    downloaded here; `wowlab names fetch` downloads them)."""
+
+    def read(name: str) -> Iterator[dict[str, str]]:
+        rows = gamedata.cached_rows(name, version)
+        if rows is None:
+            raise artinstall.TableMissingError(
+                f"the game table {name} is not downloaded for this game version, so wowlab "
+                "cannot find that art in your game folder (wowlab names fetch downloads it)"
+            )
+        return rows
+
+    return artinstall.TableRows(read)
+
+
+def _art_reader(where: _Where | None, store: artstore.ArtStore) -> artinstall.ArtInstall | None:
+    """The install-art reader of the character's flavor; None without one.
+    The game's files are opened only when a slot needs a file the store
+    does not hold."""
+    if where is None or where.flavor.version is None:
+        return None
+    inst, flavor = where
+    version = where.flavor.version
+    return artinstall.ArtInstall(
+        product=flavor.product,
+        version=version,
+        files=lambda: casc.open_source(inst, flavor),
+        tables=_cached_tables(version),
+        store=store,
+    )
+
+
+def _art_install_source(where: _Where | None = None) -> art.InstallArtSource:
+    """The install art the store already holds for the character's flavor."""
+    reader = _art_reader(where, _art_store())
+    return art.NoInstallArt() if reader is None else artinstall.StoredInstallArt(reader)
 
 
 def _art_game_source() -> art.GameArtSource:
-    """What the SteamGridDB client's cached lists say (a stand-in until it is built)."""
-    return art.NoGameArt()
+    """What the kept SteamGridDB lists say, offline."""
+    return artsgdb.SgdbGameSource()
 
 
-def _art_fillers() -> list[art.Filler]:
-    """The sources `art fill` asks, install first (stand-ins until built)."""
-    return [
-        art.NotBuiltFiller("install", _INSTALL_NOT_BUILT),
-        art.NotBuiltFiller("steamgriddb", _SGDB_NOT_BUILT),
-    ]
+def _art_fillers(where: _Where | None = None) -> list[art.Filler]:
+    """The sources `art fill` asks, install first. The SteamGridDB one is
+    made once per run, so the run's requests share one budget."""
+    store = _art_store()
+    reader = _art_reader(where, store)
+    install_filler: art.Filler = (
+        art.NotBuiltFiller("install", "the game version is not known, so no install art is read")
+        if reader is None
+        else artinstall.InstallFiller(reader)
+    )
+    return [install_filler, artsgdb.SgdbFiller(store)]
 
 
 # ─── options ─────────────────────────────────────────────────────────────────
@@ -304,16 +370,27 @@ def _resolved(
     facts: art.CharacterFacts,
     store: artstore.ArtStore,
     slots: Sequence[art.ArtSlot] = art.ART_SLOTS,
+    where: _Where | None = None,
 ) -> list[art.SlotArt]:
     return art.resolve_all(
         facts,
         art=store.art(),
         index=store.index(),
         picks=art.load_picks(),
-        install=_art_install_source(),
+        install=_art_install_source(where),
         game=_art_game_source(),
         slots=slots,
     )
+
+
+class _OneCharacter(NamedTuple):
+    version: str | None
+    folder: str
+    account: str
+    name: str
+    record: labaddon.CharDB | None
+    error: str | None
+    where: _Where
 
 
 def _one_character(
@@ -321,17 +398,19 @@ def _one_character(
     flavor: str | None,
     account: str | None,
     character: str | None,
-) -> tuple[str | None, str, str, str, labaddon.CharDB | None, str | None]:
+) -> _OneCharacter:
     """(version, flavor folder, account, `<Realm>/<Character>`, record,
-    error) of the character `--character` names, else of the one whose
-    `WowLab.lua` was written last."""
-    _, chosen, lay = _open_char(root, flavor, account)
+    error, where) of the character `--character` names, else of the one
+    whose `WowLab.lua` was written last."""
+    inst, chosen, lay = _open_char(root, flavor, account)
     acct = _select_account(lay, account)
     files = [f for f in lay.saved_variables() if f.account == acct.folder and _is_lab_file(f)]
     target, _, _ = _lab_char_file(acct, files, character)
     name = f"{target.realm_folder}/{target.character_folder}"
     record, error = _read_record(lay, target.path)
-    return chosen.version, chosen.folder, acct.folder, name, record, error
+    return _OneCharacter(
+        chosen.version, chosen.folder, acct.folder, name, record, error, _Where(inst, chosen)
+    )
 
 
 def _read_record(lay: layout.Layout, path: str) -> tuple[labaddon.CharDB | None, str | None]:
@@ -348,6 +427,7 @@ def _art_character(
     error: str | None,
     version: str | None,
     store: artstore.ArtStore,
+    where: _Where | None = None,
 ) -> ArtCharacter:
     facts, absent = _facts(record, name, version)
     return ArtCharacter(
@@ -356,7 +436,7 @@ def _art_character(
         facts=facts,
         faction_absent=absent,
         error=error,
-        slots=_resolved(facts, store),
+        slots=_resolved(facts, store, where=where),
     )
 
 
@@ -495,15 +575,18 @@ def art_show(
         raise CliError("give --character or --all, not both", EXIT_USAGE)
     store = _art_store()
     if all_characters:
-        _, chosen, lay = _open_char(root, flavor, account)
+        inst, chosen, lay = _open_char(root, flavor, account)
         rows = [
-            _art_character(acc, name, record, error, chosen.version, store)
+            _art_character(acc, name, record, error, chosen.version, store, _Where(inst, chosen))
             for acc, name, record, error in _every_character(lay, account)
         ]
         version, folder = chosen.version, chosen.folder
     else:
-        version, folder, acc, name, record, error = _one_character(root, flavor, account, character)
-        rows = [_art_character(acc, name, record, error, version, store)]
+        one = _one_character(root, flavor, account, character)
+        version, folder = one.version, one.folder
+        rows = [
+            _art_character(one.account, one.name, one.record, one.error, version, store, one.where)
+        ]
     report = ArtShowReport(
         level=store.art().level,
         store=str(store.root),
@@ -541,13 +624,14 @@ def _art_ask(
     facts: art.CharacterFacts,
     store: artstore.ArtStore,
     slots: Sequence[art.ArtSlot],
+    where: _Where | None = None,
 ) -> list[art.FillOutcome]:
     """Ask each filler, in turn, for every slot where a candidate it serves
     ranks above the picture shown, resolving again before each, so a slot
     the install has just filled is never asked of SteamGridDB."""
     asked: list[art.FillOutcome] = []
     for filler in fillers:
-        for resolved in _resolved(facts, store, slots):
+        for resolved in _resolved(facts, store, slots, where):
             missing = _fill_wanted(resolved, filler)
             if missing:
                 asked.append(filler.fill(resolved.slot, facts, missing))
@@ -588,22 +672,23 @@ def art_fill(
     JSON: ArtFillReport."""
     wanted = _art_slots(slot)
     store = _art_store()
-    version, folder, acc, name, record, error = _one_character(root, flavor, account, character)
+    one = _one_character(root, flavor, account, character)
+    version, folder, acc, name, record, error = one[:6]
     facts, _ = _facts(record, name, version)
     level = store.art().level
     asked: list[art.FillOutcome] = []
     if level != "off":
-        every = _art_fillers()
+        every = _art_fillers(one.where)
         fillers = [f for f in every if f.source == "install"]
         if level == "full":
             fillers += [f for f in every if f.source != "install"]
-        asked = _art_ask(fillers, facts, store, wanted)
+        asked = _art_ask(fillers, facts, store, wanted, one.where)
     report = ArtFillReport(
         level=level,
         flavor_folder=folder,
         version=version,
         asked=asked,
-        character=_art_character(acc, name, record, error, version, store),
+        character=_art_character(acc, name, record, error, version, store, one.where),
     )
     if json_out:
         _emit(report)
@@ -659,7 +744,7 @@ def _scope(
         raise CliError("give --character or --faction, one of them", EXIT_USAGE)
     if faction is not None:
         return art.faction_scope(_art_faction(faction))
-    _, _, _, name, _, _ = _one_character(root, flavor, account, character)
+    name = _one_character(root, flavor, account, character).name
     return art.character_scope(name)
 
 
@@ -686,8 +771,9 @@ def art_choices(
     chosen_slot = _slot(slot) if slot is not None else None
     store = _art_store()
     if character is not None and faction is None:
-        version, _, _, name, record, _ = _one_character(root, flavor, account, character)
-        facts, _ = _facts(record, name, version)
+        one = _one_character(root, flavor, account, character)
+        facts, _ = _facts(one.record, one.name, one.version)
+        name = one.name
         scope = art.character_scope(name)
         keys = art.pick_keys(facts)
     else:
@@ -711,7 +797,7 @@ def art_choices(
         images=images,
         picks=picks,
         game=listed,
-        game_absent=None if listed else _SGDB_NOT_BUILT,
+        game_absent=None if listed else _NO_GAME_LISTS,
     )
     if json_out:
         _emit(report)
@@ -884,7 +970,10 @@ def art_clear(
     """Remove every image from wowlab's art folder but the pinned ones, as
     the size cap does; with --pins, take every pin away first and remove
     them all. The art level stays. wowlab ui shows gradients until the art
-    is filled again. Nothing in your game folder changes.
+    is filled again. The SteamGridDB game and lists wowlab keeps stay too:
+    they hold no picture, a list is asked for again after 30 days, and the
+    game's number does not change, so a fill after a clear asks SteamGridDB
+    only for the pictures. Nothing in your game folder changes.
 
     \f
     JSON: ArtClearReport."""
@@ -899,3 +988,79 @@ def art_clear(
     _say(
         f"Removed {len(result.removed)} image(s), {_megabytes(result.bytes_freed)}{kept}{dropped}."
     )
+
+
+# ─── art key ─────────────────────────────────────────────────────────────────
+
+art_key_app = typer.Typer(
+    help="Your SteamGridDB key, which wowlab uses to list and download SteamGridDB's "
+    "pictures of the game. Kept in wowlab's own settings folder, readable by you only; "
+    "asked for in a terminal, never taken as an option.",
+    no_args_is_help=True,
+)
+art_app.add_typer(
+    art_key_app, name="key", short_help="Keep or forget your SteamGridDB key (terminal only)."
+)
+
+
+class ArtKeySetReport(_Out):
+    """`wowlab art key set --json`: the key was kept (`saved`) in
+    `key_path`. The key itself is never in the report."""
+
+    saved: bool
+    key_path: str
+
+
+class ArtKeyRemoveReport(_Out):
+    """`wowlab art key remove --json`: whether a kept key was removed, and
+    where it was kept."""
+
+    removed: bool
+    key_path: str
+
+
+def _art_key_ask() -> str:
+    try:
+        value = typer.prompt("SteamGridDB key", hide_input=True, err=True)
+    except typer.Abort:
+        raise CliError("no key was given; nothing was saved") from None
+    return str(value).strip()
+
+
+@art_key_app.command("set", short_help="Keep your SteamGridDB key (asked for, hidden).")
+@_handled
+def art_key_set(json_out: JsonOpt = False) -> None:
+    """Keep the key you created in your SteamGridDB preferences, in wowlab's
+    own settings folder, readable by you only, never in the game folder.
+    The key is asked for and not shown as you type it; it is never taken as
+    an option, so it stays out of your shell history. It is never printed or
+    logged, and goes only to SteamGridDB's API, never to its image server.
+    Asks SteamGridDB nothing.
+
+    \f
+    JSON: ArtKeySetReport."""
+    path = artsgdb.save_key(artsgdb.ApiKey(_art_key_ask()))
+    report = ArtKeySetReport(saved=True, key_path=str(path))
+    if json_out:
+        _emit(report)
+        return
+    _say_prose(
+        f"Kept your SteamGridDB key in {path}. `wowlab art fill` uses it at art level full.",
+        keep=[str(path)],
+    )
+
+
+@art_key_app.command("remove", short_help="Forget the kept SteamGridDB key.")
+@_handled
+def art_key_remove(json_out: JsonOpt = False) -> None:
+    """Remove the kept SteamGridDB key from wowlab's settings folder. The
+    pictures and lists already kept stay. Asks SteamGridDB nothing.
+
+    \f
+    JSON: ArtKeyRemoveReport."""
+    removed = artsgdb.remove_key()
+    report = ArtKeyRemoveReport(removed=removed, key_path=str(artsgdb.key_path()))
+    if json_out:
+        _emit(report)
+        return
+    _say("Removed the kept SteamGridDB key." if removed else "No SteamGridDB key is kept.")

@@ -91,6 +91,10 @@ EXCLUDED: Mapping[tuple[str, ...], str] = {
     ("blizzard", "login"): "the API client's secret is typed in a terminal, not into a page",
     # M22-11: it removes the kept client with one run and no confirm step.
     ("blizzard", "logout"): "removing the API client is offered on the command line only",
+    # M23-06: the SteamGridDB key is typed in a terminal, hidden, as the
+    # Blizzard secret is; removing it is the command line's, as logout is.
+    ("art", "key", "set"): "the SteamGridDB key is typed in a terminal, not into a page",
+    ("art", "key", "remove"): "removing the SteamGridDB key is offered on the command line only",
 }
 """Leaves excluded for a reason other than `--yes`. A new entry needs its
 reason written here and in the server, and nothing else."""
@@ -913,6 +917,10 @@ ART_LEAVES = {
 }
 
 
+ART_KEY_LEAVES = (("art", "key", "set"), ("art", "key", "remove"))
+"""M23-06: the key's leaves, refused whole in the UI."""
+
+
 def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
     """M23-08: every `art` leaf is in the UI, declares `--json`, is neither
     excluded nor in the confirm step (each changes only wowlab's art
@@ -921,8 +929,12 @@ def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
     parameters a form sends. M23-06 adds `art key set` and `art key
     remove`, refused."""
     leaves = {path: cmd for path, cmd in _leaves(_real_tree()) if path[0] == "art"}
-    assert set(leaves) == set(ART_LEAVES)
+    assert set(leaves) == set(ART_LEAVES) | set(ART_KEY_LEAVES)
     listed = real.commands()
+    for path in ART_KEY_LEAVES:
+        assert _declares_json(leaves[path]), path
+        assert listed[path]["excluded"] == EXCLUDED[path], path
+        assert real.run(path, {}) == (403, {"error": "excluded"}), path
     for path, params in ART_LEAVES.items():
         assert _declares_json(leaves[path]), path
         assert not _declares_yes(leaves[path]), path

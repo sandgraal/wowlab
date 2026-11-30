@@ -98,6 +98,7 @@ def test_an_image_is_kept_by_content_hash_with_its_record(store: ArtStore) -> No
             "source": "steamgriddb",
             "author": "someone",
             "asset_id": "12345",
+            "thumb": False,  # M23-06: a full-size picture, not a list's thumbnail
             "added_at": "2026-11-30T12:00:00Z",
             "order": 0,
         }

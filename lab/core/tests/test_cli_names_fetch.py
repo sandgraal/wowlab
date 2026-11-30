@@ -50,12 +50,22 @@ CLASSIC_VERSION = "1.60.1.69913"
 RECORDED = ("ChrClasses", "ChrRaces")  # recorded whole for VERSION
 SUBSETS = ("ChrSpecialization", "SkillLine")  # committed only as subsets
 ALL = ("ChrRaces", "ChrClasses", "ChrSpecialization", "SkillLine")
+ART = ("UiTextureAtlas", "UiTextureAtlasMember", "LoadingScreens", "FactionGroup")
+"""M23-06: the tables the art from the game folder is found through, which
+`names fetch` downloads after the name tables. No recording of them is
+committed for VERSION, so the replay answers each with a `constructed`
+two-line table (`_art_csv`)."""
 COMMAND = "wowlab names fetch"
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
 
-def _table_response(table: str, build: str) -> httpx.Response:
+def _art_csv(table: str) -> bytes:
+    """Constructed: a table of the right name with one row."""
+    return f"ID,{table}Column\n1,2\n".encode()
+
+
+def _table_response(table: str, build: str, content: bytes | None = None) -> httpx.Response:
     name = f"{table}.{build}.csv"
     return httpx.Response(
         200,
@@ -63,7 +73,7 @@ def _table_response(table: str, build: str) -> httpx.Response:
             "content-type": "text/csv; charset=UTF-8",
             "content-disposition": f"attachment; filename=\"{name}\"; filename*=UTF-8''{name}",
         },
-        content=(WAGO / name).read_bytes(),
+        content=(WAGO / name).read_bytes() if content is None else content,
     )
 
 
@@ -76,6 +86,9 @@ def _recorded(request: httpx.Request) -> httpx.Response:
     for table in RECORDED:
         if request.url.path == f"/db2/{table}/csv" and build == VERSION:
             return _table_response(table, VERSION)
+    for table in ART:
+        if request.url.path == f"/db2/{table}/csv" and build == VERSION:
+            return _table_response(table, VERSION, _art_csv(table))
     return httpx.Response(
         404,
         headers={"content-type": "text/html; charset=utf-8"},
@@ -148,10 +161,12 @@ def _place_subsets(user_data: Path) -> Path:
 
 
 def _place_all(user_data: Path) -> None:
-    """Constructed: all four name tables placed in the cache."""
+    """Constructed: all four name tables and the art tables placed in the cache."""
     folder = _place_subsets(user_data)
     for table in RECORDED:
         shutil.copy2(WAGO / f"{table}.{VERSION}.csv", folder / f"{table}.csv")
+    for table in ART:
+        (folder / f"{table}.csv").write_bytes(_art_csv(table))
 
 
 def _fetch(*args: str) -> tuple[int, cli.NamesFetchReport]:
@@ -165,8 +180,17 @@ def _statuses(report: cli.NamesFetchReport, folder: str = FLAVOR) -> dict[str, s
     return {t.table: t.status for t in row.tables}
 
 
-def _tables_asked(requests: list[httpx.Request]) -> list[str]:
+def _all_tables_asked(requests: list[httpx.Request]) -> list[str]:
     return [r.url.path.split("/")[2] for r in requests if r.url.path.startswith("/db2/")]
+
+
+def _tables_asked(requests: list[httpx.Request]) -> list[str]:
+    """The name tables asked for (the art tables are `_art_asked`)."""
+    return [t for t in _all_tables_asked(requests) if t not in ART]
+
+
+def _art_asked(requests: list[httpx.Request]) -> list[str]:
+    return [t for t in _all_tables_asked(requests) if t in ART]
 
 
 # ─── names fetch ─────────────────────────────────────────────────────────────
@@ -185,10 +209,12 @@ def test_fetches_only_the_missing_tables_one_request_each_constructed(
         "ChrSpecialization": "cached",
         "SkillLine": "cached",
     }
-    assert report.fetched == 2
+    # Two name tables and the four art tables (M23-06), all missing.
+    assert report.fetched == 2 + len(ART)
     # One request per missing table, the full build string its only parameter.
     assert sorted(_tables_asked(requests)) == sorted(RECORDED)
-    assert len(requests) == 2
+    assert _art_asked(requests) == list(ART)
+    assert len(requests) == 2 + len(ART)
     for r in requests:
         assert dict(r.url.params) == {"build": VERSION}
     for table in RECORDED:
@@ -239,7 +265,8 @@ def test_text_says_what_was_downloaded_in_the_players_words_constructed(
     assert result.exit_code == 0, result.stderr
     assert " ".join(result.stdout.split()) == (
         f"Names for {FLAVOR} ({VERSION}): downloaded the names of races and classes; "
-        "the names of specs and professions were already here."
+        "the names of specs and professions were already here. "
+        "Also downloaded the tables for the art from your game folder."
     )
 
 
@@ -360,6 +387,79 @@ def test_flavor_option_limits_it_to_one_constructed(
     assert {r.url.params.get("build") for r in requests if r.url.path.startswith("/db2/")} == {
         VERSION
     }
+
+
+# ─── the art tables (M23-06) ─────────────────────────────────────────────────
+
+
+def test_the_art_tables_are_the_ones_install_art_reads_beyond_the_names() -> None:
+    assert gamedata.ART_TABLES == ART
+    assert not set(ART) & set(gamedata.NAME_TABLES)
+
+
+def test_the_art_tables_are_downloaded_after_the_names_and_kept_constructed(
+    root: Path, user_data: Path, requests: list[httpx.Request]
+) -> None:
+    _place_subsets(user_data)
+    code, report = _fetch()
+    assert code == 0
+    (row,) = report.flavors
+    assert [(t.table, t.status) for t in row.art_tables] == [(t, "fetched") for t in ART]
+    for table in ART:
+        assert (_cache(user_data) / f"{table}.csv").read_bytes() == _art_csv(table)
+    # The art tables come after every name table.
+    asked = _all_tables_asked(requests)
+    assert asked.index(ART[0]) > max(asked.index(t) for t in RECORDED)
+    # `art fill` reads them from the cache, as the name tables are read.
+    assert list(gamedata.cached_rows("FactionGroup", VERSION) or []) == [
+        {"ID": "1", "FactionGroupColumn": "2"}
+    ]
+    requests.clear()
+    _, again = _fetch()
+    assert {t.status for t in again.flavors[0].art_tables} == {"cached"}
+    assert requests == []
+
+
+def test_art_tables_the_source_lacks_do_not_fail_the_names_constructed(
+    root: Path, user_data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The name tables are all there; the source answers the art tables
+    with the recorded 400 of another table: the run still exits 0, and the
+    text says once that the art tables could not be downloaded."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.split("/")[2:3] and request.url.path.split("/")[2] in ART:
+            return httpx.Response(
+                400,
+                headers={"content-type": "application/json"},
+                content=(WAGO / f"TraitSubTree.{VERSION}.400.json").read_bytes(),
+            )
+        return _recorded(request)
+
+    _replay(monkeypatch, user_data, answer)
+    folder = _place_subsets(user_data)
+    for table in RECORDED:
+        shutil.copy2(WAGO / f"{table}.{VERSION}.csv", folder / f"{table}.csv")
+    code, report = _fetch()
+    assert code == 0
+    assert {t.status for t in report.flavors[0].art_tables} == {"not_published"}
+    result = run("names", "fetch")
+    assert result.exit_code == 0
+    lines = result.stdout.splitlines()
+    assert lines[0] == f"Names for {FLAVOR} ({VERSION}): already downloaded; nothing fetched."
+    flat = " ".join(result.stdout.split())
+    assert "The tables for the art from your game folder could not all be downloaded" in flat
+    assert flat.count("is not published") <= 1  # one reason, not one per table
+
+
+def test_no_art_table_is_asked_when_the_source_is_unreachable_constructed(
+    root: Path, user_data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = _replay(monkeypatch, user_data, lambda _: httpx.Response(503))
+    code, report = _fetch()
+    assert code == 1
+    assert {t.status for t in report.flavors[0].art_tables} == {"not_tried"}
+    assert _art_asked(seen) == []
 
 
 def test_help_names_the_json_model() -> None:

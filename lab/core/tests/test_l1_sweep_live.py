@@ -165,10 +165,13 @@ EXCLUDED: dict[str, str] = {
     # M22-19: show and diff run (on constructed strings); save keeps a copy.
     "share save": "writes a copy into wowlab's user data directory",
     # M23-08: show, choices, list and level (no argument) run.
-    "art fill": "fills wowlab's art folder (and, once built, asks SteamGridDB)",
+    "art fill": "fills wowlab's art folder and, with a key kept, asks SteamGridDB",
     "art pin": "writes wowlab's art folder",
     "art unpin": "writes wowlab's art folder",
     "art clear": "removes from wowlab's art folder",
+    # M23-06: the SteamGridDB key.
+    "art key set": "asks for the SteamGridDB key and writes wowlab's settings folder",
+    "art key remove": "removes the SteamGridDB key from wowlab's settings folder",
 }
 
 
@@ -492,13 +495,15 @@ def _has_combat_log(flavor_dir: Path) -> bool:
 
 def _names_cached(inst: install.Install) -> bool:
     """Whether `names fetch` would download nothing: every flavor with a
-    version has every name table cached for it (a flavor with no version is
+    version has every name table and art table cached for it (a flavor with no version is
     passed over without a request)."""
     for f in inst.flavors:
         if f.version is None:
             continue
         try:
-            if gamedata.missing_tables(gamedata.NAME_TABLES, f.version):
+            # M23-06: names fetch downloads the art tables too.
+            wanted = (*gamedata.NAME_TABLES, *gamedata.ART_TABLES)
+            if gamedata.missing_tables(wanted, f.version):
                 return False
         except (ValueError, OSError):
             return False
@@ -1426,6 +1431,10 @@ def captured_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[P
     tables.mkdir(parents=True)
     for name, recorded in PLANTED.items():
         shutil.copy2(WAGO / recorded, tables / f"{name}.csv")
+    # M23-06: the art tables `names fetch` also downloads, constructed (no
+    # recording of them is committed for this version).
+    for name in gamedata.ART_TABLES:
+        (tables / f"{name}.csv").write_bytes(f"ID,{name}Column\n1,2\n".encode())
     monkeypatch.setenv(install.ENV_ROOT, str(root))
     monkeypatch.chdir(tmp_path)
     # A character kept only in a backup (constructed): a copy of the captured
@@ -1603,7 +1612,7 @@ def test_names_fetch_runs_when_every_name_table_is_cached_constructed(
     assert version is not None
     tables = data / "gamedata" / "tables" / version
     tables.mkdir(parents=True)
-    for name in gamedata.NAME_TABLES:
+    for name in (*gamedata.NAME_TABLES, *gamedata.ART_TABLES):
         (tables / f"{name}.csv").write_bytes(b"")
     sweep = sweep_and_compare(root, data)
     assert [r.what for r in sweep.ran if r.what.startswith("wowlab names fetch")] == [
