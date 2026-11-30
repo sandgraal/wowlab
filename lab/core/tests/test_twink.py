@@ -57,7 +57,7 @@ def test_the_shipped_configuration(config: twink.TwinkConfig) -> None:
     assert config.stats[45] == "spell_power" and config.stats[88] == "shadow_damage"
     assert config.slots[11] == [11, 12] and config.slots[17] == [16]
     assert 4 not in {n for slots in config.slots.values() for n in slots}  # no shirt
-    assert config.planner.origin == "https://forevertwinking.com"
+    assert config.planner.classes["WARLOCK"] == "warlock"
     assert config.planner.races[5] == "undead"
     assert config.filters.no_level_margin == 5
     assert "test" in config.filters.skip_words
@@ -96,11 +96,13 @@ def test_a_file_over_the_shipped_one_replaces_what_it_sets(config: twink.TwinkCo
         ("[stats]\n" + '"' + "9" * 5000 + '" = "y"\n', "is not a whole number"),
         ("[slots]\n1 = [0]\n", "from 1 to"),
         ("[classes.WARLOCK]\narmor = [1]\n", "needs armor and weapons"),
-        ('[planner]\norigin = "http://forevertwinking.com"\n', "is not https://<host>"),
-        ('[planner]\norigin = "https://a.example/x"\n', "is not https://<host>"),
-        ('[planner]\norigin = "https://u@a.example"\n', "is not https://<host>"),
-        ('[planner]\npath = "planner"\n', "is not allowed here"),
+        # M22-28: `[planner]` origin and path are ignored and a digit word
+        # loads (tests below); any other key, and a word v0.4.0 refused, is
+        # still refused.
+        ('[planner]\nquery = "x"\n', "[planner]: unknown key query"),
         ('[planner.races]\n5 = "Un dead"\n', "is not allowed here"),
+        ('[planner.classes]\nWARLOCK = "war&lock"\n', "is not allowed here"),
+        ('[planner.races]\n5 = "' + "u" * 33 + '"\n', "is not allowed here"),
         ("[filters]\nno_level_margin = -1\n", "from 0 to"),
         ('[filters]\nskip_words = ["a b"]\n', "is not allowed here"),
         ("a = [" * 2000 + "]" * 2000, "not valid TOML"),
@@ -240,28 +242,49 @@ def test_the_links(config: twink.TwinkConfig, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(links, "WOWHEAD_BONUS", False)
     assert twink.wowhead_link(6537, None, None) is None
     assert twink.wowhead_link(6537, None, "9.9.9.1") is None
-    assert twink.planner_link(config, "WARLOCK", 5, 29) == (
+    assert twink.planner_link(config, "WARLOCK", 5, 29, version=VERSION) == (
         "https://forevertwinking.com/planner?class=warlock&race=undead&bracket=l29",
         None,
     )
-    link, why = twink.planner_link(config, "WARLOCK", 70, 29)
+    link, why = twink.planner_link(config, "WARLOCK", 70, 29, version=VERSION)
     assert link is None and why == "twink.toml has no planner word for race id 70"
-    link, why = twink.planner_link(config, "DEATHKNIGHT", 5, 29)
+    link, why = twink.planner_link(config, "DEATHKNIGHT", 5, 29, version=VERSION)
     assert link is None and why == "twink.toml has no planner word for the class DEATHKNIGHT"
-    link, why = twink.planner_link(config, "WARLOCK", None, 29)
+    link, why = twink.planner_link(config, "WARLOCK", None, 29, version=VERSION)
     assert link is None and why is not None and "the record has no race" in why
 
 
-def test_the_planner_origin_is_the_allowlists(config: twink.TwinkConfig) -> None:
-    """M21-03: the shipped planner origin is `link_sites.toml`'s
-    ForeverTwinking site, and one a player's twink.toml names elsewhere
-    gets no link (constructed)."""
-    assert config.planner.origin == links.origins()[twink.PLANNER_SITE]
-    moved = config.model_copy(
-        update={"planner": config.planner.model_copy(update={"origin": "https://evil.example"})}
-    )
-    link, why = twink.planner_link(moved, "WARLOCK", 5, 29)
-    assert link is None and why == "https://evil.example is not a site wowlab links to"
+def test_the_planner_address_is_the_link_builders(config: twink.TwinkConfig) -> None:
+    """M22-28 (was M21-03's origin check): the address is `link_sites.toml`'s
+    `twink_planner`, on its ForeverTwinking origin; a client with no room
+    there gets no link, and says why."""
+    link, why = twink.planner_link(config, "WARLOCK", 5, 29, version=VERSION)
+    made = links.twink_planner("warlock", "undead", 29, version=VERSION)
+    assert isinstance(made, links.Link) and (link, why) == (made.url, None)
+    assert link is not None and link.startswith(links.origins()["forevertwinking"] + "/")
+    link, why = twink.planner_link(config, "WARLOCK", 5, 29, version="9.9.9.1")
+    assert link is None and why == "ForeverTwinking has no pages wowlab knows for this game version"
+
+
+@pytest.mark.parametrize(
+    ("text", "which"),
+    [
+        ('[planner.classes]\nWARLOCK = "warlock2"\n', "class"),
+        ('[planner.races]\n5 = "undead4"\n', "race"),
+        ('[planner.races]\n5 = "4"\n', "race"),
+    ],
+    ids=lambda v: f"constructed: {v!r}"[:40],
+)
+def test_a_digit_word_loads_and_gets_no_link_constructed(
+    config: twink.TwinkConfig, text: str, which: str
+) -> None:
+    """Owner ruling, 2026-11-30 (M22-28): a word v0.4.0 loaded still loads,
+    so the panel stays whole; the link builder refuses the digit, so there
+    is no planner link, with its reason."""
+    mine = twink.parse_config(text, config)
+    link, why = twink.planner_link(mine, "WARLOCK", 5, 29, version=VERSION)
+    assert link is None
+    assert why == f"the planner's word for the {which} holds a character a name never has"
 
 
 def test_sources_are_not_known_yet() -> None:
