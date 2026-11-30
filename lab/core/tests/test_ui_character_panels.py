@@ -1045,8 +1045,10 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # folder (test_ui_bnet.py). Since M23-12, Choose art, its pin and unpin
     # buttons and its level and slot pickers, which run `art choices`,
     # `art fill`, `art pin`, `art unpin` and `art level`, changing only
-    # wowlab's art folder (test_ui_art_picker.py).
+    # wowlab's art folder (test_ui_art_picker.py); since M23-17 its More,
+    # which runs `art fill --choices` the same way.
     assert named == [
+        ("button", "art-more", "button"),
         ("button", "art-open", "button"),
         ("button", "art-pin-me", "button"),
         ("button", "art-pin-side", "button"),

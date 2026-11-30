@@ -506,6 +506,15 @@ def test_the_level_shows_full_when_the_art_is_not_known_constructed(
 # ─── the fill for the picker ─────────────────────────────────────────────────
 
 
+def _listed(scenario: dict[str, Any], game: list[dict[str, Any]]) -> None:
+    """Constructed: SteamGridDB's cached lists name `game` (kept for the
+    M23-12 review probe, which holds a fill while the picker is clicked)."""
+    report = _report(scenario, CHOICES, _one(NEWER))
+    report["game"] = game
+    report["game_absent"] = None
+    _set(scenario, CHOICES, _one(NEWER), report)
+
+
 def _browsed(
     scenario: dict[str, Any], page: int, states: list[str], *, more: bool, requests: int = 20
 ) -> dict[str, Any]:
