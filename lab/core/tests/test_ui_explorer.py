@@ -591,6 +591,13 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # into wowlab's data folder, each on a click (graded in test_ui_bnet.py).
         ("blizzard", "show"),
         ("blizzard", "fetch"),
+        # M22-19: the Addons view's Share strings panel runs `share show` and
+        # `share diff`, which only read (`diff --config` reads Config.wtf),
+        # and `share save`, which writes only into wowlab's data folder, each
+        # on a click (graded in test_ui_share.py).
+        ("share", "show"),
+        ("share", "diff"),
+        ("share", "save"),
     }, used
     for path in used:
         assert path in offered, path

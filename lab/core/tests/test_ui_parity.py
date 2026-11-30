@@ -126,6 +126,10 @@ REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, str]] = {
     ("crew", "scan-log"): {
         "path": "from the UI only the game's Logs folder is read: every combat log there not read before"
     },
+    # M22-19: from the UI a share string is pasted, never read from a file.
+    ("share", "show"): {"file": "from the UI a share string is pasted, not read from a file"},
+    ("share", "diff"): {"file": "from the UI a share string is pasted, not read from a file"},
+    ("share", "save"): {"file": "from the UI a share string is pasted, not read from a file"},
 }
 """Parameters the UI refuses on a leaf that otherwise runs."""
 
