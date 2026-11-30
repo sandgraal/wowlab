@@ -22,6 +22,7 @@ across /reload) is not yet confirmed, and the README and §21.3 say so.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -1188,4 +1189,18 @@ def test_m22_15_the_status_line_names_battlegrounds_and_arenas() -> None:
     assert (
         '"the combat-log switch is on: on in the open world, battlegrounds and arenas, off in '
         'dungeons, raids, a raid group outside a battleground and after "' in text
+    )
+
+
+def test_m22_15_the_help_line_names_battlegrounds_and_arenas() -> None:
+    """`/wowlab` help says what the switch does since M22-15 (2026-11-30)."""
+    text = CORE.read_text(encoding="utf-8")
+    found = re.search(r'say\(\s*("/wowlab combatlog on\|off.*?")\s*\)', text, re.DOTALL)
+    assert found, "the /wowlab combatlog on|off help line is missing"
+    sentence = re.sub(r'"\s*\.\.\s*"', "", found.group(1))
+    assert "off in instances" not in sentence
+    assert sentence == (
+        "\"/wowlab combatlog on|off  switches WowLab's automatic combat log (on in the open "
+        "world, battlegrounds and arenas; off in dungeons, raids, a raid group outside a "
+        'battleground, and when idle outside one), at once; /wowlab combatlog  its state."'
     )

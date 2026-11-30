@@ -1088,8 +1088,9 @@ SlashCmdList.WOWLAB = function(message)
         say("/wowlab skip <section>  switches a section off; /wowlab unskip <section>  back on; /wowlab skip  lists.")
         say("/wowlab debug on|off  records the research probes from the next /reload or login (off by default).")
         say(
-            "/wowlab combatlog on|off  switches WowLab's automatic combat log (on in the open world; off in instances, "
-                .. "in a raid group and when idle), at once; /wowlab combatlog  its state."
+            "/wowlab combatlog on|off  switches WowLab's automatic combat log (on in the open world, battlegrounds and "
+                .. "arenas; off in dungeons, raids, a raid group outside a battleground, and when idle outside one), "
+                .. "at once; /wowlab combatlog  its state."
         )
         say("/wowlab crew  the crew book of players you group with: off until you turn it on.")
     end
