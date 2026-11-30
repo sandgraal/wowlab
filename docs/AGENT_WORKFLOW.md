@@ -351,6 +351,16 @@ paths on your machine. A failure's message names the real ones: read it on
 your terminal, and never paste it, since nothing scrubs the repository for
 them (ADR-0019). A failure is an L1 finding and blocks the tag.
 
+Before the tag, the release PR also brings the README's network block to
+the release (M21-10's finding, 2026-11-29):
+
+```bash
+uv run python scripts/gen_network_block.py --write --readme
+```
+
+After the release, a follow-up PR moves the README's wheel line and hash to
+the published `SHA256SUMS` (as #729 did for v0.4.0).
+
 ## Reusing this harness in another project
 
 1. Copy `.claude/` (agents, skills, rules, hooks, settings), `tests/harness/`,

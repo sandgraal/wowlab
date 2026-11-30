@@ -224,6 +224,7 @@ def test_a_sighting_keeps_what_spy_saw_with_its_source_capture(make: Any) -> Non
         "fights": 0,
         "losses_guessed": 0,
         "fights_in_matches": 0,
+        "fights_in_logged_matches": 0,
     }
 
 
@@ -574,7 +575,7 @@ def test_a_spy_held_player_is_never_dropped_as_held_by_nothing_constructed(make:
     _sync(env)
     conn = sqlite3.connect(env.db(), isolation_level=None)
     try:
-        gone = conn.execute(crewdb._SQL_DROP_LOG_ONLY_PLAYER_8, (SPY_A,)).rowcount
+        gone = conn.execute(crewdb._SQL_DROP_LOG_ONLY_PLAYER_9, (SPY_A,)).rowcount
     finally:
         conn.close()
     assert gone == 0 and SPY_A in _players(env)
@@ -589,7 +590,7 @@ def test_the_migration_statements_are_the_create_statements() -> None:
     created = [s for s in crewdb._SQL_CREATE if "spy_" in s]
     stepped = [crewdb._MIGRATIONS[k] for k in sorted(crewdb._MIGRATIONS) if k[0] == 7]
     assert created == stepped and len(created) == 6
-    assert crewdb.SCHEMA == 8
+    assert crewdb.SCHEMA == 9
 
 
 def test_a_schema_7_database_gains_the_spy_tables_after_a_copy_constructed(
@@ -608,7 +609,7 @@ def test_a_schema_7_database_gains_the_spy_tables_after_a_copy_constructed(
     assert len(env.rows()) == 1  # the open migrates
     copy = env.db().with_name(env.db().name + ".before-schema-7")
     assert copy.exists()
-    assert _db_rows(env, "PRAGMA user_version") == [(8,)]
+    assert _db_rows(env, "PRAGMA user_version") == [(crewdb.SCHEMA,)]
     assert _db_rows(env, "SELECT count(*) FROM spy_sightings") == [(0,)]
     assert _sync(env)["spy"]["sightings_added"] == CAPTURED_ROWS
 

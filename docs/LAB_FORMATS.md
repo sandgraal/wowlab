@@ -2311,3 +2311,39 @@ Dated entries, newest last. Each names the fixture that prompted it.
   and `WowLab.lua.bak`, keeping `count` right. The table is refused over
   4 MiB.
 - **2026-11-29, §9, `fixtures/wago/ManifestInterfaceData.1.60.1.70888.subset.csv` and its siblings (M22-10).** The icon chain is recorded: an item's icon is `Item.IconFileDataID` or its appearance's default, a spell's `SpellMisc.SpellIconFileDataID`, each named by `ManifestInterfaceData`; `ItemDisplayInfo`, which the ticket named, has no icon column. The ticket's deliverable is unchanged (the icons come from the game tables).
+- **2026-11-29, §8, the one-sided swing and battleground lines (M22-15;
+  the amendment of 2026-11-24 above; no new fixture).** The committed
+  slices were grepped for a player's swing on another player: the 20:04
+  launch slice (`macos-71037/.../WoWCombatLog-053126_104937.txt`) holds a
+  hostile player (`0x10548`, lines 34 and 35: a Freezing Trap cast and its
+  object) but no damage line between two players, and the other two launch
+  slices and the beta log hold no hostile player. So whether the launch
+  client writes an enemy player's melee on the logging player as
+  `SWING_DAMAGE_LANDED` alone cannot be told, and stays **[verify]**.
+  `worldpvp` therefore reads `SWING_DAMAGE_LANDED` as a damage line (the
+  target's damage taken, its advanced block describing the unit hit) and
+  counts one swing once: a `SWING_DAMAGE` and a `SWING_DAMAGE_LANDED` with
+  the same attacker, target and amount, in either order, at most 1 s apart,
+  are one hit (the beta's pair; the second line's killing-hit field is
+  still read). Two lines of the same event are two hits. No committed log
+  enters a battleground or an arena: a battleground's zone line (its
+  instance id and difficulty), `PARTY_KILL` and `UNIT_DIED` for a player
+  there, and the arena lines' fields stay **[verify]** until the owner's
+  battleground slice (M22-O1) is committed;
+  `test_worldpvp_battleground_slice.py` grades it then.
+- **2026-11-29, §8, the killing hit and environmental damage (M22-15 domain
+  review; fixtures the beta log `macos/.../WoWCombatLog-040126_021630.txt`
+  and the launch slice `macos-71037/.../WoWCombatLog-010926_073444.txt`).**
+  The killing swing is not told by the overkill field alone: the beta's
+  line 74 (`SWING_DAMAGE`, the owner's killing swing) writes overkill 0,
+  and line 78 (`SWING_DAMAGE_LANDED`, the same swing) writes overkill -1
+  with the target block's current health (the block's third field) 0.
+  `ENVIRONMENTAL_DAMAGE` (lines 38 and 118 of the launch slice: a fall)
+  carries the 19-field block describing the unit hit, then the kind
+  (`Falling`), the amount, the base amount and an overkill of 0 on a fall
+  that did not kill, the block's health then above 0. wowlab takes a hit
+  on the logging player as the killing one when a block describing them
+  says health 0, else when a `SWING_DAMAGE`'s overkill is 0 or more; which
+  field the launch client's killing `SWING_DAMAGE_LANDED` sets, and
+  `DAMAGE_SHIELD` (not read), are **[verify]**, and so is whether a hunter's
+  Feign Death writes `UNIT_DIED`.

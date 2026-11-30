@@ -56,6 +56,7 @@ HEADER = _line(1)
 ZONE = _line(2)  # ZONE_CHANGE,0,"Tirisfal Glades",0
 SPELL_DAMAGE_YOU_TO_NPC = _line(7)
 SWING_NPC_TO_YOU = _line(16)
+LANDED_NPC_ON_YOU = _line(17)  # the same swing again, as SWING_DAMAGE_LANDED
 PARTY_KILL_YOU = _line(77)
 UNIT_DIED_NPC = _line(79)
 
@@ -124,6 +125,75 @@ def hits_you(
     """`foe` swings at you (the real SWING_DAMAGE, NPC swapped); with
     `overkill`, the killing swing."""
     return _at(_overkill(_as_player(SWING_NPC_TO_YOU, foe, flags), overkill), seconds)
+
+
+_BLOCK_HEALTH = 10  # the current health in a swing's advanced block (field 8 + 2)
+
+
+def _health(line: str, value: int | None) -> str:
+    """`line` (a real swing whose advanced block describes you) with the
+    block's current health set: 0 on the beta's killing `LANDED` line."""
+    if value is None:
+        return line
+    head, rest = line.split(",", 1)
+    fields = rest.split(",")
+    assert fields[8] == OWNER_GUID, "the block describes you"
+    fields[_BLOCK_HEALTH] = str(value)
+    return head + "," + ",".join(fields)
+
+
+def landed_on_you(
+    foe: tuple[str, str] | None,
+    seconds: int,
+    flags: str = HOSTILE,
+    overkill: int | None = None,
+    health: int | None = None,
+) -> str:
+    """`foe`'s swing on you written as `SWING_DAMAGE_LANDED` (the real line
+    17, the second line of the beta's swing, NPC swapped; its advanced
+    block describes you, and its amount is `hits_you`'s): alone, the shape
+    the launch client writes a creature's swing on a player in (M22-15).
+    `foe` None: the real NPC's, as it is. `health` 0: the killing swing (the
+    beta's killing `LANDED` keeps overkill -1 and writes health 0)."""
+    line = LANDED_NPC_ON_YOU if foe is None else _as_player(LANDED_NPC_ON_YOU, foe, flags)
+    return _at(_health(_overkill(line, overkill), health), seconds)
+
+
+def you_fall(seconds: int, health: int = 100) -> str:
+    """You take falling damage: `ENVIRONMENTAL_DAMAGE` in the launch slice's
+    shape (`macos-71037/.../WoWCombatLog-010926_073444.txt` line 38: the
+    advanced block describing you, then `Falling` and the amount, overkill
+    0 even on a fall that did not kill), its unit and block swapped for you;
+    `health` 0: a fall that killed you."""
+    block = [OWNER_GUID, "0000000000000000", str(health), "1702", "673", "2", "1270"]
+    block += ["0", "0", "0", "0", "1325", "1325", "0", "1823.43", "-4512.20", "1454"]
+    block += ["6.0573", "25"]
+    fields = ["0000000000000000", "nil", "0x80000000", "0x80000000"]
+    fields += [OWNER_GUID, f'"{OWNER_NAME}"', OWNER_FLAGS, "0x80000000", *block]
+    fields += ["Falling", "102", "102", "0", "1", "0", "0", "0", "nil", "nil", "nil"]
+    return f"{stamp(seconds)}  ENVIRONMENTAL_DAMAGE," + ",".join(fields)
+
+
+def pet_kills(foe: tuple[str, str], seconds: int) -> str:
+    """Your pet's killing blow on `foe`: the real PARTY_KILL, its source
+    an invented pet of yours (flags mine, friendly, player control, pet)."""
+    pet = "Pet-0-1-0-2-416-0100000001"
+    line = PARTY_KILL_YOU.replace(
+        f'{OWNER_GUID},"{OWNER_NAME}",{OWNER_FLAGS}', f'{pet},"Invented Imp",0x1111'
+    )
+    return _at(_as_player(line, foe, HOSTILE), seconds)
+
+
+def arena_start(seconds: int, instance: int = 2999) -> str:
+    """An `ARENA_MATCH_START` line, its fields invented (no fixture shows
+    one: instance id, an unknown field, the kind, your team)."""
+    return f"{stamp(seconds)}  ARENA_MATCH_START,{instance},0,Skirmish,1"
+
+
+def arena_end(seconds: int) -> str:
+    """An `ARENA_MATCH_END` line, its fields invented (the winning team,
+    the length, two ratings)."""
+    return f"{stamp(seconds)}  ARENA_MATCH_END,1,300,0,0"
 
 
 def npc_hits_you(seconds: int, overkill: int | None = None) -> str:

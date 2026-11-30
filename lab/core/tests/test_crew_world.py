@@ -187,7 +187,7 @@ def test_a_schema_3_database_is_copied_then_migrated_and_scanned_constructed(
         conn.close()
     conn = sqlite3.connect(env.db())
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == crewdb.SCHEMA == 8
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == crewdb.SCHEMA == 9
         assert conn.execute("SELECT count(*) FROM world_encounters").fetchone()[0] == 1
     finally:
         conn.close()
@@ -202,7 +202,10 @@ def test_scan_log_keeps_the_encounter_and_the_players_constructed(make: Any, own
     report = cli.CrewScanLogReport.model_validate(_json(_scan(env, "--json")))
     s = report.scan
     assert (s.state, s.how, s.read_from, s.fights) == ("scanned", "new", 0, 3)
-    assert (s.encounters_added, s.opponents, s.allies, s.players_added) == (1, 2, 1, 3)
+    # M22-15 review: scan-log syncs the book first, so A and B are the
+    # book's; only C, an ally the log alone names, is new.
+    assert (s.encounters_added, s.opponents, s.allies, s.players_added) == (1, 2, 1, 1)
+    assert report.sync is not None and report.sync.state == "synced"
     assert report.characters == 1 and report.log == f"Logs/{LOG_NAME}"
     [e] = crewdb.world_encounters(FLAVOR, ACCOUNT)
     assert (e.foes, e.allies, e.your_kills, e.killed_you) == (
@@ -217,14 +220,21 @@ def test_scan_log_keeps_the_encounter_and_the_players_constructed(make: Any, own
     assert (rows[KEY_B].world_faced, rows[KEY_B].world_deaths) == (1, 1)
     assert (rows[KEY_C].world_allied, rows[KEY_C].in_game_list) == (1, False)
     assert rows[KEY_C].guid == ALLY_C[0]
-    # Never in the scoreboard's counts.
-    assert all((r.faced, r.allied, r.met) == (0, 0, 0) for r in rows.values())
+    # Never in the scoreboard's counts: the book's own (synced first,
+    # M22-15 review), none for the player only the log names.
+    assert [(r.faced, r.allied, r.met) for r in (rows[KEY_A], rows[KEY_B], rows[KEY_C])] == [
+        (0, 0, 2),
+        (0, 0, 1),
+        (0, 0, 0),
+    ]
     assert crewdb.matches(FLAVOR, ACCOUNT) == []
 
 
 def test_scan_log_text_says_what_its_json_says_constructed(make: Any, owner: Any) -> None:
     env = make(_book())
     _write_log(env, _fight())
+    # From nothing each time (scan-log syncs the book first, M22-15 review).
+    assert env.run("crew", "forget", "--all", "--yes").exit_code == 0
     text = _scan(env)
     assert text.exit_code == 0, text.output
     gone = env.run("crew", "forget", "--all", "--yes")  # the same scan again, from nothing
@@ -354,7 +364,8 @@ def test_a_sync_after_a_scan_is_not_held_constructed(make: Any, owner: Any) -> N
     _write_log(env, _fight())
     _json(_scan(env, "--json"))
     out = env.sync()
-    assert out.state == "synced", out.words
+    # M22-15 review: scan-log synced the book first, so nothing is new.
+    assert out.state == "unchanged", out.words
     rows = env.rows()
     assert rows[KEY_A].met == 2 and rows[KEY_A].world_faced == 1 and rows[KEY_A].in_game_list
     assert rows[KEY_C].world_allied == 1 and not rows[KEY_C].in_game_list
