@@ -980,16 +980,30 @@ def test_content_disposition_must_name_exactly_the_table_and_build(
     assert _tree(h.cache) == set()
 
 
-# M22-10: the shape recorded on 2026-11-29 for every table fetched then, the
-# filename a bare token (RFC 6266 allows it), with the table and build named
-# here (docs/DATA_SOURCES.md, breakage log of that date).
-def test_a_bare_token_filename_naming_the_table_and_build_is_accepted(
-    make: Callable[..., Harness],
+# ─── M22-H1: wago's bare-token filename (2026-11-29) ─────────────────────────
+
+NAME = f"{TABLE}.{BUILD}.csv"
+
+
+@pytest.mark.parametrize(
+    "disposition",
+    [
+        # The shape wago sends since 2026-11-29 (`curl -sI`, ChrClasses at
+        # 1.60.1.71091): a bare token, no quotes, no filename*.
+        pytest.param(f"attachment; filename={NAME}", id="constructed-bare-token"),
+        pytest.param(f'attachment; filename="{NAME}"', id="constructed-quoted"),
+        pytest.param(
+            f"attachment; filename={NAME}; filename*=UTF-8''{NAME}",
+            id="constructed-bare-token-with-ext-value",
+        ),
+        pytest.param(f"attachment;filename={NAME};", id="constructed-tight-trailing-semicolon"),
+        pytest.param(f"attachment; FileName={NAME}", id="constructed-parameter-name-case"),
+    ],
+)
+def test_content_disposition_filename_may_be_a_token_or_a_quoted_string(
+    make: Callable[..., Harness], disposition: str
 ) -> None:
-    headers = {
-        "content-type": "text/csv; charset=UTF-8",
-        "content-disposition": f"attachment; filename={TABLE}.{BUILD}.csv",
-    }
+    headers = {**CSV_HEADERS, "content-disposition": disposition}
     h = make(lambda request: httpx.Response(200, headers=headers, content=CSV_BYTES))
     assert h.data.table(TABLE, BUILD).read_bytes() == CSV_BYTES
 
@@ -997,23 +1011,43 @@ def test_a_bare_token_filename_naming_the_table_and_build_is_accepted(
 @pytest.mark.parametrize(
     "disposition",
     [
+        pytest.param(f"attachment; filename=ChrRaces.{BUILD}.csv", id="constructed-wrong-bare"),
         pytest.param(
-            f"attachment; filename={TABLE}.{OTHER_BUILD}.csv", id="constructed-other-build"
+            f"attachment; filename={TABLE}.{OTHER_BUILD}.csv", id="constructed-wrong-build"
         ),
-        pytest.param(f"attachment; filename=x{TABLE}.{BUILD}.csv", id="constructed-prefixed"),
-        pytest.param(f"attachment; filename={TABLE}.{BUILD}.csv.html", id="constructed-suffixed"),
-        pytest.param("attachment; filename=", id="constructed-empty"),
-        pytest.param('attachment; filename=""', id="constructed-empty-quoted"),
+        pytest.param(f"attachment; filename*=UTF-8''{NAME}", id="constructed-ext-value-alone"),
+        pytest.param(f"attachment; filename={NAME}; filename={NAME}", id="constructed-duplicated"),
         pytest.param(
-            f"attachment; filename*=UTF-8''{TABLE}.{BUILD}.csv", id="constructed-star-only"
+            f'attachment; filename="ChrRaces.{BUILD}.csv"; filename={NAME}',
+            id="constructed-duplicated-wrong-first",
         ),
-        pytest.param(f"attachment; xfilename={TABLE}.{BUILD}.csv", id="constructed-other-param"),
+        pytest.param(
+            f'attachment; filename={NAME}; filename="ChrRaces.{BUILD}.csv"',
+            id="constructed-duplicated-wrong-second",
+        ),
+        pytest.param(
+            f'attachment; name="x; filename={NAME}"', id="constructed-inside-another-quoted-value"
+        ),
+        pytest.param(
+            f'attachment; name="x; filename={NAME};"',
+            id="constructed-inside-another-quoted-value-before-semicolon",
+        ),
+        pytest.param(
+            f'attachment; filename="{NAME}; x"', id="constructed-quoted-embedded-semicolon"
+        ),
+        pytest.param(f"attachment; filename ={NAME}", id="constructed-space-before-equals"),
+        pytest.param(f"attachment; filename= {NAME}", id="constructed-space-after-equals"),
+        pytest.param(f"attachment; filename={NAME} x", id="constructed-trailing-word"),
+        pytest.param(f'attachment; filename="{NAME}"x', id="constructed-junk-after-quote"),
+        pytest.param(f'attachment; filename="{NAME}', id="constructed-unclosed-quote"),
+        pytest.param(f"filename={NAME}", id="constructed-no-disposition-type"),
+        pytest.param(f"attachment; xfilename={NAME}", id="constructed-longer-parameter-name"),
     ],
 )
-def test_a_bare_token_filename_is_still_checked_constructed(
+def test_content_disposition_refuses_any_other_filename_or_shape(
     make: Callable[..., Harness], disposition: str
 ) -> None:
-    headers = {"content-type": "text/csv; charset=UTF-8", "content-disposition": disposition}
+    headers = {**CSV_HEADERS, "content-disposition": disposition}
     h = make(lambda request: httpx.Response(200, headers=headers, content=CSV_BYTES))
     with pytest.raises(UnexpectedResponse, match="Content-Disposition"):
         h.data.table(TABLE, BUILD)

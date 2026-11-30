@@ -128,10 +128,22 @@ DOWNLOAD_DEADLINE_SECONDS = 1800.0
 
 _TABLE_NAME = re.compile(r"[A-Za-z0-9_]+")
 _BUILD_STRING = re.compile(r"[0-9]+(\.[0-9]+){3}")
-# The filename as a quoted string (recorded 2026-09-21) or as a bare token
-# (recorded 2026-11-29: `attachment; filename=<Table>.<build>.csv`, RFC 6266
-# allows both). `filename*=` is a different parameter and never matches.
-_DISPOSITION_FILENAME = re.compile(r'(?:^|;)\s*filename=(?:"([^"]*)"|([^\s";]+))', re.IGNORECASE)
+# Content-Disposition, read by a strict reading of RFC 6266 (no whitespace
+# around `=`): a disposition type, then `; name=value` pairs whose value is a
+# token or a quoted string. wago sent the
+# filename quoted (recorded 2026-09-21) and since 2026-11-29 sends it as a bare
+# token (`attachment; filename=<Table>.<build>.csv`); both are accepted. The
+# whole header is tokenised, so a `filename=` inside another parameter's quoted
+# value is never read as the filename, `filename*=` is a different parameter,
+# and a header that does not parse, or names `filename` twice, has no filename.
+_DISPOSITION_TOKEN = r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+"
+_DISPOSITION_QUOTED = r'"(?:[^"\\]|\\.)*"'
+_DISPOSITION_TYPE = re.compile(rf"[ \t]*{_DISPOSITION_TOKEN}[ \t]*")
+_DISPOSITION_PARAM = re.compile(
+    rf"[ \t]*;[ \t]*({_DISPOSITION_TOKEN})=({_DISPOSITION_TOKEN}|{_DISPOSITION_QUOTED})[ \t]*"
+)
+_DISPOSITION_END = re.compile(r"[ \t]*;?[ \t]*")
+_QUOTED_PAIR = re.compile(r"\\(.)")
 _INSTALL_MARKER = ".build.info"  # what makes a directory an install (LAB_PLAN §6.1)
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 _ASCII_DIGITS = re.compile(r"[0-9]+")
@@ -326,10 +338,12 @@ class WagoSource:
     table a listed build lacks; both are ``TableNotPublished`` here, never
     retried, and their bodies (cookies included) are neither read nor kept.
 
-    A table response is checked against the recording's
-    ``Content-Disposition: attachment; filename="<Table>.<build>.csv"``: a
-    filename naming another table or build is always refused, and so is a
-    response without the header, because the recording shows it on every 200.
+    A table response is checked against its
+    ``Content-Disposition: attachment; filename=<Table>.<build>.csv``, the
+    filename a bare token (as wago sends it since 2026-11-29) or a quoted
+    string (as recorded on 2026-09-21): a filename naming another table or
+    build is always refused, and so is a response without the header, because
+    every recorded 200 carries it.
     ``require_content_disposition=False`` accepts a missing header (never a
     wrong one); nothing in the library uses it.
     """
@@ -503,9 +517,7 @@ class WagoSource:
                     url, f"no Content-Disposition to confirm {expected.filename!r}"
                 )
             return
-        match = _DISPOSITION_FILENAME.search(disposition)
-        named = None if match is None else match.group(1) or match.group(2)
-        if named != expected.filename:
+        if _disposition_filename(disposition) != expected.filename:
             raise UnexpectedResponse(
                 url, f"asked for {expected.filename!r}, got Content-Disposition {disposition!r}"
             )
@@ -595,6 +607,24 @@ def _retry_after(value: str | None, now: datetime) -> float | None:
         seconds = (when - now).total_seconds()
         return max(seconds, 0.0)
     return seconds if seconds >= 0 else None
+
+
+def _disposition_filename(value: str) -> str | None:
+    """The one ``filename`` parameter of a Content-Disposition value, unquoted,
+    or None when the value does not parse or names ``filename`` none or twice."""
+    head = _DISPOSITION_TYPE.match(value)
+    if head is None:
+        return None
+    pos = head.end()
+    found: list[str] = []
+    while (param := _DISPOSITION_PARAM.match(value, pos)) is not None:
+        name, raw = param.group(1), param.group(2)
+        if name.lower() == "filename":
+            found.append(_QUOTED_PAIR.sub(r"\1", raw[1:-1]) if raw.startswith('"') else raw)
+        pos = param.end()
+    if _DISPOSITION_END.fullmatch(value, pos) is None or len(found) != 1:
+        return None
+    return found[0]
 
 
 def _check_key(table: str, build: str) -> None:
