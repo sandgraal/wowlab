@@ -79,6 +79,7 @@ function twinkView() {
     wowheadHidden: wowhead.hidden, wowheadHref: wowhead.href || null, wowheadText: wowhead.textContent,
     slots: box.all().filter((e) => has(e, "twink-slot")).map((li) => ({
       slot: textOf(li, "gear-slot"), worn: textOf(li, "twink-worn"), gap: textOf(li, "twink-gap"),
+      from: textOf(li, "twink-from"),
       candidates: li.all().filter((e) => has(e, "twink-cand")).map((c) => ({
         name: textOf(c, "gear-name"), facts: textOf(c, "twink-facts"),
         detailHidden: c.all().find((x) => has(x, "gear-detail")).hidden,
@@ -295,7 +296,14 @@ def test_a_bracket_picked_runs_again_and_an_item_opens_its_wowhead_link(
     detail = opened["slots"][0]["candidates"][0]
     assert detail["detailHidden"] is False
     assert detail["detail"][:2] == ["Stats", "12 stamina, 14 shadow damage"]
-    assert detail["detail"][-2:] == ["Where to get it", "not known yet"]
+    # The captures have no QuestieDB addon: the report's words say why (M22-30).
+    assert detail["detail"][-2:] == [
+        "Where to get it",
+        "Not known: this game folder has no QuestieDB addon",
+    ]
+    assert first["source"] == "Not known: this game folder has no QuestieDB addon"
+    # Nothing was read, so no worn item gets a line of its own; the note says it once.
+    assert all(s["from"] is None for s in opened["slots"])
 
 
 def test_hostile_words_are_text_and_foreign_addresses_get_no_link_constructed(
@@ -318,6 +326,33 @@ def test_hostile_words_are_text_and_foreign_addresses_get_no_link_constructed(
     assert shown["notes"][-1] == "javascript:alert(1)"
     assert shown["slots"][0]["candidates"][0]["name"] == "<b>Shiny</b>⟨U+202E⟩"
     assert opened["wowheadHidden"] is True and opened["wowheadHref"] is None
+    assert not out["traps"]
+    _only_api(out)
+
+
+def test_a_worn_items_source_shows_as_text_when_read_constructed(
+    server: Any, both: Path, tables: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"twink": "show"}, {"twink": "open", "at": 0}])
+    report = _report(scenario)
+    panel = report["twink"]
+    panel["sources_read"] = True
+    chest = next(s for s in panel["slots"] if s["slot"] == 5)
+    chest["worn"]["source"] = "Sold by <b>Innkeeper</b>" + RLO
+    first = panel["slots"][0]["candidates"][0]
+    first["source"] = "A reward of the quest <i>A Rogue's Deal</i> (level 5)"
+    _twink_run(scenario)["stdout"] = json.dumps(report)
+    out = _drive(tmp_path / "node", scenario)
+    shown, opened = _twink_steps(out)
+    worn = next(s for s in shown["slots"] if s["slot"] == "Chest")
+    assert worn["from"] == "Worn item: Sold by <b>Innkeeper</b>⟨U+202E⟩"
+    # A slot with nothing worn has no such line.
+    assert next(s for s in shown["slots"] if s["slot"] == "Head")["from"] is None
+    detail = opened["slots"][0]["candidates"][0]["detail"]
+    assert detail[-2:] == [
+        "Where to get it",
+        "A reward of the quest <i>A Rogue's Deal</i> (level 5)",
+    ]
     assert not out["traps"]
     _only_api(out)
 

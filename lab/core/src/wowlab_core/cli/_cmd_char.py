@@ -28,10 +28,12 @@ from wowlab_core import (
     layout,
     links,
     linkstore,
+    lookup,
     luadata,
     macrocheck,
     macroplace,
     pictures,
+    questiedb,
     region,
     simexport,
     simlink,
@@ -2448,6 +2450,27 @@ def _twink_icons(
     return panel.model_copy(update={"slots": slots}), got, None
 
 
+def _twink_sources(
+    flavor_path: Path, version: str | None, panel: twink.TwinkPanel
+) -> twink.TwinkPanel:
+    """`panel` with where each worn and listed item comes from (M22-30),
+    from the QuestieDB addon in the flavor folder through `lookup`'s index
+    (read-only; nothing is fetched). A QuestieDB that cannot be read leaves
+    the panel whole, each item saying its source is not known and why."""
+    try:
+        index = lookup.LookupIndex.for_flavor(flavor_path, version)
+        found: dict[int, lookup.ItemSources] = {}
+        if index.questie.state == "read":
+            for item in twink.item_ids(panel):
+                hit = index.item_sources(item)
+                if hit is not None:
+                    found[item] = hit
+        state = index.questie
+    except (OSError, ValueError, questiedb.QuestieDBError) as exc:
+        found, state = {}, lookup.QuestieState(state="unreadable", detail=str(exc))
+    return twink.with_sources(panel, found, state)
+
+
 def _twink_stats(stats: Sequence[twink.TwinkStat]) -> str:
     return ", ".join(f"{s.amount} {s.name.replace('_', ' ')}" for s in stats) or "no stats"
 
@@ -2564,6 +2587,7 @@ def char_twink(
         )
     except twink.TwinkError as exc:
         raise CliError(str(exc), EXIT_USAGE) from exc
+    panel = _twink_sources(lay.flavor_path, chosen.version, panel)
     icon_tables: list[str] = []
     icons_absent: str | None = "wowlab cannot tell this game folder's version"
     if chosen.version is not None:  # _twink_tables refused a folder with none
@@ -2592,15 +2616,23 @@ def char_twink(
         f"Twink gaps for the level {panel.bracket} bracket{_TWINK_FROM[panel.bracket_from]}, "
         f"scored with the {panel.weights_name} weights ({weights_from})"
     )
+    # Where each item comes from (M22-30): a line under each item when the
+    # QuestieDB addon was read, else one line for the whole panel.
+    from_lines = panel.sources_read
     for s in panel.slots:
         _say(f"  {_slot_label(s.slot, s.slot_name)}: {_twink_worn(s.worn)}")
+        if from_lines and s.worn is not None and s.worn.source:
+            _say(f"    from: {s.worn.source}")
         if not s.candidates:
             _say(f"    {s.gap_words}")
             continue
-        _say(f"    best: {_twink_item(s.candidates[0])}")
-        for c in s.candidates[1:]:
-            _say(f"    also: {_twink_item(c)}")
+        for label, c in (("best", s.candidates[0]), *(("also", c) for c in s.candidates[1:])):
+            _say(f"    {label}: {_twink_item(c)}")
+            if from_lines and c.source:
+                _say(f"      from: {c.source}")
         _say(f"    gap: {s.gap_words}")
+    if not from_lines and panel.sources_absent is not None:
+        _say(f"Where each item comes from is not known: {panel.sources_absent}")
     if panel.planner is not None:
         _say(f"Plan on ForeverTwinking: {panel.planner}")
     else:

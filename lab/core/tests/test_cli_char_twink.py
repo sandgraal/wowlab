@@ -291,7 +291,9 @@ def test_a_candidates_stats_and_score(served: Tables, root: Path) -> None:
     assert best.score == 23.6  # 12 * 0.8 + 14 * 1.0
     assert best.suffix is None and best.other_suffixes == []
     assert best.wowhead == "https://www.wowhead.com/forever/item=253981"
-    assert best.source is None  # where it comes from: not known yet
+    # The copy has no QuestieDB addon: where it comes from is not known, and says why.
+    assert best.source == "Not known: this game folder has no QuestieDB addon"
+    assert best.sources == []
     assert head.worn is None and head.gap == 23.6
     assert head.gap_words == "the slot is empty; the best candidate scores 23.6"
 
@@ -497,12 +499,13 @@ def test_the_notes(served: Tables, root: Path) -> None:
     out = run("--bracket", "29", "--notes").stdout
     flat = " ".join(out.split())
     assert (
-        "Where each item comes from (a quest, a drop, a vendor, a craft) is not known yet" in flat
+        "Where each item comes from is not known: this game folder has no QuestieDB addon. "
+        "wowlab reads the quests, drops and vendors of each item from that addon" in flat
     )
     assert "have no stats in the copy wowlab downloads" in flat
     # The copy has no hotfix cache (M22-23): the note says most are hotfixes.
     assert "Most of those in this game's range are sent by the server as hotfixes" in flat
-    assert "items only the other side's quests or vendors give are not yet left out" in flat
+    assert "Items only the other side's quests or vendors give are not yet left out" in flat
     assert "Crit, hit and haste weights count per point of rating" in flat
     assert "named as a test, placeholder or retired item were left out" in flat
     assert "A two-handed weapon also takes the off hand" in flat

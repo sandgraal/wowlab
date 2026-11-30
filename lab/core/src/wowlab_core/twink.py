@@ -63,8 +63,12 @@ The rules, each **[verify]** on Forever:
 - **Score.** The sum of each stat's amount times its weight (`twink.toml`,
   `[weights.<class>.<set>]`; a stat without a weight counts 0). Weapon
   damage and armour are not scored.
-- **Sources.** Where an item comes from (a quest, a drop) is M22-08's
-  index; until it lands, `item_sources` knows none.
+- **Sources.** Where an item comes from is `lookup`'s index (M22-08) over
+  the QuestieDB addon in the flavor folder: the quests that reward it or
+  hand it over, the NPCs that drop it, the objects and items that hold it,
+  the NPCs that sell it. `with_sources` lays it over a built panel for
+  every worn and listed item (M22-30); an item QuestieDB lists nothing for,
+  or a folder without QuestieDB, says so in words.
 
 The configuration is overridable as `gear_slots.toml` is: a `twink.toml` in
 wowlab's user config folder, read through `snapshot.read_regular_file`,
@@ -85,7 +89,7 @@ from typing import Any, Literal
 import platformdirs
 from pydantic import BaseModel, ConfigDict
 
-from wowlab_core import gear, hotfix, links, snapshot
+from wowlab_core import gear, hotfix, links, lookup, snapshot
 
 __all__ = [
     "CONFIG_FILE",
@@ -93,6 +97,7 @@ __all__ = [
     "TABLES",
     "ClassGear",
     "Planner",
+    "SourceKind",
     "TwinkCandidate",
     "TwinkConfig",
     "TwinkConfigError",
@@ -100,20 +105,23 @@ __all__ = [
     "TwinkError",
     "TwinkPanel",
     "TwinkSlot",
+    "TwinkSource",
     "TwinkStat",
     "TwinkSuffix",
     "TwinkTables",
     "TwinkWorn",
     "build_panel",
     "default_bracket",
-    "item_sources",
+    "item_ids",
     "load_config",
     "load_tables",
     "parse_config",
     "planner_link",
     "shipped_config",
     "shipped_config_path",
+    "source_words",
     "user_config_path",
+    "with_sources",
     "wowhead_link",
 ]
 
@@ -669,6 +677,26 @@ class TwinkSuffix(_Model):
     stats: list[TwinkStat]  # the suffix's own stats
 
 
+SourceKind = Literal["quest", "quest_item", "drop", "object", "container", "vendor"]
+
+
+class TwinkSource(_Model):
+    """One place an item comes from, as the QuestieDB addon lists it
+    (M22-30, through `lookup`): `quest` a quest that rewards it,
+    `quest_item` a quest that hands it over when taken, `drop` an NPC that
+    drops it (`chance` in percent, the figure Questie itself shows, when it
+    has one), `object` an object it is found in, `container` an item that
+    holds it, `vendor` an NPC that sells it. `level` is a quest's level or
+    an NPC's lowest; `zone` where it is, when the zone table names it."""
+
+    kind: SourceKind
+    id: int
+    name: str | None = None
+    level: int | None = None
+    zone: str | None = None
+    chance: float | None = None
+
+
 class TwinkCandidate(_Model):
     item_id: int
     name: str  # ItemSparse.Display_lang, without the suffix
@@ -682,13 +710,16 @@ class TwinkCandidate(_Model):
     score: float
     stats: list[TwinkStat]  # the item's own and its suffix's, summed per stat
     wowhead: str | None
-    source: str | None  # where it comes from (M22-08); None: not known yet
+    # Where it comes from, in words (M22-30): its quests, drops and vendors,
+    # or why none is known; None when the caller did not look (`with_sources`).
+    source: str | None
     worn: bool  # the character wears this item, with this suffix, in this slot
     binds_on_pickup: bool  # ItemSparse.Bonding 1: it binds to whoever picks it up [verify]
     stats_from: StatsFrom = "game tables"
     # The item's icon on Wowhead's icon CDN (M22-10, `pictures`), filled by
     # the caller from the cached game tables; None when it has none.
     icon: str | None = None
+    sources: list[TwinkSource] = []  # what `source` says, one place each
 
 
 class TwinkWorn(_Model):
@@ -703,6 +734,8 @@ class TwinkWorn(_Model):
     wowhead: str | None
     stats_from: StatsFrom | None = None  # None: not found in the tables
     icon: str | None = None  # as `TwinkCandidate.icon`
+    source: str | None = None  # as `TwinkCandidate.source`
+    sources: list[TwinkSource] = []  # as `TwinkCandidate.sources`
 
 
 class TwinkSlot(_Model):
@@ -742,6 +775,13 @@ class TwinkPanel(_Model):
     hotfix_cache: hotfix.OverlayReport | None = None
     words: str  # the one line that opens the text output and the panel
     notes: list[str]
+    # Whether the QuestieDB addon was read for where each item comes from
+    # (M22-30, `with_sources`), and why not when it was looked for and not
+    # read, in words, with what went wrong when it could not be read
+    # (`sources_detail`); all unset when the caller did not look.
+    sources_read: bool = False
+    sources_absent: str | None = None
+    sources_detail: str | None = None
 
 
 def _go_round(value: float) -> int:
@@ -866,13 +906,6 @@ def planner_link(
     if isinstance(made, links.Link):
         return made.url, None
     return None, made.why
-
-
-def item_sources(item_ids: Iterable[int]) -> dict[int, str]:
-    """Where each item comes from (a quest, a drop), by item id. The hook
-    M22-08's lookup index fills; until then none is known."""
-    del item_ids
-    return {}
 
 
 def default_bracket(
@@ -1124,7 +1157,6 @@ def build_panel(
             continue
         for n in slots:
             by_slot.setdefault(n, []).append(option)
-    sources = item_sources({o.item.id for opts in by_slot.values() for o in opts})
     worn_by_slot = {s.slot: s for s in filled}
     out: list[TwinkSlot] = []
     every_slot = sorted({n for slots in config.slots.values() for n in slots})
@@ -1152,7 +1184,7 @@ def build_panel(
                 score=o.score,
                 stats=_stats(o.amounts, config),
                 wowhead=wowhead_link(o.item.id, o.suffix.id if o.suffix else None, version),
-                source=sources.get(o.item.id),
+                source=None,
                 binds_on_pickup=o.item.bonding == _BINDS_ON_PICKUP,
                 stats_from=_stats_from(o.item),
                 worn=worn is not None
@@ -1220,6 +1252,8 @@ def build_panel(
     )
 
 
+# The sources note of a panel built without the lookup; `with_sources`
+# replaces it in place with `SOURCE_READ_NOTE` or why QuestieDB was not read.
 SOURCE_NOTE = (
     "Where each item comes from (a quest, a drop, a vendor, a craft) is not known yet, so items "
     "only the other side's quests or vendors give are not yet left out, and a bind-on-pickup "
@@ -1351,3 +1385,182 @@ def _notes(
             "its top level only."
         )
     return notes
+
+
+# ─── where each item comes from (M22-30) ─────────────────────────────────────
+
+_SOURCE_CAVEAT = (
+    "Items only the other side's quests or vendors give are not yet left out, and a "
+    "bind-on-pickup item someone crafts needs that profession."
+)
+SOURCE_READ_NOTE = (
+    "Where each item comes from is read from the QuestieDB addon in this game folder: the "
+    "quests that give it, who drops it and who sells it. An item it lists nothing for may be "
+    f"crafted or come some other way. {_SOURCE_CAVEAT}"
+)
+# Why no item's source is known, by what became of QuestieDB (`lookup.QuestieState`).
+_QUESTIE_ABSENT: Mapping[str, str] = {
+    "not_installed": "this game folder has no QuestieDB addon",
+    "not_baked": "the installed QuestieDB addon holds no data wowlab can read",
+    "unreadable": "the installed QuestieDB addon could not be read",
+}
+_NOT_LISTED = "the QuestieDB addon does not list this item"
+_NOTHING_LISTED = "the QuestieDB addon lists no quest, drop or vendor for it"
+_NAMES_SHOWN = 3  # places named per kind in the words; the rest counted
+
+
+def item_ids(panel: TwinkPanel) -> list[int]:
+    """Every worn and listed item of the panel, once each, in panel order:
+    the items `with_sources` asks `lookup` about."""
+    seen: dict[int, None] = {}
+    for s in panel.slots:
+        if s.worn is not None and s.worn.item_id is not None:
+            seen[s.worn.item_id] = None
+        for c in s.candidates:
+            seen[c.item_id] = None
+    return list(seen)
+
+
+def _zone_of(places: Sequence[lookup.Place]) -> str | None:
+    """The zone of an NPC's or object's first place, when it is named."""
+    return places[0].zone if places else None
+
+
+def _quest_source(kind: SourceKind, quest: lookup.QuestRef) -> TwinkSource:
+    level = quest.level if quest.level is not None and quest.level > 0 else None
+    return TwinkSource(kind=kind, id=quest.id, name=quest.name, level=level, zone=quest.zone)
+
+
+def _npc_source(kind: SourceKind, npc: lookup.NpcRef, chance: float | None) -> TwinkSource:
+    level = npc.level_min if npc.level_min is not None and npc.level_min > 0 else None
+    return TwinkSource(
+        kind=kind,
+        id=npc.id,
+        name=npc.name,
+        level=level,
+        zone=_zone_of(npc.places),
+        chance=chance,
+    )
+
+
+def _sources_of(found: lookup.ItemSources) -> list[TwinkSource]:
+    """The places one item comes from, in the order the words name them."""
+    out = [_quest_source("quest", q) for q in found.quest_rewards]
+    out += [_quest_source("quest_item", q) for q in found.given_by_quests]
+    out += [_npc_source("drop", d.npc, d.chance) for d in found.drops]
+    out += [
+        TwinkSource(kind="object", id=o.id, name=o.name, zone=_zone_of(o.places))
+        for o in found.object_drops
+    ]
+    out += [TwinkSource(kind="container", id=i.id, name=i.name) for i in found.containers]
+    out += [_npc_source("vendor", n, None) for n in found.vendors]
+    return out
+
+
+_SOURCE_LEAD: Mapping[SourceKind, str] = {
+    "quest": "a reward of the quest",
+    "quest_item": "given with the quest",
+    "drop": "drops from",
+    "object": "found in",
+    "container": "found in",
+    "vendor": "sold by",
+}
+_UNNAMED: Mapping[SourceKind, str] = {
+    "quest": "quest",
+    "quest_item": "quest",
+    "drop": "NPC",
+    "object": "object",
+    "container": "item",
+    "vendor": "NPC",
+}
+
+
+def _source_name(s: TwinkSource) -> str:
+    name = s.name or f"{_UNNAMED[s.kind]} {s.id}"
+    facts: list[str] = []
+    if s.chance is not None:
+        facts.append(f"{s.chance:g}%")
+    if s.kind in ("quest", "quest_item") and s.level is not None:
+        facts.append(f"level {s.level}")
+    if s.zone:
+        facts.append(s.zone)
+    return f"{name} ({', '.join(facts)})" if facts else name
+
+
+def source_words(sources: Sequence[TwinkSource]) -> str:
+    """The places in words, a few named per kind and the rest counted:
+    "A reward of the quest A Rogue's Deal (level 5, Elwynn Forest); sold by
+    Innkeeper Farley (Elwynn Forest)"."""
+    parts: list[str] = []
+    for kind, lead in _SOURCE_LEAD.items():
+        of_kind = [s for s in sources if s.kind == kind]
+        if not of_kind:
+            continue
+        names = ", ".join(_source_name(s) for s in of_kind[:_NAMES_SHOWN])
+        more = len(of_kind) - _NAMES_SHOWN
+        if more > 0:
+            names += f" and {more} more"
+        parts.append(f"{lead} {names}")
+    text = "; ".join(parts)
+    return text[:1].upper() + text[1:]
+
+
+def _item_source(
+    item_id: int | None, found: Mapping[int, lookup.ItemSources], absent: str | None
+) -> tuple[str, list[TwinkSource]]:
+    """One item's words and places."""
+    if absent is not None:
+        return f"Not known: {absent}", []
+    hit = found.get(item_id) if item_id is not None else None
+    if hit is None or not hit.in_questiedb:
+        return f"Not known: {_NOT_LISTED}", []
+    sources = _sources_of(hit)
+    if not sources:
+        return f"Not known: {_NOTHING_LISTED}", []
+    return source_words(sources), sources
+
+
+def with_sources(
+    panel: TwinkPanel,
+    found: Mapping[int, lookup.ItemSources],
+    questie: lookup.QuestieState,
+) -> TwinkPanel:
+    """`panel` with where each worn and listed item comes from: `found` is
+    `lookup`'s answer for `item_ids(panel)` and `questie` what became of the
+    QuestieDB addon. An item with no known source says why; the panel's note
+    on sources says where they were read, or why they were not."""
+    absent = None
+    if questie.state != "read":
+        absent = _QUESTIE_ABSENT.get(questie.state, _QUESTIE_ABSENT["unreadable"])
+
+    def worn(w: TwinkWorn | None) -> TwinkWorn | None:
+        if w is None:
+            return None
+        words, sources = _item_source(w.item_id, found, absent)
+        return w.model_copy(update={"source": words, "sources": sources})
+
+    slots: list[TwinkSlot] = []
+    for s in panel.slots:
+        candidates = []
+        for c in s.candidates:
+            words, sources = _item_source(c.item_id, found, absent)
+            candidates.append(c.model_copy(update={"source": words, "sources": sources}))
+        slots.append(s.model_copy(update={"worn": worn(s.worn), "candidates": candidates}))
+    if absent is None:
+        note = SOURCE_READ_NOTE
+    else:
+        note = (
+            f"Where each item comes from is not known: {absent}. wowlab reads the quests, drops "
+            "and vendors of each item from that addon when it is installed in this game "
+            f"folder. {_SOURCE_CAVEAT}"
+        )
+    notes = [note if n == SOURCE_NOTE else n for n in panel.notes]
+    return panel.model_copy(
+        update={
+            "slots": slots,
+            "notes": notes,
+            "sources_read": absent is None,
+            "sources_absent": absent,
+            "sources_detail": None if absent is None else questie.detail,
+        }
+    )
