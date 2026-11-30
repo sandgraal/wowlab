@@ -2156,7 +2156,10 @@ Dated entries, newest last. Each names the fixture that prompted it.
   is named for a battleground; whether a player can enter it is
   **[verify]**, and a fight there counts as the open world unless wowlab
   keeps a match on that map. What a battleground's or a raid's zone line
-  holds is still **[verify]** (no log enters one).
+  holds is still **[verify]** (no log enters one). *Answered for a
+  battleground 2026-11-30 (see that date's amendment below):
+  `ZONE_CHANGE,489,"Warsong Gulch",0`, its `Map` id and difficulty 0; a
+  raid's stays open.*
   Second: logging switched on again within one session appends to the same
   file. The owner's 13:30 log holds three `COMBAT_LOG_VERSION` headers (at
   13:30:25, 14:11:01 and 14:30:36 local time, after gaps of about 30 and 8
@@ -2243,7 +2246,10 @@ Dated entries, newest last. Each names the fixture that prompted it.
     client a creature's hit on a player is `LANDED` alone. Whether the
     logging player's own swings are `SWING_DAMAGE` on the launch client
     (the slice holds none), and how a player's swing on another player is
-    written, are **[verify]**.
+    written, are **[verify]**. *Answered in part 2026-11-30 (M22-15
+    follow-up; see that date's amendment below): a player's swing on
+    another player, and a creature's on the logging player, are written as
+    a pair; the logging player's own melee is still unseen.*
   - *No player spell or ranged damage on creatures.* The slice holds the
     casts of a hunter (Auto Shot ×12, Arcane Shot ×4, Serpent Sting), a
     warrior (Rend, Overpower, Hamstring) and a priest (Shadow Word: Pain,
@@ -2253,7 +2259,11 @@ Dated entries, newest last. Each names the fixture that prompted it.
     ranged hits on creatures are not written, or not within range; whether
     the logging player's own spell damage is written on the launch client
     is **[verify]** (the beta wrote it: 180 on the Duskbat). The practice
-    summary's damage is the hits the log recorded.
+    summary's damage is the hits the log recorded. *Answered 2026-11-30
+    (M22-15 follow-up; see that date's amendment below): it is written, as
+    `RANGE_DAMAGE`, `SPELL_DAMAGE` and `SPELL_PERIODIC_DAMAGE`; and in the
+    duel slice of that date one other player's ranged and spell damage on
+    another is written too.*
   - *The owner's own unit name is in four parts too.* Line 6:
     `Player-9999-00000001,"Sandgraal-Rizzen-Roleplay PvP-US",0x511`. This
     answers the M21-02 amendment's **[verify]**: the launch client writes
@@ -2320,6 +2330,7 @@ Dated entries, newest last. Each names the fixture that prompted it.
   slices and the beta log hold no hostile player. So whether the launch
   client writes an enemy player's melee on the logging player as
   `SWING_DAMAGE_LANDED` alone cannot be told, and stays **[verify]**.
+  *Answered 2026-11-30 (see that date's amendment below): it is a pair.*
   `worldpvp` therefore reads `SWING_DAMAGE_LANDED` as a damage line (the
   target's damage taken, its advanced block describing the unit hit) and
   counts one swing once: a `SWING_DAMAGE` and a `SWING_DAMAGE_LANDED` with
@@ -2330,7 +2341,10 @@ Dated entries, newest last. Each names the fixture that prompted it.
   instance id and difficulty), `PARTY_KILL` and `UNIT_DIED` for a player
   there, and the arena lines' fields stay **[verify]** until the owner's
   battleground slice (M22-O1) is committed;
-  `test_worldpvp_battleground_slice.py` grades it then.
+  `test_worldpvp_battleground_slice.py` grades it then. *Answered in part
+  2026-11-30 (see that date's amendment below): the zone line on entering
+  a battleground; `PARTY_KILL` and `UNIT_DIED` there and the arena lines
+  stay open.*
 - **2026-11-29, §8, the killing hit and environmental damage (M22-15 domain
   review; fixtures the beta log `macos/.../WoWCombatLog-040126_021630.txt`
   and the launch slice `macos-71037/.../WoWCombatLog-010926_073444.txt`).**
@@ -2346,4 +2360,66 @@ Dated entries, newest last. Each names the fixture that prompted it.
   says health 0, else when a `SWING_DAMAGE`'s overkill is 0 or more; which
   field the launch client's killing `SWING_DAMAGE_LANDED` sets, and
   `DAMAGE_SHIELD` (not read), are **[verify]**, and so is whether a hunter's
-  Feign Death writes `UNIT_DIED`.
+  Feign Death writes `UNIT_DIED`. *The first answered 2026-11-30 (see that
+  date's amendment below): both, overkill above 0 and the block's health
+  0.*
+- **2026-11-30, §8, real player-versus-player slices (M22-15 follow-up,
+  M22-O1's captures; fixtures `macos-71139/forever/Logs/`, build
+  1.60.1.71139, three slices of the owner's logs of 2026-11-28 and
+  2026-11-29; table `wago/Map.1.60.1.71037.csv`).** The amendments of
+  2026-11-24 and 2026-11-29 above are answered where marked:
+  - *A player's melee on a player is written as a pair.* In
+    `WoWCombatLog-080227_122158.txt` (an open-world fight in Hillsbrad
+    Foothills: a hostile rogue, flags `0x548`/`0x10548`, kills the owner
+    twice, a Soulstone between), each of the rogue's 8 landed swings on the
+    owner and the owner's imp's 3 on the rogue is `SWING_DAMAGE` then
+    `SWING_DAMAGE_LANDED`, same attacker, target and amount, 0 to 3 ms
+    apart; so is every creature swing on the owner (a Snapjaw's, a Gray
+    Bear's). The duel slice `WoWCombatLog-081527_132845.txt` (two other
+    players, both `0x518`) writes its 4 landed swings the same way. So the
+    one-sided `LANDED` of the 2026-11-24 slice was a creature's swing on
+    another player, not the launch client's rule for every swing; the
+    logging player's own melee is still unseen (the owner fought with a
+    wand). `worldpvp`'s rule of 2026-11-29 (a pair is one hit) holds.
+  - *A `SWING_DAMAGE_LANDED` alone.* Line 89 is a `LANDED` with no
+    `SWING_DAMAGE`: amount 0, base 99, absorbed 86, after
+    `SWING_MISSED,…,ABSORB,nil,86,99,nil` and a `SPELL_ABSORBED` naming the
+    owner's absorb (Transformative Cocoon). A fully absorbed swing is
+    written as a miss and a `LANDED`, and `worldpvp` counts it as one hit.
+  - *Spell, periodic and ranged damage between players is written.* The
+    rogue's `SPELL_DAMAGE` on the owner (9) and on the imp (5, Blade
+    Flurry), and the owner's Corruption ticks on the rogue
+    (`SPELL_PERIODIC_DAMAGE`, 3), all count toward the encounter (29 hits
+    from 40 lines). The owner's own wand `RANGE_DAMAGE` (Shoot, 5019),
+    `SPELL_DAMAGE` (Touch of the Grave) and `SPELL_PERIODIC_DAMAGE` on a
+    creature are written. In the duel slice, one player's `RANGE_DAMAGE`
+    (Auto Shot, 5), `SPELL_DAMAGE` (2) and `SPELL_PERIODIC_DAMAGE` (18) on
+    another are written, with the advanced block describing the target. No
+    captured log holds a hostile player's `RANGE_DAMAGE` on the owner
+    **[verify]**.
+  - *The killing swing.* Both of the rogue's killing swings carry overkill
+    above 0 (14, 16) on both lines, and the `LANDED` line's block (the
+    owner) health 0; `UNIT_DIED` of the owner follows within 2 ms, with
+    no source (`0000000000000000,nil`). `worldpvp` credits the rogue
+    (`killed_you`).
+  - *A duel is no encounter.* Both duellists are flagged friendly
+    (reaction `0x10`) to the logging player; `worldpvp` keeps no encounter
+    from it, whoever is taken as the logging player.
+  - *Entering a battleground with the log off.* In
+    `WoWCombatLog-060727_055330.txt` logging stops before the match; the
+    next header, 10 min 8 s later, is followed by
+    `ZONE_CHANGE,489,"Warsong Gulch",0` with a time **10 min 6 s before
+    the header** (when the battleground was entered), then
+    `ZONE_CHANGE,0,"Warsong Gulch",0` with the header's time, then 82
+    aura lines and `ZONE_CHANGE,1,"Thunder Bluff",0` 1.7 s after the
+    header. So a battleground's zone line carries its `Map` id (489,
+    `InstanceType` 3) and difficulty 0, a log's lines are not always in
+    time order (the zone line older than the header before it), and a
+    header is followed by a map-0 zone line with the last zone's name, as
+    `ZONE_CHANGE,0,"Shadowfang Keep",0` followed each header of the
+    2026-11-24 slice; what that line means is **[verify]**, and `worldpvp`
+    reads it as the open world, as before. Whether the client
+    writes the battleground's line when the log is already on while
+    entering, and `PARTY_KILL` and `UNIT_DIED` inside a match, stay
+    **[verify]**; `test_worldpvp_battleground_slice.py` stays strict-xfail
+    (it needs a kill or a death in a match).
