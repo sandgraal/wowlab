@@ -7,7 +7,8 @@ spec art (M23-02, ADR-0041 (1), ADR-0033).
 
 Reads, for the flavor's own build, the game tables `ChrClasses`,
 `ChrSpecialization`, `ChrRaces`, `UiTextureAtlas`, `UiTextureAtlasMember`,
-`LoadingScreens` and `ManifestInterfaceData` from wowlab's game-data cache
+`LoadingScreens`, `ManifestInterfaceData`, `FactionGroup` (a faction's
+icon) and `Map` (which maps show a background) from wowlab's game-data cache
 (`--tables-dir`, holding `tables/<version>/`, as `gamedata` writes it; the
 script never downloads), and `art_install.toml`'s entry for the flavor's
 version. Every file those name is looked up in the install through `casc`
@@ -15,7 +16,7 @@ version. Every file those name is looked up in the install through `casc`
 header size and format, and, for a file the art would use, the MD5 of its
 decoded RGBA or of the atlas member's crop of it, the fraction of the crop's
 pixels that are not fully transparent and, for a background, the box its
-opaque pixels fill. No byte of a file, no pixel, no install path.
+pixels of alpha at least 128 fill. No byte of a file, no pixel, no install path.
 
 `--other-build` records, for another build whose tables are in the cache,
 which of the atlas and art tables are there and their atlas rows for race
@@ -35,6 +36,7 @@ import hashlib
 import json
 import sys
 import tomllib
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -52,6 +54,8 @@ TABLES = (
     "UiTextureAtlasMember",
     "LoadingScreens",
     "ManifestInterfaceData",
+    "FactionGroup",
+    "Map",
 )
 OTHER_TABLES = (
     "ChrClasses",
@@ -302,9 +306,24 @@ def art_facts(
             )
         return out
 
-    def candidate(item: str) -> dict[str, Any]:
+    groups = {r["InternalName"].lower(): r for r in tables.rows("FactionGroup")}
+
+    def candidate(item: str, faction: str = "") -> dict[str, Any]:
+        if item.startswith("table:"):
+            column = item.removeprefix("table:").split(".", 1)[1]
+            group = groups.get(faction)
+            fdid = _int(group.get(column)) if group else 0
+            fact = files.stat(fdid) if fdid else {"file_id": 0, "state": "none"}
+            if fact["state"] == "local":
+                fact.update(files.whole(fdid))
+            return {"entry": item, "faction_group_id": _int(group["ID"]) if group else None, **fact}
         if item.startswith("file:"):
             fact = files.stat(int(item.removeprefix("file:")))
+            # Whether any `UiTextureAtlas` row of this build names the file (a
+            # whole file kept as an atlas would be cropped instead).
+            fact["atlases_naming_it"] = sorted(
+                _int(a["ID"]) for a in atlases.values() if _int(a["FileDataID"]) == fact["file_id"]
+            )
             if fact["state"] == "local":
                 fact.update(files.whole(fact["file_id"]))
             return {"entry": item, **fact}
@@ -368,11 +387,17 @@ def art_facts(
 
     # Factions and backgrounds.
     screens = {r["ID"]: r for r in tables.rows("LoadingScreens")}
+    maps = list(tables.rows("Map"))
     column = entry["background_column"].split(".", 1)[1]
     factions: dict[str, Any] = {}
     for name, spec in entry.get("faction", {}).items():
         bg_row = screens.get(str(spec["background"]))
         background: dict[str, Any] = {"loading_screen_id": spec["background"], "column": column}
+        background["maps"] = [
+            {"map_id": _int(m["ID"]), "name": m["MapName_lang"]}
+            for m in maps
+            if _int(m.get("LoadingScreenID")) == spec["background"]
+        ]
         if bg_row is not None:
             fdid = _int(bg_row[column])
             background["skin"] = _int(bg_row.get("LoadingScreenSkinID"))
@@ -381,7 +406,7 @@ def art_facts(
                 background.update(files.whole(fdid))
                 background["opaque_box"] = files.opaque_box(fdid)
         factions[name] = {
-            "crest": [candidate(c) for c in spec.get("crest", [])],
+            "crest": [candidate(c, name) for c in spec.get("crest", [])],
             "background": background,
         }
 
@@ -412,17 +437,18 @@ def art_facts(
             o_atlases = {r["ID"]: r for r in other.rows("UiTextureAtlas")}
             o_members = list(other.rows("UiTextureAtlasMember"))
             rec["UiTextureAtlas_columns"] = other.header("UiTextureAtlas")
-            rec["raceicon128_members"] = sum(
-                1 for m in o_members if m["CommittedName"].startswith("raceicon128-")
-            )
-            rec["raceicon_64_members"] = sum(
-                1 for m in o_members if m["CommittedName"].startswith("raceicon-")
+            low = [(m["CommittedName"].lower(), m) for m in o_members]
+            rec["raceicon128_members"] = sum(1 for n, _ in low if n.startswith("raceicon128-"))
+            race64 = [m for n, m in low if n.startswith("raceicon-")]
+            rec["raceicon_members"] = len(race64)
+            rec["raceicon_member_sizes"] = dict(
+                Counter(f"{_int(m['Width'])}x{_int(m['Height'])}" for m in race64)
             )
             rec["logo_members"] = sorted(
-                m["CommittedName"] for m in o_members if m["CommittedName"].startswith("logo-wow-")
+                m["CommittedName"] for n, m in low if n.startswith("logo-wow-")
             )
             sample = next(
-                (m for m in o_members if m["CommittedName"] == "raceicon-human-male"), None
+                (m for m in o_members if m["CommittedName"].lower() == "raceicon-human-male"), None
             )
             if sample is not None:
                 a = o_atlases.get(sample["UiTextureAtlasID"], {})

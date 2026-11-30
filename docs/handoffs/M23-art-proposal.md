@@ -113,10 +113,10 @@ only.
    | Art | Settled source |
    |---|---|
    | Class icon | `ChrClasses.IconFileDataID` on every build read; no sprite sheet needed |
-   | Spec icon | Forever: `ChrSpecialization.SpellIconFileID`, one row per class, the class icon (ClassID 0 skipped). Classic Era and Anniversary: dropped (no table) |
+   | Spec icon | Forever: `ChrSpecialization.SpellIconFileID`, one row per class, the class icon (ClassID 0 skipped). Classic Era and Anniversary: dropped (wago.tools serves no `ChrSpecialization` for 1.15.9.70576 or 2.5.6.70577, HTTP 400, 2026-11-30; the client's own tables are unchecked) |
    | Race icon | `UiTextureAtlasMember` `raceicon128-*`, crop from the client's own build; the race-to-name map is in `art_install.toml`. Classic builds: only 64 x 64 `raceicon-*` |
-   | Faction crest | by file id or atlas member in `art_install.toml` (no table ties a faction to a picture) |
-   | Background | `LoadingScreens.MainImageFileDataID` (`WideScreen169FileDataID` is 0 in every row); the row per faction is in `art_install.toml` |
+   | Faction crest | by file id or atlas member in `art_install.toml`; of the tables read, only `FactionGroup.HonorCurrencyTextureFileID` ties a faction to a picture (64 x 64), kept as the last fallback |
+   | Background | `LoadingScreens.MainImageFileDataID` (`WideScreen169FileDataID` is 0 in every row); the row per faction is in `art_install.toml`, chosen by file name for the owner to review |
    | Expansion logo | the game's logo, `logo-wow-forever-2x` atlas member, named in `art_install.toml` |
 
 ## Visual design

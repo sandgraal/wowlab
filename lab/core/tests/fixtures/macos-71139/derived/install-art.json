@@ -68,6 +68,22 @@
       "size": 8780683,
       "fetched_at": "2026-11-30T07:06:34.048511Z",
       "rows": 134284
+    },
+    "FactionGroup": {
+      "source": "wago.tools",
+      "url": "https://wago.tools/db2/FactionGroup/csv?build=1.60.1.71139",
+      "sha256": "a1e2887c5ca36138be6b6439701a8a9229c97e8c67bebc23711b04ef87ce9dbc",
+      "size": 181,
+      "fetched_at": "2026-11-30T07:59:11.548143Z",
+      "rows": 4
+    },
+    "Map": {
+      "source": "wago.tools",
+      "url": "https://wago.tools/db2/Map/csv?build=1.60.1.71139",
+      "sha256": "a4fa6474f5bba3dc815f0e78943b3a907840b8f44bba605d4ff0680048994908",
+      "size": 12296,
+      "fetched_at": "2026-11-30T08:00:57.416839Z",
+      "rows": 78
     }
   },
   "atlases": {
@@ -2208,6 +2224,7 @@
           "width": 256,
           "height": 256,
           "blp": "encoding 2, alpha depth 8, alpha type 7",
+          "atlases_naming_it": [],
           "format": "dxt5",
           "rgba_md5": "9e840a9512f9c586439e5c9b0dde5771",
           "not_transparent": 0.3574
@@ -2234,11 +2251,63 @@
           "format": "bgra",
           "rgba_md5": "4b3be624013f847c342bb92fa50faef0",
           "not_transparent": 0.4218
+        },
+        {
+          "entry": "table:FactionGroup.HonorCurrencyTextureFileID",
+          "faction_group_id": 2,
+          "file_id": 2173919,
+          "manifest_name": "Interface\\ICONS\\UI_AllianceIcon.blp",
+          "state": "local",
+          "content_hash": "a25e790b5792557a59a5adbbda432761",
+          "width": 64,
+          "height": 64,
+          "blp": "encoding 2, alpha depth 1, alpha type 0",
+          "format": "dxt1",
+          "rgba_md5": "5a690cbb831d30ea456bc6564a75c542",
+          "not_transparent": 0.9287
         }
       ],
       "background": {
         "loading_screen_id": 4,
         "column": "MainImageFileDataID",
+        "maps": [
+          {
+            "map_id": 0,
+            "name": "Eastern Kingdoms"
+          },
+          {
+            "map_id": 269,
+            "name": "Caverns of Time"
+          },
+          {
+            "map_id": 2720,
+            "name": "The Searing Basin"
+          },
+          {
+            "map_id": 2853,
+            "name": "Deadwind Pass"
+          },
+          {
+            "map_id": 2868,
+            "name": "Eastern Plaguelands (Scarlet Raid Phase)"
+          },
+          {
+            "map_id": 2980,
+            "name": "Dalaran City"
+          },
+          {
+            "map_id": 3021,
+            "name": "Eastern Kingdoms Preserved"
+          },
+          {
+            "map_id": 3104,
+            "name": "nothing to see here"
+          },
+          {
+            "map_id": 3109,
+            "name": "Manor Mistmantle"
+          }
+        ],
         "skin": 11,
         "file_id": 7963776,
         "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_EasternKingdom.blp",
@@ -2269,6 +2338,7 @@
           "width": 256,
           "height": 256,
           "blp": "encoding 2, alpha depth 8, alpha type 7",
+          "atlases_naming_it": [],
           "format": "dxt5",
           "rgba_md5": "1f13e65a51b98d3edf83d75547356b36",
           "not_transparent": 0.3096
@@ -2295,11 +2365,39 @@
           "format": "bgra",
           "rgba_md5": "d053dced1ef3cbdb89079125444ac14f",
           "not_transparent": 0.3057
+        },
+        {
+          "entry": "table:FactionGroup.HonorCurrencyTextureFileID",
+          "faction_group_id": 3,
+          "file_id": 2173920,
+          "manifest_name": "Interface\\ICONS\\UI_HordeIcon.blp",
+          "state": "local",
+          "content_hash": "18159e3de1c7b62744964ac1a7f404d5",
+          "width": 64,
+          "height": 64,
+          "blp": "encoding 2, alpha depth 1, alpha type 0",
+          "format": "dxt1",
+          "rgba_md5": "b4405876dee5bbd4c35d5256d26c5de7",
+          "not_transparent": 0.9287
         }
       ],
       "background": {
         "loading_screen_id": 3,
         "column": "MainImageFileDataID",
+        "maps": [
+          {
+            "map_id": 1,
+            "name": "Kalimdor"
+          },
+          {
+            "map_id": 2806,
+            "name": "Shadow Hold"
+          },
+          {
+            "map_id": 2817,
+            "name": "Starfall Barrow Den"
+          }
+        ],
         "skin": 11,
         "file_id": 7963779,
         "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_Kalimdor.blp",
@@ -2324,6 +2422,12 @@
       "background": {
         "loading_screen_id": 647,
         "column": "MainImageFileDataID",
+        "maps": [
+          {
+            "map_id": 2959,
+            "name": "City of Dalaran"
+          }
+        ],
         "skin": 11,
         "file_id": 7963775,
         "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_Dalaran.blp",
@@ -3102,7 +3206,10 @@
         "UiCanvasID"
       ],
       "raceicon128_members": 0,
-      "raceicon_64_members": 34,
+      "raceicon_members": 34,
+      "raceicon_member_sizes": {
+        "64x64": 34
+      },
       "logo_members": [
         "logo-wow-classic",
         "logo-wow-classic-2x",
@@ -3191,7 +3298,10 @@
         "UiCanvasID"
       ],
       "raceicon128_members": 0,
-      "raceicon_64_members": 34,
+      "raceicon_members": 34,
+      "raceicon_member_sizes": {
+        "64x64": 34
+      },
       "logo_members": [
         "logo-wow-classic",
         "logo-wow-classic-2x",
@@ -3284,7 +3394,10 @@
         "UiCanvasID"
       ],
       "raceicon128_members": 0,
-      "raceicon_64_members": 34,
+      "raceicon_members": 34,
+      "raceicon_member_sizes": {
+        "64x64": 34
+      },
       "logo_members": [
         "logo-wow-classic",
         "logo-wow-classic-2x",

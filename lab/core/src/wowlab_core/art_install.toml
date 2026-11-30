@@ -9,7 +9,8 @@
 # faction, which logo is the game's) is listed here, by atlas member name
 # (`UiTextureAtlasMember.CommittedName`, cropped by that build's own
 # `UiTextureAtlasMember` and `UiTextureAtlas` rows), by `LoadingScreens.ID`, or,
-# where no atlas holds the picture, by file id (`file:<id>`). A list is tried
+# where no atlas holds the picture, by file id (`file:<id>`), or by a table
+# column read for the slot's own row (`table:<Table>.<Column>`). A list is tried
 # in order; an entry whose file is not local, is encrypted or does not decode
 # is passed over, and a slot with nothing left gets the next source (ADR-0041
 # (1)). A race's faction is `ChrRaces.Alliance` (0 Alliance, 1 Horde,
@@ -55,8 +56,10 @@ logo = ["logo-wow-forever-2x", "logo-wow-forever"]
 
 # Race icon: `{sex}` is `male` or `female`. Keyed by `ChrRaces.ClientFileString`
 # (every row sharing it, as Pandaren 24, 25 and 26 do). The atlas name is not
-# the client string lowered for six of them. A string not listed here (Harronir,
-# and the rows that are not playable) has no race icon in this build.
+# the client string lowered for six of them. Every row whose client string is
+# listed gets the icon, playable or not (race 23 `Human`, Dracthyr 75 and 76);
+# a client string not listed here (Harronir, and the non-playable models such
+# as `Naga_`) gets none in this build.
 [range.race_icon]
 Human = "raceicon128-human-{sex}"
 Orc = "raceicon128-orc-{sex}"
@@ -86,18 +89,29 @@ EarthenDwarf = "raceicon128-earthen-{sex}"
 # This game's own race: 256 x 256 despite the name, in its own atlas.
 Skyborne = "raceicon128-skyborne-{sex}-c60"
 
-# Faction crest and background. `crest` is tried in order: the PvP timer's
-# 256 x 256 faction logo (a whole file, no atlas holds it), then this game's
-# character-select faction icon (72 x 92). `background` is a `LoadingScreens.ID`
-# read through `background_column`: Eastern Kingdoms (blue) for the Alliance,
-# Kalimdor (red) for the Horde, Dalaran (purple) for neutral. Drafted by the
-# agent for the owner to review.
+# Faction crest and background. `crest` is tried in order: the 256 x 256 file
+# `Interface\Timer\Alliance-Logo.blp` or `Horde-Logo.blp` (a whole file; no
+# `UiTextureAtlas` row of the build names it), then this game's character-select
+# faction icon (72 x 92), then `FactionGroup.HonorCurrencyTextureFileID` of the
+# `FactionGroup` row whose `InternalName` is the faction (`UI_AllianceIcon.blp`,
+# `UI_HordeIcon.blp`, 64 x 64): the one picture a table ties to a faction.
+# `background` is a `LoadingScreens.ID` read through `background_column`,
+# chosen by its file name (`LoadScreen_Camelot_EasternKingdom`, `_Kalimdor`,
+# `_Dalaran`); drafted by the agent, the pictures for the owner to review.
 [range.faction.alliance]
-crest = ["file:516949", "glues-characterselect-icon-faction-alliance-c60-2x"]
+crest = [
+    "file:516949",
+    "glues-characterselect-icon-faction-alliance-c60-2x",
+    "table:FactionGroup.HonorCurrencyTextureFileID",
+]
 background = 4
 
 [range.faction.horde]
-crest = ["file:516953", "glues-characterselect-icon-faction-horde-c60-2x"]
+crest = [
+    "file:516953",
+    "glues-characterselect-icon-faction-horde-c60-2x",
+    "table:FactionGroup.HonorCurrencyTextureFileID",
+]
 background = 3
 
 [range.faction.neutral]
