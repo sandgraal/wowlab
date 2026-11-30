@@ -1189,3 +1189,13 @@ def test_m22_15_the_status_line_names_battlegrounds_and_arenas() -> None:
         '"the combat-log switch is on: on in the open world, battlegrounds and arenas, off in '
         'dungeons, raids, a raid group outside a battleground and after "' in text
     )
+
+
+def test_m22_15_the_help_line_names_battlegrounds_and_arenas() -> None:
+    """`/wowlab` help says what the switch does since M22-15 (2026-11-30)."""
+    text = CORE.read_text(encoding="utf-8")
+    assert "off in instances" not in text
+    assert (
+        "automatic combat log (on in the open world, battlegrounds and "
+        '"\n                .. "arenas; off in dungeons, raids, a raid group and when idle)' in text
+    )

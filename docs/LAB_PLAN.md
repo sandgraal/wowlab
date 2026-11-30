@@ -7661,7 +7661,11 @@ lab-addon switches the log off in an instance** (M20-19), so a battleground
 shows its fights only when the player logs it: `/combatlog` is a toggle,
 so the advice is to type it after WowLab's chat line says the log is off,
 and the game then answers that combat is being logged. That advice changes
-when M22-15 lets the addon log battlegrounds itself. Which places are the
+when M22-15 lets the addon log battlegrounds itself. *Note (2026-11-30):*
+M22-15 has landed: the lab-addon now turns the log on in a battleground
+and an arena itself and off in a dungeon or raid, so the `/combatlog`
+advice above no longer applies to battlegrounds (`wowlab live` says not to
+type it there). Which places are the
 open world stays `worldpvp.in_open_world`'s (difficulty 0 is not enough:
 Shadowfang Keep logs 0; M22-22 decides it by the Map table). Not yet
 confirmed: the lines that end a battleground, the arena lines' fields,
