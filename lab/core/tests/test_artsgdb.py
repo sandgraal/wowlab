@@ -888,6 +888,87 @@ def test_a_redirect_from_the_api_to_the_cdn_does_not_carry_the_key(
     assert [urllib.parse.urlsplit(u).hostname for u, _ in server.seen] == [artsgdb.API_HOST]
 
 
+_REDIRECTS = [301, 302, 303, 307, 308]
+
+
+@pytest.mark.parametrize("code", _REDIRECTS, ids=lambda c: f"constructed-{c}")
+def test_a_redirect_from_the_api_is_refused_and_is_one_request(
+    serve: Callable[[dict[str, Answer]], Server], code: int
+) -> None:
+    """M22-32: a 3xx from www.steamgriddb.com, even to the same host, is
+    refused; nothing is fetched from where it points, and the budget counts
+    exactly the one request that was made (constructed)."""
+    search = artsgdb.search_url(artsgdb.SEARCH_TERM)
+    moved = f"{API}/search/autocomplete/elsewhere"
+    server = serve({search: (code, {"Location": moved}, b""), moved: (200, {}, SEARCH)})
+    budget = artsgdb.Budget(interval=0.0)
+    client = artsgdb.SgdbClient(artsgdb.ApiKey(KEY), budget=budget, now=lambda: NOW)
+    with pytest.raises(httpsget.HttpsRefusedError, match="does not follow"):
+        client.game()
+    assert [u for u, _ in server.seen] == [search]
+    assert budget.used == 1 == len(server.seen)
+
+
+@pytest.mark.parametrize("code", _REDIRECTS, ids=lambda c: f"constructed-{c}")
+@pytest.mark.parametrize("small", [False, True], ids=["full", "thumb"])
+def test_a_redirect_from_the_cdn_is_refused_and_is_one_request(
+    serve: Callable[[dict[str, Answer]], Server], code: int, small: bool
+) -> None:
+    """M22-32: a 3xx from cdn2.steamgriddb.com, even to another picture on
+    the same host, is refused and counted as one request (constructed)."""
+    (asset,) = artsgdb.parse_assets(_reply([_item(5)]), "hero")
+    asked = asset.thumb if small and asset.thumb else asset.url
+    moved = f"{CDN}/hero/{6:032x}.png"
+    server = serve({asked: (code, {"Location": moved}, b""), moved: (200, {}, _png(b"6"))})
+    budget = artsgdb.Budget(interval=0.0)
+    client = artsgdb.SgdbClient(artsgdb.ApiKey(KEY), budget=budget, now=lambda: NOW)
+    with pytest.raises(httpsget.HttpsRefusedError, match="does not follow"):
+        client.download(asset, small=small)
+    assert [u for u, _ in server.seen] == [asked]
+    assert budget.used == 1 == len(server.seen)
+
+
+def test_the_client_takes_no_opener_of_its_own() -> None:
+    """M22-32 security review: an opener of its own would bring its own
+    redirect rule; the client has none to take, so every request goes
+    through the opener `httpsget` makes, which follows no redirect."""
+    with pytest.raises(TypeError):
+        artsgdb.SgdbClient(artsgdb.ApiKey(KEY), opener=object())  # type: ignore[call-arg]
+
+
+def test_a_fill_whose_answers_redirect_spends_one_slot_per_request(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """M22-32, through `art fill`: the list and the picture both answer a
+    same-host 3xx; each is refused, each is one request, and the budget's
+    count is the number of requests made (constructed)."""
+    routes = _routes(hero=[_item(5)])
+    routes[_list_url("hero")] = (302, {"Location": f"{_list_url('hero')}&again=1"}, b"")
+    server = serve(routes)
+    budget = artsgdb.Budget(interval=0.0)
+    filler = artsgdb.SgdbFiller(
+        _store(),
+        key=lambda: artsgdb.ApiKey(KEY),
+        client=lambda k: artsgdb.SgdbClient(k, budget=budget, now=lambda: NOW),
+    )
+    assert filler.fill("hero", FACTS, [GAME_TOP]).state == "failed"
+    assert [u for u, _ in server.seen] == [
+        artsgdb.search_url(artsgdb.SEARCH_TERM),
+        _list_url("hero"),
+    ]
+    assert budget.used == len(server.seen) == 2
+
+    picture = _item(7)
+    routes = _routes(hero=[picture])
+    routes[picture["url"]] = (307, {"Location": f"{CDN}/hero/{8:032x}.png"}, b"")
+    server = serve(routes)
+    used = budget.used
+    filler.fill("hero", FACTS, [_pick("hero", 7)])
+    assert picture["url"] in [u for u, _ in server.seen]
+    assert all(urllib.parse.urlsplit(u).path != f"/hero/{8:032x}.png" for u, _ in server.seen)
+    assert budget.used - used == len(server.seen)
+
+
 @pytest.mark.parametrize(
     ("status", "said"),
     [

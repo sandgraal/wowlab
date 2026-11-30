@@ -200,11 +200,12 @@ def test_the_trust_model_sentences_name_the_clicked_link() -> None:
         "install, so it is not an exception" in security
     )
     assert "`www.steamgriddb.com`" in security and "`cdn2.steamgriddb.com`" in security
-    # Security review: the cap counts requests as the fetcher makes them, a
-    # same-site redirect inside the request it answers; no key, no request.
+    # M22-32: the art client follows no redirect, so the cap counts requests;
+    # no key, no request.
     for said in (
-        "at most 12 requests a fill, one a second (a redirect within the same site is "
-        "followed as part of the request it answers)",
+        "at most 12 requests a fill, one a second, over https to `www.steamgriddb.com`",
+        "following no redirect from either host, not even to the same host.",
+        "any other host it reaches, a redirect followed, the key sent to the image host",
         "with the game's name or id, the kind of picture and fixed filters: still pictures "
         "only, PNG, JPEG or WebP, no adult, joke or flashing pictures)",
         "or a request made when no key is kept or at another art level, is a vulnerability.",

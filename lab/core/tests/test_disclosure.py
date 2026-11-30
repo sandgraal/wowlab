@@ -99,8 +99,9 @@ def test_the_block_has_the_six_rows() -> None:
         # M23-12: the picker's own trigger, on its click only.
         "once more when you click Choose art and SteamGridDB lists a picture wowlab has not kept",
         "never at start, on a timer or for a character not on screen",
-        "at most 12 requests, at most one a second "
-        "(a redirect within the same site is followed as part of the request it answers):",
+        # M22-32: the art client follows no redirect, so a slot is a request.
+        "One fill makes at most 12 requests, at most one a second, and follows no redirect: "
+        "it looks up World of Warcraft",
         "www.steamgriddb.com",
         "(cdn2.steamgriddb.com)",
         "send your key, the game's name or number and the kind of picture, "
