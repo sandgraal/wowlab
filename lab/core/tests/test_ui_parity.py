@@ -899,6 +899,38 @@ def test_char_model_without_out_runs_to_its_default_place(real: _Served) -> None
     assert item["excluded"] is None and item["confirm"] is None
 
 
+ART_LEAVES = {
+    ("art", "show"): {"all_characters": True},
+    ("art", "fill"): {"character": "Sangraal-Sett", "slot": "hero"},
+    ("art", "choices"): {"faction": "horde", "slot": "hero"},
+    ("art", "pin"): {"image": "a" * 64, "slot": "hero", "faction": "horde"},
+    ("art", "unpin"): {"faction": "horde"},
+    ("art", "level"): {"level": "install"},
+    ("art", "list"): {},
+    ("art", "clear"): {"pins": True},
+}
+
+
+def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
+    """M23-08: every `art` leaf is in the UI, declares `--json`, is neither
+    excluded nor in the confirm step (each changes only wowlab's art
+    folder), refuses no parameter, and runs with the parameters a form
+    sends. M23-06 adds `art key set` and `art key remove`, refused."""
+    leaves = {path: cmd for path, cmd in _leaves(_real_tree()) if path[0] == "art"}
+    assert set(leaves) == set(ART_LEAVES)
+    listed = real.commands()
+    for path, params in ART_LEAVES.items():
+        assert _declares_json(leaves[path]), path
+        assert not _declares_yes(leaves[path]), path
+        item = listed[path]
+        assert item["excluded"] is None and item["confirm"] is None, path
+        assert all(p["refused"] is None for p in item["params"]), path
+        status, payload = real.run(path, params)
+        assert status == 200, (path, payload)
+        argv = json.loads(payload["stdout"])
+        assert argv[: len(path)] == list(path) and _JSON_OPT in argv, argv
+
+
 def test_log_tail_without_follow_still_runs(real: _Served) -> None:
     status, payload = real.run(("log", "tail"), {"follow": False})
     assert status == 200, payload

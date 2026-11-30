@@ -1,0 +1,50 @@
+# The SteamGridDB pictures wowlab ui tries for a faction, race, class, spec
+# or the game, after the player's own pins and the art from their install
+# (ADR-0041 (1); read by `art`, M23-08). Agents draft the picks and the
+# owner reviews them (M23-O1): SteamGridDB has no faction, race or class
+# tags, so a person chooses.
+#
+# Data, not code. Asset ids only, never image bytes: SteamGridDB's terms
+# allow personal use, so the player's own `wowlab art fill` downloads a pick
+# with the player's own key, into the player's own art store. A pick whose id
+# SteamGridDB no longer serves (deleted, or moderated away) is passed over,
+# and the slot takes its next candidate; nothing breaks.
+#
+# Schema (format 1). Each pick is one `[[pick]]` table:
+#
+#   for        what the pick is for, one of
+#                faction:alliance | faction:horde | faction:neutral
+#                race:<ChrRaces.ClientFileString>   e.g. race:NightElf, race:Pandaren
+#                class:<ChrClasses.Filename>       e.g. class:WARRIOR
+#                spec:<ChrSpecialization.ID>       e.g. spec:71
+#                game:<game label>                 a label of bnet_games.toml, e.g. game:forever
+#                game:any                          every game
+#              The game's own words (a client file string, a class file name)
+#              are used, not a race or class id, so one pick serves every
+#              flavor whose tables spell it the same.
+#   slot       background | hero | logo | crest | class_icon | spec_icon
+#   asset_type the SteamGridDB list the id is from, and what the slot takes:
+#                background, hero: hero or grid
+#                logo:             logo
+#                crest:            logo or icon
+#                class_icon, spec_icon: icon
+#   asset_id   the SteamGridDB asset id (a whole number), as its page names it
+#   reason     one line: why this picture fits
+#
+# Order. For a character the picks are tried most specific first: spec,
+# class, race, faction, `game:<label>`, then `game:any`; within one key, in
+# the order they are listed here.
+#
+# Example (not a pick):
+#
+#   [[pick]]
+#   for = "faction:alliance"
+#   slot = "background"
+#   asset_type = "hero"
+#   asset_id = 12345
+#   reason = "Stormwind's gate at dusk, blue and gold, no text"
+
+format = 1
+
+# No picks yet: the first set is drafted for the owner to review (M23-O1).
+pick = []

@@ -546,6 +546,18 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["blizzard", "fetch", "Sandgraal-Rizzen", "--region", "us"],
         ["blizzard", "login"],
         ["blizzard", "logout"],
+        # M23-08: the art commands, on the redirected (empty) art folder; the
+        # pin names an image the folder does not hold, so it is refused.
+        ["art", "show"],
+        ["art", "show", "--all"],
+        ["art", "fill"],
+        ["art", "choices", "--faction", "horde"],
+        ["art", "pin", "0" * 64, "--slot", "hero", "--faction", "horde"],
+        ["art", "unpin", "--faction", "horde"],
+        ["art", "level"],
+        ["art", "level", "install"],
+        ["art", "list"],
+        ["art", "clear"],
         # M22-19: constructed share strings (`_share_build.py`): each kind of
         # answer, a refusal, a comparison, the Config.wtf one and a save into
         # the redirected data folder.

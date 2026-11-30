@@ -44,6 +44,8 @@ field is bounded, so a full index stays under ``MAX_INDEX_BYTES``.
 Every put and `evict()`, holding the lock outermost, also sweep any file in
 ``images/`` the index does not list and any temporary file left by a write
 that was interrupted, so nothing outside the index escapes the cap.
+`clear()` (M23-08, `wowlab art clear`) empties the store by the same rule:
+every image but a pinned one, or every image once the pins are dropped.
 
 A link is refused wherever the store would follow one: the art folder, its
 ``images/`` folder, either JSON file, the lock and an image file. A file is
@@ -118,6 +120,7 @@ __all__ = [
     "ArtLevel",
     "ArtStore",
     "ArtStoreError",
+    "Cleared",
     "Crop",
     "ImageEntry",
     "ImageKind",
@@ -176,6 +179,10 @@ class ArtStoreError(WowlabError):
 
 class _DamagedImageError(ArtStoreError):
     """An image file's bytes do not hash to its name."""
+
+
+class _UnreadableFileError(ArtStoreError):
+    """``index.json`` or ``art.json`` is not a file the store can read back."""
 
 
 class Sniffed(Protocol):
@@ -266,6 +273,19 @@ class Stored(_Model):
     entry: ImageEntry
     added: bool
     evicted: list[str]
+
+
+class Cleared(_Model):
+    """The outcome of a clear: the images removed, the pinned images kept,
+    the bytes freed, how many pins were dropped (``--pins``), and whether an
+    unreadable index or pins file was replaced by an empty one."""
+
+    removed: list[str]
+    kept: list[str]
+    bytes_freed: int
+    pins_dropped: int
+    index_replaced: bool = False
+    art_replaced: bool = False
 
 
 def default_root() -> Path:
@@ -490,7 +510,7 @@ class ArtStore:
         except ValidationError as exc:
             first = exc.errors()[0]
             where = ".".join(str(p) for p in first["loc"]) or "(top level)"
-            raise ArtStoreError(
+            raise _UnreadableFileError(
                 f"{self._root / name} is not an art store file ({exc.error_count()} problem(s); "
                 f"first at {where}: {first['msg']})"
             ) from None
@@ -891,3 +911,66 @@ class ArtStore:
             art = art.model_copy(update={"pins": pins})
             self._write_json(_ART, art, MAX_ART_BYTES)
             return art
+
+    # ─── clearing ──────────────────────────────────────────────────────────
+
+    def clear(self, *, drop_pins: bool = False) -> Cleared:
+        """Empty the store but for the pinned images, as the cap would never
+        evict them; with ``drop_pins``, drop every pin first and empty it
+        all. The art level stays. A pinned image whose file is gone or does
+        not hold its bytes is removed with the rest (its pin stays, and the
+        slot falls through). An index the store cannot read back (the store
+        is damaged) is replaced by an empty one, and so is the pins file
+        with ``drop_pins`` (the level is then ``full``); without it, an
+        unreadable pins file is reported, since which images are pinned is
+        not known. A link anywhere is refused, as everywhere else."""
+        if not self._checked_folders():
+            return Cleared(removed=[], kept=[], bytes_freed=0, pins_dropped=0)
+        with self._locked() as outermost:
+            dropped = 0
+            art_replaced = False
+            if drop_pins:
+                try:
+                    current = self.art()
+                except _UnreadableFileError:
+                    current, art_replaced = ArtFile(), True
+                dropped = len(current.pins)
+                if dropped or art_replaced:
+                    self._write_json(_ART, current.model_copy(update={"pins": []}), MAX_ART_BYTES)
+            pinned = self._pinned()
+            try:
+                index, replaced = self.index(), False
+            except _UnreadableFileError:
+                index, replaced = IndexFile(), True
+            kept = [e for e in index.images if e.sha256 in pinned and self._intact(e)]
+            kept_names = {e.sha256 for e in kept}
+            removed = [e for e in index.images if e.sha256 not in kept_names]
+            new = IndexFile(
+                next_order=index.next_order,
+                images=kept,
+                install=[a for a in index.install if a.sha256 in kept_names],
+            )
+            if removed or replaced or new != index:
+                self._write_json(_INDEX, new, MAX_INDEX_BYTES)
+            self._remove(removed)
+            if outermost:
+                self._sweep(new)
+            return Cleared(
+                removed=[e.sha256 for e in removed],
+                kept=sorted(kept_names),
+                bytes_freed=sum(e.bytes for e in removed),
+                pins_dropped=dropped,
+                index_replaced=replaced,
+                art_replaced=art_replaced,
+            )
+
+    def _intact(self, entry: ImageEntry) -> bool:
+        """Whether an image's file is there and holds its bytes."""
+        path = self.images_dir / entry.file_name
+        if self._checked(path, folder=False) is None:
+            return False
+        try:
+            self._verified(path, entry.sha256)
+        except _DamagedImageError:
+            return False
+        return True

@@ -145,6 +145,7 @@ def test_commands_are_registered_in_the_order_they_were_before_the_split() -> No
         "live",  # M22-05
         "spy",  # M22-01
         "blizzard",  # M22-11
+        "art",  # M23-08
         "share",  # M22-19
     ]
     snap = root.commands["snap"]
