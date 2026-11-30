@@ -347,3 +347,25 @@ def test_constructed_a_kill_has_no_credit_and_each_row_knows_its_stay() -> None:
         (t0 + 5, None),
     ]
     assert head.state.entered == t0 + 5
+
+
+@pytest.mark.parser
+def test_constructed_a_second_zone_line_for_the_same_battleground_keeps_the_stay() -> None:
+    """The launch client writes zone lines in pairs and again within a stay
+    (the 20:04 slice, lines 2/4 and 10/12): the same battleground's zone
+    line again goes on with the stay; another map's ends it."""
+    t0 = worldpvp.seconds_of(stamp(0))
+    assert t0 is not None
+    wsg = zone(20, instance=WSG, name="Warsong Gulch", difficulty=0)
+    data = _in_wsg(
+        you_kill(FOE_A, 11),
+        wsg,
+        you_kill(FOE_B, 40),
+        zone(400, instance=0, name="Tirisfal Glades", difficulty=0),
+    )
+    scan = _scan(data, maps=MAPS)
+    assert [(k.segment_start, k.segment_end) for k in scan.battleground] == [
+        (t0 + 5, t0 + 400),
+        (t0 + 5, t0 + 400),
+    ]
+    assert scan.state.entered is None

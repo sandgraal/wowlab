@@ -344,6 +344,13 @@ _SQL_CREATE: tuple[str, ...] = (
     " segment_end INTEGER"
     ") STRICT",
     "CREATE INDEX bg_kills_key ON bg_kills (player_key)",
+    "CREATE TABLE bg_unknown_deaths ("
+    " death_id INTEGER PRIMARY KEY,"
+    " log_id INTEGER NOT NULL,"
+    " line_offset INTEGER NOT NULL,"
+    " owner_guid TEXT NOT NULL,"
+    " at INTEGER NOT NULL"
+    ") STRICT",
 )
 
 # Statements that move the database from schema n to n + 1, after a copy of
@@ -428,7 +435,10 @@ _SQL_CREATE: tuple[str, ...] = (
 # `kill` (yours on them) or `death` (theirs on you), the player and the
 # place; for a death, how it was credited (`killing_hit` or `last_hit`)
 # and the crediting hit's offset and time; and the stay in the battleground
-# it was read in (its start and end, which decide the match it joins). Never in `matches` or the four counters: which kept match one
+# it was read in (its start and end, which decide the match it joins).
+# `bg_unknown_deaths` keeps the time and line of each death there that no
+# player was credited with (a guard, a fall), names no one, and only stops
+# a Spy guess at that death being counted as one. Never in `matches` or the four counters: which kept match one
 # belongs to is found when the record is read (`_bg_split`), by map and
 # time, so a match synced later still takes it. The table starts empty; a
 # log read before is not read again, so only what later reads find is
@@ -563,6 +573,13 @@ _MIGRATIONS: dict[tuple[int, int], str] = {
     " segment_end INTEGER"
     ") STRICT",
     (8, 2): "CREATE INDEX bg_kills_key ON bg_kills (player_key)",
+    (8, 3): "CREATE TABLE bg_unknown_deaths ("
+    " death_id INTEGER PRIMARY KEY,"
+    " log_id INTEGER NOT NULL,"
+    " line_offset INTEGER NOT NULL,"
+    " owner_guid TEXT NOT NULL,"
+    " at INTEGER NOT NULL"
+    ") STRICT",
 }
 
 _SQL_META_ALL = "SELECT name, value FROM meta"
@@ -4164,6 +4181,7 @@ def record_world(
         if (
             not scan.encounters
             and not scan.battleground
+            and not scan.battleground_uncredited
             and scan.end == resume.start
             and resume.how == "continued"
         ):
@@ -4329,6 +4347,11 @@ MAX_BG_KILLS = 100_000
 """At most this many battleground killing blows and deaths are kept (M22-15);
 a scan past it keeps none of the rest, and says how many."""
 _SQL_BG_COUNT = "SELECT count(*) FROM bg_kills"
+_SQL_BG_UNKNOWN_COUNT = "SELECT count(*) FROM bg_unknown_deaths"
+_SQL_BG_UNKNOWN_INSERT = (
+    "INSERT INTO bg_unknown_deaths (log_id, line_offset, owner_guid, at) VALUES (?, ?, ?, ?)"
+)
+_SQL_BG_UNKNOWN_TIMES = "SELECT at FROM bg_unknown_deaths"
 _SQL_BG_INSERT = (
     "INSERT INTO bg_kills (log_id, line_offset, line_time, owner_guid, at, kind, player_key,"
     " guid, zone, instance_id, arena, credit, credit_offset, credit_at, segment_start,"
@@ -4358,6 +4381,13 @@ def _record_battleground(
     and a players row for a player only the log names, as an open-world
     encounter's players get one."""
     kept = _BgKept()
+    if scan.battleground_uncredited:
+        unknown = int(conn.execute(_SQL_BG_UNKNOWN_COUNT).fetchone()[0])
+        for d in scan.battleground_uncredited:
+            if unknown >= MAX_BG_KILLS or not _time_ok(d.at):
+                continue
+            conn.execute(_SQL_BG_UNKNOWN_INSERT, (log_id, d.offset, d.owner_guid, d.at))
+            unknown += 1
     if not scan.battleground:
         return kept
     held = int(conn.execute(_SQL_BG_COUNT).fetchone()[0])
@@ -5460,7 +5490,8 @@ class _BgSplit:
     the stay), from which on its Spy fights are replaced by the log's;
     `joined`, the match each row was joined to (by map and time), by row id;
     `spans`, by player, the first and last time of each fight of their own;
-    `deaths`, the time of every death of yours the log credited."""
+    `deaths`, the time of every death of yours the log kept, credited to a
+    player or to no one (`bg_unknown_deaths`)."""
 
     fights: list[nemesis.Fight] = dataclasses.field(default_factory=list)
     folded: dict[tuple[str, int], tuple[int, int, list[int]]] = dataclasses.field(
@@ -5525,6 +5556,8 @@ def _bg_split(conn: sqlite3.Connection, key: str | None = None) -> _BgSplit:
     split = _BgSplit()
     if not _has_bg(conn):
         return split
+    # Deaths no player was credited with: a Spy guess at one is that death.
+    split.deaths += [int(t) for (t,) in conn.execute(_SQL_BG_UNKNOWN_TIMES)]
     rows = conn.execute(_SQL_BG_ALL).fetchall()
     if not rows:
         return split

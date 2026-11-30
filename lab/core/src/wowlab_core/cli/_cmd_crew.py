@@ -1809,7 +1809,8 @@ _WORLD_NOTES = [
     "confirmed. Without the table, the zone line decides, and a dungeon's, raid's or "
     "battleground's can look like the open world's; then, unless wowlab keeps a match on that "
     "battleground's map, its killing blows and deaths are not read as a battleground's: "
-    "download the map table (wowlab db2 fetch Map).",
+    "download the map table (wowlab db2 fetch Map). A match is kept once the game saves it, "
+    "at /reload or logout.",
     "The map table is the one for the game version installed now; a log written before a patch "
     "is judged by it too.",
     "A duel cannot be told from the log, so one fought in the open world counts as a fight.",
@@ -2225,10 +2226,11 @@ def crew_scan_log(
     owners, without = _owner_guids(lay, target.account)
     if not owners:
         raise CliError(_NO_OWNER.format(account=target.account))
-    # M22-15 (review): the book is synced first, so the matches the
-    # scoreboard recorded since the last sync are kept and their maps known
-    # (`world_maps`): a battleground played just before is read as one even
-    # without the game's map table.
+    # M22-15 (review): the book is synced first, so the matches the saved
+    # file holds (the game saves a match at /reload or logout) are kept and
+    # their maps known (`world_maps`): a battleground saved since the last
+    # sync is read as one even without the game's map table. One played
+    # since the last save is not in the file yet.
     synced: crewdb.SyncOutcome | None = None
     if opened.book.state != "not_turned_on" and opened.data is not None:
         synced = crewdb.sync(target, opened.data, opened.book, reread=_rereader(opened))
@@ -2361,6 +2363,9 @@ def crew_scan_log(
         table, target.flavor_folder, done, unknown, sum(o.unknown_map for o in scans)
     )
     lines += map_lines
+    caveat = _sync_caveat(synced)  # as `crew list` and `crew show` say it
+    if caveat is not None:
+        lines.append(f"  {caveat}")
     report = CrewScanLogReport(
         flavor_folder=target.flavor_folder,
         account=target.account,

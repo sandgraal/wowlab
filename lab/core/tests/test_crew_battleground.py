@@ -34,7 +34,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "parser"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _crew_build import ACCOUNT, FLAVOR, KEY_A, KEY_B, book, player
-from _world_lines import FOE_A, FOE_B, hits_you, log, stamp, you_die, you_kill, zone
+from _world_lines import (
+    FOE_A,
+    FOE_B,
+    hits_you,
+    landed_on_you,
+    log,
+    stamp,
+    you_die,
+    you_kill,
+    zone,
+)
 from test_crew_spy import SANDGRAAL, _players, _put, _row, _show, _spy_file, _sync
 from test_crew_world import _json, _scan, _write_log, owner  # noqa: F401 - the fixture
 from test_crew_world_map_table import _cache_map_table
@@ -368,9 +378,9 @@ def test_constructed_a_player_only_a_battleground_kill_names_is_kept(make: Any, 
 
 
 def test_the_migration_statements_are_the_create_statements() -> None:
-    created = [s for s in crewdb._SQL_CREATE if "bg_kills" in s]
+    created = [s for s in crewdb._SQL_CREATE if " bg_" in s]
     stepped = [crewdb._MIGRATIONS[k] for k in sorted(crewdb._MIGRATIONS) if k[0] == 8]
-    assert created == stepped and len(created) == 2
+    assert created == stepped and len(created) == 3
     assert crewdb.SCHEMA == 9
 
 
@@ -446,3 +456,26 @@ def test_constructed_a_spy_loss_at_an_open_world_death_is_that_death(make: Any, 
         for k in (KEY_A, KEY_B)
     }
     assert deaths == {KEY_A: 0, KEY_B: 1}
+
+
+def test_constructed_a_spy_loss_at_a_death_no_player_caused_is_left_out(
+    make: Any, owner: Any
+) -> None:
+    """Domain re-review: a guard killed you in a battleground (the launch
+    shape: a creature's `LANDED`, your health 0), so the log credits no one;
+    Spy guessed A from who had you targeted. The death is one event: Spy's
+    guess is not counted either. A Spy loss far from it stays."""
+    env = make(_book())
+    fights = [
+        {"t": at(13), "n": KEY_A, "r": "L", "k": "targeting"},  # the guard's kill
+        {"t": at(13) + 600, "n": KEY_A, "r": "L", "k": "recap"},  # another death
+    ]
+    _put(env, SANDGRAAL, _spy_file({KEY_A: _row(KEY_A)}, fights=fights))
+    _sync(env)
+    _cache_map_table(env)
+    _write_log(env, log(_wsg(hits_you(FOE_A, 10), landed_on_you(None, 12, health=0), you_die(13))))
+    report = _json(_scan(env, "--json"))
+    assert report["scan"]["battleground_deaths_uncredited"] == 1
+    assert _db(env, "SELECT at FROM bg_unknown_deaths") == [(at(13),)]
+    record = _players(env)[KEY_A]["record"]
+    assert record["personal"]["deaths"] == 1 and record["sources"] == {"spy": 1}

@@ -180,7 +180,7 @@ def before_schema_6(conn: sqlite3.Connection) -> None:
 # with them).
 SCHEMA_8_TABLES = ("spy_sightings", "spy_players", "spy_fights")
 # What schema 9 (M22-15) added: the battleground killing blows.
-SCHEMA_9_TABLES = ("bg_kills",)
+SCHEMA_9_TABLES = ("bg_kills", "bg_unknown_deaths")
 
 
 def before_schema_9(conn: sqlite3.Connection) -> None:

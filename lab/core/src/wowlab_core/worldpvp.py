@@ -199,6 +199,7 @@ __all__ = [
     "Credit",
     "KillKind",
     "Side",
+    "UncreditedDeath",
     "UnitParts",
     "Who",
     "WorldEncounter",
@@ -439,6 +440,19 @@ class BattlegroundKill(_Model):
     segment_end: int | None = None
 
 
+class UncreditedDeath(_Model):
+    """Your death in a battleground or arena that no hostile player is
+    credited with (a creature, a guard, a fall, or no player's hit in the
+    log; M22-15 review): which of your characters, when, and its
+    `UNIT_DIED` line's byte offset and time as written. Kept so a guess
+    elsewhere (Spy's) at that death is not counted as one."""
+
+    owner_guid: str
+    at: int
+    offset: int
+    stamp: str
+
+
 class WorldScan(_Model):
     """What one read of a log found: the encounters (oldest first), where
     the read started and the offset just past the last whole line it read
@@ -464,6 +478,7 @@ class WorldScan(_Model):
     encounters: list[WorldEncounter] = Field(default_factory=list)
     battleground: list[BattlegroundKill] = Field(default_factory=list)
     battleground_deaths_uncredited: int = 0
+    battleground_uncredited: list[UncreditedDeath] = Field(default_factory=list)
     battleground_left_out: int = 0
     more: bool = False
     lines: int = 0
@@ -838,6 +853,7 @@ class _Reader:
         self.bg_hit: dict[str, _Hit] = {}
         self.bg: list[BattlegroundKill] = []
         self.bg_uncredited = 0
+        self.bg_unknown: list[UncreditedDeath] = []
         self.bg_left_out = 0
         self.seg_rows: list[int] = []
         self.seg_last: int | None = None
@@ -877,14 +893,24 @@ class _Reader:
         text = name.text if isinstance(name, Quoted) else None
         if text is not None and (_bytes(text) or ZONE_MAX_BYTES + 1) > ZONE_MAX_BYTES:
             text = None
-        self.leave(now)
+        instance = _int(fields[0]) if fields else None
+        # The launch client writes zone lines in pairs, 40 ms apart, and
+        # again within a stay (LAB_FORMATS §8, the 20:04 slice): a zone line
+        # naming the instance of the battleground or arena stay under way
+        # goes on with that stay (M22-15 review).
+        held = self.state
+        same = held.entered is not None and instance is not None and instance == held.instance_id
+        if not same:
+            self.leave(now)
         state = ZoneState(
             zone=text,
-            instance_id=_int(fields[0]) if fields else None,
+            instance_id=instance,
             difficulty=_int(fields[2]) if len(fields) > 2 else None,
-            arena=False,
+            arena=held.arena if same else False,
         )
-        if self.place is None and in_match(state, self.pvp_maps, maps=self.maps):
+        if same:
+            state = state.model_copy(update={"entered": held.entered})
+        elif self.place is None and in_match(state, self.pvp_maps, maps=self.maps):
             state = state.model_copy(update={"entered": now})
         self.state = state
 
@@ -1383,6 +1409,15 @@ class _Reader:
             credited = ("last_hit", last)
         if credited is None or credited[1].guid is None or credited[1].who is None:
             self.bg_uncredited += 1
+            if len(self.bg_unknown) < MAX_BATTLEGROUND:
+                self.bg_unknown.append(
+                    UncreditedDeath(
+                        owner_guid=self.spelled.get(you, you),
+                        at=now,
+                        offset=rec.offset,
+                        stamp=rec.timestamp,
+                    )
+                )
             return
         hit = credited[1]
         assert hit.guid is not None and hit.who is not None
@@ -1520,6 +1555,7 @@ def scan_entries(
         encounters=reader.out,
         battleground=reader.bg,
         battleground_deaths_uncredited=reader.bg_uncredited,
+        battleground_uncredited=reader.bg_unknown,
         battleground_left_out=reader.bg_left_out,
         more=more,
         lines=lines,
