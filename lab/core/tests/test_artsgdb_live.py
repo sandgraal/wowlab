@@ -1,0 +1,79 @@
+"""The owner's check of the SteamGridDB client against the real API (M23-06).
+
+Never run in CI or by an agent (ADR-0012): it asks SteamGridDB with the
+owner's own key. Keep the key first, then run it by hand:
+
+    uv run wowlab art key set
+    uv run pytest -m live lab/core/tests/test_artsgdb_live.py -q -s
+
+It answers what the constructed replies of `test_artsgdb.py` assume:
+- that a search for World of Warcraft finds game 33707 (ADR-0041's
+  context), and what a search for Forever finds (whether Forever has a game
+  of its own is [verify]; the names found are printed);
+- that each list (heroes, grids, logos, icons) answers with the filters and
+  types `artsgdb.list_url` asks for, and that its items pass the reply
+  reader: every address on the CDN, every type PNG, JPEG or WebP;
+- that real SteamGridDB images, full size and thumbnails, pass the sniffer
+  (ADR-0041 (5)), within the 6 MiB cap and the deadline.
+
+The key is never printed. The lists and images go to a folder in
+`tmp_path`; nothing is kept in wowlab's own data folder. The recorded
+replies the ticket asks for (scrubbed of each author's Steam id and
+avatar) are a follow-up, made with this key.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import platformdirs
+import pytest
+
+from wowlab_core import art, artsgdb, artstore, imagesniff
+
+WORLD_OF_WARCRAFT = 33707
+
+
+@pytest.mark.live
+def test_live_steamgriddb_lists_and_images_pass_the_readers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = artsgdb.read_key()
+    if key is None:
+        pytest.skip("no SteamGridDB key is kept: run `wowlab art key set` first")
+    monkeypatch.setattr(platformdirs, "user_data_path", lambda *a, **k: tmp_path / "wowlab")
+    budget = artsgdb.Budget()
+    client = artsgdb.SgdbClient(key, cache=artsgdb.SgdbCache(tmp_path / "sgdb"), budget=budget)
+
+    game = client.game()
+    assert game is not None
+    print(f"search {artsgdb.SEARCH_TERM!r}: {game.id} {game.name!r}")
+    assert game.id == WORLD_OF_WARCRAFT
+
+    kinds: tuple[art.AssetType, ...] = ("hero", "grid", "logo", "icon")
+    listed = {kind: client.assets(game.id, kind) for kind in kinds}
+    for kind, assets in listed.items():
+        print(f"{kind}: {len(assets)} picture(s), types {sorted({a.mime for a in assets})}")
+        assert assets, kind
+        for a in assets:
+            assert artsgdb.check_image_url(a.url) == a.url
+            assert a.thumb is None or artsgdb.check_image_url(a.thumb) == a.thumb
+
+    store = artstore.ArtStore(tmp_path / "art")
+    for kind, small in (("hero", False), ("hero", True), ("logo", False), ("icon", True)):
+        asset = max(listed[kind], key=lambda a: a.score)  # type: ignore[index]
+        data, sniffed = client.download(asset, small=small)
+        print(
+            f"{kind} {asset.id} {'thumb' if small else 'full'}: {sniffed.kind} "
+            f"{sniffed.width}x{sniffed.height}, {len(data)} bytes"
+        )
+        assert isinstance(imagesniff.sniff(data), imagesniff.Sniffed)
+        assert len(data) <= artsgdb.MAX_IMAGE_BYTES
+        store.put(data, sniffed, source="steamgriddb", asset_id=asset.store_id)
+    assert budget.used <= artsgdb.MAX_REQUESTS
+    print(f"requests made: {budget.used} of {artsgdb.MAX_REQUESTS}")
+
+    # Forever's own game, if it has one, is [verify]: print what is found.
+    other = artsgdb.SgdbClient(key, cache=artsgdb.SgdbCache(tmp_path / "sgdb2"))
+    hits = artsgdb.parse_search(other._api(artsgdb.search_url("World of Warcraft Forever")))
+    print("search 'World of Warcraft Forever':", [(h.id, h.name) for h in hits[:10]])

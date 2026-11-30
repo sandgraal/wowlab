@@ -184,6 +184,15 @@ _BNET_FILES = (
     ".build.info or .flavor.info, and when it is a link; the file is refused when it is a link "
     "or not a regular file"
 )
+_ARTSGDB = "lab/core/src/wowlab_core/artsgdb.py"
+_ARTSGDB_FILES = (
+    "SteamGridDB (M23-06, ADR-0041 (2)): only <user config>/wowlab/steamgriddb/key.json (the "
+    "player's key, 0600) and <user data>/wowlab/steamgriddb/games.json and lists/<id>-<kind>.json "
+    "(the kept search and lists); every folder is refused before and after it is made, and "
+    "before the key is removed, when it or any folder above it holds .build.info or "
+    ".flavor.info, and when it is a link; the file is refused when it is a link or not a "
+    "regular file"
+)
 _SHARE = "lab/core/src/wowlab_core/sharestring.py"
 _SHARE_FILES = (
     "saved share strings (M22-19): only <user data>/wowlab/shares/<date>-<kind>-<12 hex>.txt "
@@ -219,6 +228,22 @@ ALLOWED: dict[tuple[str, str], str] = {
     (_BNET, "path.unlink()"): _BNET_FILES + "; `blizzard logout`: client.json only",
     (_BNET, "old.unlink(missing_ok=True)"): _BNET_FILES
     + "; a saved fetch older than the newest KEEP_FETCHES of its character",
+    (_ARTSGDB, "from wowlab_core.snapshot import make_private_dirs"): _ARTSGDB_FILES
+    + "; imports the folder maker for the steamgriddb folders only",
+    (_ARTSGDB, "make_private_dirs(folder, outside=outside)"): _ARTSGDB_FILES
+    + "; the steamgriddb folders and their missing parents (0700, the config folder's too)",
+    (
+        _ARTSGDB,
+        "fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW | _O_BINARY, 0o600)",
+    ): _ARTSGDB_FILES + "; a new temp name beside the file (O_EXCL, no link followed, 0600)",
+    (_ARTSGDB, 'with os.fdopen(fd, "wb") as handle:'): _ARTSGDB_FILES + "; that temp file",
+    (_ARTSGDB, "tmp.replace(path)"): _ARTSGDB_FILES + "; the temp file onto the file, whole",
+    (_ARTSGDB, "tmp.unlink(missing_ok=True)"): _ARTSGDB_FILES + "; its own temp file",
+    (_ARTSGDB, "fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | _O_NONBLOCK)"): (
+        _ARTSGDB_FILES + "; this opens a file read-only (O_RDONLY, no link followed, no wait on "
+        "a pipe) and writes nothing"
+    ),
+    (_ARTSGDB, "path.unlink()"): _ARTSGDB_FILES + "; `art key remove`: key.json only",
     (_HTTPSGET, "with opener.open(req, timeout=timeout) as answer:"): (
         "not a file: urllib's OpenerDirector.open sends one https request (Blizzard's API for "
         "bnet, M22-11; SteamGridDB for the art client, M23-03) and opens nothing on disk"

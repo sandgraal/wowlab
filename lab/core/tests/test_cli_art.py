@@ -7,17 +7,20 @@ directory redirected there (`data_dir`), so the art store is the test's own.
 The race table in the cache is the recorded wago.tools export placed under
 the installed version's name (constructed, as there). The images in the
 store are `constructed` (`test_artstore.py`'s). Nothing is fetched: the
-art sources are the stand-ins until their readers are built, and a test
-swaps in a recording one to show what `fill` asks.
+settings folder is the test's own, so no SteamGridDB key is kept, the
+capture has no game store, and a test swaps in a recording source to show
+what `fill` asks.
 """
 
 from __future__ import annotations
 
 import json
+import socket
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import platformdirs
 import pytest
 from test_artstore import NOW, Sniff, _png, _sha
 from test_ui_character import ACCOUNT
@@ -33,7 +36,7 @@ from test_ui_character_header import (
 from test_ui_explorer import FLAVOR
 from typer.testing import CliRunner
 
-from wowlab_core import art, artstore, cli
+from wowlab_core import art, artsgdb, artstore, cli
 from wowlab_core.cli import _cmd_art
 
 __all__ = ["data_dir", "home", "install70450"]  # fixtures, shared
@@ -65,6 +68,30 @@ def tables(install70450: Path, data_dir: Path) -> str:
 
 def _store() -> artstore.ArtStore:
     return artstore.ArtStore()
+
+
+@pytest.fixture(autouse=True)
+def config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """wowlab's settings folder for this test only (M23-06): the real
+    fillers read the SteamGridDB key from it, so the user's own key is
+    never read, and none is kept here."""
+    folder = tmp_path / "userconfig" / "wowlab"
+    monkeypatch.setattr(platformdirs, "user_config_path", lambda *a, **k: folder)
+    return folder
+
+
+@pytest.fixture
+def no_network(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+    """Every socket that would open is refused and recorded (constructed)."""
+    tried: list[object] = []
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        tried.append(args)
+        raise AssertionError("a test tried to open a network connection")
+
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    return tried
 
 
 # ─── show ────────────────────────────────────────────────────────────────────
@@ -259,22 +286,29 @@ class Recording:
         return art.FillOutcome(source=self._source, slot=slot, state="nothing")  # type: ignore[arg-type]
 
 
-def test_fill_with_the_stand_ins_asks_and_says_they_are_not_built(tables: str) -> None:
+def test_fill_with_the_real_sources_and_no_key_asks_nothing_outside(
+    tables: str, no_network: list[object]
+) -> None:
+    """M23-06: the real fillers. The art's game tables are not downloaded
+    for the capture's version, so the install cannot be read and says why
+    (nothing is downloaded for it); with no SteamGridDB key
+    kept, SteamGridDB is not available and nothing is asked of it."""
     report = cli.ArtFillReport.model_validate(_json("fill", *_char_args(), "--slot", "crest"))
-    assert [(o.source, o.state) for o in report.asked] == [
-        ("install", "not_available"),
-        ("steamgriddb", "not_available"),
-    ]
+    assert [o.source for o in report.asked] == ["install", "steamgriddb"]
+    assert report.asked[0].state == "not_available"
+    assert "is not downloaded for this game version" in (report.asked[0].detail or "")
+    assert (report.asked[1].state, report.asked[1].detail) == ("not_available", artsgdb.NO_KEY)
     assert report.character.slots[0].chosen.source == "gradient"
     out = _run("fill", *_char_args(), "--slot", "logo").stdout
-    assert "cannot download art from SteamGridDB yet" in out
+    assert "no SteamGridDB key is kept" in out
+    assert no_network == []
 
 
 def test_fill_asks_each_source_for_what_it_serves_by_level(
     tables: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     install, sgdb = Recording("install"), Recording("steamgriddb")
-    monkeypatch.setattr(_cmd_art, "_art_fillers", lambda: [install, sgdb])
+    monkeypatch.setattr(_cmd_art, "_art_fillers", lambda where=None: [install, sgdb])
     _json("fill", *_char_args())
     # The hero banner has no install art; the race icon has nothing else.
     assert install.asked == [(s, ["install"]) for s in art.ART_SLOTS if s in art.INSTALL_SLOTS]
@@ -296,7 +330,7 @@ def test_fill_skips_a_slot_that_already_shows_a_picture(
     tables: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     install, sgdb = Recording("install"), Recording("steamgriddb")
-    monkeypatch.setattr(_cmd_art, "_art_fillers", lambda: [install, sgdb])
+    monkeypatch.setattr(_cmd_art, "_art_fillers", lambda where=None: [install, sgdb])
     data = _png(b"pinned")
     _store().put(data, Sniff(), source="steamgriddb", now=NOW)
     _json("pin", _sha(data), "--slot", "hero", "--faction", "horde")
@@ -343,8 +377,8 @@ def test_fill_asks_steamgriddb_only_for_slots_the_install_could_not_fill(
     slots it did not fill, so the request budget is not spent on them."""
     install = Storing(["background", "crest", "class_icon"])
     sgdb = Recording("steamgriddb")
-    monkeypatch.setattr(_cmd_art, "_art_fillers", lambda: [install, sgdb])
-    monkeypatch.setattr(_cmd_art, "_art_install_source", lambda: install)
+    monkeypatch.setattr(_cmd_art, "_art_fillers", lambda where=None: [install, sgdb])
+    monkeypatch.setattr(_cmd_art, "_art_install_source", lambda where=None: install)
     report = cli.ArtFillReport.model_validate(_json("fill", *_char_args()))
     assert install.asked == [s for s in art.ART_SLOTS if s in art.INSTALL_SLOTS]
     assert [s for s, _ in sgdb.asked] == ["hero", "logo", "spec_icon"]
@@ -372,8 +406,8 @@ def test_fill_asks_for_a_better_candidate_than_a_shared_picture(
     _store().put(_png(b"top"), Sniff(), source="steamgriddb", asset_id="icon-70", now=NOW)
     install = Storing(["crest"])
     sgdb = Recording("steamgriddb")
-    monkeypatch.setattr(_cmd_art, "_art_fillers", lambda: [install, sgdb])
-    monkeypatch.setattr(_cmd_art, "_art_install_source", lambda: install)
+    monkeypatch.setattr(_cmd_art, "_art_fillers", lambda where=None: [install, sgdb])
+    monkeypatch.setattr(_cmd_art, "_art_install_source", lambda where=None: install)
     monkeypatch.setattr(_cmd_art, "_art_game_source", lambda: TopCrest())
     before = _json("show", *_char_args())
     crest = next(s for s in before["characters"][0]["slots"] if s["slot"] == "crest")
