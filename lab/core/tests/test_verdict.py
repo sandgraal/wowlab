@@ -397,6 +397,56 @@ def test_a_linked_server_row_says_the_server_may_replace_it(entry_id: str) -> No
     assert _SERVER not in plain.words
 
 
+_SYNC_CELL = "gate (CurseForge sync may restore)"
+_SYNC = (
+    "; if the CurseForge app's addon sync backs up your SavedVariables, "
+    "it may write its own copy over this file"
+)
+# M22-26: the SavedVariables files wowlab can edit, which the CurseForge
+# app's addon sync (its SavedVariables backup) may write back.
+_SYNC_ROWS = (
+    "client-savedvariables",
+    "account-blizzard-savedvariables",
+    "account-savedvariables",
+    "character-savedvariables",
+)
+
+
+def test_the_curseforge_sync_rows_are_the_savedvariables_files() -> None:
+    """M22-26: exactly the SavedVariables files wowlab can edit (the three
+    `<Addon>.lua` rows and the account's `SavedVariables.lua`) carry the
+    CurseForge sync cell; the `.lua.bak` row and the folder rows do not."""
+    rows = sorted(e.id for e in filemap.load().entries if e.edit == _SYNC_CELL)
+    assert rows == sorted(_SYNC_ROWS)
+    for entry_id in ("savedvariables-backup", "savedvariables-folder"):
+        assert _entry(entry_id).edit != _SYNC_CELL, entry_id
+
+
+@pytest.mark.parametrize("entry_id", _SYNC_ROWS)
+def test_a_curseforge_sync_row_says_so_in_its_edit_words(entry_id: str) -> None:
+    """M22-26: the safe-to-edit answer names the CurseForge app's sync, plain
+    and linked, and is still a gate row the server does not replace."""
+    entry = _entry(entry_id)
+    path = "WTF/Account/90000001#6/SavedVariables/Foo.lua"
+    v = verdict_of(entry, "flavor", path)
+    assert v == Verdict(
+        level="gate", restorable=True, server_may_replace=False, words=_GATE + _SYNC
+    )
+    assert v.label == "wowlab can edit" and v.server_label is None
+    linked = verdict_of(entry, "flavor", path, link=True)
+    assert linked.words == _LINK + _SYNC
+    assert not linked.server_may_replace
+
+
+def test_a_row_without_the_sync_cell_gets_no_sync_words() -> None:
+    for entry in filemap.load().entries:
+        if entry.edit == _SYNC_CELL:
+            continue
+        for link in (False, True):
+            words = verdict_of(entry, "flavor", "WTF/x", link=link).words
+            assert "CurseForge" not in words, entry.id
+
+
 def test_tier_words_keep_an_unknown_tier_as_it_is() -> None:
     assert tier_words("B") == "B: works, but Blizzard does not support it and a patch can reset it"
     assert tier_words("Z-constructed") == "Z-constructed"

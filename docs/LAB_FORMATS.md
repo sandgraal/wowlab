@@ -1128,15 +1128,17 @@ Fields of an instance in the capture, every one optional to the reader:
   a UTC offset), `cachedScans`, the `preference…` flags and
   `preferenceModdingFolderPath` (`null`), `installedGamePrerequisites`,
   `wasNameManuallyChanged`, `wasGameVersionTypeIdManuallyChanged`;
-- `syncProfile`: the app's SavedVariables sync, with `PreferenceEnabled`,
-  `PreferenceAutoSync` and `PreferenceBackupSavedVariables` (all `true` in
-  the capture: sync is on), `PreferenceAutoDelete` (`false`),
-  `SyncProfileID` (an integer the server issues for the account's sync;
-  the capture tool replaces it), `GameInstanceGuid`, `LastSyncDate` and a
-  `SavedVariablesProfile` holding the same id as `syncProfileID`. So the
-  app is another writer of SavedVariables: what its sync writes into the
-  install, and when (at its start, on a schedule, while the client runs),
-  is **[verify]**;
+- `syncProfile`: the app's addon sync (its SavedVariables backup), with
+  `PreferenceEnabled`, `PreferenceAutoSync` and
+  `PreferenceBackupSavedVariables` (all `true` in the capture: sync is on),
+  `PreferenceAutoDelete` (`false`), `SyncProfileID` (an integer the server
+  issues for the account's sync; the capture tool replaces it),
+  `GameInstanceGuid`, `LastSyncDate` and a `SavedVariablesProfile` holding
+  the same id as `syncProfileID`. So the app may be another writer of
+  SavedVariables **[verify]**; see LAB_FILE_MAP's Timing rules (amended
+  2026-11-29, M22-26). What its sync writes into the install, and when (at
+  its start, on a schedule, while the client runs, or only when you ask it
+  to), is **[verify]**;
 - `installedAddons`: the records (22 in the capture).
 
 Fields of a record: `instanceID` (a UUID, the record's own id), `addonID`
