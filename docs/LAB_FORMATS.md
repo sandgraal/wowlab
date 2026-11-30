@@ -2168,3 +2168,19 @@ Dated entries, newest last. Each names the fixture that prompted it.
   there, and the arena lines' fields stay **[verify]** until the owner's
   battleground slice (M22-O1) is committed;
   `test_worldpvp_battleground_slice.py` grades it then.
+- **2026-11-29, §8, the killing hit and environmental damage (M22-15 domain
+  review; fixtures the beta log `macos/.../WoWCombatLog-040126_021630.txt`
+  and the launch slice `macos-71037/.../WoWCombatLog-010926_073444.txt`).**
+  The killing swing is not told by the overkill field alone: the beta's
+  line 74 (`SWING_DAMAGE`, the owner's killing swing) writes overkill 0,
+  and line 78 (`SWING_DAMAGE_LANDED`, the same swing) writes overkill -1
+  with the target block's current health (the block's third field) 0.
+  `ENVIRONMENTAL_DAMAGE` (lines 38 and 118 of the launch slice: a fall)
+  carries the 19-field block describing the unit hit, then the kind
+  (`Falling`), the amount, the base amount and an overkill of 0 on a fall
+  that did not kill, the block's health then above 0. wowlab takes a hit
+  on the logging player as the killing one when a block describing them
+  says health 0, else when a `SWING_DAMAGE`'s overkill is 0 or more; which
+  field the launch client's killing `SWING_DAMAGE_LANDED` sets, and
+  `DAMAGE_SHIELD` (not read), are **[verify]**, and so is whether a hunter's
+  Feign Death writes `UNIT_DIED`.

@@ -7943,6 +7943,45 @@ where it counts and its log file, byte offset and line time, and its
 committed log enters one; `test_worldpvp_battleground_slice.py` waits for
 M22-O1).
 
+*Fix round 1 (2026-11-29, M22-15 code and domain review; supersedes the
+note above where they differ).* **Who killed you.** A hit on you is the
+killing hit when the advanced block describes you and its current health
+is 0, whatever the overkill field says (the beta's killing `LANDED` writes
+-1 there); on a `SWING_DAMAGE` the overkill rule stays.
+`ENVIRONMENTAL_DAMAGE` on you is read as a hit no player dealt. With no
+killing hit, a death goes to no one when the last hit on you in the 5 s
+before was not a player's (a creature, a guard, a fall), in battlegrounds
+and the open world alike; else to the hostile player who hit you last
+within 30 s. **How a death was credited** is kept (`bg_kills.credit`
+`killing_hit` or `last_hit`, with the crediting hit's offset and time;
+`BattlegroundKill.credit`, `credit_offset`, `credit_at`;
+`CrewBattlegroundKillRow` the same), `crew show` words a last-hit death
+"you died; they hit you last, N s before", and `HOW_COUNTED` says it counts
+as their killing blow on you, as in the open world. **The join.** Each row
+keeps its stay in the battleground (`segment_start`: the zone line into it,
+`ZoneState.entered`, carried across reads; `segment_end`: the line leaving
+it, None when every read stopped inside it) and joins only a kept match
+whose end falls from the stay's start to 60 s after its end (the hour after
+its start when no end was read). A logged match replaces only the Spy
+fights from the stay's first line on; Spy's earlier ones still fold in,
+added to the log's. **One death is one event:** a Spy loss within 60 s of
+any death of yours a combat log kept (a battleground death, or an
+open-world encounter you died in), whoever the log credited, is left out.
+**Swings across reads:** `ZoneState.swings` carries the swings naming
+another player from the last second of a read (at most 64), so a pair
+split by a read is counted once; a forget empties them. **The scan syncs
+first:** `crew scan-log` syncs the crew book it opens before it reads, so a
+match the scoreboard just recorded is kept and its map known without the
+map table (`CrewScanLogReport.sync`); without the table and with no kept
+match on the map a battleground is still read as the open world, and the
+notes say to download the table. **Text:** the battleground lines and
+notes say no battleground's combat log has been checked yet;
+`wowlab live` and the Live view's intro now say the lab-addon turns the log
+on in a battleground and not to type `/combatlog` then. Not yet confirmed:
+which field the launch client's killing `LANDED` sets, `DAMAGE_SHIELD`
+(not read), whether a hunter's Feign Death writes `UNIT_DIED`, and whether
+the arena-named map 2999 makes `IsInInstance` answer `arena`.
+
 ### 21.4 The terms of ADR-0036, for the new store
 
 | Term | What holds it | Proof |

@@ -89,15 +89,25 @@ of its opponents while it was open (`ally`), its start, end and zone, your
 death and your killing blows (`PARTY_KILL` by you or your pet on an
 opponent; that the client writes it for a player is not yet confirmed).
 
-**Your death** is a `UNIT_DIED` of your GUID. Its killing hit is the damage
-line to you whose overkill field (the third field after the advanced block)
-is 0 or more, at most `KILLING_HIT_SECONDS` before: the real log shows 0 on
-the killing swing and -1 on every other hit. A killing hit from an opponent
-in the encounter credits them and marks the encounter `died`; one from
-anything else credits no one. With no killing hit in the log, the hostile
-player who last damaged you at most `DEATH_WINDOW_SECONDS` before is
-credited. A death later than that, with no killing hit from an opponent,
-is not the encounter's.
+**Your death** is a `UNIT_DIED` of your GUID. Its killing hit is the hit
+on you, at most `KILLING_HIT_SECONDS` before, that left you at 0 health:
+on a line whose advanced block describes you (a spell, a
+`SWING_DAMAGE_LANDED`, an `ENVIRONMENTAL_DAMAGE`) the block's current
+health is 0, whatever the overkill field says; on a `SWING_DAMAGE`, whose
+block describes the attacker, the overkill field (the third after the
+block) is 0 or more. The beta's killing swing writes overkill 0 on its
+`SWING_DAMAGE` and -1, with health 0, on its `SWING_DAMAGE_LANDED`, and
+the launch client's fall writes overkill 0 on a hit that did not kill
+(LAB_FORMATS §8, 2026-11-29); which field the launch client's killing
+`LANDED` sets is not yet confirmed. A killing hit from an opponent in the
+encounter credits them and marks the encounter `died`; one from anything
+else (a creature, a guard, a fall: `ENVIRONMENTAL_DAMAGE` is read as a hit
+no player dealt) credits no one. With no killing hit in the log, the
+hostile player who last damaged you at most `DEATH_WINDOW_SECONDS` before
+is credited, unless the last hit on you, at most `KILLING_HIT_SECONDS`
+before, was not a player's: then no one is. A death later than that, with
+no killing hit from an opponent, is not the encounter's. Whether a
+hunter's Feign Death writes `UNIT_DIED` is not yet confirmed.
 
 **Names.** The beta's log (build 1.60.1.70009) wrote a unit name
 `"<Name>-<Realm>-<Region>"`, the region empty and the realm without its
@@ -186,6 +196,7 @@ __all__ = [
     "WORLD_EVENTS",
     "WORLD_INSTANCE_TYPE",
     "BattlegroundKill",
+    "Credit",
     "KillKind",
     "Side",
     "UnitParts",
@@ -271,6 +282,7 @@ WORLD_EVENTS = frozenset(
         "ARENA_MATCH_END",
         "UNIT_DIED",
         "PARTY_KILL",
+        "ENVIRONMENTAL_DAMAGE",
         *DAMAGE_EVENTS,
     }
 )
@@ -301,6 +313,7 @@ _REALM_DROPPED = re.compile(r"[ \t\n\r\f\v-]")
 
 Side = Literal["foe", "ally"]
 KillKind = Literal["kill", "death"]
+Credit = Literal["killing_hit", "last_hit"]
 
 
 class _Model(BaseModel):
@@ -316,7 +329,15 @@ class ZoneState(_Model):
     `SAVED_NAMES` hostile players' unit names by GUID (`names`; a line's
     flags said hostile), so a pet's owner named before the offset is still
     known. Kept with a log's offset,
-    so a read that continues knows where the log was."""
+    so a read that continues knows where the log was.
+
+    M22-15: `entered`, in a battleground or arena (`in_match`), the time of
+    the line that began the stay there (its zone line, or the arena's start
+    line); None elsewhere. `swings`, the swings naming another player read in
+    the last `SWING_REPEAT_SECONDS` before the offset (at most
+    `SWING_MEMORY`; each its event, attacker and target GUIDs, amount and
+    time), so a swing's second line read by the next read is not counted
+    again."""
 
     zone: str | None = None
     instance_id: int | None = None
@@ -325,6 +346,8 @@ class ZoneState(_Model):
     logging: str | None = None
     homes: dict[str, str] = Field(default_factory=dict)
     names: dict[str, str] = Field(default_factory=dict)
+    entered: int | None = None
+    swings: list[tuple[str, str, str, str | None, int]] = Field(default_factory=list)
 
 
 class WorldPlayer(_Model):
@@ -400,6 +423,20 @@ class BattlegroundKill(_Model):
     second_name: str | None = None
     log_realm: str | None = None
     region: str | None = None
+    # How a death was credited (None on a kill): `killing_hit`, their hit
+    # was the one that killed you; `last_hit`, the log wrote no killing hit,
+    # and they were the hostile player who hit you last, at most
+    # `DEATH_WINDOW_SECONDS` before. The crediting hit's line: its byte
+    # offset (`credit_offset`) and time (`credit_at`).
+    credit: Credit | None = None
+    credit_offset: int | None = None
+    credit_at: int | None = None
+    # The stay in the battleground or arena it was read in: when it began
+    # (its zone line, or the arena's start line; `ZoneState.entered`) and
+    # when it ended (the line leaving it; None when the read stopped inside
+    # it, so its end is not known).
+    segment_start: int | None = None
+    segment_end: int | None = None
 
 
 class WorldScan(_Model):
@@ -736,6 +773,17 @@ class Who(NamedTuple):
     region: str | None = None
 
 
+class _Hit(NamedTuple):
+    """A hit on you as the death rule keeps it: when, the hostile player's
+    GUID and how a read keys them (None for anything else: a creature, a
+    guard, a fall), and the line's byte offset."""
+
+    at: int
+    guid: str | None
+    who: Who | None
+    offset: int
+
+
 class _Full(Exception):  # noqa: N818 - a signal, not an error
     """The read holds its bound: a line that would start an encounter is
     left for the next part, so no encounter is cut in two."""
@@ -759,7 +807,7 @@ class _Reader:
         }
         self.spelled = {g.upper(): g for g in owners}  # each GUID as the lab-addon stored it
         start = state or ZoneState()
-        self.state = start.model_copy(update={"logging": None, "homes": {}})
+        self.state = start.model_copy(update={"logging": None, "homes": {}, "swings": []})
         self.pvp_maps = pvp_maps
         held = start.logging.upper() if start.logging else None
         self.logging: str | None = held if held in self.owners else None
@@ -778,18 +826,25 @@ class _Reader:
         self.unknown = 0
         self.unknown_ids: list[int] = []
         # Your killing hit, by your GUID: (time, the opponent's GUID or None,
-        # and how a read keys them).
-        self.killing: dict[str, tuple[int, str | None, Who | None]] = {}
-        # M22-15: in a battleground or arena, the latest hostile player's
-        # damage to you, by your GUID: (time, their GUID, how a read keys
-        # them); your killing blows and deaths there.
-        self.bg_hit: dict[str, tuple[int, str, Who]] = {}
+        # how a read keys them, the line's offset).
+        self.killing: dict[str, _Hit] = {}
+        # M22-15: the latest hit on you from anything (a player, a creature,
+        # a fall), by your GUID, as `killing`.
+        self.hit_any: dict[str, _Hit] = {}
+        # In a battleground or arena, the latest hostile player's damage to
+        # you, by your GUID; your killing blows and deaths there, and which
+        # of them were read in the stay under way (`seg_rows`) with the time
+        # of its last line read (`seg_last`).
+        self.bg_hit: dict[str, _Hit] = {}
         self.bg: list[BattlegroundKill] = []
         self.bg_uncredited = 0
         self.bg_left_out = 0
-        # The latest swings read: (event, attacker, target, amount, time).
-        self.swings: collections.deque[tuple[str, str, str, object, int]] = collections.deque(
-            maxlen=SWING_MEMORY
+        self.seg_rows: list[int] = []
+        self.seg_last: int | None = None
+        # The latest swings naming another player: (event, attacker, target,
+        # amount, time); those of the last read's last seconds carried in.
+        self.swings: collections.deque[tuple[str, str, str, str | None, int]] = collections.deque(
+            start.swings, maxlen=SWING_MEMORY
         )
 
     def full(self) -> bool:
@@ -805,27 +860,45 @@ class _Reader:
 
     def final_state(self) -> ZoneState:
         spelled = self.spelled.get
+        latest = max((w[4] for w in self.swings), default=0)
         return self.state.model_copy(
             update={
                 "logging": spelled(self.logging, self.logging) if self.logging else None,
                 "homes": {spelled(g, g): r for g, r in self.homes.items()},
                 "names": dict(list(self.names.items())[-SAVED_NAMES:]),
+                "swings": [w for w in self.swings if latest - w[4] <= SWING_REPEAT_SECONDS],
             }
         )
 
     # where -------------------------------------------------------------------
 
-    def zone(self, fields: tuple[object, ...]) -> None:
+    def zone(self, fields: tuple[object, ...], now: int | None = None) -> None:
         name = fields[1] if len(fields) > 1 else None
         text = name.text if isinstance(name, Quoted) else None
         if text is not None and (_bytes(text) or ZONE_MAX_BYTES + 1) > ZONE_MAX_BYTES:
             text = None
-        self.state = ZoneState(
+        self.leave(now)
+        state = ZoneState(
             zone=text,
             instance_id=_int(fields[0]) if fields else None,
             difficulty=_int(fields[2]) if len(fields) > 2 else None,
             arena=False,
         )
+        if self.place is None and in_match(state, self.pvp_maps, maps=self.maps):
+            state = state.model_copy(update={"entered": now})
+        self.state = state
+
+    def leave(self, now: int | None, *, left: bool = True) -> None:
+        """The stay in a battleground or arena ends (a zone line, the arena's
+        end line), or the read does (`left` False): each killing blow and
+        death read in it gets the stay's end, the leaving line's time (its
+        last line's when the leaving line's time cannot be read), or None
+        when the read stopped inside the stay and its end is not known."""
+        end = (now if now is not None else self.seg_last) if left else None
+        for i in self.seg_rows:
+            self.bg[i] = self.bg[i].model_copy(update={"segment_end": end})
+        self.seg_rows = []
+        self.seg_last = None
 
     def in_world(self) -> bool | None:
         """Whether a fight here counts: the open world, or what `place`
@@ -848,12 +921,20 @@ class _Reader:
         return in_match(self.state, self.pvp_maps, maps=self.maps)
 
     def battleground(
-        self, rec: Record, owner: str, now: int, kind: KillKind, guid: str, who: Who
+        self,
+        rec: Record,
+        owner: str,
+        now: int,
+        kind: KillKind,
+        guid: str,
+        who: Who,
+        credit: tuple[Credit, _Hit] | None = None,
     ) -> None:
         if len(self.bg) >= MAX_BATTLEGROUND:
             self.bg_left_out += 1
             return
         s = self.state
+        self.seg_rows.append(len(self.bg))
         self.bg.append(
             BattlegroundKill(
                 owner_guid=self.spelled.get(owner, owner),
@@ -871,6 +952,11 @@ class _Reader:
                 second_name=who.second_name,
                 log_realm=who.log_realm,
                 region=who.region,
+                credit=credit[0] if credit is not None else None,
+                credit_offset=credit[1].offset if credit is not None else None,
+                credit_at=credit[1].at if credit is not None else None,
+                segment_start=s.entered,
+                segment_end=now,
             )
         )
 
@@ -879,10 +965,15 @@ class _Reader:
         read (the beta writes a swing as `SWING_DAMAGE` and again as
         `SWING_DAMAGE_LANDED`): the other event, the same attacker, target
         and amount, at most `SWING_REPEAT_SECONDS` apart. That earlier line
-        is then forgotten, so a third is counted."""
+        is then forgotten, so a third is counted. Only a swing naming another
+        player can count, so only those are remembered (and carried to the
+        next read in `ZoneState.swings`)."""
+        if not any(_PLAYER_GUID.fullmatch(g) and g.upper() not in self.owners for g in (src, dst)):
+            return False
         block = len(f) >= _SWING_ADVANCED + _ADVANCED_FIELDS and f[_SWING_ADVANCED] in (src, dst)
         at = _SWING_ADVANCED + (_ADVANCED_FIELDS if block else 0)
-        amount = f[at] if len(f) > at else None
+        held_amount = f[at] if len(f) > at else None
+        amount = held_amount if isinstance(held_amount, str) else None
         for held in self.swings:
             event, a, b, value, when = held
             if (
@@ -1086,18 +1177,20 @@ class _Reader:
                 fight, pet_unnamed = self.pets_owner(src, f, adv, dst_owner)
         you_hit = dst_owner is not None and dst.upper() == dst_owner and src_owner is None
         if you_hit and now is not None:
-            overkill = self.overkill(f, adv, src, dst)
-            if overkill is not None and overkill >= 0:
-                self.killing[dst_owner or ""] = (
-                    now,
-                    fight[1] if fight is not None else None,
-                    fight[2] if fight is not None else None,
-                )
+            hit = _Hit(
+                now,
+                fight[1] if fight is not None else None,
+                fight[2] if fight is not None else None,
+                rec.offset,
+            )
+            self.hit_any[dst_owner or ""] = hit
+            if self.killing_hit(f, adv, src, dst):
+                self.killing[dst_owner or ""] = hit
+            if fight is not None and not again and self.in_match_now():
+                # M22-15: who last hurt you in a battleground or arena.
+                self.bg_hit[fight[0]] = hit
         if again:
             return
-        if fight is not None and you_hit and now is not None and self.in_match_now():
-            # M22-15: who last hurt you in a battleground or arena.
-            self.bg_hit[fight[0]] = (now, fight[1], fight[2])
         if fight is None:
             if pet_unnamed and self.in_world():
                 self.pet_no_owner += 1
@@ -1161,6 +1254,47 @@ class _Reader:
         return (you, owner, who), False
 
     @staticmethod
+    def killing_hit(f: tuple[object, ...], adv: int, src: str, dst: str) -> bool:
+        """Whether a hit on you killed you. When the line's advanced block
+        describes you (a spell, `SWING_DAMAGE_LANDED`, an environmental
+        hit), its current health (the block's third field) is 0, whatever
+        the overkill field says: the beta's killing `LANDED` writes -1 there
+        and the launch client's fall writes 0 on a hit that did not kill
+        (LAB_FORMATS §8, 2026-11-29). Otherwise (a `SWING_DAMAGE`, whose
+        block describes the attacker, or no block) the overkill field is 0
+        or more."""
+        block = len(f) >= adv + _ADVANCED_FIELDS and f[adv] in (src, dst)
+        if block and f[adv] == dst:
+            return _int(f[adv + 2]) == 0
+        overkill = _Reader.overkill(f, adv, src, dst)
+        return overkill is not None and overkill >= 0
+
+    def environment(self, rec: Record, now: int | None) -> None:
+        """`ENVIRONMENTAL_DAMAGE` on you (a fall, lava, drowning): a hit no
+        player dealt. Its advanced block describes you, and the kind of harm
+        follows it, so its health field tells a killing one."""
+        f = rec.fields
+        if now is None or len(f) < 8 or not isinstance(f[4], str):
+            return
+        you = f[4].upper()
+        if you not in self.owners:
+            return
+        hit = _Hit(now, None, None, rec.offset)
+        self.hit_any[you] = hit
+        block = len(f) >= _SWING_ADVANCED + _ADVANCED_FIELDS and f[_SWING_ADVANCED] == f[4]
+        if block and _int(f[_SWING_ADVANCED + 2]) == 0:
+            self.killing[you] = hit
+
+    def other_killed(self, you: str, now: int, killing: _Hit | None) -> bool:
+        """With no killing hit in the log: whether the last hit on you, at
+        most `KILLING_HIT_SECONDS` before, was not a hostile player's (a
+        creature, a guard, a fall), so no player is credited."""
+        if killing is not None:
+            return False
+        last = self.hit_any.get(you)
+        return last is not None and 0 <= now - last.at <= KILLING_HIT_SECONDS and last.guid is None
+
+    @staticmethod
     def overkill(f: tuple[object, ...], adv: int, src: str, dst: str) -> int | None:
         """The damage line's overkill field: the third after the advanced
         block (or after the spell fields, with no block)."""
@@ -1194,9 +1328,11 @@ class _Reader:
         if up not in self.owners:
             return
         hit = self.killing.pop(up, None)
-        killing = hit if hit is not None and 0 <= now - hit[0] <= KILLING_HIT_SECONDS else None
+        killing = hit if hit is not None and 0 <= now - hit.at <= KILLING_HIT_SECONDS else None
+        other = self.other_killed(up, now, killing)
+        self.hit_any.pop(up, None)
         if self.in_match_now():
-            self.died_in_match(rec, up, now, killing)
+            self.died_in_match(rec, up, now, killing, other)
             return
         for e in self.open:
             if e.owner != up or now - e.last > ENCOUNTER_GAP_SECONDS:
@@ -1204,11 +1340,14 @@ class _Reader:
             recent = e.last_hit is not None and now - e.last_hit[0] <= DEATH_WINDOW_SECONDS
             killer: _Player | None = None
             if killing is not None:
-                if killing[1] is not None:
-                    killer = e.players.get(killing[1])
+                if killing.guid is not None:
+                    killer = e.players.get(killing.guid)
                     if killer is not None and killer.side != "foe":
                         killer = None
                 e.died = killer is not None or recent
+            elif other:
+                # Something else hit you last, just before: no player killed you.
+                e.died = recent
             elif recent:
                 assert e.last_hit is not None
                 killer = e.players.get(e.last_hit[1])
@@ -1225,24 +1364,29 @@ class _Reader:
         rec: Record,
         you: str,
         now: int,
-        killing: tuple[int, str | None, Who | None] | None,
+        killing: _Hit | None,
+        other: bool,
     ) -> None:
         """Your death in a battleground or arena (M22-15), credited as in the
-        open world: to the hostile player whose hit was the killing one, else
-        (no killing hit in the log) to the hostile player who last damaged
-        you at most `DEATH_WINDOW_SECONDS` before. A killing hit from
-        anything else credits no one."""
+        open world: to the hostile player whose hit was the killing one
+        (`killing_hit`), else, when the log wrote no killing hit and nothing
+        but a player hit you in the last `KILLING_HIT_SECONDS`, to the
+        hostile player who last damaged you at most `DEATH_WINDOW_SECONDS`
+        before (`last_hit`). A killing hit from anything else, or a
+        creature's, a guard's or a fall's hit just before, credits no one."""
         last = self.bg_hit.pop(you, None)
-        credited: tuple[str, Who] | None = None
+        credited: tuple[Credit, _Hit] | None = None
         if killing is not None:
-            if killing[1] is not None and killing[2] is not None:
-                credited = (killing[1], killing[2])
-        elif last is not None and 0 <= now - last[0] <= DEATH_WINDOW_SECONDS:
-            credited = (last[1], last[2])
-        if credited is None:
+            if killing.guid is not None and killing.who is not None:
+                credited = ("killing_hit", killing)
+        elif not other and last is not None and 0 <= now - last.at <= DEATH_WINDOW_SECONDS:
+            credited = ("last_hit", last)
+        if credited is None or credited[1].guid is None or credited[1].who is None:
             self.bg_uncredited += 1
             return
-        self.battleground(rec, you, now, "death", *credited)
+        hit = credited[1]
+        assert hit.guid is not None and hit.who is not None
+        self.battleground(rec, you, now, "death", hit.guid, hit.who, credited)
 
     def kill(self, rec: Record, now: int | None) -> None:
         f = rec.fields
@@ -1270,23 +1414,36 @@ class _Reader:
 
     def entry(self, entry: Record) -> None:
         event = entry.event
+        now = seconds_of(entry.timestamp)
         if event == "ZONE_CHANGE":
-            self.zone(entry.fields)
+            self.zone(entry.fields, now)
             return
         if event == "ARENA_MATCH_START":
-            self.state = self.state.model_copy(update={"arena": True})
+            entered = self.state.entered if self.state.entered is not None else now
+            if self.place is not None:
+                entered = None
+            self.state = self.state.model_copy(update={"arena": True, "entered": entered})
             return
         if event == "ARENA_MATCH_END":
-            self.state = self.state.model_copy(update={"arena": False})
+            self.leave(now)
+            state = self.state.model_copy(update={"arena": False})
+            if not in_match(state, self.pvp_maps, maps=self.maps):
+                state = state.model_copy(update={"entered": None})
+            self.state = state
             return
         if event in DAMAGE_EVENTS:
-            self.damage(entry, seconds_of(entry.timestamp))
+            self.damage(entry, now)
+        elif event == "ENVIRONMENTAL_DAMAGE":
+            self.environment(entry, now)
         elif event == "UNIT_DIED":
-            self.died(entry, seconds_of(entry.timestamp))
+            self.died(entry, now)
         elif event == "PARTY_KILL":
-            self.kill(entry, seconds_of(entry.timestamp))
+            self.kill(entry, now)
+        if now is not None and self.seg_rows and self.in_match_now():
+            self.seg_last = now if self.seg_last is None else max(self.seg_last, now)
 
     def end(self) -> None:
+        self.leave(None, left=False)
         for e in sorted(self.open, key=lambda e: e.start):
             self.finish(e)
         self.open = []

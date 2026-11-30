@@ -1187,5 +1187,5 @@ def test_m22_15_the_status_line_names_battlegrounds_and_arenas() -> None:
     text = COMBATLOG.read_text(encoding="utf-8")
     assert (
         '"the combat-log switch is on: on in the open world, battlegrounds and arenas, off in '
-        'dungeons, raids, a raid group and after "' in text
+        'dungeons, raids, a raid group outside a battleground and after "' in text
     )

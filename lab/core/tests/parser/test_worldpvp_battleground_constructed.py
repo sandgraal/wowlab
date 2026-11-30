@@ -25,6 +25,7 @@ from _world_lines import (
     pet_kills,
     stamp,
     you_die,
+    you_fall,
     you_hit,
     you_kill,
     zone,
@@ -254,11 +255,12 @@ def test_constructed_a_swing_and_landed_far_apart_are_two_hits() -> None:
 @pytest.mark.parser
 def test_constructed_the_repeat_lines_killing_hit_is_still_read() -> None:
     """A's swing is written twice, the killing-hit mark on its second line
-    (the beta marks one of the two); B hits after it. A killed you."""
+    (the `LANDED` line's own health 0, overkill -1, as the beta writes its
+    killing swing); B hits after it. A killed you."""
     scan = _scan(
         log(
             hits_you(FOE_A, 20),
-            landed_on_you(FOE_A, 20, overkill=0),
+            landed_on_you(FOE_A, 20, health=0),
             hits_you(FOE_B, 21),
             you_die(22),
         )
@@ -266,3 +268,82 @@ def test_constructed_the_repeat_lines_killing_hit_is_still_read() -> None:
     [e] = scan.encounters
     assert {p.key: p.killed_you for p in e.players} == {KEY_A: True, KEY_B: False}
     assert _hits(scan) == [(KEY_A, 1), (KEY_B, 1)]
+
+
+# ─── review fixes (2026-11-29): who killed you ──────────────────────────────
+
+
+@pytest.mark.parser
+def test_constructed_a_creatures_landed_killing_swing_credits_no_one() -> None:
+    """The launch shape of a guard's killing swing: `SWING_DAMAGE_LANDED`
+    alone, overkill -1, your health 0 in its block. A player hit you 3 s
+    before: still no one is credited (the review's probe)."""
+    scan = _scan(
+        _in_wsg(hits_you(FOE_A, 10), landed_on_you(None, 12, health=0), you_die(13)), maps=MAPS
+    )
+    assert scan.battleground == [] and scan.battleground_deaths_uncredited == 1
+
+
+@pytest.mark.parser
+def test_constructed_a_creatures_hit_just_before_your_death_credits_no_one() -> None:
+    """No killing hit in the log, but the last hit on you, 1 s before, was a
+    creature's: no player is credited, though a player hit you within 30 s."""
+    scan = _scan(_in_wsg(hits_you(FOE_A, 10), landed_on_you(None, 12), you_die(13)), maps=MAPS)
+    assert scan.battleground == [] and scan.battleground_deaths_uncredited == 1
+
+
+@pytest.mark.parser
+def test_constructed_a_fall_credits_no_one_and_a_harmless_fall_is_no_killing_hit() -> None:
+    killed = _scan(_in_wsg(hits_you(FOE_A, 10), you_fall(12, health=0), you_die(13)), maps=MAPS)
+    assert killed.battleground == [] and killed.battleground_deaths_uncredited == 1
+    # A fall that did not kill (overkill 0, health left), long before: A's
+    # later hit is the last one and A is credited, by the last hit.
+    lived = _scan(_in_wsg(you_fall(5), hits_you(FOE_A, 20), you_die(25)), maps=MAPS)
+    assert _pairs(lived) == [("death", KEY_A, 25)]
+    assert lived.battleground[0].credit == "last_hit"
+
+
+@pytest.mark.parser
+def test_constructed_each_death_says_how_it_was_credited_and_by_which_line() -> None:
+    data = _in_wsg(
+        hits_you(FOE_B, 20, overkill=0),
+        you_die(21),
+        hits_you(FOE_A, 40),
+        you_die(46),
+    )
+    scan = _scan(data, maps=MAPS)
+    first, second = scan.battleground
+    assert (first.key, first.credit, first.credit_at) == (KEY_B, "killing_hit", first.at - 1)
+    assert (second.key, second.credit, second.at - (second.credit_at or 0)) == (
+        KEY_A,
+        "last_hit",
+        6,
+    )
+    for k in scan.battleground:
+        assert k.credit_offset is not None
+        line = data[k.credit_offset :].split(b"\r\n", 1)[0].decode("utf-8")
+        assert line.startswith(
+            f"{stamp(k.credit_at - worldpvp.seconds_of(stamp(0)))}  SWING_DAMAGE,"
+        )  # type: ignore[operator]
+
+
+@pytest.mark.parser
+def test_constructed_a_kill_has_no_credit_and_each_row_knows_its_stay() -> None:
+    data = _in_wsg(
+        you_kill(FOE_A, 11),
+        zone(400, instance=0, name="Tirisfal Glades", difficulty=0),
+    )
+    [k] = _scan(data, maps=MAPS).battleground
+    assert k.credit is None and k.credit_offset is None
+    # The stay began at its zone line (5 s) and ended at the line leaving it.
+    t0 = worldpvp.seconds_of(stamp(0))
+    assert t0 is not None
+    assert (k.segment_start, k.segment_end) == (t0 + 5, t0 + 400)
+    # A read that stops inside the stay does not know its end, and a
+    # continued read keeps the stay's start.
+    head = _scan(_in_wsg(you_kill(FOE_A, 11), you_kill(FOE_B, 30)), maps=MAPS)
+    assert [(r.segment_start, r.segment_end) for r in head.battleground] == [
+        (t0 + 5, None),
+        (t0 + 5, None),
+    ]
+    assert head.state.entered == t0 + 5

@@ -45,6 +45,7 @@ no network module (ADR-0036 term 1).
 
 from __future__ import annotations
 
+import bisect
 import contextlib
 import dataclasses
 import hashlib
@@ -335,7 +336,12 @@ _SQL_CREATE: tuple[str, ...] = (
     " guid TEXT,"
     " zone TEXT,"
     " instance_id INTEGER,"
-    " arena INTEGER NOT NULL CHECK (arena IN (0, 1))"
+    " arena INTEGER NOT NULL CHECK (arena IN (0, 1)),"
+    " credit TEXT CHECK (credit IN ('killing_hit', 'last_hit')),"
+    " credit_offset INTEGER,"
+    " credit_at INTEGER,"
+    " segment_start INTEGER,"
+    " segment_end INTEGER"
     ") STRICT",
     "CREATE INDEX bg_kills_key ON bg_kills (player_key)",
 )
@@ -420,7 +426,9 @@ _SQL_CREATE: tuple[str, ...] = (
 # `world_logs` row), the line's byte offset and its time as the log wrote
 # it (so each one is traced to its line), which of your characters, when,
 # `kill` (yours on them) or `death` (theirs on you), the player and the
-# place. Never in `matches` or the four counters: which kept match one
+# place; for a death, how it was credited (`killing_hit` or `last_hit`)
+# and the crediting hit's offset and time; and the stay in the battleground
+# it was read in (its start and end, which decide the match it joins). Never in `matches` or the four counters: which kept match one
 # belongs to is found when the record is read (`_bg_split`), by map and
 # time, so a match synced later still takes it. The table starts empty; a
 # log read before is not read again, so only what later reads find is
@@ -547,7 +555,12 @@ _MIGRATIONS: dict[tuple[int, int], str] = {
     " guid TEXT,"
     " zone TEXT,"
     " instance_id INTEGER,"
-    " arena INTEGER NOT NULL CHECK (arena IN (0, 1))"
+    " arena INTEGER NOT NULL CHECK (arena IN (0, 1)),"
+    " credit TEXT CHECK (credit IN ('killing_hit', 'last_hit')),"
+    " credit_offset INTEGER,"
+    " credit_at INTEGER,"
+    " segment_start INTEGER,"
+    " segment_end INTEGER"
     ") STRICT",
     (8, 2): "CREATE INDEX bg_kills_key ON bg_kills (player_key)",
 }
@@ -3251,8 +3264,10 @@ def _forget_in_log_states(conn: sqlite3.Connection, keys: Sequence[str]) -> None
             for guid, name in state.names.items()
             if not any(crewbook.fold(k) in wanted for k in made.get(guid, ()))
         }
-        if len(kept) != len(state.names):
-            new = state.model_copy(update={"names": kept}).model_dump_json()
+        # M22-15: the last second's swings name GUIDs only; a forget drops
+        # them all (at worst one swing's second line counts once more).
+        if len(kept) != len(state.names) or state.swings:
+            new = state.model_copy(update={"names": kept, "swings": []}).model_dump_json()
             conn.execute(_SQL_WORLD_LOG_SET_STATE, (new, log_id))
 
 
@@ -4316,7 +4331,8 @@ a scan past it keeps none of the rest, and says how many."""
 _SQL_BG_COUNT = "SELECT count(*) FROM bg_kills"
 _SQL_BG_INSERT = (
     "INSERT INTO bg_kills (log_id, line_offset, line_time, owner_guid, at, kind, player_key,"
-    " guid, zone, instance_id, arena) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    " guid, zone, instance_id, arena, credit, credit_offset, credit_at, segment_start,"
+    " segment_end) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 
 
@@ -4375,6 +4391,11 @@ def _record_battleground(
                 zone,
                 k.instance_id,
                 int(k.arena),
+                k.credit,
+                k.credit_offset,
+                k.credit_at,
+                k.segment_start,
+                k.segment_end,
             ),
         )
         held += 1
@@ -5311,11 +5332,16 @@ def _spy_split(conn: sqlite3.Connection, key: str | None, bg: _BgSplit | None = 
     before a kept match with that player on the other side (the nearest
     such match) is part of it: its killing blows fold into that match's
     fight (`_SpySplit.folded`), unless the combat log gave that match
-    killing blows (`bg`, `_bg_split`, M22-15): then the log's count for it
-    instead and Spy's drop out (`_SpySplit.replaced`), so none is counted
-    twice. A fight within `SPY_SAME_FIGHT_SECONDS` of a battleground fight
-    of its own the log gave with that player (no kept match took it) is
-    that fight and is left out too. Every other is a fight of its own."""
+    killing blows (`bg`, `_bg_split`, M22-15) and Spy's fight is at or after
+    the first line of the log's stay there: then the log's count for it
+    instead and Spy's drops out (`_SpySplit.replaced`), so none is counted
+    twice; one before the log covered the match still folds in. A fight
+    within `SPY_SAME_FIGHT_SECONDS` of a battleground fight of its own the
+    log gave with that player (no kept match took it) is that fight and is
+    left out too, and so is a Spy loss within `SPY_SAME_FIGHT_SECONDS` of
+    any death of yours a combat log kept (an open-world encounter you died
+    in, or a battleground death), whoever the log credited: a death is one
+    event. Every other is a fight of its own."""
     split = _SpySplit()
     if not _has_spy(conn):
         return split
@@ -5331,6 +5357,11 @@ def _spy_split(conn: sqlite3.Connection, key: str | None, bg: _BgSplit | None = 
             spans.setdefault(str(k), []).append((int(start), int(end)))
     for k, held_spans in bg.spans.items():
         spans.setdefault(k, []).extend(held_spans)
+    # Every death of yours a combat log kept, whoever it was credited to: a
+    # Spy loss at that time is that death, counted once, from the log.
+    died: list[tuple[int, int]] = [(t, t) for t in bg.deaths]
+    if _has_world(conn):
+        died += [(int(a), int(b)) for a, b in conn.execute(_SQL_WORLD_DEATH_SPANS)]
     in_matches = (
         conn.execute(_SQL_MATCH_FOE_TIMES_ALL)
         if key is None
@@ -5352,6 +5383,8 @@ def _spy_split(conn: sqlite3.Connection, key: str | None, bg: _BgSplit | None = 
         deaths = int(result == "loss")
         if any(s - near <= when <= e + near for s, e in spans.get(who, ())):
             continue
+        if deaths and any(s - near <= when <= e + near for s, e in died):
+            continue
         around = [(m, t) for m, t in matched.get(who, ()) if t - before <= when <= t + near]
         if around:
             # The nearest match that ended at or after Spy's time, else the
@@ -5359,7 +5392,9 @@ def _spy_split(conn: sqlite3.Connection, key: str | None, bg: _BgSplit | None = 
             # gave killing blows for counts the log's instead of Spy's, so
             # a killing blow is not counted twice.
             match_id, _ = min(around, key=lambda m: (m[1] < when, abs(m[1] - when)))
-            if match_id in bg.logged:
+            covered = bg.logged.get(match_id)
+            if covered is not None and when >= covered:
+                # From the stay's first line on, the log counts that match.
                 split.replaced[who] = split.replaced.get(who, 0) + 1
                 continue
             held = split.folded.setdefault((who, match_id), [0, 0, 0])
@@ -5378,29 +5413,39 @@ def _spy_split(conn: sqlite3.Connection, key: str | None, bg: _BgSplit | None = 
 # ─── battleground killing blows from the combat log (M22-15) ─────────────────
 
 BG_MATCH_SECONDS = SPY_MATCH_SECONDS
-"""A battleground killing blow or death the combat log gave belongs to a
-kept match on the same map (the match's `map_id` is the instance id the
-log's zone line gives; with no instance id, the match's map name is the
-zone's) when its time falls in this many seconds before the match's `at`
-(when its end was read), or `SPY_SAME_FIGHT_SECONDS` after it; the
-nearest such match, as for Spy's fights. That a Forever battleground ends
-within the hour is **[verify]**, as there."""
+"""With no stay recorded for it (a read that began inside a battleground
+before the match was kept), a battleground killing blow or death the
+combat log gave belongs to a kept match on the same map when its time falls
+in this many seconds before the match's `at` (when its end was read), or
+`SPY_SAME_FIGHT_SECONDS` after it; the nearest such match, as for Spy's
+fights. That a Forever battleground ends within the hour is **[verify]**,
+as there. A row with its stay joins only a match whose end falls within
+that stay: from the line that began it to `SPY_SAME_FIGHT_SECONDS` after
+the line that ended it, or to `BG_MATCH_SECONDS` after its start when no
+read saw it end (`_bg_split`)."""
 
 _SQL_BG_ALL = (
-    "SELECT kill_id, player_key, at, kind, zone, instance_id FROM bg_kills ORDER BY at, kill_id"
+    "SELECT kill_id, player_key, at, kind, zone, instance_id, log_id, segment_start,"
+    " segment_end FROM bg_kills ORDER BY at, kill_id"
 )
 _SQL_BG_MATCHES = "SELECT match_id, at, map_id, map FROM matches"
 _SQL_BG_TRACE_ALL = (
     "SELECT b.kill_id, b.player_key, b.at, b.kind, b.owner_guid, b.zone, b.instance_id,"
-    " b.arena, w.path, b.line_offset, b.line_time"
+    " b.arena, w.path, b.line_offset, b.line_time, b.credit, b.credit_offset, b.credit_at"
     " FROM bg_kills AS b LEFT JOIN world_logs AS w ON w.log_id = b.log_id"
     " ORDER BY b.at, b.kill_id"
 )
 _SQL_BG_TRACE_OF = (
     "SELECT b.kill_id, b.player_key, b.at, b.kind, b.owner_guid, b.zone, b.instance_id,"
-    " b.arena, w.path, b.line_offset, b.line_time"
+    " b.arena, w.path, b.line_offset, b.line_time, b.credit, b.credit_offset, b.credit_at"
     " FROM bg_kills AS b LEFT JOIN world_logs AS w ON w.log_id = b.log_id"
     " WHERE b.player_key = ? ORDER BY b.at, b.kill_id"
+)
+# Your deaths the database keeps, whoever they were credited to: each one
+# event, so a Spy loss at that time is the same death (M22-15 review).
+_SQL_WORLD_DEATH_SPANS = (
+    "SELECT start_at, end_at FROM world_encounters WHERE died = 1 AND by_map != 2"
+    " AND (instance_id IS NULL OR instance_id NOT IN (SELECT map_id FROM matches))"
 )
 
 
@@ -5411,18 +5456,21 @@ class _BgSplit:
     (player, match id): [your killing blows, theirs, the `bg_kills` ids];
     `fights`, the others, as battleground fights of their own (source
     `battleground`); `logged`, every kept match the log gave one for (any
-    player's), whose Spy fights the log's replace; `joined`, the match each
-    row was joined to (by map and time), by row id; `spans`, by player,
-    the first and last time of each fight of their own."""
+    player's), with the earliest time the log covered it from (the start of
+    the stay), from which on its Spy fights are replaced by the log's;
+    `joined`, the match each row was joined to (by map and time), by row id;
+    `spans`, by player, the first and last time of each fight of their own;
+    `deaths`, the time of every death of yours the log credited."""
 
     fights: list[nemesis.Fight] = dataclasses.field(default_factory=list)
     folded: dict[tuple[str, int], tuple[int, int, list[int]]] = dataclasses.field(
         default_factory=dict
     )
-    logged: set[int] = dataclasses.field(default_factory=set)
+    logged: dict[int, int] = dataclasses.field(default_factory=dict)
     joined: dict[int, int] = dataclasses.field(default_factory=dict)
     in_match: set[int] = dataclasses.field(default_factory=set)
     spans: dict[str, list[tuple[int, int]]] = dataclasses.field(default_factory=dict)
+    deaths: list[int] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
@@ -5447,10 +5495,28 @@ def _bg_place(instance_id: object, zone: object) -> tuple[str, str] | None:
     return None
 
 
+def _bg_nearest(
+    ends: list[tuple[int, int]], low: int, high: int, when: int
+) -> tuple[int, int] | None:
+    """The kept match (id, end) on one map, `ends` sorted by end, whose end
+    falls in `low`..`high`: the nearest that ended at or after `when`, else
+    the nearest before it."""
+    lo = bisect.bisect_left(ends, (low, -1))
+    hi = bisect.bisect_right(ends, (high, 2**62))
+    found = [(m, t) for t, m in ends[lo:hi]]
+    if not found:
+        return None
+    return min(found, key=lambda m: (m[1] < when, abs(m[1] - when)))
+
+
 def _bg_split(conn: sqlite3.Connection, key: str | None = None) -> _BgSplit:
     """The combat log's battleground killing blows and deaths (`bg_kills`;
     `key`: one player's fights, though every row is joined, so `logged` is
-    always whole). Each row is joined to the nearest kept match on its map
+    always whole). Each row is joined to a kept match on its map: one whose
+    end falls within the row's stay in the battleground (from its zone line
+    to `SPY_SAME_FIGHT_SECONDS` after the line that left it, the latest any
+    row of that stay recorded; `BG_MATCH_SECONDS` after its start when no
+    read saw it end), else, with no stay recorded, the nearest
     within `BG_MATCH_SECONDS` before the match's end and
     `SPY_SAME_FIGHT_SECONDS` after it. With the player on that match's
     other side it folds into that match's fight; else it is a battleground
@@ -5466,26 +5532,42 @@ def _bg_split(conn: sqlite3.Connection, key: str | None = None) -> _BgSplit:
     for kept_id, kept_at, map_id, map_name in conn.execute(_SQL_BG_MATCHES):
         for kept_place in (_bg_place(map_id, None), _bg_place(None, map_name)):
             if kept_place is not None:
-                places.setdefault(kept_place, []).append((int(kept_id), int(kept_at)))
+                places.setdefault(kept_place, []).append((int(kept_at), int(kept_id)))
+    for ends in places.values():
+        ends.sort()
     foes: dict[int, set[str]] = {}
     for kept_id, k in conn.execute(_SQL_TALLY_MATCH_FOES):
         foes.setdefault(int(kept_id), set()).add(str(k))
+    # A stay read in two parts: each row holds the end its part saw.
+    stay_end: dict[tuple[object, object, object], int] = {}
+    for *_, instance_id, log_id, seg_start, seg_end in rows:
+        if seg_start is not None and seg_end is not None:
+            stay = (log_id, seg_start, instance_id)
+            stay_end[stay] = max(stay_end.get(stay, int(seg_end)), int(seg_end))
     near, before = SPY_SAME_FIGHT_SECONDS, BG_MATCH_SECONDS
     # (player, match id or None, place) -> the fights of their own there.
     own: dict[tuple[str, int | None, tuple[str, str] | None], list[_BgFight]] = {}
-    for kill_id, k, at, kind, zone, instance_id in rows:
+    for kill_id, k, at, kind, zone, instance_id, log_id, seg_start, _ in rows:
         row, who, when = int(kill_id), str(k), int(at)
         place = _bg_place(instance_id, zone)
-        around = [
-            (m, t)
-            for m, t in (places.get(place, []) if place is not None else [])
-            if t - before <= when <= t + near
-        ]
+        ends = places.get(place, []) if place is not None else []
+        seg_end = stay_end.get((log_id, seg_start, instance_id))
+        if seg_start is not None:
+            # With no end known (every read stopped inside the stay), the
+            # hour after its start bounds it.
+            high = seg_end + near if seg_end is not None else int(seg_start) + before
+            found = _bg_nearest(ends, int(seg_start), high, when)
+            covered = int(seg_start)
+        else:
+            found = _bg_nearest(ends, when - near, when + before, when)
+            covered = when
         match_id: int | None = None
-        if around:
-            match_id, _ = min(around, key=lambda m: (m[1] < when, abs(m[1] - when)))
-            split.logged.add(match_id)
+        if found is not None:
+            match_id = found[0]
+            split.logged[match_id] = min(split.logged.get(match_id, covered), covered)
             split.joined[row] = match_id
+        if kind == "death":
+            split.deaths.append(when)
         if key is not None and who != key:
             continue
         kills, deaths = int(kind == "kill"), int(kind == "death")
@@ -5548,6 +5630,13 @@ class CrewBattlegroundKillRow(_Model):
     line_time: str
     counted_in: Literal["match", "battleground"]
     match_id: int | None = None
+    # How a death was credited: `killing_hit`, their hit killed you;
+    # `last_hit`, the log wrote no killing hit and they hit you last, at
+    # most 30 s before. The crediting hit's line offset and time. None on a
+    # kill.
+    credit: worldpvp.Credit | None = None
+    credit_offset: int | None = None
+    credit_at: int | None = None
 
 
 def battleground_kills(
@@ -5569,7 +5658,8 @@ def battleground_kills(
         )
         out: list[CrewBattlegroundKillRow] = []
         for row in found.fetchall():
-            kill_id, k, at, kind, owner, zone, instance_id, arena, path, offset, stamp = row
+            (kill_id, k, at, kind, owner, zone, instance_id, arena, path, offset, stamp) = row[:11]
+            credit, credit_offset, credit_at = row[11:]
             out.append(
                 CrewBattlegroundKillRow(
                     kill_id=int(kill_id),
@@ -5585,6 +5675,15 @@ def battleground_kills(
                     line_time=str(stamp),
                     counted_in="match" if int(kill_id) in split.in_match else "battleground",
                     match_id=split.joined.get(int(kill_id)),
+                    credit=(
+                        "killing_hit"
+                        if credit == "killing_hit"
+                        else "last_hit"
+                        if credit == "last_hit"
+                        else None
+                    ),
+                    credit_offset=None if credit_offset is None else int(credit_offset),
+                    credit_at=None if credit_at is None else int(credit_at),
                 )
             )
         return out
@@ -5701,13 +5800,14 @@ def _world_tallies(world: dict[str, _WorldPart]) -> list[nemesis.Tally]:
 
 def _blows(split: _SpySplit, bg: _BgSplit) -> dict[tuple[str, int], tuple[int, int]]:
     """The killing blows each kept match's fight counts, by (player, match
-    id): yours on them and theirs on you. A match the combat log gave any
-    killing blow for (`_BgSplit.logged`) counts the log's (M22-15); any
-    other, the Spy fights within it (`_spy_split` leaves out Spy's for a
-    logged match), so none is counted twice."""
+    id): yours on them and theirs on you. The combat log's (M22-15), and
+    the Spy fights within the match that it did not cover (`_spy_split`
+    leaves out Spy's from the log's stay on), added, so none is counted
+    twice."""
     out = {k: (v[0], v[1]) for k, v in split.folded.items()}
     for k, (kills, deaths, _) in bg.folded.items():
-        out[k] = (kills, deaths)
+        held = out.get(k, (0, 0))
+        out[k] = (held[0] + kills, held[1] + deaths)
     return out
 
 

@@ -132,8 +132,23 @@ def test_constructed_scan_log_keeps_battleground_kills_traced_to_their_lines(
     lines = shown["lines"]
     assert (
         "  Battleground and arena killing blows from your combat logs: yours on them 2, theirs "
-        "on you 1" in lines
+        "on you 1 (1 of those deaths: they hit you last)" in lines
     )
+    assert (
+        "  No battleground's combat log has been checked yet, so how the game writes killing "
+        "blows and deaths there has not been confirmed" in lines
+    )
+    assert any(
+        x.endswith(
+            f"you died; they hit you last, 2 s before, counted in that match; from {path.name}, "
+            f"the line at byte {kills[2].line_offset:,} ({kills[2].line_time})"
+        )
+        for x in lines
+    )
+    death = shown["battleground_kills"][2]
+    assert (death["credit"], death["credit_at"]) == ("last_hit", at(50))
+    hit = data[death["credit_offset"] :].split(b"\r\n", 1)[0].decode("utf-8")
+    assert hit.startswith(f"{stamp(50)}  SWING_DAMAGE,")
     assert any(
         x.endswith(
             f"your killing blow on them, counted in that match; from {path.name}, the "
@@ -252,19 +267,48 @@ def test_constructed_with_no_kept_match_they_are_a_battleground_fight(
     ]
 
 
-def test_constructed_a_match_on_another_map_or_hour_takes_none(make: Any, owner: Any) -> None:
+def test_constructed_only_a_match_that_ended_in_the_stay_takes_its_kills(
+    make: Any, owner: Any
+) -> None:
+    """Domain review M2: you left one Warsong Gulch early (not kept) and
+    finished the next, which is kept, within the hour. The first stay's
+    killing blows join no match: the kept one ended after that stay was
+    left. A match that ended before the stay began takes none either."""
     env = make(_book())
     _sync(env)
     _cache_map_table(env)
-    late = at(52) + crewdb.BG_MATCH_SECONDS + crewdb.SPY_SAME_FIGHT_SECONDS + 1
-    _put_match(env, at(52) - crewdb.SPY_SAME_FIGHT_SECONDS - 1, [KEY_A])  # ended before
-    _put_match(env, late + crewdb.BG_MATCH_SECONDS, [KEY_A])  # ended over an hour after
-    _write_log(env, _match_log())
+    near = crewdb.SPY_SAME_FIGHT_SECONDS
+    first = log(
+        _wsg(you_kill(FOE_A, 11), hits_you(FOE_A, 50), you_die(52)),
+        zone(300, instance=0, name="Tirisfal Glades", difficulty=0),
+        _wsg(you_kill(FOE_A, 400), start=360),
+        zone(1500, instance=0, name="Tirisfal Glades", difficulty=0),
+    )
+    _put_match(env, at(4), [KEY_A])  # ended before the first stay began
+    later = _put_match(env, at(1490), [KEY_A])  # the second stay's own match
+    _put_match(env, at(1500) + near + 1, [KEY_A])  # ended after both stays
+    _write_log(env, first)
     assert _scan(env).exit_code == 0
     kills = crewdb.battleground_kills(FLAVOR, ACCOUNT, KEY_A)
-    # The first match ended 61 s before the death: the two kills before it
-    # are within its window, the death is not.
-    assert [k.counted_in for k in kills] == ["match", "match", "battleground"]
+    assert [(k.at, k.counted_in, k.match_id) for k in kills] == [
+        (at(11), "battleground", None),
+        (at(52), "battleground", None),
+        (at(400), "match", later),
+    ]
+    record = _players(env)[KEY_A]["record"]
+    assert record["sources"] == {"match": 3, "battleground": 1}
+    assert record["personal"] == {"kills": 2, "deaths": 1, "nemesis": False}
+
+
+def test_constructed_a_stay_with_no_end_read_is_bounded_by_the_hour(make: Any, owner: Any) -> None:
+    env = make(_book())
+    _sync(env)
+    _cache_map_table(env)
+    _put_match(env, at(5) + crewdb.BG_MATCH_SECONDS + 1, [KEY_A])
+    _write_log(env, _match_log())  # the log stops inside the battleground
+    assert _scan(env).exit_code == 0
+    kills = crewdb.battleground_kills(FLAVOR, ACCOUNT, KEY_A)
+    assert [k.counted_in for k in kills] == ["battleground"] * 3
 
 
 def test_constructed_battleground_deaths_make_a_nemesis_and_no_rival(make: Any, owner: Any) -> None:
@@ -351,3 +395,54 @@ def test_constructed_a_schema_8_database_gains_the_table_after_a_copy(
     _write_log(env, log(_wsg(you_kill(FOE_A, 30))))
     report = json.loads(_scan(env, "--json").stdout)
     assert report["scan"]["battleground_kills"] == 1
+
+
+# ─── review fixes (2026-11-29) ───────────────────────────────────────────────
+
+
+def test_constructed_spys_fights_before_the_log_covered_the_match_still_count(
+    make: Any, owner: Any
+) -> None:
+    """Domain review M3: you joined the match under way and the log went on
+    later. Spy's kill before the log's stay began still counts in the match;
+    its kill in the stay is replaced by the log's."""
+    env = make(_book())
+    end = at(600)
+    fights = [
+        {"t": at(5) - 100, "n": KEY_A, "r": "W", "k": "kill"},  # before the log's stay
+        {"t": at(20), "n": KEY_A, "r": "W", "k": "kill"},  # in it
+    ]
+    _put(env, SANDGRAAL, _spy_file({KEY_A: _row(KEY_A)}, fights=fights))
+    _sync(env)
+    match_id = _put_match(env, end, [KEY_A])
+    _write_log(env, _match_log())
+    assert _scan(env).exit_code == 0
+    row = _players(env)[KEY_A]
+    # The log's 2 kills and 1 death, and Spy's earlier kill.
+    assert row["record"]["personal"] == {"kills": 3, "deaths": 1, "nemesis": False}
+    assert (row["spy"]["fights_in_matches"], row["spy"]["fights_in_logged_matches"]) == (1, 1)
+    [fight] = [f for f in crewdb.fights(FLAVOR, ACCOUNT, KEY_A) if f.source == "match"]
+    assert (fight.row, fight.kills, fight.deaths) == (match_id, 3, 1)
+
+
+def test_constructed_a_spy_loss_at_an_open_world_death_is_that_death(make: Any, owner: Any) -> None:
+    """Code review 1, the open world too: the log credits your death to B;
+    Spy guessed it was A. One death, counted once."""
+    env = make(_book())
+    _put(
+        env,
+        SANDGRAAL,
+        _spy_file(
+            {KEY_A: _row(KEY_A), KEY_B: _row(KEY_B)},
+            fights=[{"t": at(15), "n": KEY_A, "r": "L", "k": "targeting"}],
+        ),
+    )
+    _sync(env)
+    _write_log(env, log(hits_you(FOE_B, 11), you_die(15)))
+    assert _scan(env).exit_code == 0
+    players = _players(env)
+    deaths = {
+        k: 0 if players[k]["record"] is None else players[k]["record"]["personal"]["deaths"]
+        for k in (KEY_A, KEY_B)
+    }
+    assert deaths == {KEY_A: 0, KEY_B: 1}

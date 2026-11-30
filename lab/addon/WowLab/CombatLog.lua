@@ -608,7 +608,7 @@ function ns.CombatLogStatus(off)
     end
     local minutes = type(held.idle_minutes) == "number" and held.idle_minutes or IDLE_MINUTES
     local count = type(held.switches) == "number" and held.switches or 0
-    local text = "the combat-log switch is on: on in the open world, battlegrounds and arenas, off in dungeons, raids, a raid group and after "
+    local text = "the combat-log switch is on: on in the open world, battlegrounds and arenas, off in dungeons, raids, a raid group outside a battleground and after "
         .. minutes
         .. " min with no combat; "
         .. count

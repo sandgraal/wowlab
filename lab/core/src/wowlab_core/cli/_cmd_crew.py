@@ -1100,12 +1100,20 @@ def _battleground_lines(kills: Sequence[crewdb.CrewBattlegroundKillRow]) -> list
     if not kills:
         return []
     yours = sum(1 for k in kills if k.kind == "kill")
+    last = sum(1 for k in kills if k.credit == "last_hit")
+    also = f" ({last} of those deaths: they hit you last)" if last else ""
     lines = [
         "  Battleground and arena killing blows from your combat logs: yours on them "
-        f"{yours}, theirs on you {len(kills) - yours}"
+        f"{yours}, theirs on you {len(kills) - yours}{also}",
+        "  No battleground's combat log has been checked yet, so how the game writes killing "
+        "blows and deaths there has not been confirmed",
     ]
     for k in kills[-_BG_SHOWN:]:
-        what = "your killing blow on them" if k.kind == "kill" else "their killing blow on you"
+        what = "your killing blow on them"
+        if k.kind == "death" and k.credit == "last_hit" and k.credit_at is not None:
+            what = f"you died; they hit you last, {max(k.at - k.credit_at, 0)} s before"
+        elif k.kind == "death":
+            what = "their killing blow on you"
         where = k.zone or "zone not recorded"
         counted = (
             "counted in that match"
@@ -1799,16 +1807,20 @@ _WORLD_NOTES = [
     "a later table names the map. An arena is left out by the log's arena-match lines or a "
     "match wowlab keeps on its map; how the table classes this game's arenas is not yet "
     "confirmed. Without the table, the zone line decides, and a dungeon's, raid's or "
-    "battleground's can look like the open world's.",
+    "battleground's can look like the open world's; then, unless wowlab keeps a match on that "
+    "battleground's map, its killing blows and deaths are not read as a battleground's: "
+    "download the map table (wowlab db2 fetch Map).",
     "The map table is the one for the game version installed now; a log written before a patch "
     "is judged by it too.",
     "A duel cannot be told from the log, so one fought in the open world counts as a fight.",
     "In a battleground or arena only your killing blows on players and your deaths to them are "
-    "read: a death goes to the player whose hit killed you, else to the one who last hurt you "
-    "in the 30 seconds before. Each joins the match the game's scoreboard recorded on that map "
-    "within the hour before its end, and counts in it; with no such match it is a battleground "
-    "fight of its own. How the game writes a player's melee on another player is not yet "
-    "confirmed.",
+    "read: a death goes to the player whose hit killed you, else, when the log shows no killing "
+    "hit and nothing but a player hit you just before, to the one who last hurt you in the 30 "
+    "seconds before; a creature's, a guard's or a fall's death goes to no one. Each joins the "
+    "match the game's scoreboard recorded on that map while you were there, and counts in it "
+    "when that player was on its other side; otherwise it is a battleground fight of its own. "
+    "No battleground's combat log has been checked yet, so how the game writes killing blows "
+    "and deaths there, and a player's melee on another player, is not yet confirmed.",
     "Which flags the game writes for a hostile player, a group member, a pet and a guardian is "
     "not yet confirmed.",
     "A player's name is kept as Name-Realm, the realm without spaces or hyphens as the crew "
@@ -1904,6 +1916,8 @@ class CrewScanLogReport(_Out):
     map_version: str | None = None
     map_lines: list[str] = pydantic.Field(default_factory=list)
     recheck: crewdb.WorldRecheck = pydantic.Field(default_factory=crewdb.WorldRecheck)
+    # M22-15 (review): the sync of the book run first, so its matches are kept.
+    sync: crewdb.SyncOutcome | None = None
 
 
 def _recheck_line(recheck: crewdb.WorldRecheck) -> str | None:
@@ -2048,7 +2062,7 @@ def _scan_lines(out: crewdb.WorldOutcome, without: int) -> list[str]:
     if out.battleground_left_out:
         lines.append(
             f"  Not kept: {_plural(out.battleground_left_out, 'battleground killing blow')} (past "
-            f"{crewdb.MAX_BG_KILLS:,}, at an impossible time, or a name that is not Name-Realm)."
+            f"{crewdb.MAX_BG_KILLS:,}, at an impossible time, or not a name wowlab can key)."
         )
     if out.no_zone or out.no_time or out.bad_lines or out.pet_hits_no_owner:
         lines.append(
@@ -2187,7 +2201,10 @@ def crew_scan_log(
     keep them in wowlab's own crew database with who fought beside you and
     how each fight ended; in battlegrounds and arenas, your killing blows on
     players and your deaths to them, each counted in the match the game's
-    scoreboard recorded there. Which maps are instances comes from the game's
+    scoreboard recorded there when that player was on its other side, else
+    as a battleground fight of its own. No battleground's combat log has
+    been checked yet, so how the game writes killing blows and deaths there
+    is not yet confirmed. Which maps are instances comes from the game's
     map table, once downloaded (wowlab db2 fetch Map). The log holds only
     what the game showed you while logging was on. Each log is read once; a
     log that grew is read on from where the last read stopped. Without PATH
@@ -2208,6 +2225,13 @@ def crew_scan_log(
     owners, without = _owner_guids(lay, target.account)
     if not owners:
         raise CliError(_NO_OWNER.format(account=target.account))
+    # M22-15 (review): the book is synced first, so the matches the
+    # scoreboard recorded since the last sync are kept and their maps known
+    # (`world_maps`): a battleground played just before is read as one even
+    # without the game's map table.
+    synced: crewdb.SyncOutcome | None = None
+    if opened.book.state != "not_turned_on" and opened.data is not None:
+        synced = crewdb.sync(target, opened.data, opened.book, reread=_rereader(opened))
     # M22-22: the open world is told from the instances by the game's map
     # table for this flavor's version, when it is cached; the encounters an
     # earlier read kept are checked against it once a log is found to read
@@ -2361,6 +2385,7 @@ def crew_scan_log(
         map_version=table.version,
         map_lines=[line.strip() for line in map_lines],
         recheck=done,
+        sync=synced,
     )
     failed = outcome.state in ("skipped", "elsewhere")
     if json_out:
