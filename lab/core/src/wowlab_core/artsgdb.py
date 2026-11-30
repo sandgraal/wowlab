@@ -24,13 +24,17 @@ anything read from an install.
 
 - The game is found by name (`/search/autocomplete/{term}`) and its id is
   kept for good. World of Warcraft is 33707 on 2026-11-30, but no game id is
-  named here: it is what the search answers. Whether Forever has a game of
-  its own at SteamGridDB is **[verify]**; until one is known every client
-  is searched for as World of Warcraft (`SEARCH_TERM`).
+  named here: it is what the search answers. Forever has no game of its
+  own at SteamGridDB (on 2026-11-30 a search for "World of Warcraft
+  Forever" answered byte for byte what a search for "World of Warcraft"
+  did, `fixtures/steamgriddb/`), so every client is searched for as World
+  of Warcraft (`SEARCH_TERM`).
 - A list (`/{heroes,grids,logos,icons}/game/{id}`) asks for still pictures
   only, with nsfw, humor and epilepsy off, as PNG, JPEG or WebP (the ones
   of those the list's kind can have), and is kept for 30 days. A JSON
-  answer is read up to 1 MiB.
+  answer is read up to 1 MiB. SteamGridDB answers a list 50 items a page
+  (`limit`, with `total` counting every page); only the first page is
+  asked for, so a pick must be on it.
 - An image address from a list must be `https://cdn2.steamgriddb.com/` and
   a plain path: no port, no user name, no query, no fragment, no `..`
   (`check_image_url`); a list item whose address is not is dropped. An image

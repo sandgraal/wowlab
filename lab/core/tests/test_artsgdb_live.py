@@ -18,8 +18,14 @@ It answers what the constructed replies of `test_artsgdb.py` assume:
 
 The key is never printed. The lists and images go to a folder in
 `tmp_path`; nothing is kept in wowlab's own data folder. The recorded
-replies the ticket asks for (scrubbed of each author's Steam id and
-avatar) are a follow-up, made with this key.
+replies `test_artsgdb.py` reads (`fixtures/steamgriddb/`, scrubbed of each
+author's Steam id and avatar) were made with this key on 2026-11-30 (M23-16).
+
+Each list's raw item count is compared with the count the reader kept, so
+a whole list dropped by the reader fails here, not only an empty one. The
+list's `total` is printed beside them: SteamGridDB answers 50 items a page
+and wowlab reads the first page only (heroes 61 and grids 210 on
+2026-11-30).
 """
 
 from __future__ import annotations
@@ -57,9 +63,11 @@ def test_live_steamgriddb_lists_and_images_pass_the_readers(
     # dropped is counted, so a dropped one shows up here.
     raw_client = artsgdb.SgdbClient(key, cache=artsgdb.SgdbCache(tmp_path / "raw"))
     for kind, assets in listed.items():
-        raw = json.loads(raw_client._api(artsgdb.list_url(game.id, kind)))["data"]
+        reply = json.loads(raw_client._api(artsgdb.list_url(game.id, kind)))
+        raw = reply["data"]
         print(
-            f"{kind}: {len(raw)} in the answer, {len(assets)} kept, "
+            f"{kind}: {len(raw)} in the answer of {reply.get('total')} listed, "
+            f"{len(assets)} kept, "
             f"types {sorted({a.mime for a in assets})}"
         )
         assert assets, kind

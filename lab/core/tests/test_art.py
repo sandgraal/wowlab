@@ -130,10 +130,21 @@ def test_an_unknown_side_skips_faction_pins_and_picks_constructed() -> None:
 # ─── the picks file ──────────────────────────────────────────────────────────
 
 
-def test_the_packaged_picks_file_loads_and_ships_no_pick_yet() -> None:
+def test_the_packaged_picks_file_loads_with_the_first_drafted_set() -> None:
+    """M23-16 drafted the first picks for the three sides and Forever, for
+    the owner to review; that each id is on the recorded SteamGridDB list
+    is `test_artsgdb.test_every_packaged_pick_is_on_the_recorded_first_page`."""
     picks = art.load_picks()
     assert picks.format == 1
-    assert picks.pick == []
+    assert {p.for_ for p in picks.pick} == {
+        "faction:alliance",
+        "faction:horde",
+        "faction:neutral",
+        "game:forever",
+    }
+    keyed = [(p.for_, p.slot) for p in picks.pick]
+    assert len(keyed) == len(set(keyed)), "one pick per key and slot"
+    assert all(p.reason.strip() == p.reason and p.reason for p in picks.pick)
 
 
 def test_a_pick_reads_with_its_for_key_constructed() -> None:

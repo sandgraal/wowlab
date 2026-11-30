@@ -310,6 +310,9 @@ def test_fill_asks_each_source_for_what_it_serves_by_level(
 ) -> None:
     install, sgdb = Recording("install"), Recording("steamgriddb")
     monkeypatch.setattr(_cmd_art, "_art_fillers", lambda where=None: [install, sgdb])
+    # No picks, so SteamGridDB is asked for the game's own top pictures only
+    # (the packaged picks, M23-16, are graded in test_art and test_artsgdb).
+    monkeypatch.setattr(art, "load_picks", lambda text=None: art.Picks())
     _json("fill", *_char_args())
     # The hero banner has no install art; the race icon has nothing else.
     assert install.asked == [(s, ["install"]) for s in art.ART_SLOTS if s in art.INSTALL_SLOTS]
