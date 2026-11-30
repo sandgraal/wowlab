@@ -207,16 +207,23 @@ class ItemSources(_Model):
 
 
 class NpcDetail(_Model):
+    """An NPC and the quests it gives and takes, each list at most
+    `LIST_LIMIT` long; `totals` as `ItemSources.totals`."""
+
     npc: NpcRef
     rank: int | None = None
     starts: list[QuestRef] = []
     ends: list[QuestRef] = []
+    totals: dict[str, int] = {}
 
 
 class ObjectDetail(_Model):
+    """As `NpcDetail`, for an object."""
+
     object: ObjectRef
     starts: list[QuestRef] = []
     ends: list[QuestRef] = []
+    totals: dict[str, int] = {}
 
 
 class QuestDetail(_Model):
@@ -230,6 +237,8 @@ class QuestDetail(_Model):
     finished_by_npcs: list[NpcRef] = []
     finished_by_objects: list[ObjectRef] = []
     rewards: list[ItemRef] = []
+    # As `ItemSources.totals`: each list keeps at most `LIST_LIMIT`.
+    totals: dict[str, int] = {}
 
 
 class LookupHit(_Model):
@@ -305,6 +314,15 @@ def _ids(value: object) -> list[int]:
 def _unique(ids: Iterable[int]) -> list[int]:
     """`ids` in order, each once."""
     return list(dict.fromkeys(ids))
+
+
+def _cut(name: str, ids: Iterable[int], totals: dict[str, int]) -> list[int]:
+    """`ids` each once and at most `LIST_LIMIT` of them; the true number is
+    put in `totals` under `name` when the list was cut."""
+    kept = _unique(ids)
+    if len(kept) > LIST_LIMIT:
+        totals[name] = len(kept)
+    return kept[:LIST_LIMIT]
 
 
 def _numbered(value: object) -> dict[int, object]:
@@ -490,6 +508,8 @@ class LookupIndex:
         # Each NPC and object built once per index (M22-30 review).
         self._npcs: dict[int, NpcRef] = {}
         self._objects: dict[int, ObjectRef] = {}
+        # The drop tables in the order Questie consults them, sorted once.
+        self._ordered_drops: list[questiedb.DropTable] | None = None
 
     @classmethod
     def for_flavor(
@@ -700,23 +720,27 @@ class LookupIndex:
                 self._drops = questiedb.read_drop_tables(self._rows.store)
         return self._drops
 
-    def _drop(self, item_id: int, npc: int) -> DropSource:
-        """One NPC's drop of the item: `_drop_chance` with the NPC."""
-        return self._drop_chance(item_id, npc).model_copy(update={"npc": self._npc_ref(npc)})
+    def _holding(self, item_id: int) -> list[tuple[str, Mapping[int, float]]]:
+        """The drop tables that hold the item, in the order Questie consults
+        them (the server tables, then Wowhead's), each with its NPC chances:
+        found once per item, so an item's drops cost the NPCs times the
+        tables that hold it, never every table (M22-30 review)."""
+        if self._ordered_drops is None:
+            self._ordered_drops = sorted(self.drop_data().tables, key=lambda t: _is_wowhead(t.name))
+        return [(t.name, t.chances[item_id]) for t in self._ordered_drops if item_id in t.chances]
 
-    def _drop_chance(self, item_id: int, npc: int) -> DropSource:
-        """One NPC's drop of the item, the NPC by id only (its name and
-        places are `_drop`'s), with each table's chance in the order
+    def _drop_chance(
+        self, item_id: int, npc: int, holding: Sequence[tuple[str, Mapping[int, float]]]
+    ) -> DropSource:
+        """One NPC's drop of the item, the NPC by id and name only (the
+        drops kept get the whole NPC), with each table's chance in the order
         Questie consults them (the server tables, then Wowhead's) and the
         figure Questie shows (`questie/Database/DropTables/dropDB.lua`,
         `GetItemDroprate`): a correction that is a figure; one that points at
         a table, that table's figure; else the server table's, else
-        Wowhead's."""
+        Wowhead's. `holding` is `_holding(item_id)`."""
         data = self.drop_data()
-        ordered = sorted(data.tables, key=lambda t: _is_wowhead(t.name))
-        chances = {
-            t.name: t.chances[item_id][npc] for t in ordered if npc in t.chances.get(item_id, {})
-        }
+        chances = {name: by_npc[npc] for name, by_npc in holding if npc in by_npc}
         fixed = data.corrections.chances.get(item_id, {}).get(npc) if data.corrections else None
         server = [name for name in chances if not _is_wowhead(name)]
         wowhead = [name for name in chances if _is_wowhead(name)]
@@ -794,19 +818,16 @@ class LookupIndex:
         totals: dict[str, int] = {}
 
         def cut(name: str, ids: list[int]) -> list[int]:
-            """Each id once, at most `LIST_LIMIT`, the true count kept."""
-            ids = _unique(ids)
-            if len(ids) > LIST_LIMIT:
-                totals[name] = len(ids)
-            return ids[:LIST_LIMIT]
+            return _cut(name, ids, totals)
 
         def table(name: str, field: int) -> list[int]:
             return cut(name, _ids(rows.table("Item", item_id, field)))
 
         # The drops are ranked by chance before any NPC is built, so only the
         # kept ones are.
+        holding = self._holding(item_id)
         chances = [
-            self._drop_chance(item_id, npc)
+            self._drop_chance(item_id, npc, holding)
             for npc in _unique(_ids(rows.table("Item", item_id, _ITEM_NPC_DROPS)))
         ]
         chances.sort(key=lambda d: (-(d.chance or 0.0), d.npc.name or "", d.npc.id))
@@ -841,24 +862,30 @@ class LookupIndex:
         if self._rows is None or self._rows.row("Npc", npc_id) is None:
             return None
         row = self._rows.row("Npc", npc_id) or {}
-        starts = _ids(self._rows.table("Npc", npc_id, _NPC_QUEST_STARTS))
-        ends = _ids(self._rows.table("Npc", npc_id, _NPC_QUEST_ENDS))
+        totals: dict[str, int] = {}
+        starts = _cut("starts", _ids(self._rows.table("Npc", npc_id, _NPC_QUEST_STARTS)), totals)
+        ends = _cut("ends", _ids(self._rows.table("Npc", npc_id, _NPC_QUEST_ENDS)), totals)
         return NpcDetail(
             npc=self._npc_ref(npc_id),
             rank=_int(row.get(_NPC_RANK)),
             starts=[self._quest_ref(q) for q in starts],
             ends=[self._quest_ref(q) for q in ends],
+            totals=totals,
         )
 
     def object(self, object_id: int) -> ObjectDetail | None:
         if self._rows is None or self._rows.row("Object", object_id) is None:
             return None
-        starts = _ids(self._rows.table("Object", object_id, _OBJECT_QUEST_STARTS))
-        ends = _ids(self._rows.table("Object", object_id, _OBJECT_QUEST_ENDS))
+        totals: dict[str, int] = {}
+        starts = _cut(
+            "starts", _ids(self._rows.table("Object", object_id, _OBJECT_QUEST_STARTS)), totals
+        )
+        ends = _cut("ends", _ids(self._rows.table("Object", object_id, _OBJECT_QUEST_ENDS)), totals)
         return ObjectDetail(
             object=self._object_ref(object_id),
             starts=[self._quest_ref(q) for q in starts],
             ends=[self._quest_ref(q) for q in ends],
+            totals=totals,
         )
 
     def quest(self, quest_id: int) -> QuestDetail | None:
@@ -866,14 +893,32 @@ class LookupIndex:
             return None
         started = _numbered(self._rows.table("Quest", quest_id, _QUEST_STARTED_BY))
         finished = _numbered(self._rows.table("Quest", quest_id, _QUEST_FINISHED_BY))
+        totals: dict[str, int] = {}
+
+        def cut(name: str, value: object) -> list[int]:
+            return _cut(name, _ids(value), totals)
+
         return QuestDetail(
             quest=self._quest_ref(quest_id),
-            started_by_npcs=[self._npc_ref(n) for n in _ids(started.get(_BY_NPC))],
-            started_by_objects=[self._object_ref(o) for o in _ids(started.get(_BY_OBJECT))],
-            started_by_items=[self._item_ref(i) for i in _ids(started.get(_BY_ITEM))],
-            finished_by_npcs=[self._npc_ref(n) for n in _ids(finished.get(_BY_NPC))],
-            finished_by_objects=[self._object_ref(o) for o in _ids(finished.get(_BY_OBJECT))],
-            rewards=[self._item_ref(i) for i in self._reward_index().get(quest_id, [])],
+            started_by_npcs=[
+                self._npc_ref(n) for n in cut("started_by_npcs", started.get(_BY_NPC))
+            ],
+            started_by_objects=[
+                self._object_ref(o) for o in cut("started_by_objects", started.get(_BY_OBJECT))
+            ],
+            started_by_items=[
+                self._item_ref(i) for i in cut("started_by_items", started.get(_BY_ITEM))
+            ],
+            finished_by_npcs=[
+                self._npc_ref(n) for n in cut("finished_by_npcs", finished.get(_BY_NPC))
+            ],
+            finished_by_objects=[
+                self._object_ref(o) for o in cut("finished_by_objects", finished.get(_BY_OBJECT))
+            ],
+            rewards=[
+                self._item_ref(i) for i in cut("rewards", self._reward_index().get(quest_id, []))
+            ],
+            totals=totals,
         )
 
     # ── search ──

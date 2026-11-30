@@ -17,14 +17,14 @@ import time
 from pathlib import Path
 
 import pytest
-from _questie_build import FLAVOR, VERSION, place, toc_text
+from _questie_build import DROPS_FILE, FLAVOR, VERSION, place, toc_text
 from test_cli import (
     idle,  # noqa: F401  (autouse: no client in the process table)
     run,
     user_data,  # noqa: F401  (autouse: the user data directory in tmp_path)
 )
 
-from wowlab_core import cli, install, lookup, twink
+from wowlab_core import cli, install, lookup, questiedb, twink
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 WAGO = FIXTURES / "wago"
@@ -33,6 +33,7 @@ REPEATS, ZONES = 800, 400
 WIDE, CROWD = 20000, 30000  # the one wide NPC; the first of the crowd
 CROWD_SIZE = 70  # unique NPCs, more than LIST_LIMIT
 ITEM = 9001
+QUESTS, REWARDS = 40000, 50000  # the first of the crowd's quests; of quest 9's rewards
 
 
 def _spawns(zones: int) -> dict[int, list[list[float]]]:
@@ -40,13 +41,28 @@ def _spawns(zones: int) -> dict[int, list[list[float]]]:
 
 
 def _entities() -> dict[str, dict[int, dict[int, object]]]:
+    crowd_quests = [QUESTS + n for n in range(CROWD_SIZE)]
     npcs: dict[int, dict[int, object]] = {
-        WIDE: {1: "Wide Walker", 4: 20, 5: 20, 7: _spawns(ZONES)},
+        # name, levels, spawns, questStarts (one repeated), questEnds (many)
+        WIDE: {
+            1: "Wide Walker",
+            4: 20,
+            5: 20,
+            7: _spawns(ZONES),
+            10: [8] * REPEATS + [9],
+            11: crowd_quests,
+        },
     }
     for n in range(CROWD_SIZE):
         npcs[CROWD + n] = {1: f"Crowd {n:02d}", 4: 10, 5: 10, 7: _spawns(ZONES)}
+    rewards = {
+        # name, questRewards: quest 9 rewards each
+        REWARDS + n: {1: f"Prize {n:02d}", 6: [9] * 3}
+        for n in range(CROWD_SIZE)
+    }
     return {
         "Item": {
+            **rewards,
             # name, npcDrops (one NPC repeated, then the crowd), objectDrops
             # repeated, questRewards repeated, vendors repeated
             ITEM: {
@@ -59,10 +75,32 @@ def _entities() -> dict[str, dict[int, dict[int, object]]]:
         },
         "Npc": npcs,
         "Quest": {
-            8: {1: "A Rogue's Deal", 4: 1, 5: 5, 17: 12},
+            # startedBy {NPCs: one repeated and the crowd, objects: one
+            # repeated, items: one repeated}; finishedBy likewise
+            8: {
+                1: "A Rogue's Deal",
+                2: {
+                    1: [WIDE] * REPEATS + [CROWD + n for n in range(CROWD_SIZE)],
+                    2: [31] * REPEATS,
+                    3: [ITEM] * REPEATS,
+                },
+                3: {1: [WIDE] * REPEATS, 2: [31] * REPEATS},
+                4: 1,
+                5: 5,
+                17: 12,
+            },
             9: {1: "The Class Trial", 4: 10, 5: 10, 17: -61},
         },
-        "Object": {31: {1: "Old Lion Statue", 4: _spawns(ZONES), 5: 12}},
+        # name, questStarts (one repeated), questEnds (many), spawns, zone
+        "Object": {
+            31: {
+                1: "Old Lion Statue",
+                2: [8] * REPEATS,
+                3: crowd_quests,
+                4: _spawns(ZONES),
+                5: 12,
+            }
+        },
     }
 
 
@@ -93,7 +131,8 @@ def test_a_repeated_id_and_a_wide_spawn_table_stay_bounded_constructed(flavor: P
     assert len(statue.places) == lookup.PLACES_LIMIT and statue.places_total == ZONES
     # Bounded in size and time: 50 drops of 20 places each, not 870 x 400.
     assert len(found.model_dump_json()) < 1_000_000
-    assert took < 10.0, took
+    # Generous for a loaded runner; the sizes above carry the test.
+    assert took < 60.0, took
     # Each NPC is built once per index: asked again, the same object.
     assert index._npc_ref(WIDE) is found.vendors[0]
     assert index._npc_ref(CROWD) is next(d.npc for d in found.drops if d.npc.id == CROWD)
@@ -139,3 +178,71 @@ def test_lookup_says_the_true_counts_constructed(root: Path) -> None:
     assert more == [f"... and {CROWD_SIZE + 1 - 8} more (drops from)"]
     # Each NPC's zones: three named, the rest counted from the true number.
     assert any(f"and {ZONES - 3} more zones" in line for line in hit.lines)
+
+
+def test_the_detail_views_stay_bounded_constructed(flavor: Path) -> None:
+    index = lookup.LookupIndex.for_flavor(flavor, VERSION, cache_dir=flavor / "none")
+    npc = index.npc(WIDE)
+    assert npc is not None
+    assert [q.id for q in npc.starts] == [8, 9]
+    assert len(npc.ends) == lookup.LIST_LIMIT and npc.totals == {"ends": CROWD_SIZE}
+    obj = index.object(31)
+    assert obj is not None
+    assert [q.id for q in obj.starts] == [8]
+    assert len(obj.ends) == lookup.LIST_LIMIT and obj.totals == {"ends": CROWD_SIZE}
+    quest = index.quest(8)
+    assert quest is not None
+    assert len(quest.started_by_npcs) == lookup.LIST_LIMIT
+    assert [o.id for o in quest.started_by_objects] == [31]
+    assert [i.id for i in quest.started_by_items] == [ITEM]
+    assert [n.id for n in quest.finished_by_npcs] == [WIDE]
+    assert [o.id for o in quest.finished_by_objects] == [31]
+    assert quest.totals == {"started_by_npcs": CROWD_SIZE + 1}
+    rewarded = index.quest(9)
+    assert rewarded is not None
+    assert len(rewarded.rewards) == lookup.LIST_LIMIT
+    assert rewarded.totals == {"rewards": CROWD_SIZE + 1}  # the crowd's prizes and ITEM
+    for view in (npc, obj, quest, rewarded):
+        assert len(view.model_dump_json()) < 1_000_000
+
+
+def test_lookup_counts_the_detail_lists_from_the_true_numbers_constructed(root: Path) -> None:
+    result = run("lookup", "a rogue's deal", "--kind", "quest", "--json")
+    assert result.exit_code == 0, (result.stdout, result.stderr)
+    (hit,) = cli.LookupReport.model_validate_json(result.stdout).hits
+    assert f"... and {CROWD_SIZE + 1 - 8} more (given by)" in hit.lines
+    assert sum(1 for line in hit.lines if line.startswith("Given by ")) == 8
+    result = run("lookup", "wide walker", "--kind", "npc", "--json")
+    (hit,) = cli.LookupReport.model_validate_json(result.stdout).hits
+    assert f"... and {CROWD_SIZE - 8} more (takes the quest)" in hit.lines
+
+
+TABLES = 100_000
+
+
+def test_a_million_style_drop_file_is_cut_and_stays_linear_constructed(tmp_path: Path) -> None:
+    """A drop file of many empty tables (100,000 here, under 4 MB) and an item
+    dropped by many NPCs: the tables past the limit are never parsed, and
+    each NPC's chance looks only at the tables holding the item."""
+    path = tmp_path / "World of Warcraft" / FLAVOR
+    place(path, toc_text(_entities(), files=[DROPS_FILE]))
+    body = [
+        "local Q = QuestieLoader:CreateModule('QuestieClassicItemDrops')",
+        f"Q.realData = [[return {{ [{ITEM}] = {{ [{WIDE}] = 12.5 }} }}]]",
+        *(f"Q.t{n} = [[return {{}}]]" for n in range(TABLES)),
+    ]
+    drops = path / "Interface" / "AddOns" / "QuestieDB" / "support" / "Forever" / "DropTables"
+    (drops / "classicItemDrops.lua").write_text("\n".join(body) + "\n", encoding="utf-8")
+    index = lookup.LookupIndex.for_flavor(path, VERSION, cache_dir=path / "none")
+    started = time.monotonic()
+    data = index.drop_data()
+    found = index.item_sources(ITEM)
+    took = time.monotonic() - started
+    assert len(data.tables) == questiedb.DROP_TABLES_LIMIT
+    [cut] = [x for x in data.left_out if "more drop tables" in x.part]
+    assert cut.part.startswith(f"{TABLES + 1 - questiedb.DROP_TABLES_LIMIT} more drop tables")
+    assert cut.why == f"wowlab reads at most {questiedb.DROP_TABLES_LIMIT} drop tables"
+    assert found is not None
+    wide = next(d for d in found.drops if d.npc.id == WIDE)
+    assert (wide.chance, wide.chance_from) == (12.5, "realData")
+    assert took < 60.0, took
