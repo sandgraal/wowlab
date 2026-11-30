@@ -318,7 +318,8 @@ class Character(_Model):
 class Candidate(_Model):
     """One entry of a slot, as the tables resolve it: the texture's file id
     and, for an atlas member, the crop and the atlas's size in the table.
-    ``missing`` says why the entry gives no file (``file_id`` is then None)."""
+    ``missing`` says why the entry gives nothing (``file_id`` is then None,
+    or the texture of a member whose crop does not fit it)."""
 
     entry: str
     file_id: int | None = None
@@ -541,7 +542,9 @@ class ArtInstall:
         return [] if self.range is None else candidates(slot, character, self.tables, self.range)
 
     def fill(self, slot: InstallSlot, character: Character) -> Filled:
-        """The slot's install art, decoded into the store if it is not there."""
+        """The slot's install art, decoded into the store if it is not there.
+        A table the tables' source cannot give raises that source's error
+        (``gamedata.GameDataError``); the caller says so, as for any fetch."""
         if self.range is None:
             return Filled(
                 slot=slot,
