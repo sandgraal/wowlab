@@ -83,11 +83,14 @@ CHAT_PINS = {
         "CHAT_MAX_BYTES if short == true then most = KEY_MAX_BYTES end local head = string . "
         'sub ( value , 1 , CHAT_HEAD_BYTES ) local embeds = string . gsub ( head , "\xe2\x80[\xaa-\xae]" '
         ', "" ) local isolates = string . gsub ( embeds , "\xe2\x81[\xa6-\xa9]" , "" ) local removed = '
-        'string . gsub ( isolates , "[%c|]" , "" ) local trimmed = string . match ( removed ,'
-        ' "^%s*(.-)%s*$" ) or "" if # trimmed <= most then return trimmed end local cut = '
-        "most local after = string . byte ( trimmed , cut + 1 ) or 0 while cut > 0 and after "
-        ">= 128 and after < 192 do cut = cut - 1 after = string . byte ( trimmed , cut + 1 ) "
-        "or 0 end local kept = string . sub ( trimmed , 1 , cut ) return kept end"
+        'string . gsub ( isolates , "[%c|]" , "" ) local changed = true while changed do '
+        'local again = string . gsub ( removed , "\xe2\x80[\xaa-\xae]" , "" ) local rest = string . gsub '
+        '( again , "\xe2\x81[\xa6-\xa9]" , "" ) changed = rest ~= removed removed = rest end local '
+        'trimmed = string . match ( removed , "^%s*(.-)%s*$" ) or "" if # trimmed <= most '
+        "then return trimmed end local cut = most local after = string . byte ( trimmed , cut"
+        " + 1 ) or 0 while cut > 0 and after >= 128 and after < 192 do cut = cut - 1 after = "
+        "string . byte ( trimmed , cut + 1 ) or 0 end local kept = string . sub ( trimmed , 1"
+        " , cut ) return kept end"
     ),
     "tradeText": (
         "function tradeText ( value ) if not crewOn ( ) then return end if crewBlocked ( ) "
@@ -111,10 +114,14 @@ CHAT_PINS = {
     "chatKey": (
         "function chatKey ( value ) if not crewOn ( ) then return end if crewBlocked ( ) then"
         ' return end local name = chatText ( value , true ) if type ( name ) ~= "string" or '
-        'name == "" or # name >= KEY_MAX_BYTES then return nil end if string . find ( name , '
-        '"-" , 1 , true ) ~= nil then return name end local home = homeRealm ( ) if type ( '
-        'home ) ~= "string" or # name + 1 + # home > KEY_MAX_BYTES then return nil end local '
-        'key = name .. "-" .. home return key end'
+        'name == "" then return nil , "empty" end if # name >= KEY_MAX_BYTES then return nil '
+        ', "long" end local _ , dashes = string . gsub ( name , "%-" , "" ) if dashes > 1 or '
+        'string . find ( name , "^%-" ) ~= nil or string . find ( name , "%-$" ) ~= nil then '
+        'return nil , "dashes" end if dashes == 1 then return name end if string . find ( '
+        'name , " " , 1 , true ) ~= nil then return nil , "space" end local home = homeRealm '
+        '( ) if type ( home ) ~= "string" then return nil , "bare" end if # name + 1 + # home'
+        ' > KEY_MAX_BYTES then return nil , "long" end local key = name .. "-" .. home return'
+        " key end"
     ),
     "chatGuid": (
         "function chatGuid ( value ) if not crewOn ( ) then return end if crewBlocked ( ) "
@@ -129,70 +136,84 @@ CHAT_PINS = {
         "then return WowLabCrewDB . reads . trade == true end return false end"
     ),
     "addUnkeyed": (
-        "function addUnkeyed ( ) if not crewOn ( ) then return end if crewBlocked ( ) then "
-        "return end WowLabCrewDB . chat_unkeyed = ( ns . Number ( WowLabCrewDB . chat_unkeyed"
-        " ) or 0 ) + 1 end"
+        "function addUnkeyed ( shape ) if not crewOn ( ) then return end if crewBlocked ( ) "
+        "then return end WowLabCrewDB . chat_unkeyed = ( ns . Number ( WowLabCrewDB . "
+        'chat_unkeyed ) or 0 ) + 1 if type ( WowLabCrewDB . chat_names ) ~= "table" then '
+        "WowLabCrewDB . chat_names = { } end local names = WowLabCrewDB . chat_names if shape"
+        ' == "bare" then names . bare = ( ns . Number ( names . bare ) or 0 ) + 1 elseif '
+        'shape == "space" then names . space = ( ns . Number ( names . space ) or 0 ) + 1 '
+        'elseif shape == "dashes" then names . dashes = ( ns . Number ( names . dashes ) or 0'
+        ' ) + 1 elseif shape == "long" then names . long = ( ns . Number ( names . long ) or '
+        "0 ) + 1 else names . empty = ( ns . Number ( names . empty ) or 0 ) + 1 end end"
+    ),
+    "addChatSkipped": (
+        "function addChatSkipped ( ) if not crewOn ( ) then return end if crewBlocked ( ) "
+        "then return end WowLabCrewDB . chat_skipped = ( ns . Number ( WowLabCrewDB . "
+        "chat_skipped ) or 0 ) + 1 end"
     ),
     "keepWhisper": (
         "function keepWhisper ( outgoing , said , sender , guid ) if not crewOn ( ) then "
         'return end if crewBlocked ( ) then return end if not chatOn ( "whispers" ) then '
         "return end if secret ( said ) or secret ( sender ) or secret ( guid ) then "
-        'addSkipped ( ) return end if type ( time ) ~= "function" then return end local body '
-        '= chatText ( said , false ) if type ( body ) ~= "string" or body == "" then return '
-        'end local key = chatKey ( sender ) if type ( key ) ~= "string" then addUnkeyed ( ) '
-        'return end local entry = { at = ns . Number ( time ( ) ) , dir = "in" , who = ns . '
-        "String ( key ) , text = ns . String ( body ) } if outgoing == true then entry . dir "
-        '= "out" end local id = chatGuid ( guid ) if type ( id ) == "string" then entry . '
-        'guid = ns . String ( id ) end if type ( WowLabCrewDB . whispers ) ~= "table" then '
-        "WowLabCrewDB . whispers = { } end local list = WowLabCrewDB . whispers while # list "
-        ">= MAX_WHISPERS do table . remove ( list , 1 ) end list [ # list + 1 ] = entry end"
+        'addChatSkipped ( ) return end if type ( time ) ~= "function" then return end local '
+        'body = chatText ( said , false ) if type ( body ) ~= "string" or body == "" then '
+        'return end local key , shape = chatKey ( sender ) if type ( key ) ~= "string" then '
+        "addUnkeyed ( shape ) return end local entry = { at = ns . Number ( time ( ) ) , dir "
+        '= "in" , who = ns . String ( key ) , text = ns . String ( body ) } if outgoing == '
+        'true then entry . dir = "out" end local id = chatGuid ( guid ) if type ( id ) == '
+        '"string" then entry . guid = ns . String ( id ) end if type ( WowLabCrewDB . '
+        'whispers ) ~= "table" then WowLabCrewDB . whispers = { } end local list = '
+        "WowLabCrewDB . whispers while # list >= MAX_WHISPERS do table . remove ( list , 1 ) "
+        "end list [ # list + 1 ] = entry end"
     ),
     "keepInvite": (
         "function keepInvite ( sender , guid ) if not crewOn ( ) then return end if "
         'crewBlocked ( ) then return end if not chatOn ( "invites" ) then return end if '
-        "secret ( sender ) or secret ( guid ) then addSkipped ( ) return end if type ( time )"
-        ' ~= "function" then return end local key = chatKey ( sender ) if type ( key ) ~= '
-        '"string" then addUnkeyed ( ) return end local entry = { at = ns . Number ( time ( ) '
-        ") , who = ns . String ( key ) } local id = chatGuid ( guid ) if type ( id ) == "
-        '"string" then entry . guid = ns . String ( id ) end if type ( WowLabCrewDB . invites'
-        ' ) ~= "table" then WowLabCrewDB . invites = { } end local list = WowLabCrewDB . '
-        "invites while # list >= MAX_INVITES do table . remove ( list , 1 ) end list [ # list"
-        " + 1 ] = entry end"
+        "secret ( sender ) or secret ( guid ) then addChatSkipped ( ) return end if type ( "
+        'time ) ~= "function" then return end local key , shape = chatKey ( sender ) if type '
+        '( key ) ~= "string" then addUnkeyed ( shape ) return end local entry = { at = ns . '
+        "Number ( time ( ) ) , who = ns . String ( key ) } local id = chatGuid ( guid ) if "
+        'type ( id ) == "string" then entry . guid = ns . String ( id ) end if type ( '
+        'WowLabCrewDB . invites ) ~= "table" then WowLabCrewDB . invites = { } end local list'
+        " = WowLabCrewDB . invites while # list >= MAX_INVITES do table . remove ( list , 1 )"
+        " end list [ # list + 1 ] = entry end"
     ),
     "keepTrade": (
         "function keepTrade ( said , sender , zone , base , guid ) if not crewOn ( ) then "
         'return end if crewBlocked ( ) then return end if not chatOn ( "trade" ) then return '
         "end if secret ( said ) or secret ( sender ) or secret ( zone ) or secret ( base ) or"
-        ' secret ( guid ) then addSkipped ( ) return end if type ( time ) ~= "function" or '
-        'type ( said ) ~= "string" then return end local inTrade = false if type ( zone ) == '
-        '"number" and zone == TRADE_CHANNEL_ID then inTrade = true end if type ( base ) == '
-        '"string" and string . find ( base , "^Trade" ) ~= nil then inTrade = true end if not'
-        ' inTrade or string . find ( said , "|Hitem:" , 1 , true ) == nil then return end '
-        "local body = tradeText ( said ) local items = tradeItems ( said ) if type ( body ) "
-        '~= "string" or body == "" or # items == 0 then return end local key = chatKey ( '
-        'sender ) if type ( key ) ~= "string" then addUnkeyed ( ) return end local now = ns .'
-        ' Number ( time ( ) ) if type ( WowLabCrewDB . trades ) ~= "table" then WowLabCrewDB '
-        ". trades = { } end local list = WowLabCrewDB . trades local first = # list - "
-        "TRADE_SAME_LOOK + 1 if first < 1 then first = 1 end for i = # list , first , - 1 do "
-        'local held = list [ i ] if type ( held ) == "table" and held . who == key and held .'
-        " text == body then local times = ns . Number ( held . times ) or 1 if times < "
-        "1000000000 then held . times = times + 1 end held . at = now return end end while # "
-        "list >= MAX_TRADES do table . remove ( list , 1 ) end local entry = { at = now , "
-        "first = now , who = ns . String ( key ) , text = ns . String ( body ) , times = 1 , "
-        'items = items } local id = chatGuid ( guid ) if type ( id ) == "string" then entry .'
-        " guid = ns . String ( id ) end list [ # list + 1 ] = entry end"
+        ' secret ( guid ) then addChatSkipped ( ) return end if type ( time ) ~= "function" '
+        'or type ( said ) ~= "string" then return end local inTrade = false if type ( zone ) '
+        '== "number" then if zone == TRADE_CHANNEL_ID then inTrade = true end elseif type ( '
+        'base ) == "string" and string . find ( base , "^Trade" ) ~= nil then inTrade = true '
+        'end if not inTrade or string . find ( said , "|Hitem:" , 1 , true ) == nil then '
+        "return end local body = tradeText ( said ) local items = tradeItems ( said ) if type"
+        ' ( body ) ~= "string" or body == "" or # items == 0 then return end local key , '
+        'shape = chatKey ( sender ) if type ( key ) ~= "string" then addUnkeyed ( shape ) '
+        "return end local now = ns . Number ( time ( ) ) if type ( WowLabCrewDB . trades ) ~="
+        ' "table" then WowLabCrewDB . trades = { } end local list = WowLabCrewDB . trades '
+        "local first = # list - TRADE_SAME_LOOK + 1 if first < 1 then first = 1 end for i = #"
+        ' list , first , - 1 do local held = list [ i ] if type ( held ) == "table" and held '
+        ". who == key and held . text == body then local times = ns . Number ( held . times )"
+        " or 1 if times < 1000000000 then held . times = times + 1 end held . at = now return"
+        " end end while # list >= MAX_TRADES do table . remove ( list , 1 ) end local entry ="
+        " { at = now , first = now , who = ns . String ( key ) , text = ns . String ( body ) "
+        ", times = 1 , items = items } local id = chatGuid ( guid ) if type ( id ) == "
+        '"string" then entry . guid = ns . String ( id ) end list [ # list + 1 ] = entry end'
     ),
     "armChat": (
         "function armChat ( ) if not crewOn ( ) then return end if crewBlocked ( ) then "
         'return end if chatOn ( "whispers" ) and not whispersArmed then whispersArmed = true '
         'if not ns . On ( "CHAT_MSG_WHISPER" , onWhisperIn ) then chatAbsent = "the client '
-        'does not know the whisper events, so no whisper is kept" end ns . On ( '
-        '"CHAT_MSG_WHISPER_INFORM" , onWhisperOut ) end if chatOn ( "invites" ) and not '
-        'invitesArmed then invitesArmed = true if not ns . On ( "PARTY_INVITE_REQUEST" , '
-        'onInvite ) then chatAbsent = "the client does not know the group invite event, so no'
-        ' invite is kept" end end if chatOn ( "trade" ) and not tradeArmed then tradeArmed = '
-        'true if not ns . On ( "CHAT_MSG_CHANNEL" , onChannel ) then chatAbsent = "the client'
-        ' does not know the channel event, so no Trade line is kept" end end end'
+        'does not know the whisper events, so no whisper is kept" end if not ns . On ( '
+        '"CHAT_MSG_WHISPER_INFORM" , onWhisperOut ) then chatAbsent = "the client does not '
+        'know the event of a whisper you send, so no sent whisper is kept" end end if chatOn '
+        '( "invites" ) and not invitesArmed then invitesArmed = true if not ns . On ( '
+        '"PARTY_INVITE_REQUEST" , onInvite ) then chatAbsent = "the client does not know the '
+        'group invite event, so no invite is kept" end end if chatOn ( "trade" ) and not '
+        'tradeArmed then tradeArmed = true if not ns . On ( "CHAT_MSG_CHANNEL" , onChannel ) '
+        'then chatAbsent = "the client does not know the channel event, so no Trade line is '
+        'kept" end end end'
     ),
     "heldIn": (
         'function heldIn ( list ) if type ( list ) ~= "table" then return 0 end return # list end'
@@ -210,8 +231,13 @@ CHAT_PINS = {
         'kept)" end if type ( WowLabCrewDB . reads ) == "table" and WowLabCrewDB . reads . '
         'combat == true then combat = "combat reads on (nothing is read in combat yet)" end '
         'say ( "chat: " .. whispers .. ", " .. invites .. ", " .. trade .. ", " .. combat .. '
-        '"." ) if chatAbsent ~= nil then say ( "not recording chat: " .. chatAbsent .. "." ) '
-        "end end"
+        '"." ) local unkeyed = ns . Number ( WowLabCrewDB . chat_unkeyed ) or 0 if unkeyed > '
+        '0 then say ( plural ( unkeyed , "chat line was" , "chat lines were" ) .. " not kept:'
+        " the sender's name gave no key (not yet confirmed).\" ) end local hidden = ns . "
+        "Number ( WowLabCrewDB . chat_skipped ) or 0 if hidden > 0 then say ( plural ( hidden"
+        ' , "chat line was" , "chat lines were" ) .. " not kept: the game marked a value '
+        'secret." ) end if chatAbsent ~= nil then say ( "not recording chat: " .. chatAbsent '
+        '.. "." ) end end'
     ),
     "chatCommand": (
         "function chatCommand ( kind , word ) if not crewOn ( ) then return end if "
@@ -274,7 +300,7 @@ def _secret_first_problems(path: Path = CREW) -> list[str]:
         test = " or ".join(f"secret ( {v} )" for v in values)
         lead = (
             f'{head}{g.CREW_GATE} if not chatOn ( "{kind}" ) then return end '
-            f"if {test} then addSkipped ( ) return end "
+            f"if {test} then addChatSkipped ( ) return end "
         )
         if not text.startswith(lead):
             problems.append(f"{label}: does not start with the gate and the secret test")
@@ -388,10 +414,21 @@ def test_m22_12_the_notices_say_what_is_kept_and_where() -> None:
         "WowLab.lua",
         "snapshots",
         "crew database",
-        "Nothing is sent anywhere",
+        "WowLab and wowlab send nothing",
+        "CurseForge",
         "combat",
+        "marks secret",
     ):
         assert phrase in words, phrase
+    # Each notice names the game's ID for the character (the GUID it keeps);
+    # Battle.net whispers are not kept; a Trade line must link an item.
+    flat = " ".join(source.split())
+    for name in ("WHISPERS_TERMS", "INVITES_TERMS", "TRADE_TERMS"):
+        notice = flat[flat.index(f"local {name} = ") :]
+        notice = notice[: notice.index(".. CHAT_WHERE")]
+        assert "the game's ID for the character" in notice, name
+    assert '"not kept. "' in flat and "Battle.net whispers are" in flat
+    assert "line that links an item" in flat
 
 
 def test_m22_12_the_readme_names_the_switches_and_the_events() -> None:
@@ -462,17 +499,26 @@ def secret(value: object) -> bool:
     return isinstance(value, Secret)
 
 
-def add_skipped(c: Client) -> None:
+def add_chat_skipped(c: Client) -> None:
+    """`addChatSkipped`, line for line."""
+    if not _gate(c):
+        return
     assert c.book is not None
-    c.book["skipped"] = int(c.book.get("skipped") or 0) + 1
+    c.book["chat_skipped"] = int(c.book.get("chat_skipped") or 0) + 1
 
 
-def add_unkeyed(c: Client) -> None:
-    """`addUnkeyed`, line for line."""
+SHAPES = ("bare", "space", "dashes", "long")
+
+
+def add_unkeyed(c: Client, shape: str | None) -> None:
+    """`addUnkeyed`, line for line: the count, and the shape's."""
     if not _gate(c):
         return
     assert c.book is not None
     c.book["chat_unkeyed"] = int(c.book.get("chat_unkeyed") or 0) + 1
+    names = c.book.setdefault("chat_names", {})
+    label = shape if shape in SHAPES else "empty"
+    names[label] = int(names.get(label) or 0) + 1
 
 
 CHAT_MAX_BYTES = 255
@@ -498,6 +544,12 @@ def chat_text(c: Client, value: object, short: bool) -> bytes | None:
     embeds = re.sub(rb"\xe2\x80[\xaa-\xae]", b"", head)
     isolates = re.sub(rb"\xe2\x81[\xa6-\xa9]", b"", embeds)
     removed = re.sub(rb"[\x00-\x1f\x7f|]", b"", isolates)
+    changed = True
+    while changed:
+        again = re.sub(rb"\xe2\x80[\xaa-\xae]", b"", removed)
+        rest = re.sub(rb"\xe2\x81[\xa6-\xa9]", b"", again)
+        changed = rest != removed
+        removed = rest
     m = re.match(_SPACE + rb"*(.*?)" + _SPACE + rb"*\Z", removed, re.S)
     trimmed = m.group(1) if m else b""
     if len(trimmed) <= most:
@@ -542,19 +594,28 @@ def trade_items(c: Client, value: object) -> list[dict[str, Any]] | None:
     return items
 
 
-def chat_key(c: Client, value: object) -> bytes | None:
-    """`chatKey`, line for line."""
+def chat_key(c: Client, value: object) -> tuple[bytes | None, str | None]:
+    """`chatKey`, line for line: the key, or nil and the name's shape."""
     if not _gate(c):
-        return None
+        return None, None
     name = chat_text(c, value, True)
-    if not isinstance(name, bytes) or name == b"" or len(name) >= KEY_MAX_BYTES:
-        return None
-    if b"-" in name:
-        return name
+    if not isinstance(name, bytes) or name == b"":
+        return None, "empty"
+    if len(name) >= KEY_MAX_BYTES:
+        return None, "long"
+    dashes = name.count(b"-")
+    if dashes > 1 or name.startswith(b"-") or name.endswith(b"-"):
+        return None, "dashes"
+    if dashes == 1:
+        return name, None
+    if b" " in name:
+        return None, "space"
     home = c.home  # homeRealm(), gated as this is
-    if not isinstance(home, bytes) or len(name) + 1 + len(home) > KEY_MAX_BYTES:
-        return None
-    return name + b"-" + home
+    if not isinstance(home, bytes):
+        return None, "bare"
+    if len(name) + 1 + len(home) > KEY_MAX_BYTES:
+        return None, "long"
+    return name + b"-" + home, None
 
 
 def chat_guid(c: Client, value: object) -> bytes | None:
@@ -595,16 +656,16 @@ def keep_whisper(c: Client, outgoing: bool, said: object, sender: object, guid: 
     if not _gate(c) or not chat_on(c, "whispers"):
         return
     if secret(said) or secret(sender) or secret(guid):
-        add_skipped(c)
+        add_chat_skipped(c)
         return
     if c.now is None:
         return
     body = chat_text(c, said, False)
     if not isinstance(body, bytes) or body == b"":
         return
-    key = chat_key(c, sender)
+    key, shape = chat_key(c, sender)
     if not isinstance(key, bytes):
-        add_unkeyed(c)
+        add_unkeyed(c, shape)
         return
     entry: dict[str, Any] = {"at": c.now, "dir": "in", "who": key, "text": body}
     if outgoing is True:
@@ -620,13 +681,13 @@ def keep_invite(c: Client, sender: object, guid: object) -> None:
     if not _gate(c) or not chat_on(c, "invites"):
         return
     if secret(sender) or secret(guid):
-        add_skipped(c)
+        add_chat_skipped(c)
         return
     if c.now is None:
         return
-    key = chat_key(c, sender)
+    key, shape = chat_key(c, sender)
     if not isinstance(key, bytes):
-        add_unkeyed(c)
+        add_unkeyed(c, shape)
         return
     entry: dict[str, Any] = {"at": c.now, "who": key}
     gid = chat_guid(c, guid)
@@ -642,14 +703,15 @@ def keep_trade(
     if not _gate(c) or not chat_on(c, "trade"):
         return
     if secret(said) or secret(sender) or secret(zone) or secret(base) or secret(guid):
-        add_skipped(c)
+        add_chat_skipped(c)
         return
     if c.now is None or not isinstance(said, bytes):
         return
     in_trade = False
-    if isinstance(zone, (int, float)) and not isinstance(zone, bool) and zone == TRADE_CHANNEL_ID:
-        in_trade = True
-    if isinstance(base, bytes) and base.startswith(b"Trade"):
+    if isinstance(zone, (int, float)) and not isinstance(zone, bool):
+        if zone == TRADE_CHANNEL_ID:
+            in_trade = True
+    elif isinstance(base, bytes) and base.startswith(b"Trade"):
         in_trade = True
     if not in_trade or b"|Hitem:" not in said:
         return
@@ -657,9 +719,9 @@ def keep_trade(
     items = trade_items(c, said)
     if not isinstance(body, bytes) or body == b"" or not items:
         return
-    key = chat_key(c, sender)
+    key, shape = chat_key(c, sender)
     if not isinstance(key, bytes):
-        add_unkeyed(c)
+        add_unkeyed(c, shape)
         return
     now = c.now
     assert c.book is not None
@@ -822,7 +884,7 @@ def test_m22_12_a_name_without_a_realm_takes_the_home_realm_or_is_counted() -> N
     c = _on("whispers")
     fire(c, "CHAT_MSG_WHISPER", *_whisper(b"one", name=b"Inventeda"))
     assert c.book is not None and "whispers" not in c.book
-    assert c.book["chat_unkeyed"] == 1
+    assert c.book["chat_unkeyed"] == 1 and c.book["chat_names"] == {"bare": 1}
     c.home = b"Fakerealm"
     fire(c, "CHAT_MSG_WHISPER", *_whisper(b"two", name=b"Inventeda"))
     assert [w["who"] for w in c.book["whispers"]] == [KEY.encode()]
@@ -844,7 +906,9 @@ def test_m22_12_a_secret_value_is_never_compared_or_stored(position: int) -> Non
     assert c.book is not None
     assert "whispers" not in c.book
     # The whisper is skipped; the invite too when its name is the secret one.
-    assert c.book["skipped"] == (2 if position in (1, 2) else 1)
+    # Counted apart from the roster's `skipped`.
+    assert c.book["chat_skipped"] == (2 if position in (1, 2) else 1)
+    assert "skipped" not in c.book
     if position not in (1, 2):
         assert len(c.book["invites"]) == 1
 
@@ -855,7 +919,7 @@ def test_m22_12_a_secret_trade_value_is_never_compared_or_stored(position: int) 
     payload = _channel(b"WTS " + LINK + b" 5g")
     payload[position - 1] = Secret(payload[position - 1])
     fire(c, "CHAT_MSG_CHANNEL", *payload)
-    assert c.book is not None and "trades" not in c.book and c.book["skipped"] == 1
+    assert c.book is not None and "trades" not in c.book and c.book["chat_skipped"] == 1
 
 
 def test_m22_12_nothing_is_read_in_combat() -> None:
@@ -867,7 +931,7 @@ def test_m22_12_nothing_is_read_in_combat() -> None:
     fire(c, "PARTY_INVITE_REQUEST", Secret(KEY.encode()))
     fire(c, "CHAT_MSG_CHANNEL", *_channel(b"WTS " + LINK))
     assert c.book is not None
-    assert not {"whispers", "invites", "trades", "skipped"} & set(c.book)
+    assert not {"whispers", "invites", "trades", "skipped", "chat_skipped"} & set(c.book)
     # Turning a switch on in combat changes nothing and registers nothing.
     c2 = Client(combat=True)
     assert chat_command(c2, "whispers", "on") is None and c2.armed == set()
@@ -894,6 +958,26 @@ def test_m22_12_chat_text_is_bounded_in_length_and_characters(raw: bytes, kept: 
     got.decode("utf-8")  # never cut inside a character
 
 
+@pytest.mark.parametrize(
+    ("name", "shape"),
+    [
+        (b"Inventeda-Second-Fake Realm-US", "dashes"),  # a four-part name
+        (b"-Fakerealm", "dashes"),
+        (b"Inventeda-", "dashes"),
+        (b"Inventeda Second", "space"),
+        (b"Inventeda", "bare"),
+        (b"   ", "empty"),
+    ],
+)
+def test_m22_12_a_name_that_gives_no_key_counts_only_its_shape(name: bytes, shape: str) -> None:
+    """The name is never kept: only how many lines gave no key, by shape."""
+    c = _on("whispers")
+    fire(c, "CHAT_MSG_WHISPER", *_whisper(b"hi", name=name))
+    assert c.book is not None and "whispers" not in c.book
+    assert c.book["chat_unkeyed"] == 1 and c.book["chat_names"] == {shape: 1}
+    assert name.strip() == b"" or name not in repr(c.book).encode()
+
+
 def test_m22_12_a_name_is_bounded_to_the_key_size() -> None:
     """A name as long as the bound (cut, so its realm may be gone) and one
     the home realm would take past it give no key: counted, not kept."""
@@ -902,7 +986,7 @@ def test_m22_12_a_name_is_bounded_to_the_key_size() -> None:
     fire(c, "CHAT_MSG_WHISPER", *_whisper(b"hi", name=b"A" * 200 + b"-Fakerealm"))
     fire(c, "CHAT_MSG_WHISPER", *_whisper(b"hi", name=b"A" * 120))
     assert c.book is not None and "whispers" not in c.book
-    assert c.book["chat_unkeyed"] == 2
+    assert c.book["chat_unkeyed"] == 2 and c.book["chat_names"] == {"long": 2}
     fire(c, "CHAT_MSG_WHISPER", *_whisper(b"hi", name=b"A" * 118))
     (entry,) = c.book["whispers"]
     assert len(entry["who"]) == KEY_MAX_BYTES
@@ -914,7 +998,10 @@ def test_m22_12_a_trade_line_is_kept_only_in_trade_and_only_with_an_item_link() 
     fire(c, "CHAT_MSG_CHANNEL", *_channel(b"WTS dust 5g"))  # no link
     fire(c, "CHAT_MSG_CHANNEL", *_channel(b"WTS " + LINK, zone=1, base=b"General - City"))
     assert c.book is not None and "trades" not in c.book
-    fire(c, "CHAT_MSG_CHANNEL", *_channel(b"WTS " + LINK + b" 5g each", zone=0))  # by its name
+    # A player's channel named "Trade..." gives the number 0: not Trade.
+    fire(c, "CHAT_MSG_CHANNEL", *_channel(b"WTS " + LINK, zone=0, base=b"Tradeskills"))
+    assert "trades" not in c.book
+    fire(c, "CHAT_MSG_CHANNEL", *_channel(b"WTS " + LINK + b" 5g each", zone=None))  # by its name
     fire(c, "CHAT_MSG_CHANNEL", *_channel(b"WTB " + LINK, base=None))  # by its number
     texts = [t["text"] for t in c.book["trades"]]
     assert texts == [b"WTS [Invented Dust] 5g each", b"WTB [Invented Dust]"]

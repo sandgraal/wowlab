@@ -152,9 +152,12 @@ local TRADE_SAME_LOOK = 50
 -- At most this many bytes of an event's text are looked at (a chat line the
 -- server sends is far shorter; this bounds the work on anything else).
 local CHAT_HEAD_BYTES = 4096
--- The Trade channel's number in the game's channel table ([verify] on
--- Forever: the `zoneChannelID` of CHAT_MSG_CHANNEL), or a channel whose base
--- name starts with "Trade" (English clients).
+-- The Trade channel's number in the game's channel table (`ChatChannels`
+-- row 2, "Trade - %s", at 1.60.1.71037: docs/DATA_SOURCES.md, 2026-11-30);
+-- that CHAT_MSG_CHANNEL's `zoneChannelID` is that number on Forever is
+-- [verify]. Only when
+-- an event gives no number is a channel whose base name starts with "Trade"
+-- taken for it (English clients only; a channel a player made gives 0).
 local TRADE_CHANNEL_ID = 2
 
 -- The sentence of ADR-0036 term 2 (§20.5), printed when the book is turned on.
@@ -170,7 +173,12 @@ local TERMS = "The crew book keeps, for each player in your party or raid and on
     .. "SavedVariables folder, in wowlab's snapshots of it, and in wowlab's own crew database on this computer, "
     .. "which keeps them after the game's list drops them. While the book is on, that database also "
     .. "keeps what the Spy addon saved for your characters: each player Spy saw, when and where, its "
-    .. "kill-on-sight list, its counts and its list of fights. Nothing is sent anywhere. "
+    .. "kill-on-sight list, its counts and its list of fights. "
+    .. "With its chat switches on in game, each off until you turn it on (/wowlab crew whispers on, "
+    .. "invites on, trade on), it also keeps the whispers you get and send, the group invites you "
+    .. "get and the Trade-channel lines that link an item, each with the time, the other player's "
+    .. "name and the game's ID for the character, and what was said. "
+    .. "Nothing is sent anywhere. "
     .. "The book knows names, not people: a player who renames or moves realm appears as a new entry, "
     .. "and someone else may later take a name you rated."
 local KEPT = "Kept at the next /reload or logout; a crash loses it."
@@ -1836,8 +1844,11 @@ end
 
 -- ─── M22-12: chat the client hands to addons (schema 4) ────────────────────
 --
--- Chat text as the book keeps it: control characters, |, and the
--- bidirectional embeddings and isolates removed, spaces trimmed, then cut to
+-- Chat text as the book keeps it: the bidirectional embeddings, overrides
+-- and isolates removed, then control characters and |, then the
+-- bidirectional sequences again until none is left (a removal can join two
+-- halves into a new one; it can never make a control character or |),
+-- spaces trimmed, then cut to
 -- CHAT_MAX_BYTES bytes (KEY_MAX_BYTES for a name, `short`) before a
 -- character's first byte, never inside one. The value is a string the
 -- caller has already handed to `secret`; anything else gives nil. At most
@@ -1860,6 +1871,13 @@ local function chatText(value, short)
     local embeds = string.gsub(head, "\226\128[\170-\174]", "")
     local isolates = string.gsub(embeds, "\226\129[\166-\169]", "")
     local removed = string.gsub(isolates, "[%c|]", "")
+    local changed = true
+    while changed do
+        local again = string.gsub(removed, "\226\128[\170-\174]", "")
+        local rest = string.gsub(again, "\226\129[\166-\169]", "")
+        changed = rest ~= removed
+        removed = rest
+    end
     local trimmed = string.match(removed, "^%s*(.-)%s*$") or ""
     if #trimmed <= most then
         return trimmed
@@ -1920,10 +1938,16 @@ local function tradeItems(value)
     return items
 end
 
--- The book's key for a name an event gave: as given when it holds a "-"
--- (Name-Realm), else with the home realm, else nil (counted by the caller).
--- A name as long as KEY_MAX_BYTES (cut, so its realm may be gone) gives nil
--- too, and so does a key the home realm would take past it.
+-- The book's key for a name an event gave, as the roster keys a player
+-- (`Name-Realm`, or `<First>-<Second>` on Forever): as given when it holds
+-- one "-" with text on each side, else with the home realm when it holds no
+-- space, else nil and the name's shape (never the name), which the caller
+-- counts: "empty", "long" (as long as KEY_MAX_BYTES, cut, so its realm may
+-- be gone, or the home realm would take it past it), "dashes" (more than
+-- one "-", such as a four-part `First-Second-Realm-Region`, or one at an
+-- end), "space" (no "-" and a space, such as `First Second`) or "bare" (no
+-- "-", no space, no home realm). Which form Forever's chat gives is
+-- [verify].
 local function chatKey(value)
     if not crewOn() then
         return
@@ -1932,15 +1956,28 @@ local function chatKey(value)
         return
     end
     local name = chatText(value, true)
-    if type(name) ~= "string" or name == "" or #name >= KEY_MAX_BYTES then
-        return nil
+    if type(name) ~= "string" or name == "" then
+        return nil, "empty"
     end
-    if string.find(name, "-", 1, true) ~= nil then
+    if #name >= KEY_MAX_BYTES then
+        return nil, "long"
+    end
+    local _, dashes = string.gsub(name, "%-", "")
+    if dashes > 1 or string.find(name, "^%-") ~= nil or string.find(name, "%-$") ~= nil then
+        return nil, "dashes"
+    end
+    if dashes == 1 then
         return name
     end
+    if string.find(name, " ", 1, true) ~= nil then
+        return nil, "space"
+    end
     local home = homeRealm()
-    if type(home) ~= "string" or #name + 1 + #home > KEY_MAX_BYTES then
-        return nil
+    if type(home) ~= "string" then
+        return nil, "bare"
+    end
+    if #name + 1 + #home > KEY_MAX_BYTES then
+        return nil, "long"
     end
     local key = name .. "-" .. home
     return key
@@ -1982,8 +2019,9 @@ local function chatOn(kind)
     return false
 end
 
--- A chat line whose name gave no key (no "-" and no home realm), counted.
-local function addUnkeyed()
+-- A chat line whose name gave no key, counted, with its shape (chatKey's
+-- second answer) counted in `chat_names`; the name is never kept.
+local function addUnkeyed(shape)
     if not crewOn() then
         return
     end
@@ -1991,6 +2029,33 @@ local function addUnkeyed()
         return
     end
     WowLabCrewDB.chat_unkeyed = (ns.Number(WowLabCrewDB.chat_unkeyed) or 0) + 1
+    if type(WowLabCrewDB.chat_names) ~= "table" then
+        WowLabCrewDB.chat_names = {}
+    end
+    local names = WowLabCrewDB.chat_names
+    if shape == "bare" then
+        names.bare = (ns.Number(names.bare) or 0) + 1
+    elseif shape == "space" then
+        names.space = (ns.Number(names.space) or 0) + 1
+    elseif shape == "dashes" then
+        names.dashes = (ns.Number(names.dashes) or 0) + 1
+    elseif shape == "long" then
+        names.long = (ns.Number(names.long) or 0) + 1
+    else
+        names.empty = (ns.Number(names.empty) or 0) + 1
+    end
+end
+
+-- A chat line skipped because the client called one of its values secret,
+-- counted apart from the roster's `skipped`.
+local function addChatSkipped()
+    if not crewOn() then
+        return
+    end
+    if crewBlocked() then
+        return
+    end
+    WowLabCrewDB.chat_skipped = (ns.Number(WowLabCrewDB.chat_skipped) or 0) + 1
 end
 
 -- A whisper in (`outgoing` false) or out, kept in `whispers`.
@@ -2005,7 +2070,7 @@ local function keepWhisper(outgoing, said, sender, guid)
         return
     end
     if secret(said) or secret(sender) or secret(guid) then
-        addSkipped()
+        addChatSkipped()
         return
     end
     if type(time) ~= "function" then
@@ -2015,9 +2080,9 @@ local function keepWhisper(outgoing, said, sender, guid)
     if type(body) ~= "string" or body == "" then
         return
     end
-    local key = chatKey(sender)
+    local key, shape = chatKey(sender)
     if type(key) ~= "string" then
-        addUnkeyed()
+        addUnkeyed(shape)
         return
     end
     local entry = { at = ns.Number(time()), dir = "in", who = ns.String(key), text = ns.String(body) }
@@ -2050,15 +2115,15 @@ local function keepInvite(sender, guid)
         return
     end
     if secret(sender) or secret(guid) then
-        addSkipped()
+        addChatSkipped()
         return
     end
     if type(time) ~= "function" then
         return
     end
-    local key = chatKey(sender)
+    local key, shape = chatKey(sender)
     if type(key) ~= "string" then
-        addUnkeyed()
+        addUnkeyed(shape)
         return
     end
     local entry = { at = ns.Number(time()), who = ns.String(key) }
@@ -2089,17 +2154,18 @@ local function keepTrade(said, sender, zone, base, guid)
         return
     end
     if secret(said) or secret(sender) or secret(zone) or secret(base) or secret(guid) then
-        addSkipped()
+        addChatSkipped()
         return
     end
     if type(time) ~= "function" or type(said) ~= "string" then
         return
     end
     local inTrade = false
-    if type(zone) == "number" and zone == TRADE_CHANNEL_ID then
-        inTrade = true
-    end
-    if type(base) == "string" and string.find(base, "^Trade") ~= nil then
+    if type(zone) == "number" then
+        if zone == TRADE_CHANNEL_ID then
+            inTrade = true
+        end
+    elseif type(base) == "string" and string.find(base, "^Trade") ~= nil then
         inTrade = true
     end
     if not inTrade or string.find(said, "|Hitem:", 1, true) == nil then
@@ -2110,9 +2176,9 @@ local function keepTrade(said, sender, zone, base, guid)
     if type(body) ~= "string" or body == "" or #items == 0 then
         return
     end
-    local key = chatKey(sender)
+    local key, shape = chatKey(sender)
     if type(key) ~= "string" then
-        addUnkeyed()
+        addUnkeyed(shape)
         return
     end
     local now = ns.Number(time())
@@ -2209,7 +2275,9 @@ local function armChat()
         if not ns.On("CHAT_MSG_WHISPER", onWhisperIn) then
             chatAbsent = "the client does not know the whisper events, so no whisper is kept"
         end
-        ns.On("CHAT_MSG_WHISPER_INFORM", onWhisperOut)
+        if not ns.On("CHAT_MSG_WHISPER_INFORM", onWhisperOut) then
+            chatAbsent = "the client does not know the event of a whisper you send, so no sent whisper is kept"
+        end
     end
     if chatOn("invites") and not invitesArmed then
         invitesArmed = true
@@ -2261,6 +2329,17 @@ local function chatSaid()
         combat = "combat reads on (nothing is read in combat yet)"
     end
     say("chat: " .. whispers .. ", " .. invites .. ", " .. trade .. ", " .. combat .. ".")
+    local unkeyed = ns.Number(WowLabCrewDB.chat_unkeyed) or 0
+    if unkeyed > 0 then
+        say(
+            plural(unkeyed, "chat line was", "chat lines were")
+                .. " not kept: the sender's name gave no key (not yet confirmed)."
+        )
+    end
+    local hidden = ns.Number(WowLabCrewDB.chat_skipped) or 0
+    if hidden > 0 then
+        say(plural(hidden, "chat line was", "chat lines were") .. " not kept: the game marked a value secret.")
+    end
     if chatAbsent ~= nil then
         say("not recording chat: " .. chatAbsent .. ".")
     end
@@ -2518,17 +2597,20 @@ end
 -- turned on.
 local CHAT_WHERE = "It keeps them in WowLab.lua (and probably the game's backup of it, WowLab.lua.bak) in this "
     .. "game account's SavedVariables folder, in wowlab's snapshots of it, and in wowlab's own crew database "
-    .. "on this computer. Nothing is sent anywhere. A line that arrives while you are in combat is not kept."
-local WHISPERS_TERMS = "Whispers on: the crew book keeps each whisper you get and send, with the time, the other "
-    .. "player's name and the text (up to 255 bytes, control characters and | removed), at most 1,000, the "
-    .. "oldest dropped first. "
+    .. "on this computer. WowLab and wowlab send nothing; an app that backs up SavedVariables (the CurseForge "
+    .. "app's addon sync, if it is on) copies this file with the rest. A line that arrives while you are in "
+    .. "combat, or that the game marks secret, is not kept."
+local WHISPERS_TERMS = "Whispers on: the crew book keeps each character whisper (/w) you get and send, with the "
+    .. "time, the other player's name, the game's ID for the character and what was said (up to 255 bytes, "
+    .. "control characters and | removed), at most 1,000, the oldest dropped first. Battle.net whispers are "
+    .. "not kept. "
     .. CHAT_WHERE
-local INVITES_TERMS = "Invites on: the crew book keeps each group invite you get, with the time and the "
-    .. "inviter's name, at most 200, the oldest dropped first. "
+local INVITES_TERMS = "Invites on: the crew book keeps each invite to a group you get from a player, with the "
+    .. "time, the inviter's name and the game's ID for the character, at most 200, the oldest dropped first. "
     .. CHAT_WHERE
-local TRADE_TERMS = "Trade lines on: the crew book keeps each Trade-channel line that names an item, with the "
-    .. "time, the writer's name, the items and the text (up to 255 bytes), at most 1,000, the oldest dropped "
-    .. "first; a line said again counts once more. "
+local TRADE_TERMS = "Trade lines on: the crew book keeps each Trade-channel line that links an item, with the "
+    .. "time, the writer's name, the game's ID for the character, the items and what was said (up to 255 "
+    .. "bytes), at most 1,000, the oldest dropped first; a line said again counts once more. "
     .. CHAT_WHERE
 local COMBAT_TERMS = "Combat reads on: this version reads nothing new in combat yet; the switch is kept for "
     .. "when the game's safe reads there are confirmed."

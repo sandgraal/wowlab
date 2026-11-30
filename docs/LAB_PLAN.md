@@ -6671,7 +6671,7 @@ wowlab's own crew database on this computer, which keeps them after the
 game's list drops them. While the book is on, that database also keeps
 what the Spy addon saved for your characters: each player Spy saw, when
 and where, its kill-on-sight list, its counts and its list of fights.
-Nothing is sent anywhere. The book knows names, not people: a player who
+With its chat switches on in game, each off until you turn it on (/wowlab crew whispers on, invites on, trade on), it also keeps the whispers you get and send, the group invites you get and the Trade-channel lines that link an item, each with the time, the other player's name and the game's ID for the character, and what was said. Nothing is sent anywhere. The book knows names, not people: a player who
 renames or moves realm appears as a new entry, and someone else may later
 take a name you rated."
 
@@ -6691,6 +6691,9 @@ sentence names both teams and what the game shows of each player.)
 (Changed 2026-11-24, M22-02 fix round 1: the sentence names what the
 crew database keeps of the Spy addon's saved data, which it takes only
 while the book is on.)
+
+(Changed 2026-11-30, M22-12 fix round 1: the sentence names the chat the
+book keeps behind its three switches, each off until turned on.)
 
 `sv dump`, `snap diff`, the plans of `undo`, `snap restore` and `sv
 merge`, `--json` output and `wowlab ui` showing these records locally is
@@ -8021,6 +8024,26 @@ Forever client hands addons the four events with the values at their
 documented positions, whether a chat sender's name carries a realm or a
 second name there, the Trade channel's number, and whether any of these
 values is secret.
+
+*Fix round 1 (2026-11-30, M22-12 code, security and domain reviews).*
+- `scripts/lab_capture.py` refuses a file whose book holds whispers or
+  Trade lines unless `--sv` and `--confirm-free-text` name it.
+- A sender name gives a key only with exactly one `-` (`Name-Realm`, or
+  `<First>-<Second>` on Forever) or, with no `-` and no space, with the home
+  realm; any other is counted with its shape, never the name
+  (`chat_names`), and said by `/wowlab crew`, `crew list` and `crew show`
+  (`chat_not_kept`); a secret value is counted in `chat_skipped`.
+- Trade is the channel number 2 (`ChatChannels` at 71037,
+  `docs/DATA_SOURCES.md`), the base name only when the event gives no
+  number.
+- `crew prices` shows the newest 500 lines, each line's text once
+  (`lines`, with `rows` naming their line), says in every answer that these
+  are typed asks and not a market price, and words a buying line's amount
+  as offered.
+- A forget folds format characters away, takes compatibility forms and
+  every dash as `-` when it looks for a name, and prefilters with that fold.
+- The database rows are held to the book's bounds again when read.
+- The term-2 sentence names the chat switches.
 
 ### 21.4 The terms of ADR-0036, for the new store
 

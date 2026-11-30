@@ -607,19 +607,18 @@ def _word_char(c: str) -> bool:
 
 
 def _folded(text: str, fold: bool) -> tuple[str, list[int]]:
-    """`text` (NFC) folded char by char as `crewbook.fold` folds it (case
-    folding, spaces and the two apostrophes left out), with the index in
-    the NFC text each folded character came from. Without `fold`, the text
-    as it is."""
+    """`text` (NFC) folded char by char as `crewchat.name_fold` folds it
+    (case folding, spaces and the two apostrophes left out, and, from M22-12
+    fix round 1, format characters left out, compatibility forms taken and
+    every dash as `-`), with the index in the NFC text each folded character
+    came from. Without `fold`, the text as it is."""
     t = unicodedata.normalize("NFC", text)
     if not fold:
         return t, list(range(len(t)))
     chars: list[str] = []
     owner: list[int] = []
     for i, c in enumerate(t):
-        if c in _IGNORED:
-            continue
-        for f in c.casefold():
+        for f in crewchat.name_fold(c):
             chars.append(f)
             owner.append(i)
     return "".join(chars), owner
@@ -669,6 +668,7 @@ def names_left(data: bytes, keys: Collection[str]) -> list[NameSpot]:
     is left."""
     wanted = [k for k in keys if crewbook.fold(k)]
     folded = {crewbook.fold(k) for k in wanted}
+    deep = {crewchat.name_fold(k) for k in wanted} - {""}
     spots: list[NameSpot] = []
     loaded = luadata.parse(data).to_python()
     for path, text in _strings(loaded, ()):
@@ -677,8 +677,8 @@ def names_left(data: bytes, keys: Collection[str]) -> list[NameSpot]:
                 spots.append(_spot(path))
         else:
             # The cheap test first: most strings hold no form of the name.
-            plain = crewbook.fold(text)
-            if any(f in plain for f in folded) and any(_bounded_in(text, k) for k in wanted):
+            plain = crewchat.name_fold(text)
+            if any(f in plain for f in deep) and any(_bounded_in(text, k) for k in wanted):
                 spots.append(_spot(path))
     if not spots:
         whole = data.decode("utf-8", "surrogateescape")

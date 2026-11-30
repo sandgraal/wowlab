@@ -2038,13 +2038,20 @@ Dated entries, newest last. Each names the fixture that prompted it.
   at the top level, each left out until written: `reads` (the chat
   switches: `whispers`, `invites`, `trade`, `combat`, each `true` or left
   out; a missing table or field is off), `whispers` (a list of tables:
-  `at` a time, `dir` `"in"` or `"out"`, `who` a `Name-Realm` key, `text`,
+  `at` a time, `dir` `"in"` or `"out"`, `who` the book's player key as the
+  roster keys a player (`Name-Realm`, or `<First>-<Second>` on Forever, as
+  the §8 amendment of 2026-11-23 has it), `text`,
   and `guid` when the event gave one in the client's
   `Player-<digits>-<hex>` form), `invites` (`at`, `who`, `guid`), `trades`
   (`at` the last time said, `first`, `times` a whole number from 1, `who`,
   `text` with each hyperlink written as `[name]`, `items` a list of
-  `{ id = <item number>, name = <text> }`, at most 8, and `guid`) and
-  `chat_unkeyed` (a count of chat lines whose name gave no key). The lists
+  `{ id = <item number>, name = <text> }`, at most 8, and `guid`),
+  `chat_unkeyed` (a count of chat lines whose name gave no key),
+  `chat_names` (those lines by the name's shape, never the name: `bare`,
+  `space`, `dashes`, `long`, `empty`, each a count; fix round 1 of
+  2026-11-30) and `chat_skipped` (a count of chat lines skipped because the
+  client called a value secret, apart from the roster's `skipped`). A key
+  holds exactly one `-`, with text on each side. The lists
   are positional, as §4.2 writes any list (expected, **[verify]** until a
   capture). Every `who` and `text` holds no control character, no `|` and
   no bidirectional embedding or isolate; a `text` is at most 255 bytes and

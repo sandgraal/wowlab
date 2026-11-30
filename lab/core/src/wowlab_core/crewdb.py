@@ -6117,14 +6117,20 @@ def _items_text(items: Sequence[crewchat.CrewTradeItem]) -> str:
     return json.dumps([[i.id, i.name] for i in items], ensure_ascii=False)
 
 
+# The longest `items` text read (8 items of 255-byte names, as JSON, fit in
+# far less); a longer one is left out unread.
+ITEMS_TEXT_MAX = 4096
+
+
 def _items_of(text: object) -> list[crewchat.CrewTradeItem]:
     """A row's items as kept (JSON `[[id, name], ...]`); an entry out of the
-    addon's bounds is left out."""
-    if not isinstance(text, str):
+    addon's bounds is left out, and so is a text over ITEMS_TEXT_MAX or one
+    nested too deep to read."""
+    if not isinstance(text, str) or len(text) > ITEMS_TEXT_MAX:
         return []
     try:
         loaded = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return []
     out: list[crewchat.CrewTradeItem] = []
     for entry in loaded if isinstance(loaded, list) else []:
@@ -6179,8 +6185,13 @@ def _forget_chat(conn: sqlite3.Connection, keys: Sequence[str]) -> None:
     for key in keys:
         for statement in _SQL_FORGET_IN_CHAT:
             conn.execute(statement, (key,))
+    folded = [f for f in (crewchat.name_fold(k) for k in keys) if f]
     for kind, row_id, text in conn.execute(_SQL_CHAT_TEXTS).fetchall():
-        if not (isinstance(text, str) and crewchat.names(text, keys)):
+        if not isinstance(text, str):
+            continue
+        # The cheap test first (code review): most texts hold no form of a name.
+        plain = crewchat.name_fold(text)
+        if not any(f in plain for f in folded) or not crewchat.names(text, keys):
             continue
         if kind == "w":
             conn.execute(_SQL_DROP_WHISPER, (row_id,))
@@ -6216,22 +6227,61 @@ class CrewChatRows(_Model):
     trades_total: int = 0
 
 
-def _trade_row(row: Sequence[object]) -> ChatTradeRow | None:
+def _chat_time(value: object) -> int | None:
+    return crewchat.whole(value, 0, crewchat.TIME_MAX)
+
+
+def _trade_row(row: Sequence[object], *, priced: bool = True) -> ChatTradeRow | None:
+    """A `chat_trades` row as read, held to the book's bounds again (a
+    database edited by hand): None when its key, text or a time is out of
+    them; a GUID out of the client's shape is left out. `priced`: with what
+    it asks (`crewchat.asked`), which costs a read of the text."""
     who, guid, first_at, last_at, times, text, items_text = row
-    if not isinstance(who, str) or not isinstance(text, str) or not crewchat.text_ok(text):
+    first, last = _chat_time(first_at), _chat_time(last_at)
+    count = crewchat.whole(times, 1, crewchat.TIMES_MAX)
+    if not crewchat.key_ok(who) or not crewchat.text_ok(text):
         return None
+    if first is None or last is None or count is None:
+        return None
+    assert isinstance(who, str) and isinstance(text, str)
     items = _items_of(items_text)
     return ChatTradeRow(
         who=who,
-        guid=_text(guid),
-        first_at=int(first_at),  # type: ignore[call-overload]
-        last_at=int(last_at),  # type: ignore[call-overload]
-        times=int(times),  # type: ignore[call-overload]
+        guid=crewchat.guid_of(guid),
+        first_at=first,
+        last_at=last,
+        times=count,
         text=text,
         items=items,
-        asked=crewchat.asked(text, items),
+        asked=crewchat.asked(text, items) if priced else [],
         side=crewchat.side(text),
     )
+
+
+def _whisper_row(row: Sequence[object]) -> crewchat.CrewWhisper | None:
+    at, direction, who, guid, text = row
+    when = _chat_time(at)
+    if when is None or direction not in ("in", "out"):
+        return None
+    if not crewchat.key_ok(who) or not crewchat.text_ok(text):
+        return None
+    assert isinstance(who, str) and isinstance(text, str)
+    return crewchat.CrewWhisper(
+        at=when,
+        dir="out" if direction == "out" else "in",
+        who=who,
+        guid=crewchat.guid_of(guid),
+        text=text,
+    )
+
+
+def _invite_row(row: Sequence[object]) -> crewchat.CrewInvite | None:
+    at, who, guid = row
+    when = _chat_time(at)
+    if when is None or not crewchat.key_ok(who):
+        return None
+    assert isinstance(who, str)
+    return crewchat.CrewInvite(at=when, who=who, guid=crewchat.guid_of(guid))
 
 
 def chat_of(flavor_folder: str, account: str, key: str, limit: int = 200) -> CrewChatRows:
@@ -6243,15 +6293,20 @@ def chat_of(flavor_folder: str, account: str, key: str, limit: int = 200) -> Cre
         if not _has_chat(conn):
             return CrewChatRows()
         whispers = [
-            crewchat.CrewWhisper(
-                at=int(at), dir="out" if d == "out" else "in", who=str(k), guid=_text(g), text=t
+            w
+            for w in (
+                _whisper_row(row)
+                for row in conn.execute(_SQL_CHAT_WHISPERS_OF, (key, limit)).fetchall()
             )
-            for at, d, k, g, t in conn.execute(_SQL_CHAT_WHISPERS_OF, (key, limit)).fetchall()
-            if isinstance(t, str) and crewchat.text_ok(t)
+            if w is not None
         ]
         invites = [
-            crewchat.CrewInvite(at=int(at), who=str(k), guid=_text(g))
-            for at, k, g in conn.execute(_SQL_CHAT_INVITES_OF, (key, limit)).fetchall()
+            i
+            for i in (
+                _invite_row(row)
+                for row in conn.execute(_SQL_CHAT_INVITES_OF, (key, limit)).fetchall()
+            )
+            if i is not None
         ]
         trades = [
             r
@@ -6274,18 +6329,46 @@ def chat_of(flavor_folder: str, account: str, key: str, limit: int = 200) -> Cre
     return got if isinstance(got, CrewChatRows) else CrewChatRows()
 
 
-def trade_lines(flavor_folder: str, account: str) -> list[ChatTradeRow]:
-    """Every Trade-channel line wowlab's crew database keeps, newest first;
-    empty when there is none."""
+class TradeLines(_Model):
+    """`trade_lines`' answer: the newest lines (at most the limit asked),
+    how many match, and how many the database keeps in all."""
 
-    def use(conn: sqlite3.Connection) -> list[ChatTradeRow]:
+    lines: list[ChatTradeRow] = Field(default_factory=list)
+    matched: int = 0
+    kept: int = 0
+
+
+def trade_lines(
+    flavor_folder: str,
+    account: str,
+    limit: int,
+    keep: Callable[[ChatTradeRow], bool] | None = None,
+) -> TradeLines:
+    """The Trade-channel lines wowlab's crew database keeps, newest first:
+    at most `limit` of those `keep` takes (every one without it), each with
+    what it asks; `matched` counts every line `keep` takes, `kept` every
+    line read. Empty when there is none."""
+
+    def use(conn: sqlite3.Connection) -> TradeLines:
         if not _has_chat(conn):
-            return []
-        rows = (_trade_row(row) for row in conn.execute(_SQL_CHAT_TRADES_ALL).fetchall())
-        return [r for r in rows if r is not None]
+            return TradeLines()
+        shown: list[ChatTradeRow] = []
+        matched = kept = 0
+        for row in conn.execute(_SQL_CHAT_TRADES_ALL).fetchall():
+            line = _trade_row(row, priced=False)
+            if line is None:
+                continue
+            kept += 1
+            if keep is not None and not keep(line):
+                continue
+            matched += 1
+            if len(shown) < limit:
+                asked = crewchat.asked(line.text, line.items)
+                shown.append(line.model_copy(update={"asked": asked}))
+        return TradeLines(lines=shown, matched=matched, kept=kept)
 
     got = _read_with(flavor_folder, account, use)
-    return got if isinstance(got, list) else []
+    return got if isinstance(got, TradeLines) else TradeLines()
 
 
 __all__ = [
@@ -6321,6 +6404,7 @@ __all__ = [
     "SyncOutcome",
     "SyncPlan",
     "Target",
+    "TradeLines",
     "WorldOutcome",
     "WorldRecheck",
     "WorldResume",

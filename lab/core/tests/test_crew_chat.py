@@ -350,8 +350,11 @@ def test_crew_prices_lists_what_each_line_asked_constructed(make: Any) -> None:
     assert {r["item_name"] for r in by_number["rows"]} == {DUST}
     text = env.run("crew", "prices")
     assert text.exit_code == 0, text.output
-    assert "Trade-channel prices: 3 asked in 2 Trade lines wowlab keeps" in text.stdout
-    assert f"  {DUST} (item 2091): 4g, buying, {KEY_B}" in text.stdout
+    assert "Trade-channel prices: 3 in 2 Trade lines wowlab keeps" in text.stdout
+    assert f"  {DUST} (item 2091): 4g offered, buying, {KEY_B}" in text.stdout
+    assert f"  {DUST} (item 2091): 5g asked, selling, {KEY_A}" in text.stdout
+    # Always said, not only with --notes (domain review).
+    assert "not an auction-house or market price" in text.stdout
     assert "said 3 times" in text.stdout
 
 
@@ -443,3 +446,169 @@ def test_the_text_output_is_player_copy_constructed(make: Any) -> None:
         result = env.run(*args)
         assert result.exit_code == 0, (args, result.output)
         assert hits(result.stdout) == [], args
+
+
+# ─── fix round 1 (code, security and domain reviews) ─────────────────────────
+
+
+def test_crew_prices_gives_each_line_once_and_its_items_by_place_constructed(make: Any) -> None:
+    env = make(_chat_book())
+    report = json.loads(env.run("crew", "prices", "--json").stdout)
+    assert [line["who"] for line in report["lines"]] == [KEY_B, KEY_A]
+    assert [r["line"] for r in report["rows"]] == [0, 1, 1]
+    assert all("text" not in r for r in report["rows"])  # the text once, in `lines`
+    assert (report["lines_matched"], report["limit"]) == (2, 500)
+    assert "auction-house" in report["caveat"]
+    one = json.loads(env.run("crew", "prices", "invented cloth", "--json").stdout)
+    assert one["lines_matched"] == 1 and [line["who"] for line in one["lines"]] == [KEY_A]
+
+
+def test_crew_prices_shows_the_newest_lines_up_to_its_limit_constructed(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from wowlab_core.cli import _cmd_crew
+
+    monkeypatch.setattr(_cmd_crew, "PRICES_SHOWN", 1)
+    env = make(_chat_book())
+    report = json.loads(env.run("crew", "prices", "--json").stdout)
+    assert [line["who"] for line in report["lines"]] == [KEY_B]
+    assert (report["lines_matched"], report["lines_kept"]) == (2, 2)
+    text = env.run("crew", "prices").stdout
+    assert "the newest 1 of the 2 shown" in text
+
+
+@pytest.mark.parametrize("typed", [chr(0x00B2), chr(0x0665), "12345678901234567890"])
+def test_an_item_typed_in_other_digits_is_a_name_constructed(make: Any, typed: str) -> None:
+    env = make(_chat_book())
+    result = env.run("crew", "prices", typed, "--json")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["rows"] == []
+
+
+def test_a_price_in_another_scripts_digits_is_not_read_constructed() -> None:
+    item = crewchat.CrewTradeItem(id=1, name="X")
+    asked = crewchat.asked("WTS [X] " + chr(0x0665) + chr(0x0660) + "g", [item])
+    assert asked[0].copper is None
+
+
+def _put(env: Env, sql: str, *args: Any) -> None:
+    conn = sqlite3.connect(env.db())
+    try:
+        conn.execute(sql, args)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+_TRADE_INSERT = (
+    "INSERT INTO chat_trades (player_key, guid, first_at, last_at, times, text, items)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?)"
+)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("\x1b]0;x\x07-x", None, 1, 2, 1, "hi", "[]"),  # a key out of bounds
+        (KEY_B, None, -5, 2**62, 1, "hi again", "[]"),  # times out of bounds
+        (KEY_B, None, 1, 2, -7, "hi there", "[]"),  # a count out of bounds
+    ],
+)
+def test_a_database_row_out_of_bounds_is_left_out_constructed(
+    make: Any, args: tuple[Any, ...]
+) -> None:
+    """HOSTILE INPUT, constructed: a database edited by hand. A key, a
+    time or a count out of the book's bounds leaves the row out."""
+    env = make(_chat_book())
+    env.sync()
+    _put(env, _TRADE_INSERT, *args)
+    report = json.loads(env.run("crew", "prices", "--json").stdout)
+    assert report["lines_kept"] == 2
+
+
+def test_a_hand_edited_guid_is_left_out_and_nested_items_do_not_crash_constructed(
+    make: Any,
+) -> None:
+    env = make(_chat_book())
+    env.sync()
+    _put(
+        env,
+        "UPDATE chat_trades SET guid = ?, items = ? WHERE player_key = ?",
+        chr(0x202E) + " evil",
+        "[" * 200_000,
+        KEY_A,
+    )
+    _put(env, "UPDATE chat_whispers SET guid = ? WHERE player_key = ?", "\x1b[31m", KEY_A)
+    held = crewdb.chat_of(FLAVOR, ACCOUNT, KEY_A)
+    assert held.trades[0].guid is None and held.trades[0].items == []
+    assert all(w.guid is None for w in held.whispers)
+    assert env.run("crew", "show", KEY_A).exit_code == 0
+    assert crewdb._items_of("[" * 3000) == []  # under the length bound, too deep to read
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        "I" + chr(0x200D) + KEY_A[1:],  # a zero-width joiner
+        KEY_A[:3] + chr(0x00AD) + KEY_A[3:],  # a soft hyphen
+        "".join(chr(ord(c) + 0xFEE0) if c.isalpha() else c for c in KEY_A),  # fullwidth
+        KEY_A.replace("-", chr(0x2011)),  # a non-breaking hyphen
+    ],
+)
+def test_an_invisible_or_look_alike_spelling_does_not_dodge_a_forget_constructed(
+    make: Any, hidden: str
+) -> None:
+    """HOSTILE INPUT, constructed (security review): another player's line
+    naming the forgotten player in a spelling the eye reads the same."""
+    env = make(_book4(whispers=[_whisper(W1, KEY_B, f"ask {hidden} about it")]))
+    env.sync()
+    assert crewchat.names(f"ask {hidden} about it", [KEY_A])
+    crewdb.forget(FLAVOR, ACCOUNT, [KEY_A])
+    assert _db(env, "SELECT count(*) FROM chat_whispers") == [(0,)]
+    assert crewedit.names_left(env.data(), [KEY_A])  # the book still names them
+
+
+def test_the_lines_not_kept_are_said_by_shape_constructed(make: Any) -> None:
+    env = make(
+        _book4(
+            chat_unkeyed=3,
+            chat_names={"dashes": 2, "bare": 1, "invented": 9},
+            chat_skipped=1,
+        )
+    )
+    read = env.book().chat
+    assert read is not None and read.names == {"bare": 1, "dashes": 2}
+    for args in (("crew", "list"), ("crew", "show", KEY_A)):
+        out = env.run(*args).stdout
+        assert (
+            "3 chat lines were not kept: the sender's name gave no key the crew book can match "
+            "yet (a name with no realm 1, a name with more than one - 2)."
+        ) in out, args
+        assert "1 chat line was not kept: the game marked a value secret." in out
+    report = json.loads(env.run("crew", "list", "--json").stdout)
+    assert len(report["chat_not_kept"]) == 2
+
+
+def test_crew_show_prints_the_messages_once_and_says_when_there_are_none_constructed(
+    make: Any,
+) -> None:
+    env = make(_chat_book())
+    report = json.loads(env.run("crew", "show", KEY_A, "--json").stdout)
+    assert not any("want to duel" in line for line in report["lines"])  # the page's lines
+    assert any("want to duel" in line for line in report["message_lines"])
+    out = env.run("crew", "show", KEY_A).stdout
+    assert out.count("want to duel?") == 1
+
+
+def test_crew_show_says_where_messages_come_from_when_none_are_kept_constructed(
+    make: Any,
+) -> None:
+    none = make(_book4()).run("crew", "show", KEY_A).stdout
+    assert "Messages: none kept." in none and "switches were on" in none
+
+
+def test_crew_forget_help_says_it_reaches_the_chat_constructed(make: Any) -> None:
+    env = make(_book4())
+    out = " ".join(env.run_bare("crew", "forget", "--help").stdout.split())
+    assert "It also removes their whispers, group invites and Trade-channel lines" in out
+    assert "of another player that names them" in out

@@ -50,6 +50,16 @@ def test_the_sentence_names_wowlabs_own_database() -> None:
     assert "in wowlab's own crew database on this computer" in _flat(cli.CREW_BOOK_SENTENCE)
 
 
+def test_the_sentence_names_the_chat_switches() -> None:
+    # M22-12 fix round 1: the chat the book keeps, each switch off until turned on.
+    assert (
+        "With its chat switches on in game, each off until you turn it on (/wowlab crew "
+        "whispers on, invites on, trade on), it also keeps the whispers you get and send, the "
+        "group invites you get and the Trade-channel lines that link an item, each with the "
+        "time, the other player's name and the game's ID for the character, and what was said."
+    ) in _flat(cli.CREW_BOOK_SENTENCE)
+
+
 def test_the_sentence_names_what_is_kept_of_spys_data() -> None:
     # M22-02: the crew database also keeps what the Spy addon saved, while the book is on.
     assert (

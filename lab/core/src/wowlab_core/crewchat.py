@@ -5,8 +5,9 @@ more lists, each behind its own in-game switch in `reads`, every one off
 until the player turns it on (ADR-0036 term 2, ADR-0040 (3)):
 
 - `whispers`: each whisper the player got (`dir` `in`) or sent (`out`), with
-  `at` (`time()`), `who` (the other player's `Name-Realm` key), `text` and,
-  when the client gave it, `guid`;
+  `at` (`time()`), `who` (the book's player key, as the roster keys a player:
+  `Name-Realm`, or `<First>-<Second>` on Forever), `text` and, when the
+  client gave it, `guid`;
 - `invites`: each group invite the player got, with `at`, `who` and `guid`;
 - `trades`: each Trade-channel line that named an item link, with `at` (the
   last time it was said), `first`, `times`, `who`, `text` (each link kept as
@@ -111,10 +112,19 @@ class CrewTrade(_Model):
     guid: str | None = None
 
 
+# The shapes of a name the addon could give no key (`chat_names`), never
+# the name: no "-" and no home realm, a space and no "-", more than one "-"
+# (a four-part name) or one at an end, as long as the bound, and empty.
+NAME_SHAPES = ("bare", "space", "dashes", "long", "empty")
+
+
 class CrewChat(_Model):
     """What a schema 4 book keeps of chat. `unread`: entries left out
     because they do not hold to the bounds (counted, never quoted);
-    `unkeyed`: lines the addon could give no key (`chat_unkeyed`)."""
+    `unkeyed`: lines the addon could give no key (`chat_unkeyed`), and
+    `names`, how many of each shape (`chat_names`, NAME_SHAPES); `skipped`:
+    lines the addon skipped because the game marked a value secret
+    (`chat_skipped`)."""
 
     reads: CrewReads = Field(default_factory=CrewReads)
     whispers: list[CrewWhisper] = Field(default_factory=list)
@@ -122,6 +132,8 @@ class CrewChat(_Model):
     trades: list[CrewTrade] = Field(default_factory=list)
     unread: int = 0
     unkeyed: int | None = None
+    names: dict[str, int] = Field(default_factory=dict)
+    skipped: int | None = None
 
     def who_keys(self) -> list[str]:
         """Every player key the lists name, once each, in file order."""
@@ -158,7 +170,8 @@ def text_ok(text: object, most: int = CHAT_MAX_BYTES) -> bool:
 
 
 def key_ok(key: object) -> bool:
-    """A `Name-Realm` key as the addon builds it: non-empty text within
+    """A player key as the addon builds it (`Name-Realm`, or
+    `<First>-<Second>` on Forever): non-empty text within
     `KEY_MAX_BYTES` holding a `-` with text after it, under `text_ok`."""
     return (
         isinstance(key, str)
@@ -181,8 +194,17 @@ def _whole(value: object, low: int, high: int) -> int | None:
     return None
 
 
-def _guid(value: object) -> str | None:
+def guid_of(value: object) -> str | None:
+    """`value` when it is a player GUID in the client's shape, else None."""
     return value if isinstance(value, str) and _GUID.match(value) else None
+
+
+_guid = guid_of
+
+
+def whole(value: object, low: int, high: int) -> int | None:
+    """`value` as a whole number within [low, high], else None."""
+    return _whole(value, low, high)
 
 
 def _entries(value: object) -> list[object] | None:
@@ -322,14 +344,75 @@ def read_chat(book: dict[Any, Any]) -> CrewChat:
                 kept.append(read)
         lists[name] = kept
     unkeyed = _whole(book.get("chat_unkeyed"), 0, 2**53)
-    return CrewChat(reads=_reads(book.get("reads")), unread=unread, unkeyed=unkeyed, **lists)
+    shapes = book.get("chat_names")
+    names: dict[str, int] = {}
+    if isinstance(shapes, dict):
+        for shape in NAME_SHAPES:
+            count = _whole(shapes.get(shape), 1, 2**53)
+            if count is not None:
+                names[shape] = count
+    return CrewChat(
+        reads=_reads(book.get("reads")),
+        unread=unread,
+        unkeyed=unkeyed,
+        names=names,
+        skipped=_whole(book.get("chat_skipped"), 0, 2**53),
+        **lists,
+    )
+
+
+def not_kept_lines(chat: CrewChat | None) -> list[str]:
+    """What the book says of the chat lines it did not keep, in the
+    player's words: the lines whose sender's name gave no key, by shape
+    (never the name), and the lines the game marked secret."""
+    if chat is None:
+        return []
+    out: list[str] = []
+    if chat.unkeyed:
+        words = {
+            "bare": "a name with no realm",
+            "space": "a name with a space",
+            "dashes": "a name with more than one -",
+            "long": "a name too long",
+            "empty": "no name",
+        }
+        shapes = ", ".join(f"{words[k]} {n:,}" for k, n in chat.names.items())
+        lines = "chat line was" if chat.unkeyed == 1 else "chat lines were"
+        out.append(
+            f"{chat.unkeyed:,} {lines} not kept: the sender's name gave no key the crew book "
+            "can match yet" + (f" ({shapes})" if shapes else "") + "."
+        )
+    if chat.skipped:
+        lines = "chat line was" if chat.skipped == 1 else "chat lines were"
+        out.append(f"{chat.skipped:,} {lines} not kept: the game marked a value secret.")
+    return out
 
 
 # ─── a name in a text (for a forget) ─────────────────────────────────────────
 
 # What a typed name leaves out when compared (`crewbook.fold`): spaces and
-# the two apostrophes.
+# the two apostrophes; and, for a forget (M22-12 fix round 1), every Unicode
+# format character (Cf: a zero-width joiner, a soft hyphen, a mark), each
+# character taken in its compatibility form (NFKC: a fullwidth letter as the
+# letter) and every dash (Pd: a non-breaking hyphen) as `-`, so an invisible
+# or look-alike character cannot keep a name out of reach.
 _IGNORED = frozenset(" '" + chr(0x2019))
+
+
+def _fold_char(c: str) -> str:
+    if c in _IGNORED or unicodedata.category(c) == "Cf":
+        return ""
+    out = []
+    for n in unicodedata.normalize("NFKC", c):
+        if n in _IGNORED or unicodedata.category(n) == "Cf":
+            continue
+        out.append("-" if unicodedata.category(n) == "Pd" else n.casefold())
+    return "".join(out)
+
+
+def name_fold(text: str) -> str:
+    """`text` as a forget compares a name in it (`names`)."""
+    return "".join(_fold_char(c) for c in unicodedata.normalize("NFC", text))
 
 
 def _folded(text: str) -> tuple[str, list[int]]:
@@ -337,9 +420,7 @@ def _folded(text: str) -> tuple[str, list[int]]:
     chars: list[str] = []
     owner: list[int] = []
     for i, c in enumerate(t):
-        if c in _IGNORED:
-            continue
-        for f in c.casefold():
+        for f in _fold_char(c):
             chars.append(f)
             owner.append(i)
     return "".join(chars), owner
@@ -353,6 +434,9 @@ def names(text: str, keys: Iterable[str]) -> bool:
     """Whether any of `keys` is in `text`, folded as typed names are, with
     no letter or digit directly before or after it: as a forget looks for
     a name (`crewedit.names_left`)."""
+    wanted = [w for w in (name_fold(k) for k in keys) if w]
+    if not any(w in name_fold(text) for w in wanted):
+        return False  # the cheap test first: most texts hold no form of a name
     hay, owner = _folded(text)
     t = unicodedata.normalize("NFC", text)
     for key in keys:
@@ -384,8 +468,8 @@ def held_by(entry: dict[Any, Any], keys: Collection[str]) -> bool:
 # An amount of money as players write it: a number with a unit (`50g`,
 # `1.5k`, `20 gold`, `5s`), and the gold-silver-copper run (`5g50s`).
 _MONEY = re.compile(
-    r"(?<![0-9.,])(\d{1,9}(?:[.,]\d{1,2})?)\s*(k|g|gold|s|silver|c|copper)(?![a-z])",
-    re.IGNORECASE,
+    r"(?<![0-9.,])([0-9]{1,9}(?:[.,][0-9]{1,2})?)\s*(k|g|gold|s|silver|c|copper)(?![a-z])",
+    re.IGNORECASE | re.ASCII,
 )
 _UNIT = {"k": 10_000_000, "g": 10_000, "gold": 10_000, "s": 100, "silver": 100}
 _SELL = re.compile(r"\b(wts|selling|sell)\b", re.IGNORECASE)

@@ -5497,6 +5497,8 @@
   // is another player's (or your own) and is drawn only as text, with its
   // control and format characters shown as codes (`make`, `visible`).
   const MESSAGES_SHOWN = 20;
+  // At most this many Trade lines are drawn, as `crew prices` sends.
+  const PRICES_SHOWN = 500;
   function crewWhen(seconds) {
     const day = crewDay(seconds);
     if (!day) return NOT_RECORDED;
@@ -5549,7 +5551,7 @@
     ];
     byId("crew-messages-words").textContent = items.length
       ? "wowlab keeps " + counts.join(", ") + " of theirs, newest first."
-      : "No whispers, group invites or Trade-channel lines of theirs are kept. The crew book keeps them only while their switches are on in the game (/wowlab crew whispers on, invites on, trade on).";
+      : "No whispers, group invites or Trade-channel lines of theirs are kept. The crew book keeps them only while their switches were on in the game (/wowlab crew whispers on, invites on, trade on).";
     byId("crew-messages-lines").replaceChildren(...items);
     byId("crew-messages").hidden = false;
   }
@@ -5575,24 +5577,32 @@
     const reply = await runJson(["crew", "prices"], crewParams(item ? { item: item } : {}));
     if (seq !== crew.pricesSeq) return;
     const report = reply.data;
-    if (!report || !Array.isArray(report.rows)) {
+    if (!report || !Array.isArray(report.rows) || !Array.isArray(report.lines)) {
       words.textContent = reply.error ? shown(reply.error) : "The prices came back in a shape this page does not know.";
       return;
     }
-    const rows = report.rows.filter((r) => r && hubStr(r.item_name) && typeof r.text === "string");
+    // One entry per Trade line (its text once), each naming the price of
+    // each of its items; at most PRICES_SHOWN, as the command sends.
+    const lines = report.lines.slice(0, PRICES_SHOWN).filter((l) => l && typeof l.text === "string");
+    const rows = report.rows.filter((r) => r && hubStr(r.item_name) && hubNum(r.line) !== null);
     const priced = rows.filter((r) => crewMoney(r.copper));
     const kept = hubNum(report.lines_kept) || 0;
-    words.textContent = pluralWord(priced.length, " price") + " asked in " + pluralWord(kept, " Trade-channel line") +
-      " wowlab keeps, newest first." + (kept ? "" : " The crew book keeps Trade lines only while its Trade switch is on in the game (/wowlab crew trade on).");
-    const side = { sell: "selling", buy: "buying" };
-    list.replaceChildren(...rows.map((r) => {
-      const price = crewMoney(r.copper) || "no price";
-      const times = hubNum(r.times);
-      const again = times !== null && times > 1 ? ", said " + times + " times" : "";
-      const how = Object.prototype.hasOwnProperty.call(side, r.side) ? side[r.side] : "asking";
-      const id = hubNum(r.item_id);
-      return make("li", visible(r.item_name) + " (item " + (id === null ? "?" : id) + "): " + price + ", " + how + ", " +
-        visible(hubStr(r.who) || "") + ", " + crewWhen(r.last_at) + again + ". " + visible(r.text));
+    const matched = hubNum(report.lines_matched) || 0;
+    const newest = matched > lines.length ? " The newest " + pluralWord(lines.length, " line") + " of " + grouped(matched) + " are shown." : "";
+    const caveat = hubStr(report.caveat) ? " " + visible(report.caveat) : "";
+    words.textContent = pluralWord(priced.length, " price") + " in " + pluralWord(kept, " Trade-channel line") +
+      " wowlab keeps, newest first." + newest + caveat + (kept ? "" : " The crew book keeps Trade lines only while its Trade switch is on in the game (/wowlab crew trade on).");
+    const side = { sell: "asked", buy: "offered" };
+    list.replaceChildren(...lines.map((l, n) => {
+      const parts = rows.filter((r) => r.line === n).map((r) => {
+        const how = Object.prototype.hasOwnProperty.call(side, l.side) ? side[l.side] : "asked";
+        const id = hubNum(r.item_id);
+        const price = crewMoney(r.copper);
+        return visible(r.item_name) + " (item " + (id === null ? "?" : id) + "): " + (price ? price + " " + how : "no price");
+      });
+      const times = hubNum(l.times);
+      const again = times !== null && times > 1 ? " (said " + times + " times)" : "";
+      return make("li", parts.join("; ") + ". " + visible(hubStr(l.who) || "") + ", " + crewWhen(l.last_at) + again + ": " + visible(l.text));
     }));
     byId("crew-prices-title").focus();
   }

@@ -104,14 +104,15 @@ def test_the_prices_button_lists_what_trade_lines_asked_constructed(
     _, shown, one, none = out["steps"]
     (body,) = _bodies(shown)
     assert body["command"] == ["crew", "prices"] and "item" not in body["params"]
-    assert "1 price asked in 1 Trade-channel line wowlab keeps" in shown["text"]
-    assert f"{DUST} (item 2091): 5g 50s, selling, {KEY_A}" in shown["text"]
+    assert "1 price in 1 Trade-channel line wowlab keeps" in shown["text"]
+    assert "not an auction-house or market price" in shown["text"]
+    assert f"{DUST} (item 2091): 5g 50s asked. {KEY_A}, " in shown["text"]
     assert "said 2 times" in shown["text"]
     (body,) = _bodies(one)
     assert body["params"]["item"] == "2091"
     (body,) = _bodies(none)
     assert body["params"]["item"] == "no such item"
-    assert "0 prices asked in 1 Trade-channel line" in none["text"]
+    assert "0 prices in 1 Trade-channel line" in none["text"]
     for step in (shown, one, none):
         _inert(step)
 
@@ -127,7 +128,7 @@ def test_the_page_draws_chat_only_as_text() -> None:
     for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "setAttribute"):
         assert sink not in part, sink
     assert part.count('make("li",') == 4
-    for field in ("w.text", "t.text", "r.text", "r.item_name", "a.item_name"):
+    for field in ("w.text", "t.text", "l.text", "r.item_name", "a.item_name"):
         assert f"visible({field})" in part, field
     assert re.search(r"textContent = [^;]*\.text\b", part) is None
     page = (_TEMPLATES / "page.html").read_text(encoding="utf-8")

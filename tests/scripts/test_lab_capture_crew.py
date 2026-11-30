@@ -226,3 +226,76 @@ def test_constructed_an_sqlite_file_beside_a_crew_book_is_still_refused(
     ]
     assert len(refusal) == 1
     assert refusal[0].endswith(f"/SavedVariables/Crew.lua: {lab_capture.SQLITE_LABEL}")
+
+
+# M22-12 fix round 1 (security review): from schema 4 the book may hold
+# chat, other people's words with the `|` of their links removed, so no
+# chat-link rule sees them. A book whose `whispers` or `trades` list is not
+# empty is refused unless `--sv` and `--confirm-free-text` both name the
+# file; an empty list, or invites alone, is captured as before.
+CHAT_WORDS = "invented words of another player"
+
+
+def _chat_book(whispers: bool = True, trades: bool = False, empty: bool = False) -> bytes:
+    lines = ["WowLabCrewDB = {", '["schema"] = 4,', '["on"] = true,', '["players"] = {', "},"]
+    if whispers:
+        lines += ['["whispers"] = {', "}," if empty else ""]
+        if not empty:
+            lines[-1] = "{"
+            lines += [
+                '["at"] = 1795650000,',
+                '["dir"] = "in",',
+                f'["who"] = "{KEY_A}",',
+                f'["text"] = "{CHAT_WORDS}",',
+                "}, -- [1]",
+                "},",
+            ]
+    if trades:
+        lines += ['["trades"] = {', "{", f'["who"] = "{KEY_B}",', '["text"] = "WTS [x] 5g",']
+        lines += ["}, -- [1]", "},"]
+    lines += ['["invites"] = {', "{", f'["who"] = "{KEY_C}",', "}, -- [1]", "},", "}"]
+    return _lua(*[line for line in lines if line])
+
+
+@pytest.mark.parametrize(("whispers", "trades"), [(True, False), (False, True), (True, True)])
+def test_constructed_a_crew_book_with_chat_is_refused_unless_confirmed(
+    install: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    whispers: bool,
+    trades: bool,
+) -> None:
+    (_saved(install) / "WowLab.lua").write_bytes(_chat_book(whispers, trades))
+    out = tmp_path / "incoming"
+    assert capture(install, out, "--sv", "WowLab.lua") == 1
+    assert _captured(out, "WowLab.lua") == []
+    printed = capsys.readouterr()
+    refusal = [
+        line for line in (printed.out + printed.err).splitlines() if line.startswith("REFUSED")
+    ]
+    assert len(refusal) == 1 and refusal[0].endswith(lab_capture.CREW_CHAT_LABEL)
+    assert CHAT_WORDS not in printed.out + printed.err  # the words are never quoted
+    again = tmp_path / "again"
+    assert capture(install, again, "--sv", "WowLab.lua", "--confirm-free-text", "WowLab.lua") == 0
+    assert len(_captured(again, "WowLab.lua")) == 1
+
+
+def test_constructed_the_automatic_selection_passes_a_book_with_chat_over(
+    install: Path, tmp_path: Path
+) -> None:
+    (_saved(install) / "WowLab.lua").write_bytes(_chat_book())
+    out = tmp_path / "incoming"
+    capture(install, out)
+    assert _captured(out, "WowLab.lua") == []
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        _chat_book(whispers=True, empty=True),
+        _chat_book(whispers=False),  # invites alone: names, no words
+        _lua("WowLabDB = {", '["whispers"] = {', "{", "}, -- [1]", "},", "}"),  # not the book
+    ],
+)
+def test_constructed_a_book_without_chat_words_is_not_refused_for_them(data: bytes) -> None:
+    assert lab_capture.crew_chat_problems(data, "WowLab.lua") == []

@@ -86,7 +86,10 @@ The crew book (`WowLabCrewDB`, the crew and PvP records) is captured like
 any other lab-addon file: M19-04's refusal was removed by M21-01 when the
 owner lifted ADR-0036 term 3 (note of 2026-11-23). Names, realms, guilds,
 notes and ratings are kept as captured; only the GUIDs are invented, as
-above.
+above. From the book's schema 4 (M22-12) a book whose `whispers` or
+`trades` list is not empty holds other people's words, which no pattern
+finds: it is refused (CREW_CHAT_LABEL, crew_chat_problems) unless `--sv`
+and `--confirm-free-text` both name the file.
 
 SQLite files (M20-02, `docs/LAB_PLAN.md` §21.4 term 3): any file, whatever its
 name or kind, holding the SQLite database header, or starting with a rollback
@@ -128,7 +131,7 @@ import stat
 import sys
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from dataclasses import replace as with_fields
 from datetime import datetime, timedelta
@@ -2890,6 +2893,34 @@ def _sqlite_journal(data: bytes) -> bool:
     return _sqlite_page_size(sector) and _sqlite_page_size(page) and len(data) >= sector + page + 8
 
 
+# The crew book's chat (M22-12, book schema 4): with its switches on, the
+# lab-addon keeps whispers and Trade-channel lines, other people's words,
+# with the `|` of their links removed, so PLAYER_LINK_RE never sees them, and
+# under `who` and `text` fields no identifier pattern finds. A file holding
+# `WowLabCrewDB` whose `whispers` or `trades` list is not empty is refused
+# unless `--sv` and `--confirm-free-text` both name it (check_free_text_svs).
+# By bytes, never by parsing: the list's key, as the client writes it, then
+# `{` and anything but its `}`.
+CREW_CHAT_LABEL = (
+    "the crew book holds whispers or Trade-channel lines, other people's words, which no "
+    "scrub finds; read them, then pass --sv and --confirm-free-text with this file's name "
+    "to capture it"
+)
+_CREW_BOOK_RE = re.compile(rb"(?m)^\s*WowLabCrewDB\s*=")
+_CREW_CHAT_LIST_RE = re.compile(rb'\[\s*"(?:whispers|trades)"\s*\]\s*=\s*\{(?!\s*\})')
+
+
+def crew_chat_problems(data: bytes, name: str, confirmed: Collection[str] = ()) -> list[str]:
+    """Why `data` (a file named `name`) may not be captured for the crew
+    book's chat; empty when it holds none, or when `confirmed` (the run's
+    `--confirm-free-text` names) names the file."""
+    if not _CREW_BOOK_RE.search(data) or not _CREW_CHAT_LIST_RE.search(data):
+        return []
+    if _nfc(name).casefold() in {_nfc(n).casefold() for n in confirmed}:
+        return []
+    return [CREW_CHAT_LABEL]
+
+
 def sqlite_problems(data: bytes) -> list[str]:
     """Why `data` may not be captured as an SQLite file; empty if it may."""
     if SQLITE_SIGNATURE in data or _sqlite_journal(data):
@@ -2972,7 +3003,7 @@ class Planner:
         if src not in self._verdicts:
             item = Item(src, PurePosixPath(src.relative_to(self.root).as_posix()), "", "", "")
             try:
-                outcome = process(item, self.identity)
+                outcome = process(item, self.identity, confirmed=self.args.confirm_free_text or ())
             except OSError as error:
                 self._verdicts[src] = None
                 self.skipped.append(f"{_scrubbed_label(item, self.identity)}: {_os_reason(error)}")
@@ -3277,8 +3308,12 @@ def process(
     others: OtherPlayers | None = None,
     locations: UnitGuids | None = None,
     shift: TimeShift | None = None,
+    confirmed: Collection[str] = (),
 ) -> Outcome:
     """Scrub one file. `others` (--pseudonymise-other-players) applies to a combat log only.
+
+    `confirmed` is the run's `--confirm-free-text` names: a crew book with
+    chat (crew_chat_problems) is refused unless it names the file.
 
     `locations` is the run's UnitGuids registry, applied to every combat log
     whatever the flags; without one, the file gets a registry of its own.
@@ -3396,6 +3431,7 @@ def process(
         *result.problems,
         *kept_whole,
         *sqlite_problems(result.data),
+        *crew_chat_problems(result.data, item.src.name, confirmed),
         *path_problems,
     ]
     other_players = len(units.guids) if units is not None else 0
@@ -4564,7 +4600,15 @@ def run(args: argparse.Namespace) -> int:
         # gives away that log's offset and no other. Never shown.
         shift = TimeShift(draw_time_shift()) if item.kind == "combatlog" else None
         try:
-            outcome = process(item, identity, kinds, others, locations, shift)
+            outcome = process(
+                item,
+                identity,
+                kinds,
+                others,
+                locations,
+                shift,
+                confirmed=args.confirm_free_text or (),
+            )
         except OSError as error:
             refused += 1
             label = PurePosixPath(platform) / _scrubbed_label(item, identity, shift)
