@@ -1212,8 +1212,13 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
     assert "error" not in out, out["error"]
     states = out["states"]
     # Nine states per scheme since M18-03 (backups, addons and keybinds
-    # added), and two under a faction since M23-10.
-    assert len(states) == 20
+    # added), two under a faction since M23-10, and Choose art open in each
+    # scheme since M23-12.
+    assert len(states) == 22
+    assert [s["state"] for s in states if s["state"].endswith(" choose art")] == [
+        "dark choose art",
+        "light choose art",
+    ]
     wide = [s for s in states if s["scrollWidth"] != s["clientWidth"]]
     assert wide == [], wide
     assert all(s["clientWidth"] == 320 for s in states), states
