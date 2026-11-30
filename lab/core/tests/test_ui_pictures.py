@@ -215,13 +215,15 @@ def test_the_boxes_have_a_fixed_size() -> None:
 
 def test_the_script_sets_a_picture_only_through_its_check() -> None:
     script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
-    assert script.count(".src = ") == 1 and script.count("img.src = checked;") == 1
+    # The other `.src` is the art sink (M23-11), graded in test_ui_art_page.py.
+    assert script.count(".src = ") == 2 and script.count("img.src = checked;") == 1
+    assert script.count("img.src = address;") == 1
     assert script.count("function pointImage(img, checked) {") == 1
     assert script.count("pointImage(") == 2  # the helper and its one call
     call = script.index("pointImage(img, checked);")
     check = script.rindex("const checked = imageAddress(value, kind);", 0, call)
     assert "if (checked === null) return box;" in script[check:call]
-    assert script.count('make("img")') == 1
+    assert script.count('make("img")') == 2  # this one and the art box's (M23-11)
     assert 'img.referrerPolicy = "no-referrer";' in script
     assert "srcset" not in script and "new Image" not in script
 

@@ -1,0 +1,525 @@
+"""Art in the page of `wowlab ui` (M23-11, ADR-0041 (2), COMPANION.md "Art").
+
+`page.js` reads `art show --all` once for the cards, sets the current
+character's side on `<html data-faction>`, shows the class and spec icons on
+the cards, the hero banner, crest, logo and race, class and spec icons on the
+character page, and the background in the art layer (decoded first, then
+swapped). It asks `art fill` only for the character whose page is shown, once
+a page session, when a slot is still on its gradient and art is not off.
+
+The page is driven under Node with the stand-in DOM of `test_ui_explorer.py`
+and the Account and Character tabs' steps (`test_ui_account.py`,
+`test_ui_character.py`), fed what the real CLI printed through the real
+server for the captured install (`fixtures/macos/`, two characters with a lab
+record at fixed times, the later on `NEWER`). That CLI has no key and an
+empty art store, so every slot it reports is on its gradient: the offline
+and no-key look. Cases labelled `constructed` edit a real report before the
+page reads it: a side the capture's records cannot give (they predate the
+race field), stored pictures (a hash and kind, no image bytes), an art level,
+and hostile hashes, kinds and addresses. Nothing reads or writes a real
+install, and the stand-in DOM loads no picture.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import test_ui_account as hub_tab
+import test_ui_character as char_tab
+import test_ui_explorer as first_stage
+from test_ui_character import ACCOUNT, NEWER, OLDER, timed  # noqa: F401 - the fixture
+from test_ui_explorer import FLAVOR, _page_ids, _send
+
+from wowlab_core import ui
+
+home = first_stage.home
+install = first_stage.install
+server = first_stage.server
+
+_TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
+SHOW = ["art", "show"]
+FILL = ["art", "fill"]
+ALL = {"all_characters": True}
+SUMMARY = {"summary": True}
+SLOTS = ["background", "hero", "logo", "crest", "class_icon", "spec_icon", "race_icon"]
+SHA = {slot: hashlib.sha256(slot.encode()).hexdigest() for slot in SLOTS}
+EXT = {"png": "png", "jpeg": "jpg", "webp": "webp"}
+
+
+def _one(character: str) -> dict[str, Any]:
+    return {"character": character, "account": ACCOUNT, "flavor": FLAVOR}
+
+
+_VIEW = r"""
+function artView() {
+  const pic = (box) => {
+    const img = box.children.find((c) => c.tagName === "img");
+    return img ? { src: img.src === undefined ? null : String(img.src), hidden: img.hidden, alt: img.alt } : null;
+  };
+  const hero = ids["char-art"];
+  const faction = documentStub.documentElement.dataset.faction;
+  return {
+    faction: faction === undefined ? null : faction,
+    ground: artGround.children.map((img) => ({ src: img.src === undefined ? null : String(img.src), on: has(img, "on") })),
+    hero: { cls: hero.className, pic: pic(hero),
+      boxes: hero.children.filter((c) => c.tagName !== "img").map((b) => ({ cls: b.className, pic: pic(b) })) },
+    cards: ids["char-cards"].all().filter((e) => has(e, "char-card")).map((card) => ({
+      name: (card.all().find((e) => has(e, "card-name")) || { textContent: null }).textContent,
+      tiles: card.all().filter((e) => has(e, "art-icon")).map((b) => pic(b)) })),
+    artRuns: requests.filter((r) => r.body && r.body.command[0] === "art").map((r) => r.body),
+    pendingTimers: timers.length,
+    text: roots().filter((e) => e.id !== "commands").map((e) => e.textContent).join("\n"),
+  };
+}
+"""
+
+_STEPS = r"""
+      } else if (step.art !== undefined) {
+        // "break": every picture fails to load, as with no network.
+        if (step.art === "break") {
+          for (const img of everywhere().filter((e) => e.tagName === "img")) img.fire("error");
+        }
+        out.steps.push({ art: artView() });
+"""
+
+
+def _harness() -> str:
+    text = hub_tab._harness()
+    assert text.count(hub_tab._ANCHOR) == 1 and text.count(hub_tab._VIEW_ANCHOR) == 1
+    text = text.replace(hub_tab._VIEW_ANCHOR, _VIEW + hub_tab._VIEW_ANCHOR, 1)
+    return text.replace(hub_tab._ANCHOR, _STEPS.lstrip("\n") + hub_tab._ANCHOR, 1)
+
+
+def _drive(folder: Path, scenario: dict[str, Any]) -> dict[str, Any]:
+    original = char_tab._harness
+    char_tab._harness = _harness
+    try:
+        out: dict[str, Any] = char_tab._drive(folder, scenario)
+    finally:
+        char_tab._harness = original
+    assert out.get("error") is None, out.get("error")
+    assert out["traps"] == []
+    return out
+
+
+def _views(out: dict[str, Any]) -> list[dict[str, Any]]:
+    return [s["art"] for s in out["steps"] if "art" in s]
+
+
+def _scenario(server: Any, steps: list[dict[str, Any]]) -> dict[str, Any]:
+    """The command list (art included), `char list --summary` and `--brief`,
+    the four reads of each character, `art show --all`, and `art show` and
+    `art fill` of each character, as the real CLI printed them through the
+    real server."""
+    runs = [hub_tab._run_of(server, ["char", "list"], SUMMARY)]
+    runs.append(hub_tab._run_of(server, ["char", "list"], char_tab.LIST_PARAMS))
+    for character in (NEWER, OLDER):
+        for command in char_tab.PICK_READS:
+            runs.append(hub_tab._run_of(server, list(command), _one(character)))
+    runs.append(hub_tab._run_of(server, SHOW, ALL))
+    for character in (NEWER, OLDER):
+        runs.append(hub_tab._run_of(server, SHOW, _one(character)))
+        runs.append(hub_tab._run_of(server, FILL, _one(character)))
+    return {
+        "ids": _page_ids(),
+        "sep": os.sep,
+        "commands": _send(server, "GET", "/api/commands").json(),
+        "first_flavor": FLAVOR,
+        "trees": {},
+        "explains": {},
+        "runs": runs,
+        "held": [],
+        "steps": steps,
+        "art": True,
+    }
+
+
+def _run(scenario: dict[str, Any], command: list[str], params: dict[str, Any]) -> dict[str, Any]:
+    [run] = [r for r in scenario["runs"] if r["command"] == command and r["params"] == params]
+    return run
+
+
+def _report(scenario: dict[str, Any], command: list[str], params: dict[str, Any]) -> Any:
+    return json.loads(_run(scenario, command, params)["stdout"])
+
+
+def _set(scenario: dict[str, Any], command: list[str], params: dict[str, Any], report: Any) -> None:
+    _run(scenario, command, params)["stdout"] = json.dumps(report)
+
+
+def _character(report: dict[str, Any], character: str) -> dict[str, Any]:
+    rows = report["characters"] if "characters" in report else [report["character"]]
+    [row] = [c for c in rows if c["character"] == character]
+    return row
+
+
+def _ready(slot: str, kind: str = "png") -> dict[str, Any]:
+    sha = SHA[slot]
+    return {
+        "source": "pick",
+        "state": "ready",
+        "sha256": sha,
+        "kind": kind,
+        "url": f"/api/art/{sha}.{EXT[kind]}",
+    }
+
+
+def _stock(row: dict[str, Any], faction: str | None, chosen: dict[str, Any] | None = None) -> None:
+    """Constructed: the row's side and, for each slot in `chosen`, a stored picture."""
+    row["facts"]["faction"] = faction
+    for s in row["slots"]:
+        if chosen and s["slot"] in chosen:
+            s["chosen"] = chosen[s["slot"]]
+
+
+def _stock_both(
+    scenario: dict[str, Any],
+    character: str,
+    faction: str | None,
+    chosen: dict[str, Any] | None = None,
+) -> None:
+    """`_stock` in `art show --all` and in the character's own `art show`
+    (what the page reads again after a fill)."""
+    every = _report(scenario, SHOW, ALL)
+    _stock(_character(every, character), faction, chosen)
+    _set(scenario, SHOW, ALL, every)
+    one = _report(scenario, SHOW, _one(character))
+    _stock(_character(one, character), faction, chosen)
+    _set(scenario, SHOW, _one(character), one)
+
+
+def _address(slot: str, kind: str = "png") -> str:
+    return f"/api/art/{SHA[slot]}.{EXT[kind]}"
+
+
+def _art_runs(out: dict[str, Any]) -> list[dict[str, Any]]:
+    return [r["body"] for r in out["requests"] if r["body"] and r["body"]["command"][0] == "art"]
+
+
+@pytest.fixture
+def scene(server: Any, timed: Path) -> Any:  # noqa: F811 - the imported fixture
+    def make(steps: list[dict[str, Any]]) -> dict[str, Any]:
+        return _scenario(server, steps)
+
+    return make
+
+
+# ─── the script ──────────────────────────────────────────────────────────────
+
+
+def test_an_art_picture_is_set_only_through_its_check() -> None:
+    script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
+    assert script.count(first_stage.ART_SRC) == 1
+    assert script.count("function pointArt(img, address) {\n    img.src = address;\n  }") == 1
+    calls = [m.start() for m in re.finditer(r"pointArt\(", script)]
+    assert len(calls) == 3  # the helper and its two calls
+    # Each call is given what `artAddress` returned, checked for null first.
+    assert "if (!address) return;" in script[script.index("function artInto(") : calls[1]]
+    assert "const address = artAddress(c);" in script[script.index("function artInto(") : calls[1]]
+    ground = script.index("async function artGround(")
+    assert 'const address = artAddress(c) || "";' in script[ground : calls[2]]
+    assert "if (!address) {" in script[ground : calls[2]]
+    # The address is built from the hash and kind alone, both checked.
+    check = script[script.index("function artAddress(") : script.index("function pointArt(")]
+    assert "/^[0-9a-f]{64}$/.test(sha)" in check
+    assert 'const ART_EXT = { png: "png", jpeg: "jpg", webp: "webp" };' in script
+    assert "Object.prototype.hasOwnProperty.call(ART_EXT, c.kind)" in check
+    assert '"/api/art/" + sha + "." + ART_EXT[c.kind]' in check
+    # No timer and no motion query: a fill is never on a clock, and the
+    # crossfade's length (instant under reduced motion) is the style sheet's.
+    art = script[script.index("// ─── art (M23-11") : script.index("// ─── the dressing-room link")]
+    for word in ("setTimeout", "setInterval", "matchMedia", "transitionend", "innerHTML"):
+        assert word not in art, word
+
+
+def test_the_style_sheet_makes_the_swap_instant_under_reduced_motion() -> None:
+    css = (_TEMPLATES / "page.css").read_text(encoding="utf-8")
+    assert ".art-ground img { opacity: 0; transition: opacity 400ms ease; }" in css
+    assert ".art-ground img.on { opacity: 1; }" in css
+    reduced = css[css.index("@media (prefers-reduced-motion: reduce) {\n  .art-ground") :]
+    assert reduced.startswith(
+        "@media (prefers-reduced-motion: reduce) {\n  .art-ground img { transition: none; }"
+    )
+
+
+def test_the_hero_box_is_in_the_shell_with_a_fixed_shape() -> None:
+    html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    assert html.count('<div id="char-art" class="art-hero" aria-hidden="true"></div>') == 1
+    css = (_TEMPLATES / "page.css").read_text(encoding="utf-8")
+    assert "aspect-ratio: 1920 / 620" in css
+
+
+# ─── the page ────────────────────────────────────────────────────────────────
+
+
+def test_no_key_and_an_empty_store_show_every_gradient_and_fill_once(
+    scene: Any, tmp_path: Path
+) -> None:
+    """The real CLI's replies: no key, nothing stored. The start reads
+    `art show --all` once and fills nothing; opening the character page
+    fills that character once and reads it again; going back and forth asks
+    nothing more. Every box is drawn, empty, and no word about art shows."""
+    steps = [
+        {"art": True},
+        {"char_tab": True},
+        {"art": True},
+        {"tab": "account"},
+        {"char_tab": True},
+    ]
+    steps.append({"art": True})
+    scenario = scene(steps)
+    out = _drive(tmp_path / "node", scenario)
+    start, opened, again = _views(out)
+    assert start["artRuns"] == [{"command": SHOW, "params": ALL}]
+    assert start["faction"] is None
+    assert [g["on"] for g in start["ground"]] == [False, False]
+    recorded = [c for c in start["cards"] if c["tiles"]]
+    assert len(recorded) == 2 and all(c["tiles"] == [None, None] for c in recorded)
+    # The page of the latest played: one fill, then its art read again.
+    assert opened["artRuns"] == [
+        {"command": SHOW, "params": ALL},
+        {"command": FILL, "params": _one(NEWER)},
+        {"command": SHOW, "params": _one(NEWER)},
+    ]
+    assert opened["hero"]["pic"] is None
+    assert [b["cls"] for b in opened["hero"]["boxes"]] == [
+        "art-crest",
+        "art-logo",
+        "art-icon",
+        "art-icon",
+        "art-icon",
+    ]
+    assert all(b["pic"] is None for b in opened["hero"]["boxes"])
+    assert again["artRuns"] == opened["artRuns"]
+    assert out["images"] == []
+    for word in ("SteamGridDB", "wowlab art", "art show", "art fill"):
+        assert word not in again["text"], word
+
+
+def test_offline_every_art_run_fails_and_the_page_keeps_its_gradients(
+    scene: Any, tmp_path: Path
+) -> None:
+    """With every art run failing (no reply), the boxes are drawn, empty,
+    the side is cleared, nothing is said, and no fill is asked when nothing
+    is known of the character."""
+    scenario = scene([{"art": True}, {"char_tab": True}, {"art": True}])
+    scenario["runs"] = [r for r in scenario["runs"] if r["command"][0] != "art"]
+    out = _drive(tmp_path / "node", scenario)
+    start, opened = _views(out)
+    assert start["faction"] is None and opened["faction"] is None
+    assert [r["command"] for r in opened["artRuns"]] == [SHOW, SHOW]
+    assert opened["artRuns"][1]["params"] == _one(NEWER)
+    assert len(opened["hero"]["boxes"]) == 5 and opened["hero"]["pic"] is None
+    assert all(c["tiles"] in ([], [None, None]) for c in opened["cards"])
+    assert out["images"] == []
+    assert "wowlab art" not in opened["text"]
+
+
+def test_the_side_follows_the_current_character_constructed(scene: Any, tmp_path: Path) -> None:
+    """The latest played sets the side at the start; picking another
+    character switches it; a character of no known side clears it."""
+    steps = [{"art": True}, {"char_tab": True}, {"art": True}, {"pick": 1}, {"art": True}]
+    scenario = scene(steps)
+    _stock_both(scenario, OLDER, "horde")
+    every = _report(scenario, SHOW, ALL)
+    _stock(_character(every, NEWER), "alliance")
+    _set(scenario, SHOW, ALL, every)
+    # After its fill, NEWER's own read says nothing of its side: cleared.
+    one = _report(scenario, SHOW, _one(NEWER))
+    _stock(_character(one, NEWER), None)
+    _set(scenario, SHOW, _one(NEWER), one)
+    out = _drive(tmp_path / "node", scenario)
+    start, opened, picked = _views(out)
+    assert start["faction"] == "alliance"
+    assert opened["faction"] is None
+    picks = [s for s in out["steps"] if "options" in s]
+    assert picks and picks[-1]["options"][1]["text"].startswith("Labcharb")
+    assert picked["faction"] == "horde"
+
+
+def test_pictures_show_in_their_boxes_from_the_art_route_constructed(
+    scene: Any, tmp_path: Path
+) -> None:
+    """Stored pictures: the cards' class and spec icons, the hero banner and
+    its five boxes, and the background, decoded in the hidden layer and
+    then swapped on. No fill: no slot is on its gradient."""
+    steps = [{"art": True}, {"char_tab": True}, {"art": True}, {"art": "break"}]
+    scenario = scene(steps)
+    every = _report(scenario, SHOW, ALL)
+    chosen = {
+        slot: _ready(slot, kind)
+        for slot, kind in zip(SLOTS, ["jpeg", "webp", *["png"] * 5], strict=True)
+    }
+    _stock(_character(every, NEWER), "neutral", chosen)
+    _set(scenario, SHOW, ALL, every)
+    out = _drive(tmp_path / "node", scenario)
+    start, opened, broken = _views(out)
+    assert start["faction"] == "neutral"
+    bg = _address("background", "jpeg")
+    assert start["ground"] == [{"src": bg, "on": True}, {"src": None, "on": False}]
+    assert start["pendingTimers"] == 0  # the swap waited on the decode only
+    first = start["cards"][0]
+    assert first["tiles"] == [
+        {"src": _address("class_icon"), "hidden": False, "alt": ""},
+        {"src": _address("spec_icon"), "hidden": False, "alt": ""},
+    ]
+    assert start["cards"][1]["tiles"] == [None, None]
+    hero = opened["hero"]
+    assert hero["pic"] == {"src": _address("hero", "webp"), "hidden": False, "alt": ""}
+    assert [b["pic"]["src"] for b in hero["boxes"]] == [
+        _address(s) for s in ("crest", "logo", "race_icon", "class_icon", "spec_icon")
+    ]
+    assert [r["command"] for r in opened["artRuns"]] == [SHOW]
+    # A picture that does not load is hidden in its box; nothing moves.
+    assert [b["cls"] for b in broken["hero"]["boxes"]] == [b["cls"] for b in hero["boxes"]]
+    assert broken["hero"]["pic"]["hidden"] is True
+    assert all(b["pic"]["hidden"] is True for b in broken["hero"]["boxes"])
+    assert set(out["images"]) <= {_address(s, k) for s in SLOTS for k in EXT}
+    assert all(r["url"].startswith(("/api/commands", "/api/run")) for r in out["requests"])
+
+
+def test_a_new_background_crossfades_through_the_other_layer_constructed(
+    scene: Any, tmp_path: Path
+) -> None:
+    """Picking OLDER (another background) decodes it in the hidden picture,
+    then swaps the two; a picture that cannot be decoded leaves the last."""
+    steps = [{"char_tab": True}, {"art": True}, {"pick": 1}, {"art": True}]
+    every_slot = {s: _ready(s) for s in SLOTS}
+
+    def stocked() -> dict[str, Any]:
+        scenario = scene(steps)
+        _stock_both(scenario, NEWER, "alliance", every_slot)
+        _stock_both(
+            scenario, OLDER, "horde", {**every_slot, "background": _ready("background", "webp")}
+        )
+        return scenario
+
+    out = _drive(tmp_path / "node", stocked())
+    newer, older = _views(out)
+    assert newer["ground"] == [
+        {"src": _address("background"), "on": True},
+        {"src": None, "on": False},
+    ]
+    assert older["ground"] == [
+        {"src": _address("background"), "on": False},
+        {"src": _address("background", "webp"), "on": True},
+    ]
+    # The same, with the second picture failing to decode.
+    scenario = stocked()
+    scenario["decode_fails"] = [_address("background", "webp")]
+    out = _drive(tmp_path / "node2", scenario)
+    newer, older = _views(out)
+    assert older["ground"][0] == {"src": _address("background"), "on": True}
+    assert older["ground"][1]["on"] is False
+
+
+def test_no_fill_at_level_off_constructed(scene: Any, tmp_path: Path) -> None:
+    scenario = scene([{"char_tab": True}, {"pick": 1}, {"art": True}])
+    every = _report(scenario, SHOW, ALL)
+    every["level"] = "off"
+    _set(scenario, SHOW, ALL, every)
+    out = _drive(tmp_path / "node", scenario)
+    [view] = _views(out)
+    assert view["artRuns"] == [{"command": SHOW, "params": ALL}]
+
+
+def test_no_fill_for_a_character_not_on_screen_constructed(scene: Any, tmp_path: Path) -> None:
+    """Both characters are on their gradients, and both cards are on the
+    first view: nothing is filled there. Only the character whose page is
+    shown is filled, never the other card."""
+    steps = [{"art": True}, {"tab": "account"}, {"art": True}, {"char_tab": True}, {"art": True}]
+    out = _drive(tmp_path / "node", scene(steps))
+    start, home_again, opened = _views(out)
+    assert start["artRuns"] == home_again["artRuns"] == [{"command": SHOW, "params": ALL}]
+    fills = [r for r in opened["artRuns"] if r["command"] == FILL]
+    assert fills == [{"command": FILL, "params": _one(NEWER)}]
+
+
+def test_a_failed_fill_is_not_asked_again_this_session_constructed(
+    scene: Any, tmp_path: Path
+) -> None:
+    steps = [{"char_tab": True}, {"pick": 1}, {"pick": 0}, {"pick": 1}, {"art": True}]
+    scenario = scene(steps)
+    for character in (NEWER, OLDER):
+        run = _run(scenario, FILL, _one(character))
+        run["exit_code"], run["stdout"], run["stderr"] = 1, "", "wowlab: the download failed"
+    out = _drive(tmp_path / "node", scenario)
+    [view] = _views(out)
+    fills = [r["params"]["character"] for r in view["artRuns"] if r["command"] == FILL]
+    assert fills == [NEWER, OLDER]
+
+
+def test_a_picture_appears_after_a_fill_constructed(scene: Any, tmp_path: Path) -> None:
+    """The fill's own reread brings the stored pictures: the hero and the
+    card's icons show them."""
+    scenario = scene([{"char_tab": True}, {"art": True}])
+    one = _report(scenario, SHOW, _one(NEWER))
+    chosen = {s: _ready(s) for s in ("hero", "class_icon", "spec_icon")}
+    _stock(_character(one, NEWER), "horde", chosen)
+    _set(scenario, SHOW, _one(NEWER), one)
+    out = _drive(tmp_path / "node", scenario)
+    [view] = _views(out)
+    assert view["faction"] == "horde"
+    assert view["hero"]["pic"]["src"] == _address("hero")
+    newer = next(c for c in view["cards"] if c["tiles"])
+    assert [t["src"] for t in newer["tiles"]] == [_address("class_icon"), _address("spec_icon")]
+
+
+HOSTILE: list[dict[str, Any]] = [
+    {"sha256": SHA["hero"].upper()},
+    {"sha256": SHA["hero"][:63]},
+    {"sha256": SHA["hero"] + "0"},
+    {"sha256": "../" + SHA["hero"][3:]},
+    {"sha256": SHA["hero"][:62] + chr(0x660) + chr(0x661)},  # Arabic-Indic digits
+    {"sha256": 12345},
+    {"kind": "svg"},
+    {"kind": "jpg"},
+    {"kind": "png?x=1"},
+    {"kind": "__proto__"},
+    {"kind": "constructor"},
+    {"kind": "toString"},
+    {"url": "https://evil.example/api/art/" + SHA["hero"] + ".png"},
+    {"url": "/api/art/" + SHA["hero"] + ".png?x"},
+    {"url": "//evil.example/x.png"},
+    {"state": "off"},
+    {"state": "missing"},
+]
+
+
+@pytest.mark.parametrize("change", HOSTILE, ids=[f"{i}_constructed" for i in range(len(HOSTILE))])
+def test_hostile_hashes_kinds_and_addresses_are_refused(
+    scene: Any, tmp_path: Path, change: dict[str, Any]
+) -> None:
+    scenario = scene([{"art": True}, {"char_tab": True}, {"art": True}])
+    every = _report(scenario, SHOW, ALL)
+    bad = {**_ready("hero"), **change}
+    chosen = {s: copy.deepcopy(bad) for s in SLOTS}
+    _stock(_character(every, NEWER), "alliance", chosen)
+    _set(scenario, SHOW, ALL, every)
+    out = _drive(tmp_path / "node", scenario)
+    start, opened = _views(out)
+    assert out["images"] == []
+    assert start["ground"] == [{"src": None, "on": False}, {"src": None, "on": False}]
+    assert opened["hero"]["pic"] is None
+    assert all(b["pic"] is None for b in opened["hero"]["boxes"])
+    assert all(t is None for c in start["cards"] for t in c["tiles"])
+
+
+def test_a_report_of_another_shape_draws_gradients_constructed(scene: Any, tmp_path: Path) -> None:
+    scenario = scene([{"art": True}, {"char_tab": True}, {"art": True}])
+    _set(
+        scenario,
+        SHOW,
+        ALL,
+        {"level": "full", "characters": [None, 3, {"account": 1}, {"slots": "x"}]},
+    )
+    out = _drive(tmp_path / "node", scenario)
+    start, opened = _views(out)
+    assert out["images"] == [] and start["faction"] is None and opened["hero"]["pic"] is None

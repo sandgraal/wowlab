@@ -442,6 +442,10 @@ DRESSING_HREF = "link.href = checked;"
 # to an address `imageAddress` passed for one of the two picture origins
 # the server sends (test_ui_pictures.py drives it with hostile addresses).
 IMAGE_SRC = "img.src = checked;"
+# The art sink (M23-11): an art picture's `src`, set only in `pointArt` to
+# the server's own `/api/art/<sha256>.<ext>`, which `artAddress` builds from a
+# checked hash and kind (test_ui_art_page.py drives it with hostile values).
+ART_SRC = "img.src = address;"
 # The SVG the history charts draw (M17-03): the namespace, named once, and
 # the closed sets of elements and attributes the harness also enforces. None
 # of the attributes is a URL, a handler or a style; none of the elements can
@@ -458,7 +462,9 @@ def test_the_script_writes_text_only(server: Any) -> None:
     assert script.count(LOOKS_SRCDOC) == 1
     assert script.count(DRESSING_HREF) == 1
     assert script.count(IMAGE_SRC) == 1
+    assert script.count(ART_SRC) == 1
     script = script.replace(LOOKS_SRCDOC, "").replace(DRESSING_HREF, "").replace(IMAGE_SRC, "")
+    script = script.replace(ART_SRC, "")
     for sink in _HTML_SINKS:
         assert sink not in script, sink
     # No handler set as an `on<event>` property (security review, round 2
@@ -768,13 +774,17 @@ const FORBIDDEN_TAGS = ["a", "area", "form", "iframe", "frame", "image", "script
 // (`image_origins`, the CSP's `img-src`), with a path and nothing after it;
 // any other `src`, `srcset` or `src` on another element is trapped. Each
 // picture the page asks the browser for is recorded in `images`.
+// Art (M23-11): the server's own art route, a stored image by its hash and
+// kind, and nothing else on the page's own origin.
+const ART_SRC = /^\/api\/art\/[0-9a-f]{64}\.(png|jpg|webp)$/;
 const IMAGE_ORIGINS = Object.values((scenario.commands && scenario.commands.image_origins) || {});
 const images = [];
 function imageSrc(tag, value) {
   const text = String(value);
   if (tag !== "img") trap("src on " + tag);
   const ok = IMAGE_ORIGINS.some((o) => typeof o === "string" && text.startsWith(o + "/")) &&
-    /^https:\/\/[a-z.]+\/[A-Za-z0-9._\/-]+$/.test(text) && new URL(text).toString() === text;
+    /^https:\/\/[a-z.]+\/[A-Za-z0-9._\/-]+$/.test(text) && new URL(text).toString() === text ||
+    ART_SRC.test(text);
   if (!ok) trap("img src " + text);
   images.push(text);
 }
@@ -869,6 +879,9 @@ class El {
   fire(ev) { dispatch(this, { type: ev }); }
   dispatchEvent(e) { dispatch(this, e); return true; }
   click() { this.fire("click"); }
+  // An image's decode (M23-11): settled at once; a scenario's
+  // `decode_fails` lists the addresses that cannot be decoded.
+  decode() { return (scenario.decode_fails || []).includes(this.src) ? Promise.reject(new Error("EncodingError")) : Promise.resolve(); }
   // Focus is recorded on `document.activeElement` (M16-29). A browser moves
   // focus off an element that leaves the page; the graders check that the
   // focused element is still in the tree rather than model that.
@@ -926,7 +939,11 @@ for (const spec of scenario.ids) {
   const el = new El(spec.tag); el.id = spec.id; el.hidden = spec.hidden; ids[spec.id] = el;
 }
 if (ids["level-filter"]) { const all = new El("option"); all.value = ""; all.textContent = "All"; ids["level-filter"].appendChild(all); }
-const roots = () => Object.values(ids);
+// The shell's art layer (M23-10): no id, two pictures that show with `on`.
+const artGround = new El("div");
+artGround.className = "art-ground";
+for (let i = 0; i < 2; i++) { const img = new El("img"); img.alt = ""; artGround.appendChild(img); }
+const roots = () => [...Object.values(ids), artGround];
 const everywhere = () => { const o = []; for (const r of roots()) o.push(r, ...r.all()); return o; };
 const requests = [];
 const clipboard = [];
@@ -944,7 +961,14 @@ const fetchStub = async (url, opts) => {
   events.push("fetch " + String(url));
   const body = opts && opts.body ? JSON.parse(opts.body) : null;
   requests.push({ url: String(url), body: body });
-  if (String(url).startsWith("/api/commands")) return answer(scenario.commands);
+  // The art commands (M23-11) are offered only to a scenario that holds
+  // `art`: without them the page reads no art, as with a server that offers
+  // none, and every other scenario's requests stay what they were.
+  if (String(url).startsWith("/api/commands")) {
+    const listed = scenario.commands;
+    if (scenario.art || !listed || !Array.isArray(listed.commands)) return answer(listed);
+    return answer(Object.assign({}, listed, { commands: listed.commands.filter((c) => !(c && Array.isArray(c.path) && c.path[0] === "art")) }));
+  }
   if (!String(url).startsWith("/api/run")) return answer({ error: "unknown" }, false);
   const key = body.command.join(" ");
   const params = body.params || {};
@@ -975,6 +999,7 @@ const fetchStub = async (url, opts) => {
 const navigator = { clipboard: { writeText: async (t) => { clipboard.push(String(t)); } } };
 const documentStub = {
   activeElement: null,
+  documentElement: new El("html"),
   getElementById: (id) => (id in ids ? ids[id] : null),
   createElement: (t) => { const tag = String(t).toLowerCase(); if (FORBIDDEN_TAGS.includes(tag)) trap("createElement " + tag); return new El(tag); },
   createElementNS: (ns, t) => {

@@ -988,10 +988,10 @@ span.gear-name { cursor: auto; }
 .art-ground img { opacity: 0; transition: opacity 400ms ease; }
 .art-ground img.on { opacity: 1; }
 .art-hero, .art-logo, .art-crest, .art-icon { position: relative; overflow: hidden; flex: none; }
-.art-hero { width: 100%; aspect-ratio: 1920 / 620; border-radius: var(--radius-card); }
+.art-hero { width: 100%; aspect-ratio: 1920 / 620; border-radius: var(--radius-card); display: flex; align-items: flex-end; gap: var(--space-3); padding: var(--space-4); }
 .art-logo { width: min(320px, 100%); aspect-ratio: 16 / 5; }
 .art-crest { width: 96px; aspect-ratio: 1; }
-.art-icon { width: 40px; aspect-ratio: 1; border-radius: 12px; }
+.art-icon { width: 40px; aspect-ratio: 1; border-radius: 12px; background: var(--faction-motif); }
 .art-logo img, .art-crest img { object-fit: contain; }
 /* the page's own ground is the art: every text block of the shell sits in a
    scrim, each view and the tab strip a pane of their own, the art showing
