@@ -55,13 +55,13 @@ def test_the_first_run_intro_prints_the_block() -> None:
         assert text.count(row) == 1
 
 
-def test_the_block_has_the_five_rows() -> None:
-    doctor, tables, blizzard, pictures, link = disclosure.ROWS
+def test_the_block_has_the_six_rows() -> None:
+    doctor, tables, blizzard, pictures, sgdb, link = disclosure.ROWS
     assert doctor.startswith("`wowlab doctor --check-builds` downloads")
     assert "`wowlab db2` and `wowlab looks` download" in tables and "`--build`" in tables
     assert "dressing room" in link and "opens in your own browser, and only when you click" in link
     assert "wowlab itself makes no request to it" in link
-    assert "Nothing is uploaded" in disclosure.HEAD and "these five" in disclosure.HEAD
+    assert "Nothing is uploaded" in disclosure.HEAD and "these six" in disclosure.HEAD
     # M22-11 (ADR-0040 (2)): the Blizzard profile fetch, what it sends, and
     # that nothing is asked without the player's own API client.
     assert blizzard.startswith("`wowlab blizzard fetch`")
@@ -88,6 +88,44 @@ def test_the_block_has_the_five_rows() -> None:
     ):
         assert said in pictures, said
     assert "`wowlab char twink`" in tables and "item icon tables" in tables
+    # M23 (ADR-0041 (2), (3)): SteamGridDB, when it is asked, what each
+    # request sends, to which host, and where the key is kept.
+    assert sgdb.startswith("`wowlab art fill` asks SteamGridDB")
+    for said in (
+        "only when the art level is `full`",
+        "`wowlab art key set`",
+        "without a key, or at either of the other two art levels, it asks nothing",
+        "the Character tab runs the same `art fill`",
+        "never at start, on a timer or for a character not on screen",
+        "at most 12 requests, at most one a second "
+        "(a redirect within the same site is followed as part of the request it answers):",
+        "www.steamgriddb.com",
+        "(cdn2.steamgriddb.com)",
+        "send your key, the game's name or number and the kind of picture, "
+        "asking only for still pictures in PNG, JPEG or WebP, with adult, joke and flashing pictures left out; a picture's request",
+        "a picture's request sends only the picture's address from that list",
+        "never to the image site",
+        "kept in wowlab's settings folder, readable by you only",
+        "Nothing from your game folder and nothing about your characters is sent",
+        "the page loads every art picture from wowlab itself",
+    ):
+        assert said in sgdb, said
+    assert "four tables wowlab finds the art in your game folder through" in tables
+
+
+def test_the_steamgriddb_row_names_the_hosts_the_client_asks() -> None:
+    """The row names exactly the two hosts `artsgdb` may ask, and the
+    limits it keeps, as the module states them today."""
+    from wowlab_core import artsgdb, gamedata
+
+    (sgdb,) = [row for row in disclosure.ROWS if "SteamGridDB" in row]
+    assert artsgdb.API_HOST in sgdb and artsgdb.CDN_HOST in sgdb
+    assert f"at most {artsgdb.MAX_REQUESTS} requests" in sgdb
+    assert f"kept for {artsgdb.LIST_TTL.days} days" in sgdb
+    assert artsgdb.SEARCH_TERM in sgdb
+    assert len(gamedata.ART_TABLES) == 4
+    for name in gamedata.ART_TABLES:
+        assert not re.search(rf"\b{name}\b", "\n".join(disclosure.ROWS)), name
 
 
 def test_the_table_row_names_the_downloads_it_used_to_leave_out() -> None:
