@@ -155,11 +155,16 @@ class _Cbor:
         self.max_depth = max_depth
         self.budget = max_items
 
-    def _take(self, n: int) -> bytes:
+    def _span(self, n: int) -> tuple[int, int]:
+        """The next `n` bytes' bounds, taken: refused past the end."""
         end = self.pos + n
         if end > len(self.data):
             raise CborError(self.pos, f"needs {n} bytes, {len(self.data) - self.pos} left")
         start, self.pos = self.pos, end
+        return start, end
+
+    def _take(self, n: int) -> bytes:
+        start, end = self._span(n)
         if self.view is not None:
             return bytes(self.view[start:end])
         out = self.data[start:end]
@@ -207,9 +212,12 @@ class _Cbor:
         if major == 2:
             return self._take(n)
         if major == 3:
-            raw = self._take(n)
             try:
-                return raw.decode("utf-8")
+                if self.view is not None:
+                    # Decoded straight from the view: no bytes copy first.
+                    start, end = self._span(n)
+                    return str(self.view[start:end], "utf-8")
+                return self._take(n).decode("utf-8")
             except UnicodeDecodeError:
                 raise CborError(at, "a text string that is not UTF-8") from None
         if major == 4:

@@ -52,7 +52,11 @@ copied whole (ElvUI's trailer is cut off it in place, and the readers copy
 each value out of it), a value's place is a chain of its keys' segments
 whose text is built only for a listed row, a listed value's text is at
 most `MAX_VALUE_CHARS` (bytes read as UTF-8 a chunk at a time), and
-`compare` holds a SHA-256 of each text value, never its text.
+`compare` holds a SHA-256 of each text value, never its text. Measured
+peaks (constructed tests, `tracemalloc`): a byte string about 2.3 times
+its size (the inflated data and the value); a CBOR text string about
+2.3 times for ASCII and about 4 times for 3-byte UTF-8, which is
+CPython's own decoder's cost of building the `str`.
 
 `save` writes the string, as given with its whitespace taken out, to
 `<user data>/shares/<date>-<kind>-<hash>.txt`, a folder it refuses, before

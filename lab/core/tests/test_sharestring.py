@@ -550,6 +550,28 @@ def test_a_big_text_value_is_read_a_chunk_at_a_time_constructed() -> None:
     assert row.value == "é" * sharestring.MAX_VALUE_CHARS
 
 
+@pytest.mark.parametrize(
+    ("unit", "bound"),
+    [
+        # ASCII: the inflated data and the str, one byte a character.
+        ("a", 2.6),
+        # 3-byte UTF-8: CPython's own decoder builds a 2-byte-a-character str
+        # and over-allocates while it does; nothing of wowlab's adds to it.
+        ("€", 4.4),
+    ],
+)
+def test_a_big_cbor_text_string_is_decoded_from_the_view_constructed(
+    unit: str, bound: float
+) -> None:
+    body = unit.encode() * (BIG // len(unit.encode()))
+    text = "!GSE3!" + b64(deflate(b"\x7a" + len(body).to_bytes(4, "big") + body))
+    held: list[object] = []
+    peak = _peak(lambda: held.append(sharestring.read(text)))
+    assert peak < bound * len(body), peak / len(body)
+    (row,) = held[0].rows  # type: ignore[attr-defined]
+    assert (row.type, row.length, row.cut) == ("text", BIG // len(unit.encode()), True)
+
+
 def _deep_wide(depth: int, count: int) -> str:
     """`count` values under `depth` seven-letter keys: paths near the cap,
     in a paste of a few hundred bytes."""
