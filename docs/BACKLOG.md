@@ -4005,7 +4005,7 @@ The lab-addon (crew book schema bump, with migration) records the region once pe
 
 ---
 
-## [ ] M21-10 — Links out wave review
+## [x] M21-10 — Links out wave review
 **Size:** S · **Depends on:** M21-01 to M21-09, M21-11, M21-12, M21-O1, M21-O2
 
 `docs/handoffs/M21-review.md`: what shipped, each link with its recorded example, the per-site assessment of the owner's bookmarks (Build / Reference / Later / No, from the conductor's review of 2026-11-23), and what stayed [verify]. The next release's runbook gains `uv run python scripts/gen_network_block.py --write --readme` (M21-01: the README's network block follows the release, not `main`). The owner's crew-book cold-start check (from M21-09: take a wowlab snapshot first, then two client restarts and an account-wide `/reload` with the book on) is listed for the owner.
@@ -4156,7 +4156,7 @@ For every slot, the panel shows:
 
 ---
 
-## [ ] M22-07 — The UI reaches every command
+## [x] M22-07 — The UI reaches every command
 **Size:** M
 
 Make two lists:
@@ -4396,7 +4396,7 @@ wago.tools began sending `Content-Disposition: attachment; filename=<Table>.<bui
 
 ---
 
-## [ ] M22-27 — Four small text and hint fixes from the v0.4.0 record and the M22 reviews
+## [x] M22-27 — Four small text and hint fixes from the v0.4.0 record and the M22 reviews
 **Size:** S · **Sources:** `docs/handoffs/v0.4.0-release.md` follow-ups; M22-26's domain review (finding 6); the v0.4.0 wiki pass
 
 1. **`snap restore --paths` hint.** On a file whose Edit cell is `gate (CurseForge sync may restore)`, the hint carries the same caveat the `edit:` line does. Add `Verdict.sync_may_restore: bool` beside `server_may_replace`, set from the Edit cell (an additive `--json` field), and append the clause to the hint as the server one is.
@@ -4408,14 +4408,32 @@ wago.tools began sending `Content-Disposition: attachment; filename=<Table>.<bui
 
 ---
 
+## [ ] M22-28 — The twink planner's link goes through the one link builder
+**Size:** S · **Sources:** the M21-10 wave review (`docs/handoffs/M21-review.md`, finding 1)
+
+"Plan on ForeverTwinking" on the twink panel (M22-06) is built in `twink.py` from `twink.toml`, outside `links.py`: no recorded example and no `links._checked` pass, and a player's own `twink.toml` can change its path. Move its template into `link_sites.toml` with an `[[example]]` (an address the owner already gave, M21-O1, or one marked [verify]) and build it through `links.build`, so every outside link has one builder. The page's existing checks stay.
+
+**Acceptance:** the template has an example the tests rebuild; `twink.py` no longer formats the address; hostile class and race words get no link. Reviewed by `code-reviewer`. User-facing: no (same link).
+
+---
+
+## [ ] M22-29 — Keystone.guru beside a lookup result, or the clause dropped
+**Size:** S · **Sources:** the M21-10 wave review (finding 2); M21-03's amendment
+
+`links.keystone_dungeon` and its template (four examples) exist, but nothing calls them; M21-03's amendment put the link "beside a Questie dungeon or NPC lookup result (M22-08)". Show it beside a dungeon or NPC result in `wowlab lookup` and the Look up tab, through the existing link sinks; or, if no lookup result carries what the link needs, say so in an amendment to M21-03 and delete the unused builder and template.
+
+**Acceptance:** either a lookup result carries the link (tests on a recorded lookup fixture) or the dead code is gone with the amendment. Reviewed by `code-reviewer`. User-facing: yes if built (the lookup row).
+
+---
+
 ## [ ] M22-14 — Wave review
-**Size:** S · **Depends on:** M22-01 to M22-12, M22-15 to M22-27, M22-H1, M22-O1 (Coach is carried to a later wave, owner 2026-11-29)
+**Size:** S · **Depends on:** M22-01 to M22-12, M22-15 to M22-29, M22-H1, M22-O1 (Coach is carried to a later wave, owner 2026-11-29)
 
 `docs/handoffs/M22-review.md`; dispatch stops until the owner's next pick.
 
 ---
 
-## [ ] M22-15 — Combat log on in battlegrounds; killing blows there count toward Nemesis
+## [x] M22-15 — Combat log on in battlegrounds; killing blows there count toward Nemesis
 **Size:** M · **Depends on:** M21-11 (addon files), M21-02 (worldpvp), M22-03 (the record) · **Sources:** ADR-0026 note of 2026-11-23; `docs/LAB_PLAN.md` §21 (scan-log)
 
 The lab-addon's combat-log rule (M20-19) also turns logging on in a battleground or arena instance and off on leaving it; dungeons and raids stay off; one quiet chat line per switch, as now. `crew scan-log` reads battleground and arena segments as well (today it skips them): within a match segment it records your killing blows (`PARTY_KILL` by you or your pet) and your deaths (`UNIT_DIED` of your GUID, credited to the hostile player who last damaged you within 30 s, as the open-world rule), joined to the match the scoreboard recorded where one matches by map and time, kept as battleground fights beside world encounters. M22-03's **Nemesis** counts these personal kills and deaths; **Rival team** stays team results only.
