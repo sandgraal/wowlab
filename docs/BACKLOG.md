@@ -3906,6 +3906,8 @@ Link kinds, this ticket: **profile** (Blizzard armory character and guild; wofwf
 
 **Acceptance:** example-URL tests for every template; hostile names (a quote, `<`, `#`, `?`, `/`, `..`, 300 characters, an RTL mark; labelled constructed) give a safe URL or no link; `page.js` tests: an origin outside the list, `http:`, userinfo and a non-round-tripping URL each render as plain text; the CSP header byte-identical. Reviewed by `code-reviewer`, `security-reviewer` and `domain-reviewer`. User-facing: none until M21-04 and M21-05.
 
+*Amended 2026-11-30 (conductor, from M22-29):* the Keystone.guru clause is dropped. No lookup result says whether a zone is a dungeon (QuestieDB's -1,-1 marks any instance, raids included, and lookup reads no instance type), so the link had nothing to stand beside; M22-29 deleted the unused builder, template, examples and the `keystone.guru` origin.
+
 ---
 
 ## [x] M21-04 — Character tab: profiles, guild and gear links

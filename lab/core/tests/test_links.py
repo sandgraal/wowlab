@@ -29,7 +29,7 @@ def _rebuild(example: links.Example) -> str:
         return pasted.url
     assert example.link is not None
     version = given.pop("version")
-    # The template's name fields (`first`, `second`, `guild`, `dungeon`, and
+    # The template's name fields (`first`, `second`, `guild`, and
     # the twink planner's `class_word` and `race_word`, M22-28).
     fields = SITES.links[example.link].fields
     names = {k: given.pop(k) for k in list(given) if k in fields}
@@ -152,12 +152,8 @@ def test_a_hostile_name_gives_no_link_constructed(build: str, name: str) -> None
 
 
 @pytest.mark.parametrize("name", _HOSTILE, ids=lambda n: f"constructed: {n[:24]!r}")
-@pytest.mark.parametrize("build", ["armory_guild", "keystone_dungeon"])
-def test_a_hostile_guild_or_dungeon_gives_a_safe_address_or_none_constructed(
-    build: str, name: str
-) -> None:
-    key = "guild" if build == "armory_guild" else "dungeon"
-    made = links.build(build, version=FOREVER, region="us", names={key: name})
+def test_a_hostile_guild_gives_a_safe_address_or_none_constructed(name: str) -> None:
+    made = links.build("armory_guild", version=FOREVER, region="us", names={"guild": name})
     if isinstance(made, links.Link):
         # Only a name the rule allows reaches an address: letters, and the
         # spaces, apostrophes or hyphens it rewrites.
@@ -252,7 +248,7 @@ def _shipped() -> str:
     [
         ('origin = "https://www.wowhead.com"', 'origin = "http://www.wowhead.com"'),
         ('origin = "https://www.wowhead.com"', 'origin = "https://www.wowhead.com/x"'),
-        ('origin = "https://keystone.guru"', 'origin = "https://u@keystone.guru"'),
+        ('origin = "https://forever.raider.io"', 'origin = "https://u@forever.raider.io"'),
         (
             'rooms = { forever = "/forever/item={id}" }',
             'rooms = { forever = "/forever/item=<{id}>" }',
@@ -264,11 +260,11 @@ def _shipped() -> str:
             'site = "nope"\nlabel = "W"\nkind = "item"',
         ),
         (
-            'spaces = "-"\napostrophes = ""\nhyphens = "-"',
-            'spaces = "#"\napostrophes = ""\nhyphens = "-"',
+            'spaces = "-"\napostrophes = ""\nhyphens = "refuse"',
+            'spaces = "#"\napostrophes = ""\nhyphens = "refuse"',
         ),
         ("path = '/builds/[A-Za-z0-9]{4,32}'", "path = '/builds/[A-Za-z0-9'"),
-        ('link = "keystone_dungeon"', 'link = "nowhere"'),
+        ('link = "wowhead_spell"', 'link = "nowhere"'),
     ],
     ids=lambda v: f"constructed: {v[:40]!r}",
 )
@@ -296,39 +292,6 @@ def test_build_never_raises_with_an_unusable_file(monkeypatch: pytest.MonkeyPatc
     assert isinstance(made, links.NoLink) and "cannot be used" in made.why
 
 
-@pytest.mark.parametrize(
-    ("name", "parts"),
-    [("Scarlet Monastery", 4), ("scarlet monastery", 4), ("Blackrock Spire", 2), ("Dire Maul", 3)],
-)
-def test_a_dungeon_in_parts_gets_no_single_link(name: str, parts: int) -> None:
-    why = _why(links.keystone_dungeon(name, version=FOREVER))
-    assert f"has {parts} maps there" in why and "no single link" in why
-
-
-def test_a_dungeons_part_follows_the_rule() -> None:
-    made = links.keystone_dungeon("Lower Blackrock Spire", version=FOREVER)
-    assert isinstance(made, links.Link)
-    assert made.url == "https://keystone.guru/explore/forever/lower-blackrock-spire"
-
-
 def test_the_ruleset_reason_uses_the_games_words() -> None:
     why = _why(links.raiderio("Tay", "Soulrend", "us", None, version=FOREVER))
     assert "Normal, PvP, Roleplay or Roleplay PvP" in why
-
-
-@pytest.mark.parametrize(
-    "names",
-    [
-        '"Dire Maul" = ["Dire-Maul"]',
-        '"Dire Maul" = []',
-        '"Dire Maul" = ["a--b"]',
-        '"Dire Maul" = ["dire-maul-east"]\n"dire maul" = ["dire-maul-west"]',
-    ],
-    ids=lambda v: f"constructed: {v[:30]!r}",
-)
-def test_a_damaged_name_table_is_refused_constructed(names: str) -> None:
-    text = _shipped()
-    old = '"Dire Maul" = ["dire-maul-east", "dire-maul-west", "dire-maul-north"]'
-    assert old in text
-    with pytest.raises(links.LinkSitesError):
-        links.parse_link_sites(text.replace(old, names, 1))
