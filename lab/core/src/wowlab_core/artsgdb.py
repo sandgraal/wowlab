@@ -113,6 +113,7 @@ __all__ = [
     "SgdbFiller",
     "SgdbGameSource",
     "SgdbKeyError",
+    "SgdbKeyExposedError",
     "SgdbReplyError",
     "cache_dir",
     "check_image_url",
@@ -208,6 +209,11 @@ class SgdbKeyError(SgdbError):
     """The key could not be kept, read or used."""
 
 
+class SgdbKeyExposedError(SgdbKeyError):
+    """The key's file can be read by other users of this computer (POSIX),
+    so it is not used. `doctor` tells this apart from a damaged file."""
+
+
 class SgdbReplyError(SgdbError):
     """An answer that is not what the API v2 sends."""
 
@@ -300,7 +306,7 @@ def _read_private(path: Path, *, owner_only: bool) -> bytes | None:
         if st.st_size > _MAX_FILE_BYTES:
             raise SgdbError(f"{path} is larger than wowlab reads; it was not read")
         if owner_only and os.name == "posix" and st.st_mode & 0o077:
-            raise SgdbKeyError(
+            raise SgdbKeyExposedError(
                 f"{path} can be read by other users of this computer, so wowlab does not use "
                 "it; run `wowlab art key set` again to keep the key readable by you only"
             )
