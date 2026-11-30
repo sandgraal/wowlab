@@ -130,6 +130,8 @@ REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, str]] = {
     ("share", "show"): {"file": "from the UI a share string is pasted, not read from a file"},
     ("share", "diff"): {"file": "from the UI a share string is pasted, not read from a file"},
     ("share", "save"): {"file": "from the UI a share string is pasted, not read from a file"},
+    # M23-08 (security review): dropping every pin has no confirm step.
+    ("art", "clear"): {"pins": "dropping every pin is offered on the command line only"},
 }
 """Parameters the UI refuses on a leaf that otherwise runs."""
 
@@ -897,6 +899,48 @@ def test_char_model_without_out_runs_to_its_default_place(real: _Served) -> None
     assert not any(a == "-" or a.startswith("--out") for a in argv), argv
     item = real.commands()[("char", "model")]
     assert item["excluded"] is None and item["confirm"] is None
+
+
+ART_LEAVES = {
+    ("art", "show"): {"all_characters": True},
+    ("art", "fill"): {"character": "Sangraal-Sett", "slot": "hero"},
+    ("art", "choices"): {"faction": "horde", "slot": "hero"},
+    ("art", "pin"): {"image": "a" * 64, "slot": "hero", "faction": "horde"},
+    ("art", "unpin"): {"faction": "horde"},
+    ("art", "level"): {"level": "install"},
+    ("art", "list"): {},
+    ("art", "clear"): {},
+}
+
+
+def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
+    """M23-08: every `art` leaf is in the UI, declares `--json`, is neither
+    excluded nor in the confirm step (each changes only wowlab's art
+    folder), refuses no parameter but `art clear --pins` (security review:
+    dropping every pin is the command line's), and runs with the
+    parameters a form sends. M23-06 adds `art key set` and `art key
+    remove`, refused."""
+    leaves = {path: cmd for path, cmd in _leaves(_real_tree()) if path[0] == "art"}
+    assert set(leaves) == set(ART_LEAVES)
+    listed = real.commands()
+    for path, params in ART_LEAVES.items():
+        assert _declares_json(leaves[path]), path
+        assert not _declares_yes(leaves[path]), path
+        item = listed[path]
+        assert item["excluded"] is None and item["confirm"] is None, path
+        refused = {p["name"]: p["refused"] for p in item["params"] if p["refused"] is not None}
+        assert refused == dict(REFUSED_PARAMS.get(path, {})), path
+        status, payload = real.run(path, params)
+        assert status == 200, (path, payload)
+        argv = json.loads(payload["stdout"])
+        assert argv[: len(path)] == list(path) and _JSON_OPT in argv, argv
+    assert REFUSED_PARAMS[("art", "clear")] == {
+        "pins": "dropping every pin is offered on the command line only"
+    }
+    assert real.run(("art", "clear"), {"pins": True}) == (403, {"error": "excluded"})
+    # A form may send the flag off: only a true value is refused.
+    status, payload = real.run(("art", "clear"), {"pins": False})
+    assert status == 200 and "--pins" not in json.loads(payload["stdout"])
 
 
 def test_log_tail_without_follow_still_runs(real: _Served) -> None:

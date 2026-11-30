@@ -328,6 +328,7 @@ _LOOKS = "the saved-looks tools have no panel yet; Advanced > Looks shows the lo
 _PROFILES = "profiles have no panel yet; a change goes through the form's plan and Confirm"
 _STORE = "Backups shows each game version's newest backup; the store's own listing and checks have no panel"
 _WRITE = "a change to the game folder with no panel yet; the form shows its plan before Confirm"
+_ART = "the page does not show art yet; the art store and its pins are reached from the form"
 
 FORM_ONLY: Mapping[str, str] = {
     "doctor": "a whole-setup report with no panel of its own; its first-run question is the form's plan and Confirm",
@@ -364,6 +365,14 @@ FORM_ONLY: Mapping[str, str] = {
     "casc stat": _GAME_TABLES,
     "casc cat": _GAME_TABLES,
     "blizzard status": "the Blizzard profile panels say whether a client is kept, and how to add one, from blizzard show",
+    "art show": _ART,
+    "art fill": _ART,
+    "art choices": _ART,
+    "art pin": _ART,
+    "art unpin": _ART,
+    "art level": _ART,
+    "art list": _ART,
+    "art clear": _ART,
 }
 """Commands the UI offers in the Commands form only, each with why it has no
 control of its own. A command with a control is not listed here."""

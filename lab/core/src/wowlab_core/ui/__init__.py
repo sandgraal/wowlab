@@ -367,6 +367,9 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
     ("share", "save"): {
         "file": (False, "from the UI a share string is pasted, not read from a file")
     },
+    # M23-08 (security review): `art clear --pins` drops every pin at once,
+    # with no plan and no confirm step.
+    ("art", "clear"): {"pins": (True, "dropping every pin is offered on the command line only")},
 }
 # Flags the server gives a leaf on every run, as it gives `--json`, and never
 # the page, by leaf path (M16-42). `sv dump` reads any file it is named, so

@@ -102,6 +102,14 @@ it), *refused* (with the reason), or *not offered*.
 | `blizzard logout` | `--json` | Command line only: removing the API client is offered on the command line only |
 | `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
 | `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
+| `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
+| `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
+| `art choices` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
+| `art pin` | `IMAGE`, `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
+| `art unpin` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
+| `art level` | `LEVEL`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
+| `art list` | `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
+| `art clear` | `--pins` (refused: dropping every pin is offered on the command line only), `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
 | `share show` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--rows`, `--json` (always given), `--notes` | Addons > Share strings: What is this? |
 | `share diff` | `STRINGS`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--config`, `--rows`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Share strings: Compare with another string; Addons > Share strings: Compare with my game settings |
 | `share save` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--json` (always given), `--notes` | Addons > Share strings: Keep a copy |
@@ -161,4 +169,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (81) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (89) |

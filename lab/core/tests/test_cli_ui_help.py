@@ -30,11 +30,12 @@ def test_every_command_the_page_refuses_is_named() -> None:
     sentence = (
         "ui itself, log tail --follow, looks page --out, casc cat --out, char model --out, "
         "char sim-export --out, crew scan-log PATH, share show --file, share diff --file, "
-        "share save --file, snap export, snap rm, blizzard login and blizzard logout are not "
-        "offered, so casc cat and char model write only to their default places, char "
-        "sim-export writes no file, crew scan-log reads every combat log in the Logs folder it "
-        "has not read before, a share string is pasted rather than read from a file and a "
-        "Blizzard API client is added and removed in a terminal."
+        "share save --file, snap export, snap rm, blizzard login, blizzard logout and art "
+        "clear --pins are not offered, so casc cat and char model write only to their default "
+        "places, char sim-export writes no file, crew scan-log reads every combat log in the "
+        "Logs folder it has not read before, a share string is pasted rather than read from a "
+        "file, a Blizzard API client is added and removed in a terminal, and every art pin is "
+        "dropped at once only in a terminal."
     )
     assert sentence in text
     # Each leaf the server refuses whole is in the sentence.

@@ -164,6 +164,11 @@ EXCLUDED: dict[str, str] = {
     "blizzard fetch": "asks Blizzard's API and writes wowlab's data folder",
     # M22-19: show and diff run (on constructed strings); save keeps a copy.
     "share save": "writes a copy into wowlab's user data directory",
+    # M23-08: show, choices, list and level (no argument) run.
+    "art fill": "fills wowlab's art folder (and, once built, asks SteamGridDB)",
+    "art pin": "writes wowlab's art folder",
+    "art unpin": "writes wowlab's art folder",
+    "art clear": "removes from wowlab's art folder",
 }
 
 
@@ -720,6 +725,9 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
     sweep.cli("install", "show", "--json")
     # M22-11: reads wowlab's data folder only; asks Blizzard nothing.
     sweep.cli("blizzard", "status", "--json")
+    # M23-08: wowlab's art folder, read only (no argument to `level`).
+    sweep.cli("art", "list", "--json")
+    sweep.cli("art", "level", "--json")
     # M22-19: a pasted share string is read as data; nothing of the install.
     sweep.cli("share", "show", "--json", "--", _SHARE_PROFILE)
     sweep.cli("share", "diff", "--json", "--", _SHARE_PROFILE, _SHARE_PROFILE)
@@ -845,6 +853,10 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         sweep.cli("live", "recap", *ch, "--json")
         # M22-11: what earlier fetches saved for this name; asks Blizzard nothing.
         sweep.cli("blizzard", "show", *fl, "--json", "--", str(row["label"]))
+        # M23-08: the art resolver reads wowlab's art folder and the cache only.
+        sweep.cli("art", "show", *ch, "--json")
+        sweep.cli("art", "show", "--all", *fl, "--json")
+        sweep.cli("art", "choices", *ch, "--json")
         # M22-06: `char twink` downloads its game tables on a first run, so it
         # runs only when every one is already cached for this version.
         if _cached(twink.TABLES, f.version):
