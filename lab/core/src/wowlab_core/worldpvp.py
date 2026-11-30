@@ -24,11 +24,14 @@ your pet or guardian, and a hostile player or that player's pet or
 guardian. One swing is one line: the beta wrote a swing twice, as
 `SWING_DAMAGE` and as `SWING_DAMAGE_LANDED` (the same attacker, target and
 amount; the advanced block describes the attacker on one and the unit hit
-on the other), while the launch client writes a creature's swing on a
-player as `SWING_DAMAGE_LANDED` alone (docs/LAB_FORMATS.md §8,
-2026-11-24). How it writes a player's swing on another player is not yet
-confirmed (no committed slice holds one), so a `SWING_DAMAGE_LANDED` is
-counted as the target's damage taken, and the second line of a pair (the
+on the other). A launch-client slice of build 71037 wrote a creature's
+swing on another player as `SWING_DAMAGE_LANDED` alone (docs/LAB_FORMATS.md
+§8, 2026-11-24); the build-71139 slices write a player's swing on another
+player, a pet's on a player and a creature's on the logging player as the
+pair again, and a fully absorbed swing as `SWING_DAMAGE_LANDED` alone
+(§8, 2026-11-30; why the 71037 slice differed is not yet confirmed). So a
+`SWING_DAMAGE_LANDED` is counted as the target's damage taken, and the
+second line of a pair (the
 same attacker, target and amount, in either order, at most
 `SWING_REPEAT_SECONDS` apart) is not counted again; its killing-hit field
 is still read:

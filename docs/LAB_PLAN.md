@@ -7934,7 +7934,11 @@ as the open world, as before. **The swing.** `SWING_DAMAGE_LANDED` is in
 `worldpvp.DAMAGE_EVENTS`; a `SWING_DAMAGE` and a `SWING_DAMAGE_LANDED` of
 the same attacker, target and amount at most 1 s apart, in either order,
 are one hit (LAB_FORMATS §8, 2026-11-29); a player's swing on a player is
-**[verify]**. **Store:** schema 9, after the `.before-schema-8` copy:
+**[verify]**. *Answered 2026-11-30 (LAB_FORMATS §8, that date): written
+as a pair, `SWING_DAMAGE` then `SWING_DAMAGE_LANDED` 0 to 3 ms apart, and
+alone as `SWING_DAMAGE_LANDED` with amount 0 after a `SWING_MISSED ...
+ABSORB`; each counts once
+(`macos-71139/.../WoWCombatLog-080227_122158.txt`)*. **Store:** schema 9, after the `.before-schema-8` copy:
 `bg_kills` (the log's `world_logs` row, the line's offset and time, your
 character, when, `kill` or `death`, the player, zone, instance id, arena),
 at most 100,000; a player only it names gets a players row and is never
@@ -7964,6 +7968,24 @@ where it counts and its log file, byte offset and line time, and its
 `Fight` gains `log_lines`. Not yet confirmed: every battleground line (no
 committed log enters one; `test_worldpvp_battleground_slice.py` waits for
 M22-O1).
+*Amended 2026-11-30 (M22-15 follow-up, M22-O1's captures; LAB_FORMATS §8,
+that date).* The open-world items are resolved on a real slice
+(`macos-71139/.../WoWCombatLog-080227_122158.txt`): a hostile player's
+melee on you is written as a pair, not one-sided, and the read counts it
+once; a fully absorbed swing is a `SWING_DAMAGE_LANDED` alone and counts
+once; their spell damage on you and your pet, and your damage-over-time
+spells on them, count toward the encounter; your death is credited to
+them by the killing hit (overkill above 0 on both swing lines, and the
+`LANDED` block's health 0); your own wand, spell and periodic damage is
+written. A battleground's entry is seen
+(`macos-71139/.../WoWCombatLog-060727_055330.txt`): with the log off for the
+match, logging back on writes `ZONE_CHANGE,489,"Warsong Gulch",0` with the
+time of entering, after the header, then `ZONE_CHANGE,0` with the same
+name. Still not confirmed: `PARTY_KILL` and `UNIT_DIED` inside a match
+(that slice has no line of the match), so the battleground grader stays
+strict-xfail; a hostile player's `RANGE_DAMAGE` on you (no captured log
+has one; a duel slice, `WoWCombatLog-081527_132845.txt`, shows how one
+player's ranged damage on another is written).
 
 *Fix round 1 (2026-11-29, M22-15 code and domain review; supersedes the
 note above where they differ).* **Who killed you.** A hit on you is the

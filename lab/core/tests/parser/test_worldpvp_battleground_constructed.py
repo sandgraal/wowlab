@@ -1,10 +1,12 @@
 """`worldpvp` in battlegrounds and arenas, and the one-sided swing (M22-15).
 CONSTRUCTED INPUT, every line: built by `_world_lines` from the real beta
 log's own lines (an NPC or the owner swapped for an invented player), the
-battleground's zone line and the arena lines invented. No committed log
-enters a battleground or holds a player's swing on another player, so what
-the client writes there is not yet confirmed; these pin the rule the module
-states. The real-slice grader is `test_worldpvp_battleground_slice.py`.
+battleground's zone line and the arena lines invented. Since 2026-11-30 the
+committed build-71139 slices hold a battleground's zone line (entered with
+the log off, no line of the match) and players' swings on players (written
+as pairs; `test_worldpvp_real_pvp_slices.py`), but no `PARTY_KILL` or
+`UNIT_DIED` inside a match and no arena line, so those are not yet
+confirmed; these pin the rule the module states. The real-slice grader is `test_worldpvp_battleground_slice.py`.
 """
 
 from __future__ import annotations
