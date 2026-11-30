@@ -75,7 +75,6 @@ import threading
 import time
 import unicodedata
 import urllib.parse
-import urllib.request
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -886,8 +885,8 @@ class SgdbClient:
     """Asks SteamGridDB, within one `Budget`, and keeps what it lists in
     an `SgdbCache`. `key` may be None: then only the kept searches and
     lists are read, and a request that would need the API raises
-    `SgdbKeyError` without asking. `opener` is for tests (urllib's
-    opener interface); by default `httpsget` makes one per request."""
+    `SgdbKeyError` without asking. It takes no opener of its own:
+    `httpsget` makes one per request that refuses every redirect (M22-32)."""
 
     def __init__(
         self,
@@ -895,13 +894,11 @@ class SgdbClient:
         *,
         cache: SgdbCache | None = None,
         budget: Budget | None = None,
-        opener: urllib.request.OpenerDirector | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._key = key
         self.cache = cache if cache is not None else SgdbCache()
         self.budget = budget if budget is not None else Budget(shared=self.cache.root / _LOCK_FILE)
-        self._opener = opener
         self._now = now
 
     def now(self) -> datetime:
@@ -919,7 +916,6 @@ class SgdbClient:
                 private=self._key.header(),
                 timeout=REQUEST_TIMEOUT_S,
                 deadline_s=API_DEADLINE_S,
-                opener=self._opener,
                 follow_redirects=False,
             )
         if reply.status != 200:
@@ -973,7 +969,6 @@ class SgdbClient:
                 headers={"User-Agent": USER_AGENT},
                 timeout=REQUEST_TIMEOUT_S,
                 deadline_s=DOWNLOAD_DEADLINE_S,
-                opener=self._opener,
                 follow_redirects=False,
             )
         if reply.status != 200:

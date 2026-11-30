@@ -928,6 +928,14 @@ def test_a_redirect_from_the_cdn_is_refused_and_is_one_request(
     assert budget.used == 1 == len(server.seen)
 
 
+def test_the_client_takes_no_opener_of_its_own() -> None:
+    """M22-32 security review: an opener of its own would bring its own
+    redirect rule; the client has none to take, so every request goes
+    through the opener `httpsget` makes, which follows no redirect."""
+    with pytest.raises(TypeError):
+        artsgdb.SgdbClient(artsgdb.ApiKey(KEY), opener=object())  # type: ignore[call-arg]
+
+
 def test_a_fill_whose_answers_redirect_spends_one_slot_per_request(
     serve: Callable[[dict[str, Answer]], Server],
 ) -> None:

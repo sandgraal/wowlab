@@ -349,6 +349,31 @@ def test_with_follow_redirects_off_a_3xx_urllib_does_not_follow_is_its_status(
     assert len(server.seen) == 1
 
 
+def test_a_callers_opener_with_follow_redirects_off_is_refused_before_sending() -> None:
+    """M22-32 security review: a caller's opener keeps its own redirect
+    rule, so `fetch` refuses the pair rather than let it override
+    `follow_redirects=False`; nothing is opened."""
+
+    class Opens:
+        def __init__(self) -> None:
+            self.asked: list[object] = []
+
+        def open(self, req: object, timeout: float = 0) -> object:
+            self.asked.append(req)
+            raise AssertionError("the opener was used")
+
+    opens = Opens()
+    with pytest.raises(ValueError, match="follow_redirects=False"):
+        httpsget.fetch(
+            f"https://{CDN}/a",
+            hosts=HOSTS,
+            max_bytes=10,
+            opener=cast(Any, opens),
+            follow_redirects=False,
+        )
+    assert opens.asked == []
+
+
 def test_the_no_redirect_handler_refuses_even_the_same_path() -> None:
     handler = httpsget.NoRedirect(drop=("authorization",))
     req = urllib.request.Request(f"https://{API}/a")

@@ -329,13 +329,19 @@ def fetch(
     the call began, `HttpsUnavailableError`. With `follow_redirects`
     False every redirect is refused (`NoRedirect`), a same-host one
     included, so the call is exactly one request. `opener` is for a caller
-    that builds its own (with its own redirect rule, which then decides;
-    `follow_redirects` shapes only the opener made here); by default one is
-    made for this call."""
+    that builds its own (with its own redirect rule); by default one is
+    made for this call. An `opener` with `follow_redirects` False is a
+    `ValueError`: the opener's own rule would decide, so the promise that
+    no redirect is followed could not be kept."""
     if max_bytes < 0:
         raise ValueError("max_bytes is a count of bytes, zero or more")
     if deadline_s is not None and not deadline_s > 0:
         raise ValueError("deadline_s is a number of seconds, more than zero")
+    if opener is not None and not follow_redirects:
+        raise ValueError(
+            "follow_redirects=False needs the opener fetch makes; a caller's opener "
+            "keeps its own redirect rule"
+        )
     ends = None if deadline_s is None else _monotonic() + deadline_s
     host = check_url(url, hosts)
     plain = dict(headers or {})
