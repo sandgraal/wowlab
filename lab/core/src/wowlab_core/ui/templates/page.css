@@ -706,7 +706,7 @@ span.gear-name { cursor: auto; }
 .lookup-hit { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); }
 .lookup-hit h3 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 18px; overflow-wrap: anywhere; unicode-bidi: isolate; }
 .crew-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0; }
-.crew-action { display: inline-flex; align-items: center; gap: var(--space-2); }
+.crew-action { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .crew-action label { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 14px; font-weight: 500; color: var(--muted); }
 .crew-action select, .crew-action input {
   min-height: 44px; padding: 0 var(--space-2); font: inherit; color: var(--text);
@@ -1019,6 +1019,7 @@ span.gear-name { cursor: auto; }
   .char-panel, .parchment, #detail { padding: var(--space-3); }
   .status-cards { grid-template-columns: minmax(0, 1fr); }
   .status-card, .card-body { padding: var(--space-4); }
+  [data-faction] main > section { padding: var(--space-2); }
 }
 /* Forced colours (Windows High Contrast) drop backgrounds and box shadows,
    so a selection draws a system-colour outline instead. */

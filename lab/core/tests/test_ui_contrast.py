@@ -1136,6 +1136,28 @@ async function main() {
       out.push(await measure(page, scheme + " looks"));
       await context.close();
     }
+    // M23-10: under a faction each view is a padded pane; the Crew view (a
+    // player's note row when the crew book has one) and the Commands form
+    // still fit.
+    const context = await browser.newContext({ viewport: { width: 320, height: 800 }, colorScheme: "dark" });
+    const page = await context.newPage();
+    await page.goto(urls.dark);
+    await page.waitForSelector("#hub-table table", { timeout: 60000 });
+    await page.evaluate(() => { document.documentElement.dataset.faction = "horde"; });
+    await page.click("#tab-crew");
+    await page.waitForSelector("#crew-table .hub-open", { timeout: 15000 }).catch(() => {});
+    const player = page.locator("#crew-table .hub-open");
+    if (await player.count()) {
+      await player.first().click();
+      await page.waitForFunction(() => !document.querySelector("#crew-player").hidden, null, { timeout: 10000 }).catch(() => {});
+    }
+    out.push(await measure(page, "horde crew"));
+    await page.click("#sec-advanced");
+    await page.click("#tab-commands");
+    await page.waitForSelector("#commands button:enabled", { timeout: 60000 });
+    await page.locator("#commands button:enabled").first().click();
+    out.push(await measure(page, "horde commands"));
+    await context.close();
   } finally {
     await browser.close();
   }
@@ -1182,15 +1204,16 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
         pytest.skip(out["skip"])
     assert "error" not in out, out["error"]
     states = out["states"]
-    # Nine states per scheme since M18-03 (backups, addons and keybinds added).
-    assert len(states) == 18
+    # Nine states per scheme since M18-03 (backups, addons and keybinds
+    # added), and two under a faction since M23-10.
+    assert len(states) == 20
     wide = [s for s in states if s["scrollWidth"] != s["clientWidth"]]
     assert wide == [], wide
     assert all(s["clientWidth"] == 320 for s in states), states
     # The Commands form sits under the list at its full width, not in a
     # 40 px column beside it.
     commands = [s for s in states if s["state"].endswith(" commands")]
-    assert len(commands) == 2 and all(s["detailWidth"] >= 250 for s in commands), commands
+    assert len(commands) == 3 and all(s["detailWidth"] >= 250 for s in commands), commands
 
 
 def test_constructed_a_container_ground_does_not_hang_on_another_rule() -> None:
