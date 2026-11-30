@@ -4587,6 +4587,11 @@ Reviewed by `security-reviewer`. User-facing: no.
 - An `@live` test runs by hand.
 - `art key set` and `art key remove` are added to the UI's refusal list, with the parity test updated.
 
+*Amendment 2026-11-30 (conductor, from the M23-03, M23-04 and M23-05 reviews):*
+- Every download is held to 6 MiB by the fetcher before `imagesniff.sniff` sees it. The art store accepts up to 32 MiB from any caller, so the cap must be enforced here.
+- Each download has a total deadline (`time.monotonic()`) as well as httpsget's per-read timeout, so a server that trickles bytes is cut off.
+- The `@live` test also runs the sniffer on real SteamGridDB images (ADR-0041 (5)).
+
 Reviewed by `security-reviewer`. User-facing: yes (the `art key` commands).
 
 ---
@@ -4617,7 +4622,8 @@ Packaged `art_picks.toml`:
 Commands, each with `--json`:
 - `wowlab art show [--all]` reads the cache only;
 - `art fill --character …`;
-- `art choices`, `art pin`, `art unpin`, `art level`.
+- `art choices`, `art pin`, `art unpin`, `art level`;
+- `art list` (what the store holds, with sizes and sources) and `art clear` (empties the store, keeps pins unless `--pins`). *Amendment 2026-11-30 (conductor, from the M23-05 review):* ADR-0041 says the store can be listed and cleared, and `artstore`'s damage message tells the player to clear it.
 
 **Acceptance:**
 - Resolver order and fall-through, including a stale pick id.
@@ -4638,6 +4644,11 @@ Reviewed by `domain-reviewer`. User-facing: yes (the `art` commands).
 - the route answers without a key, refuses a wrong Host or Origin, and sends `Cross-Origin-Resource-Policy: same-origin`;
 - every other route still needs the key;
 - the CSP and `no-store` are byte-identical to today.
+
+*Amendment 2026-11-30 (conductor, from the M23-04 and M23-05 reviews):*
+- `Content-Type` comes from the index entry's recorded kind, never from the extension or the bytes, and is sent with `X-Content-Type-Options: nosniff`.
+- A store error ("damaged", "is a link", "has another hard link") answers 404 with no store path in the reply.
+- A missing file during a repair also answers 404.
 
 Reviewed by `security-reviewer`. User-facing: no.
 
