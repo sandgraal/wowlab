@@ -153,9 +153,9 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > Character",
-        "Copy for WoWSims",
+        "Copy for WoWSims, Open in WoWSims",
         "char-sim-button",
-        "Copy for WoWSims",
+        ("Copy for WoWSims", "Open in WoWSims"),
         ("char sim-export",),
     ),
     Control(
@@ -266,6 +266,24 @@ CONTROLS: tuple[Control, ...] = (
     Control(
         "Addons", "Where they came from", "sources", "where each addon came from", ("addons list",)
     ),
+    Control(
+        "Addons", "Share strings: What is this?", "share-show", "share strings", ("share show",)
+    ),
+    Control(
+        "Addons",
+        "Share strings: Compare with another string",
+        "share-diff",
+        "share strings",
+        ("share diff",),
+    ),
+    Control(
+        "Addons",
+        "Share strings: Compare with my game settings",
+        "share-config",
+        "share strings",
+        ("share diff",),
+    ),
+    Control("Addons", "Share strings: Keep a copy", "share-save", "share strings", ("share save",)),
     Control("Live", "Latest match, last save", "live-view", "the Live view", ("live recap",)),
     Control("Advanced > Explorer", "The install tree", "tree", "the explorer", ("tree",)),
     Control(

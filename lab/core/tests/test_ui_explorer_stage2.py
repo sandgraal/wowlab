@@ -959,6 +959,14 @@ def test_a_refused_command_is_never_offered_constructed(
         for i in tree["items"]
         if i["kind"] == "file" and i["explained"] and i["path"] != control
     )
+    # M22-07: the refused views outnumbered the capture's explained files
+    # (30 to 29, with `crew sync` in the confirm step and `share`'s refused
+    # `--file`), so explained folders carry the rest, one view per path.
+    files += sorted(
+        i["path"]
+        for i in tree["items"]
+        if i["kind"] != "file" and i["explained"] and i["path"] not in ("", ".")
+    )
     assert len(files) >= len(refused), (len(files), len(refused))
     rels = files[: len(refused)]
     every = [control, *rels]

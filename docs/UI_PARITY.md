@@ -72,7 +72,7 @@ it), *refused* (with the reason), or *not offered*.
 | `char show` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the Character tab's panels draw what this record holds |
 | `char list` | `--account`, `--root`, `--flavor`, `--json` (always given), `--brief`, `--summary`, `--notes` | Header > Game version picker; Characters > All characters > Character table; Characters > Character > Character picker |
 | `char gear` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Gear; Characters > Character > Open my talents: download the talent tables |
-| `char sim-export` | `--character`, `--account`, `--out` (refused: from the UI the export is shown to copy, not written), `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Copy for WoWSims |
+| `char sim-export` | `--character`, `--account`, `--out` (refused: from the UI the export is shown to copy, not written), `--link`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Copy for WoWSims, Open in WoWSims |
 | `char twink` | `--character`, `--account`, `--root`, `--flavor`, `--bracket`, `--weights`, `--top`, `--json` (always given), `--notes` | Characters > Character > Twink |
 | `char binds` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Keys |
 | `char macros` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Macros |
@@ -101,6 +101,9 @@ it), *refused* (with the reason), or *not offered*.
 | `blizzard logout` | `--json` | Command line only: removing the API client is offered on the command line only |
 | `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
 | `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
+| `share show` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--rows`, `--json` (always given), `--notes` | Addons > Share strings: What is this? |
+| `share diff` | `STRINGS`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--config`, `--rows`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Share strings: Compare with another string; Addons > Share strings: Compare with my game settings |
+| `share save` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--json` (always given), `--notes` | Addons > Share strings: Keep a copy |
 
 ## Controls
 
@@ -121,7 +124,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Gear | `char-gear-panel` | `char gear` |
 | Characters > Character | A character kept only in a backup | `char-kept` | `char kept` |
 | Characters > Character | Saved addresses: save, forget | `char-saved-address` | `char link set`, `char link forget` |
-| Characters > Character | Copy for WoWSims | `char-sim-button` | `char sim-export` |
+| Characters > Character | Copy for WoWSims, Open in WoWSims | `char-sim-button` | `char sim-export` |
 | Characters > Character | Open my talents: download the talent tables | `char-talents-fetch` | `db2 fetch`, `char gear` |
 | Characters > Character | Twink | `char-twink-panel` | `char twink` |
 | Characters > Character | History | `char-history-panel` | `char history` |
@@ -146,10 +149,14 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Backups | Undo the last change… (opens its form) | `backup-undo` | `undo` |
 | Addons | Patch day | `patch-day` | `addons check`, `sv list` |
 | Addons | Where they came from | `sources` | `addons list` |
+| Addons | Share strings: What is this? | `share-show` | `share show` |
+| Addons | Share strings: Compare with another string | `share-diff` | `share diff` |
+| Addons | Share strings: Compare with my game settings | `share-config` | `share diff` |
+| Addons | Share strings: Keep a copy | `share-save` | `share save` |
 | Live | Latest match, last save | `live-view` | `live recap` |
 | Advanced > Explorer | The install tree | `tree` | `tree` |
 | Advanced > Explorer | A path's details | `explain-path` | `explain` |
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (77) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (80) |
