@@ -33,6 +33,7 @@ import pytest
 from typer.testing import CliRunner
 
 from wowlab_core import cli, crewbook, layout, profiles, snapshot
+from wowlab_core.cli._cmd_doctor import ProbeRunState
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "parser"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -553,7 +554,10 @@ def test_constructed_doctor_redact_json_carries_no_record_field() -> None:
         # M20-03: the scoreboard probe's block, whose items hold a name built
         # from fixed lists and a number, true or false, or a Lua type name.
         "probe_pvp",
+        # 2026-11-30: each run's state, a closed literal (`ProbeRunState`).
+        "probe_pvp_states",
     }
+    assert cli.CrewBookSummary.model_fields["probe_pvp_states"].annotation == (list[ProbeRunState])
     assert set(cli.CrewProbeItem.model_fields) == {"name", "value"}
 
 
