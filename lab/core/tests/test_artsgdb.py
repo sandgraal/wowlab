@@ -40,7 +40,7 @@ import pytest
 from test_httpsget import Answer, Server, no_network, serve
 from typer.testing import CliRunner
 
-from wowlab_core import art, artsgdb, artstore, cli, httpsget, png
+from wowlab_core import __version__, art, artsgdb, artstore, cli, httpsget, png
 
 __all__ = ["no_network", "serve"]  # fixtures, shared
 
@@ -740,15 +740,45 @@ def test_a_redirect_from_the_api_to_the_cdn_does_not_carry_the_key(
     assert [urllib.parse.urlsplit(u).hostname for u, _ in server.seen] == [artsgdb.API_HOST]
 
 
+@pytest.mark.parametrize(
+    ("status", "said"),
+    [
+        (401, "SteamGridDB did not accept the key"),
+        (403, "SteamGridDB refused the request (403)"),
+    ],
+    ids=["constructed-401", "constructed-403"],
+)
 def test_a_key_the_api_refuses_is_said_and_not_quoted(
-    serve: Callable[[dict[str, Answer]], Server],
+    serve: Callable[[dict[str, Answer]], Server], status: int, said: str
 ) -> None:
+    """401 is the key; 403 is SteamGridDB's front refusing the request
+    (it answers urllib's own User-Agent so, 2026-11-30), not the key."""
     routes = _routes()
-    routes[artsgdb.search_url(artsgdb.SEARCH_TERM)] = (401, {}, b"")
+    routes[artsgdb.search_url(artsgdb.SEARCH_TERM)] = (status, {}, b"")
     serve(routes)
     outcome = _filler().fill("hero", FACTS, [GAME_TOP])
-    assert outcome.state == "failed" and "did not accept the key" in (outcome.detail or "")
+    assert outcome.state == "failed" and said in (outcome.detail or "")
+    if status == 403:
+        assert "key" not in (outcome.detail or "")
     assert KEY not in outcome.model_dump_json()
+
+
+def test_wowlab_names_itself_to_both_hosts(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """Every request, to the API and the CDN, says `wowlab/<version>`, never
+    urllib's `Python-urllib/3.x` (which SteamGridDB's front refuses), and the
+    User-Agent is an ordinary header: it is not the key's."""
+    server = serve(_routes(hero=[_item(5)], icon=[_item(8, "icon")]))
+    filler = _filler()
+    assert filler.fill("hero", FACTS, [GAME_TOP]).state == "filled"
+    assert filler.fill("class_icon", FACTS, [GAME_TOP]).state == "filled"
+    hosts = {urllib.parse.urlsplit(u).hostname for u, _ in server.seen}
+    assert hosts == {artsgdb.API_HOST, artsgdb.CDN_HOST}
+    assert f"wowlab/{__version__}" == artsgdb.USER_AGENT
+    for _, headers in server.seen:
+        assert headers.get("user-agent") == artsgdb.USER_AGENT
+        assert KEY not in headers["user-agent"]
 
 
 # ─── filling ─────────────────────────────────────────────────────────────────

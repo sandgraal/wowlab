@@ -15,7 +15,10 @@ hides it from `repr` and cannot be pickled or copied. Nothing here logs.
 **What is asked, and of whom.** Two hosts, https only, through the shared
 fetcher (`httpsget`): the API at `www.steamgriddb.com`, which alone gets the
 key (a `PrivateHeader` bound to that host, dropped on any redirect), and the
-images at `cdn2.steamgriddb.com`, which never gets it. SteamGridDB learns
+images at `cdn2.steamgriddb.com`, which never gets it. Both get the
+ordinary header `User-Agent: wowlab/<version>` (`USER_AGENT`); SteamGridDB's
+front refuses urllib's own with a 403, which is told apart from a 401 (the
+key not accepted). SteamGridDB learns
 the player's address, the key, a game's name and id; never a character or
 anything read from an install.
 
@@ -75,7 +78,7 @@ from typing import Any, Literal, override
 import platformdirs
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from wowlab_core import art, httpsget, imagesniff
+from wowlab_core import __version__, art, httpsget, imagesniff
 from wowlab_core.artstore import ArtStore, ArtStoreError, Slot
 from wowlab_core.errors import WowlabError
 from wowlab_core.lookstore import LookLocationError, refuse_install
@@ -93,6 +96,7 @@ __all__ = [
     "MIN_INTERVAL_S",
     "SEARCH_TERM",
     "SMALL_SLOTS",
+    "USER_AGENT",
     "ApiKey",
     "AssetList",
     "Budget",
@@ -124,6 +128,9 @@ API_HOST = "www.steamgriddb.com"
 CDN_HOST = "cdn2.steamgriddb.com"
 API_ROOT = f"https://{API_HOST}/api/v2"
 SEARCH_TERM = "World of Warcraft"
+# Sent on every request, to the API and the CDN alike: SteamGridDB's front
+# answers urllib's own `Python-urllib/3.x` with a 403 (seen 2026-11-30).
+USER_AGENT = f"wowlab/{__version__}"
 
 MAX_JSON_BYTES = 1024 * 1024  # ADR-0041 (3)
 MAX_IMAGE_BYTES = 6 * 1024 * 1024  # ADR-0041 (3); the store takes up to 32 MiB
@@ -850,10 +857,12 @@ class Budget:
 
 
 def _status_error(status: int) -> SgdbError:
-    if status in (401, 403):
+    if status == 401:
         return SgdbKeyError(
             "SteamGridDB did not accept the key (wowlab art key set keeps a new one)"
         )
+    if status == 403:
+        return SgdbError("SteamGridDB refused the request (403)")
     if status == 429:
         return SgdbError("SteamGridDB asked wowlab to slow down; try again later")
     return SgdbError(f"SteamGridDB answered with status {status}")
@@ -892,7 +901,7 @@ class SgdbClient:
                 url,
                 hosts={API_HOST},
                 max_bytes=MAX_JSON_BYTES,
-                headers={"Accept": "application/json"},
+                headers={"Accept": "application/json", "User-Agent": USER_AGENT},
                 private=self._key.header(),
                 timeout=REQUEST_TIMEOUT_S,
                 deadline_s=API_DEADLINE_S,
@@ -946,6 +955,7 @@ class SgdbClient:
                 url,
                 hosts={CDN_HOST},
                 max_bytes=MAX_IMAGE_BYTES,
+                headers={"User-Agent": USER_AGENT},
                 timeout=REQUEST_TIMEOUT_S,
                 deadline_s=DOWNLOAD_DEADLINE_S,
                 opener=self._opener,
