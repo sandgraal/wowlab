@@ -300,12 +300,17 @@ it (read from the run logs on 2026-11-24; the pytest steps print skips only,
   failed, 13,571 passed, 1,126 skipped; the two failures were the two
   crew-database tests above, and nothing else.
 
-To resume: put the two triggers back and delete the three `if: false`
-lines (each workflow's header comment says how, and
-`tests/repo/test_desktop_ci_off_prs.py`, `tests/packaging/test_windows_app.py`
-and `tests/scripts/test_release.py` pin the paused state), delete
-`.github/actionlint.yaml`, run `windows.yml` by hand on a branch, and fix the
-failures above before the first Windows release.
+To resume: put `windows.yml`'s nightly trigger back (its header comment
+says how, and `tests/repo/test_desktop_ci_off_prs.py` pins the paused
+state), run it by hand on a branch, and fix the failures above. Resuming
+means the suite only.
+
+*Added 2026-11-30 (owner decision, ADR-0031 and ADR-0038 amendments of
+2026-11-30, M22-31):* the Windows app is withdrawn, with the Mac app. The
+app workflow and the three release jobs named in the "Paused on 2026-11-24"
+paragraph above, and `.github/actionlint.yaml`, which let those jobs past
+actionlint, are deleted, so there is no app to resume; bringing one back
+needs a new ADR-0031 amendment.
 
 *Added 2026-11-30 (M23-02, ADR-0041 (1)):* **where the install keeps faction, race, class and spec art.** Read on the owner's install (`_forever_`, product `wowf`, 1.60.1.71139; client closed, checked with `pgrep`) through `casc` and `blp`, read-only, with that build's tables from wago.tools; the record is `lab/core/tests/fixtures/macos-71139/derived/install-art.json` (`scripts/art_facts.py`) and the draft fallback is `lab/core/src/wowlab_core/art_install.toml`. The owner's install has one flavor. `_classic_beta_` is an empty folder since 2026-11-20 (its modification time; the 2026-11-17 breakage row still found its `.flavor.info`, `Cache`, `Interface` and client apps there), so it is not taken as a flavor and every Classic answer below is from wago.tools' tables alone, not an install. Each candidate of the plan's "Install art" table (`docs/handoffs/M23-art-proposal.md`), settled or dropped:
 - **Class icon — settled: `ChrClasses.IconFileDataID`.** Nine rows, each `Interface\ICONS\ClassIcon_<Class>.blp`, 64 x 64 DXT1, all local. Classic Era 1.15.9.70576, Anniversary 2.5.6.70577 and Mists Classic 5.5.4.71089 name the same nine ids in the same column (5.5.4 adds Death Knight 135771 and Monk 626002), so the sprite sheet (`UI-CharacterCreate-Classes.blp`, local here) is not needed on any of them; local on those installs is unchecked.
