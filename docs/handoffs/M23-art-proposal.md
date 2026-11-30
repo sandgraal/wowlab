@@ -143,12 +143,12 @@ ticket needs a `[TEST]`/`[IMPL]` split, because none touches `luadata.py`,
 | Id | Size | Title | Deps | Extra reviewer |
 |---|---|---|---|---|
 | M23-01 | XS | ADR-0041 and this plan (this PR) | – | – |
-| M23-O1 | Owner | Create a SteamGridDB key, curate `art_picks.toml`, settle the defaults below (ADR-0041 was accepted on 2026-11-30) | 01 | – |
+| M23-O1 | Owner | Create a SteamGridDB key, review the drafted `art_picks.toml`, settle the defaults below (ADR-0041 was accepted on 2026-11-30) | 01 | – |
 | M23-02 | S | Spike: install art sources across flavors | – | domain |
 | M23-03 | S | `httpsget.py`, the fetcher taken out of `bnet.py` | – | security |
 | M23-04 | S | `imagesniff.py` | – | security |
 | M23-05 | S | `artstore.py`: store, `art.json`, cache cap | – | security |
-| M23-06 | M | `artsgdb.py`: SteamGridDB client | 03, 04, 05 | security |
+| M23-06 | M | `artsgdb.py`: SteamGridDB client | 03, 04, 05, 08 | security |
 | M23-07 | M | `artinstall.py`: tables and atlas to CASC to BLP to PNG | 02, 05 | domain |
 | M23-08 | M | `art.py` resolver, the picks schema and the `art` CLI | 05 | domain |
 | M23-09 | S | The `/api/art/<hash>` route | 05 | security |

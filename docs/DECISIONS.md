@@ -748,7 +748,7 @@ The owner wants opponents and their own characters shown as fully as the game an
 
 ## ADR-0041 — Art in `wowlab ui`: the player's own install and SteamGridDB, cached locally
 
-**Status:** Accepted (2026-11-30) — owner decision in session ("Accept and merge", answering the conductor's question whether to accept ADR-0041 and merge PR #743). The conductor made the status edit on the owner's explicit instruction.
+**Status:** Accepted (2026-11-30) — owner decision in session ("Accept and merge", answering the conductor's question whether to accept ADR-0041 and merge PR #743). The text was then revised in review on the same day: the image route needs no session key (decision 4), and the picks are drafted by agents and reviewed by the owner (decision 1). The owner re-accepted the revised text in session ("Accept revised ADR"). The conductor made both status edits on the owner's explicit instruction.
 
 **Context:** On 2026-11-30 the owner asked for `wowlab ui` to become image-led and dynamic, drawing on the World of Warcraft art at SteamGridDB "and any other legal ones": heroes, logos and icons chosen by the character's race and class, and, for an Alliance character, an Alliance background across the whole UI. In the same session the owner chose three things: both sources (the player's install and SteamGridDB), SteamGridDB on whenever the player has set a key, and a wave of its own (M23). The plan is `docs/handoffs/M23-art-proposal.md`.
 
@@ -762,7 +762,7 @@ The forces:
 1. **Sources and order.** For each slot (background, hero, logo, crest, class icon, spec icon), a pure resolver in `wowlab_core.art` orders the candidates from the character's facts (faction, race, class, spec, flavor):
    - the player's pins;
    - the player's install;
-   - `art_picks.toml`, a packaged data file of SteamGridDB asset ids (never image bytes) chosen by the owner and keyed by `faction:`, `race:`, `class:`, `spec:` and `game:`;
+   - `art_picks.toml`, a packaged data file of SteamGridDB asset ids (never image bytes) drafted by agents and reviewed by the owner and keyed by `faction:`, `race:`, `class:`, `spec:` and `game:`;
    - the top-scored SteamGridDB asset for the game;
    - a CSS gradient.
 

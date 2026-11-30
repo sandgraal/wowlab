@@ -4505,6 +4505,7 @@ Move `bnet.py`'s opener (https only, verification on, `_SameHostRedirect`) into 
 - a host outside the allowlist;
 - `Authorization` never sent to a second host;
 - a cross-host redirect refused;
+- a same-host redirect that does not resend `Authorization`;
 - http refused;
 - the size cap.
 
@@ -4551,7 +4552,7 @@ Reviewed by `security-reviewer`. User-facing: no.
 ---
 
 ## [ ] M23-06 — SteamGridDB client
-**Size:** M · **Depends on:** M23-03, M23-04, M23-05 · **Sources:** ADR-0041 (2, 3, 5)
+**Size:** M · **Depends on:** M23-03, M23-04, M23-05, M23-08 (the `art` command group) · **Sources:** ADR-0041 (2, 3, 5)
 
 `wowlab_core/artsgdb.py` covers:
 - **The key:** `art key set` (hidden prompt, terminal only) and `art key remove`, stored in `user_config_path("wowlab")/steamgriddb/`, mode 0600.
@@ -4567,6 +4568,7 @@ Reviewed by `security-reviewer`. User-facing: no.
 - The budget is enforced.
 - The key is never sent to the CDN and never logged.
 - An `@live` test runs by hand.
+- `art key set` and `art key remove` are added to the UI's refusal list, with the parity test updated.
 
 Reviewed by `security-reviewer`. User-facing: yes (the `art key` commands).
 
@@ -4603,7 +4605,7 @@ Commands, each with `--json`:
 **Acceptance:**
 - Resolver order and fall-through, including a stale pick id.
 - Faction derivation.
-- The parity test, with `art key set` and `art key remove` refused in the UI.
+- The parity test covers every `art` leaf this ticket adds (M23-06 adds the `key` leaves and their UI refusal).
 
 Reviewed by `domain-reviewer`. User-facing: yes (the `art` commands).
 
@@ -4616,6 +4618,7 @@ Reviewed by `domain-reviewer`. User-facing: yes (the `art` commands).
 
 **Acceptance:**
 - path-shape, query, link, directory and extension refusals;
+- the route answers without a key, refuses a wrong Host or Origin, and sends `Cross-Origin-Resource-Policy: same-origin`;
 - every other route still needs the key;
 - the CSP and `no-store` are byte-identical to today.
 
