@@ -48,6 +48,12 @@ Outside the fixtures, only the eight pinned font files of ADR-0035 are left
 out, by exact path (`PINNED_FONTS`, M16-51, M18-03): they are binary fonts, held to
 their SHA-256 by lab/core/tests/test_ui_fonts.py. Any other file beside them,
 another `.woff2` included, is scanned.
+
+Under the fixtures, the five project-owned images of M23-04
+(`PROJECT_IMAGES`, ADR-0041 (5)) are left out the same way, by exact path:
+they are binary PNG, JPEG and WebP files, held to their SHA-256 by
+lab/core/tests/parser/test_imagesniff_fixtures.py, which also fails on any
+other file in their folder. Any other image there is scanned.
 """
 
 from __future__ import annotations
@@ -93,6 +99,13 @@ PINNED_FONTS = frozenset(
         "sora-latin",
         "sora-latin-ext",
     )
+)
+# The image sniffer's accepted-kind fixtures (M23-04): binary images the
+# project made, each held to its SHA-256 by
+# lab/core/tests/parser/test_imagesniff_fixtures.py. Only these exact paths.
+PROJECT_IMAGES = frozenset(
+    FIXTURES + "images/lab-gradient-48x32." + name
+    for name in ("sips.png", "sips.jpg", "vp8.webp", "vp8l.webp", "vp8x-alpha.webp")
 )
 # The git index mode of a symlink, whose blob is the link's target text.
 SYMLINK = b"120000"
@@ -231,8 +244,8 @@ def _on_disk(root: Path, name: str, dirs: dict[Path, bool]) -> Path | None:
 
 def _scanned(name: str) -> bool:
     """Is the file scanned (everything but a capture under the fixtures and
-    the eight pinned font files)?"""
-    if name in PINNED_FONTS:
+    the eight pinned font files and the five project images)?"""
+    if name in PINNED_FONTS or name in PROJECT_IMAGES:
         return False
     return not name.startswith(FIXTURES) or Path(name).suffix.lower() not in CAPTURE_SUFFIXES
 
@@ -325,6 +338,10 @@ def test_bidi_check_constructed_controls(tmp_path: Path) -> None:
     assert _scanned(fonts + "planted.woff2")
     assert _scanned(fonts + "alegreya-latin.woff2")
     assert _scanned(fonts.upper() + "INTER-LATIN.WOFF2")
+    assert len(PROJECT_IMAGES) == 5
+    assert not _scanned(FIXTURES + "images/lab-gradient-48x32.sips.png")
+    assert _scanned(FIXTURES + "images/planted.png")
+    assert _scanned(FIXTURES + "lab-gradient-48x32.sips.png")
     assert _misplaced(FIXTURES + "notes.md")
     assert _misplaced(FIXTURES + "wago/test_x.py")
     assert not _misplaced(FIXTURE_INDEX)

@@ -10,6 +10,7 @@ cut here and so are constructed inputs, labelled as such.
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -31,8 +32,28 @@ EXPECTED: dict[str, tuple[str, str]] = {
 _SIGNATURE_LENGTH = {"png": 8, "jpeg": 2, "webp": 12}
 
 
+# Each image's SHA-256, as in its provenance row. tests/repo/test_bidi_controls.py
+# leaves these exact paths out of its UTF-8 scan because they are held here.
+SHA256: dict[str, str] = {
+    "lab-gradient-48x32.sips.png": "ed2e3cd18d65d4682374f80356ecd30ed55826707e66992b3caa2e74bc34901d",
+    "lab-gradient-48x32.sips.jpg": "a8ea08909210df244c6c863b9e622ecd61a66845f862eb15d200b60b08ec680a",
+    "lab-gradient-48x32.vp8.webp": "aa52326c23f3cdae41feaec4b3dddfb08676bd2221e905633c433f523ab0ff2f",
+    "lab-gradient-48x32.vp8l.webp": "46fb03baacf09c86a9ad0888135dd50a259ea26c9d529d67f41f2b44e2a9e2b4",
+    "lab-gradient-48x32.vp8x-alpha.webp": (
+        "0b8f2b6d66ac78d7bc5fde0fee65e68f23e1fb9277b260349c01bb3670ce9027"
+    ),
+}
+
+
 def test_every_image_fixture_is_graded() -> None:
+    # No other file may sit in the folder (the bidi scan's exemption is by exact path).
     assert sorted(p.name for p in IMAGES.iterdir() if p.name != ".DS_Store") == sorted(EXPECTED)
+    assert sorted(SHA256) == sorted(EXPECTED)
+
+
+@pytest.mark.parametrize("name", sorted(EXPECTED))
+def test_an_image_fixture_keeps_its_recorded_hash(name: str) -> None:
+    assert hashlib.sha256((IMAGES / name).read_bytes()).hexdigest() == SHA256[name]
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED))
