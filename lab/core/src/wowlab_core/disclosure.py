@@ -24,7 +24,7 @@ BEGIN = "<!-- network:begin -->"
 END = "<!-- network:end -->"
 
 HEAD = (
-    "What leaves your machine. Nothing is uploaded: these four are wowlab's only "
+    "What leaves your machine. Nothing is uploaded: these five are wowlab's only "
     "network traffic, and no other command makes a request."
 )
 
@@ -39,7 +39,7 @@ ROWS: tuple[str, ...] = (
     "fetch` downloads the tables that name races, classes, specs and professions the same "
     "way, for each version you have installed, and only the ones not already downloaded. "
     "`wowlab char model` downloads the tables it needs for your installed version, once, and "
-    "`wowlab char twink` the item tables it scores with, once. "
+    "`wowlab char twink` the item tables it scores with and the item icon tables, once. "
     "`wowlab lookup --fetch` downloads the item and zone tables (ItemSparse and AreaTable) "
     "for your installed version, only the ones not already downloaded; without `--fetch`, "
     "`wowlab lookup` makes no network request. In `wowlab ui`, the Character tab's "
@@ -55,6 +55,15 @@ ROWS: tuple[str, ...] = (
     "and gave to `wowlab blizzard login`: the request names your region, the game and the "
     "character's names; the client ID and secret go only to Blizzard's sign-in address; "
     "nothing else from your install is sent. Without an API client nothing is asked.",
+    "The pictures in `wowlab ui`, item icons on the gear and Twink rows and a portrait on a "
+    "Crew row, are loaded by your browser from two sites only: Wowhead's icon site "
+    "(wow.zamimg.com) and Blizzard's picture site (render.worldofwarcraft.com). An icon's "
+    "request names the icon, the game's own name for it, so that site can tell which item "
+    "you are looking at; a portrait's request is the picture's path Blizzard's API gave for "
+    "that character, so Blizzard can tell whose portrait you are looking at. A portrait is "
+    "shown only for a player whose Blizzard profile you fetched. Like any page, each request "
+    "carries your IP address and any cookies your browser keeps for that site. wowlab itself "
+    "sends nothing to either site, and without a network the page shows empty boxes.",
     "A link to another site, such as a dressing room or a character's profile, opens in "
     "your own browser, and only when you click it, carrying what that page needs: a "
     "character's name, realm, region and guild, and game ids such as race, body type, "

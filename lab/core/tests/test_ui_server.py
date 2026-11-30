@@ -922,6 +922,7 @@ def test_a_refused_post_is_refused_before_its_body_is_read(
 
 
 _HASH_SOURCE = re.compile(r"'sha(256|384|512)-[a-z0-9+/]+={0,2}'")
+_IMG_SRC = ["'self'", "https://wow.zamimg.com", "https://render.worldofwarcraft.com"]
 
 
 def _csp_problems(value: str) -> list[str]:
@@ -948,6 +949,8 @@ def _csp_problems(value: str) -> list[str]:
     for name, sources in directives.items():
         if name == "font-src" and sources == ["data:"]:
             continue  # M16-51 (ADR-0035): `data:` only as the whole of font-src
+        if name == "img-src" and sources == _IMG_SRC:
+            continue  # M22-10 (ADR-0040 (1)): the two picture hosts, img-src only
         for source in sources:
             if source not in ("'self'", "'none'") and not _HASH_SOURCE.fullmatch(source):
                 problems.append(f"{name} allows {source}")
@@ -967,6 +970,22 @@ _FRAME = "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         (f"default-src 'self' https://cdn.example; {_FRAME}", False),
         (f"default-src 'self'; script-src 'self' 'unsafe-inline'; {_FRAME}", False),
         (f"default-src 'self'; img-src data:; {_FRAME}", False),
+        (
+            f"default-src 'none'; img-src 'self' https://wow.zamimg.com "
+            f"https://render.worldofwarcraft.com; {_FRAME}",
+            True,
+        ),
+        (f"default-src 'none'; img-src 'self' https://wow.zamimg.com; {_FRAME}", False),
+        (
+            f"default-src 'none'; img-src 'self' https://wow.zamimg.com "
+            f"https://render.worldofwarcraft.com https://evil.example; {_FRAME}",
+            False,
+        ),
+        (
+            f"default-src 'none'; connect-src 'self' https://wow.zamimg.com "
+            f"https://render.worldofwarcraft.com; {_FRAME}",
+            False,
+        ),
         (f"default-src *; {_FRAME}", False),
         (f"script-src 'self'; {_FRAME}", False),
         (f"default-src 'self'; report-uri /csp; {_FRAME}", False),

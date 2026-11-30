@@ -121,7 +121,9 @@ def test_the_link_is_static_markup_beside_the_dressing_room() -> None:
 def test_the_csp_is_unchanged_and_purist_is_served_on_the_allowlist(server: Any) -> None:
     response = _page(server)
     csp = response.headers["Content-Security-Policy"]
-    assert "purist" not in csp and "https:" not in csp
+    # M22-10: the picture hosts are in `img-src` only (test_ui_pictures.py).
+    rest = re.sub(r"img-src [^;]*", "", csp)
+    assert "purist" not in csp and "https:" not in rest
     assert "connect-src 'self'" in csp and "default-src 'none'" in csp
     served = first_stage._send(server, "GET", "/api/commands").json()["link_origins"]
     assert served["purist"] == links.origins()["purist"] == "https://purist.pages.dev"

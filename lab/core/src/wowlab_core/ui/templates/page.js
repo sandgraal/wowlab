@@ -1822,6 +1822,7 @@
     const body = byId("char-gear");
     body.replaceChildren();
     const itemLinks = gearLinkPool(report.item_links);
+    const icons = slotIcons(report.item_icons);
     const bySlot = new Map();
     for (const slot of report.slots) if (slot && typeof slot.slot === "number") bySlot.set(slot.slot, { slot: slot, filled: true });
     for (const slot of report.empty_slots) {
@@ -1838,7 +1839,7 @@
       for (const n of shown) {
         const row = bySlot.get(n);
         if (!row) continue;
-        list.appendChild(row.filled ? gearItem(row.slot, itemLinks) : emptyItem(row.slot));
+        list.appendChild(row.filled ? gearItem(row.slot, itemLinks, icons) : emptyItem(row.slot));
       }
       if (list.children.length) grid.appendChild(list);
     });
@@ -1863,7 +1864,7 @@
     const empty = make("span", "Empty");
     empty.className = "gear-empty";
     words.append(gearSlotLine(slot), empty);
-    main.appendChild(words);
+    main.appendChild(withPicture(null, "icon", words));
     li.appendChild(main);
     return li;
   }
@@ -1871,7 +1872,7 @@
   // A filled slot, and its detail, drawn hidden and shown by a click on its
   // Details button. The item's name is its Wowhead link when there is one
   // (M21-04), else plain text; `itemLinks` is drawGear's `gearLinkPool`.
-  function gearItem(slot, itemLinks) {
+  function gearItem(slot, itemLinks, icons) {
     const li = make("li");
     li.className = "gear-row";
     const main = make("div");
@@ -1887,7 +1888,7 @@
     if (colour) name.classList.add(colour);
     name.title = typeof slot.quality === "string" && slot.quality ? visible(slot.quality) : "";
     words.append(gearSlotLine(slot), name);
-    main.appendChild(words);
+    main.appendChild(withPicture(icons.get(slot.slot), "icon", words));
     const level = make("span");
     level.className = "gear-level";
     if (typeof slot.item_level === "number") {
@@ -2103,6 +2104,104 @@
   // returned.
   function pointLink(link, checked) {
     link.href = checked;
+  }
+
+  // ─── pictures (M22-10; ADR-0040 (1)) ───
+  // Item icons from Wowhead's icon CDN and portraits from the armory's
+  // render host: the two picture origins the server sends with the command
+  // list (`image_origins`; the CSP's `img-src` names them and nothing else).
+  // An address is one the CLI built and checked, from the game tables or a
+  // saved armory profile; the page checks it again and draws a picture
+  // only for an address `imageAddress` passes for its kind. Every picture
+  // sits in a box of fixed size, drawn whether or not the picture loads (no
+  // network, a refused address, an item with no icon), so a broken picture
+  // never moves the row; a picture that fails to load is hidden in its box.
+  const imageOrigins = new Map();
+  const IMAGE_KINDS = ["icon", "portrait"];
+
+  function takeImageOrigins(given) {
+    imageOrigins.clear();
+    if (!given || typeof given !== "object" || Array.isArray(given)) return;
+    for (const kind of IMAGE_KINDS) {
+      const origin = given[kind];
+      if (typeof origin !== "string") continue;
+      let parsed = null;
+      try {
+        parsed = new URL(origin);
+      } catch (_) {
+        continue;
+      }
+      if (parsed.protocol !== "https:" || parsed.origin !== origin) continue;
+      if (parsed.username !== "" || parsed.password !== "") continue;
+      imageOrigins.set(kind, origin);
+    }
+  }
+
+  // The one check every picture goes through: the address parses, is
+  // https:, its origin is exactly the one listed for its kind, it has no
+  // user name, password, query or fragment, and the parser writes it back
+  // unchanged; else null, and the box stays empty.
+  function imageAddress(value, kind) {
+    if (typeof value !== "string" || typeof kind !== "string") return null;
+    const origin = imageOrigins.get(kind);
+    if (typeof origin !== "string") return null;
+    let parsed = null;
+    try {
+      parsed = new URL(value);
+    } catch (_) {
+      return null;
+    }
+    if (parsed.protocol !== "https:" || parsed.origin !== origin) return null;
+    if (parsed.username !== "" || parsed.password !== "") return null;
+    if (parsed.search !== "" || parsed.hash !== "" || parsed.toString() !== value) return null;
+    // An empty `?` or `#` parses to "" and writes back as it was: refused here.
+    if (value.includes("?") || value.includes("#")) return null;
+    return value;
+  }
+
+  // The page's one picture sink, given an address `imageAddress` returned.
+  function pointImage(img, checked) {
+    img.src = checked;
+  }
+
+  // A fixed-size box for one picture of `kind`, holding the picture when
+  // `value` passes `imageAddress`. The picture is decorative (empty alt):
+  // the row's own text names what it shows.
+  function picture(value, kind) {
+    const box = make("span");
+    box.className = kind === "portrait" ? "pic pic-portrait" : "pic";
+    const checked = imageAddress(value, kind);
+    if (checked === null) return box;
+    const img = make("img");
+    img.alt = "";
+    img.decoding = "async";
+    img.loading = "lazy";
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => {
+      img.hidden = true;
+    });
+    pointImage(img, checked);
+    box.appendChild(img);
+    return box;
+  }
+
+  // `node` led by its picture's box, the two kept together on one line.
+  function withPicture(value, kind, node) {
+    const lead = make("div");
+    lead.className = "pic-lead";
+    lead.append(picture(value, kind), node);
+    return lead;
+  }
+
+  // `char gear --json`'s `item_icons`, by slot number.
+  function slotIcons(given) {
+    const bySlot = new Map();
+    for (const row of Array.isArray(given) ? given : []) {
+      if (row && typeof row === "object" && typeof row.slot === "number" && typeof row.url === "string" && !bySlot.has(row.slot)) {
+        bySlot.set(row.slot, row.url);
+      }
+    }
+    return bySlot;
   }
 
   // ─── the dressing-room link (M15-02, §16.3's amendment of 2026-10-19) ───
@@ -2875,7 +2974,7 @@
     const cached = c.stats_from === "hotfix cache" ? " · stats from the hotfix cache" : "";
     const facts = make("span", "score " + twinkScore(c.score) + " · " + level + binds + cached + (c.worn === true ? " · worn" : ""));
     facts.className = "twink-facts";
-    main.append(button, facts);
+    main.append(withPicture(c.icon, "icon", button), facts);
     li.appendChild(main);
     const detail = make("div");
     detail.className = "gear-detail";
@@ -5146,6 +5245,8 @@
     open.type = "button";
     open.className = "hub-open";
     open.title = "Show everything the crew book keeps about this player";
+    // A portrait only where a saved armory profile holds one (M22-10).
+    if (typeof p.portrait === "string") name.appendChild(picture(p.portrait, "portrait"));
     name.appendChild(open);
     // The two badges (M22-03), each Python's verdict, never the page's:
     // Nemesis from killing blows, Rival team from match results.
@@ -7882,6 +7983,7 @@
     }
     const data = await reply.json();
     takeLinkOrigins(data.link_origins);
+    takeImageOrigins(data.image_origins);
     if (typeof data.home === "string") home = data.home;
     if (typeof data.sep === "string" && data.sep) sep = data.sep;
     offeredCommands = Array.isArray(data.commands) ? data.commands : [];

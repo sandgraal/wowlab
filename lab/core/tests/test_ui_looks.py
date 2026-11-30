@@ -476,7 +476,8 @@ def test_the_csp_names_the_hashes_of_the_current_looks_templates(
         "style-src": [_sha(own_style), _sha(lookspage._STYLE)],
         "font-src": ["data:"],  # M16-51 (ADR-0035): the page's own fonts
         "connect-src": ["'self'"],
-        "img-src": ["'self'"],
+        # M22-10 (ADR-0040 (1)): the two picture hosts.
+        "img-src": ["'self'", "https://wow.zamimg.com", "https://render.worldofwarcraft.com"],
         "frame-ancestors": ["'none'"],
         "base-uri": ["'none'"],
         "form-action": ["'none'"],

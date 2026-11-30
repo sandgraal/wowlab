@@ -19,6 +19,7 @@ unchanged. Nothing reads or writes a real install.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -115,7 +116,9 @@ def test_the_link_is_static_markup_in_the_panel_and_names_no_origin() -> None:
 
 def test_the_csp_is_unchanged_and_the_sim_is_on_the_allowlist(server: Any) -> None:
     csp = page_tab.first_stage._page(server).headers["Content-Security-Policy"]
-    assert "wowsims" not in csp.lower() and "https:" not in csp
+    # M22-10: the picture hosts are in `img-src` only (test_ui_pictures.py).
+    rest = re.sub(r"img-src [^;]*", "", csp)
+    assert "wowsims" not in csp.lower() and "https:" not in rest
     assert "connect-src 'self'" in csp and "default-src 'none'" in csp
     served = page_tab.first_stage._send(server, "GET", "/api/commands").json()["link_origins"]
     assert served["wowsims"] == links.origins()["wowsims"] == "https://www.wowsims.com"
