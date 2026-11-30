@@ -519,6 +519,18 @@ app.add_typer(
     name="blizzard",
     short_help="Public character profiles from Blizzard's API (your own API client).",
 )
+share_app = typer.Typer(
+    help="Addon share strings (an ElvUI profile, a GSE sequence, a GRIP-EMS CVar profile, "
+    "an EllesmereUI profile and others): say what a pasted string is, show what it holds, "
+    "compare two, and keep a dated copy in wowlab's data folder. Read as data: nothing in a "
+    "string is run, and no addon's settings change.",
+    no_args_is_help=True,
+)
+app.add_typer(
+    share_app,
+    name="share",
+    short_help="Addon share strings: show, compare and keep a copy.",
+)
 
 # The modules of this package in the order they register their commands when
 # all are imported, which is the order `wowlab --help` lists them in. Each
@@ -552,6 +564,7 @@ _PART_NAMES = (
     "_cmd_live",
     "_cmd_spy",
     "_cmd_blizzard",
+    "_cmd_share",
     "_cmd_ui",
 )
 # The modules to import before a root command or group is looked up (M15-22):
@@ -584,6 +597,7 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "live": ("_cmd_live",),
     "spy": ("_cmd_spy",),
     "blizzard": ("_cmd_blizzard",),
+    "share": ("_cmd_share",),
 }
 
 

@@ -52,6 +52,8 @@ true, null and floats. A tag, an indefinite length, `undefined`, a simple
 value or a reserved code is refused with its offset, as are a length longer
 than the bytes left, nesting deeper than `MAX_CBOR_DEPTH`, a map key that is
 not an integer or a string, a key given twice, and bytes after the value.
+`decode_cbor` is also the share-string reader's (`sharestring`, M22-19),
+which passes its own depth and a cap on how many values one string holds.
 One row that cannot be read is counted and skipped; the rest are read.
 """
 
@@ -142,19 +144,31 @@ class CborError(QuestieDBError):
 
 
 class _Cbor:
-    __slots__ = ("data", "pos")
+    __slots__ = ("budget", "data", "max_depth", "pos", "view")
 
-    def __init__(self, data: bytes) -> None:
+    def __init__(self, data: bytes | bytearray, max_depth: int, max_items: int | None) -> None:
         self.data = data
+        # A bytearray (the share-string reader's, never copied whole) is
+        # sliced through a view, so each piece is one copy, its own bytes.
+        self.view = None if type(data) is bytes else memoryview(data)
         self.pos = 0
+        self.max_depth = max_depth
+        self.budget = max_items
 
-    def _take(self, n: int) -> bytes:
+    def _span(self, n: int) -> tuple[int, int]:
+        """The next `n` bytes' bounds, taken: refused past the end."""
         end = self.pos + n
         if end > len(self.data):
             raise CborError(self.pos, f"needs {n} bytes, {len(self.data) - self.pos} left")
-        out = self.data[self.pos : end]
-        self.pos = end
-        return out
+        start, self.pos = self.pos, end
+        return start, end
+
+    def _take(self, n: int) -> bytes:
+        start, end = self._span(n)
+        if self.view is not None:
+            return bytes(self.view[start:end])
+        out = self.data[start:end]
+        return out if isinstance(out, bytes) else bytes(out)
 
     def _argument(self, info: int, at: int) -> int:
         if info < 24:
@@ -180,8 +194,12 @@ class _Cbor:
 
     def value(self, depth: int) -> object:
         at = self.pos
-        if depth > MAX_CBOR_DEPTH:
-            raise CborError(at, f"nested deeper than {MAX_CBOR_DEPTH}")
+        if depth > self.max_depth:
+            raise CborError(at, f"nested deeper than {self.max_depth}")
+        if self.budget is not None:
+            if self.budget <= 0:
+                raise CborError(at, "holds more values than wowlab reads in one")
+            self.budget -= 1
         initial = self._take(1)[0]
         major, info = initial >> 5, initial & 31
         if major == 7:
@@ -194,9 +212,12 @@ class _Cbor:
         if major == 2:
             return self._take(n)
         if major == 3:
-            raw = self._take(n)
             try:
-                return raw.decode("utf-8")
+                if self.view is not None:
+                    # Decoded straight from the view: no bytes copy first.
+                    start, end = self._span(n)
+                    return str(self.view[start:end], "utf-8")
+                return self._take(n).decode("utf-8")
             except UnicodeDecodeError:
                 raise CborError(at, "a text string that is not UTF-8") from None
         if major == 4:
@@ -232,11 +253,17 @@ class _Cbor:
         raise CborError(at, f"simple value {info} is not read")
 
 
-def decode_cbor(data: bytes) -> object:
+def decode_cbor(
+    data: bytes | bytearray, *, max_depth: int = MAX_CBOR_DEPTH, max_items: int | None = None
+) -> object:
     """One CBOR value, the whole of `data`: `int`, `float`, `bytes`, `str`,
     `list`, `dict`, `bool` or None. Raises `CborError` outside the subset
-    (module docstring)."""
-    reader = _Cbor(data)
+    (module docstring). `max_depth` is the deepest nesting accepted (the
+    store's `MAX_CBOR_DEPTH` by default; the share-string reader passes the
+    game's own stack limit, M22-19), and `max_items`, when given, the most
+    values read, keys and nested values included: past it the value is
+    refused before more is allocated."""
+    reader = _Cbor(data, max_depth, max_items)
     out = reader.value(0)
     if reader.pos != len(data):
         raise CborError(reader.pos, f"{len(data) - reader.pos} bytes after the value")
@@ -418,7 +445,7 @@ class QuestieStore:
         if not inflate.eof:
             raise QuestieDBError(f"{key} is cut short")
         # The array's declared length is checked before any id is built.
-        head = _Cbor(raw)
+        head = _Cbor(raw, MAX_CBOR_DEPTH, None)
         if raw and raw[0] >> 5 == 4:
             declared = head._argument(head._take(1)[0] & 31, 0)
             if declared > MAX_IDS:

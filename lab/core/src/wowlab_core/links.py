@@ -39,6 +39,10 @@ address carries the character's race, body type, class, barber-shop
 choices and item ids in its `#` part, in the format of the site's own
 script. Its fields are `[look]` in the same file, each with the line of
 the site's script it was read from.
+
+Another is WoWSims' share link (`wowsims_sim`, M22-17): the sim's spec page
+with the character's settings after `#`, as base64 text `simlink` makes
+from `char sim-export`'s export. Its page and `?i=` part are `[sim]`.
 """
 
 from __future__ import annotations
@@ -70,6 +74,8 @@ __all__ = [
     "LookLink",
     "NoLink",
     "PastedLink",
+    "Sim",
+    "SimExample",
     "armory_character",
     "armory_guild",
     "build",
@@ -86,6 +92,7 @@ __all__ = [
     "talents",
     "wowhead_item",
     "wowhead_spell",
+    "wowsims_sim",
 ]
 
 SITES_FILE = "link_sites.toml"
@@ -313,6 +320,35 @@ class Look(_Model):
     example: list[LookExample] = Field(min_length=1)
 
 
+class SimExample(_Model):
+    """One sim link the tests rebuild: what `wowsims_sim` is given and the
+    address it must return, byte for byte."""
+
+    recorded: str
+    version: str
+    sim_class: str
+    spec: str
+    categories: str
+    hash: str
+    address: str
+
+
+class Sim(_Model):
+    """`[sim]` (M22-17): WoWSims' share link, its spec page's address per
+    room (`{class}` and `{spec}` the sim's words), the query key (`?i=`)
+    the setting categories the page applies follow, the categories a link
+    may name (one letter each, in order), and the settings, encoded by
+    `simlink`, after `#`."""
+
+    site: str
+    label: str = Field(min_length=1, max_length=64)
+    rooms: dict[str, str]
+    query: str = Field(pattern=r"^\?[a-z]{1,8}=$")
+    categories: str = Field(pattern=r"^[a-z]{1,8}$")
+    max_hash: int = Field(ge=16, le=16_384)
+    example: list[SimExample] = Field(min_length=1)
+
+
 class LinkSites(_Model):
     limits: Limits
     sites: dict[str, Site]
@@ -323,7 +359,24 @@ class LinkSites(_Model):
     pasted: dict[str, Pasted]
     talents: Talents | None = None
     look: Look
+    sim: Sim
     example: list[Example]
+
+    @model_validator(mode="after")
+    def _sim(self) -> LinkSites:
+        sim = self.sim
+        if sim.site not in self.sites:
+            raise ValueError("sim: its site is not listed")
+        if len(set(sim.categories)) != len(sim.categories):
+            raise ValueError("sim: a category is listed twice")
+        for room, path in sim.rooms.items():
+            if not _ROOM.fullmatch(room) or not path.startswith("/"):
+                raise ValueError(f"sim: room {room!r} is not a label and a path")
+            if sorted(_PLACEHOLDER.findall(path)) != ["class", "spec"]:
+                raise ValueError(f"sim: {path!r} must hold {{class}} and {{spec}} once each")
+            if not _TEMPLATE_TEXT.fullmatch(_PLACEHOLDER.sub("", path)) or "?" in path:
+                raise ValueError(f"sim: {path!r} holds text a URL parser changes")
+        return self
 
     @model_validator(mode="after")
     def _look(self) -> LinkSites:
@@ -998,6 +1051,97 @@ def purist_look(
         url=url,
         left_out=out,
     )
+
+
+# ─── the sim's share link (M22-17) ───────────────────────────────────────────
+
+_SIM_WORD = re.compile(r"[a-z]{1,16}")
+# Standard base64 with its padding, as the sim's `btoa` writes it: every
+# character is one a URL parser leaves as it is in a fragment.
+_SIM_HASH = re.compile(r"(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
+
+
+def wowsims_sim(
+    sim_class: str | None,
+    spec: str | None,
+    settings_hash: str | None,
+    *,
+    categories: str | None,
+    version: str | None,
+    sites: LinkSites | None = None,
+) -> Link | NoLink:
+    """The address of a character's settings in WoWSims' spec page, or why
+    there is none. Never raises. `sim_class` and `spec` are the sim's words
+    for the page (`warlock`, `dps`), `settings_hash` the base64 text
+    `simlink` makes, and `categories` the setting categories it carries
+    (letters of `[sim] categories`, each once, in that order): the page
+    applies exactly these, and clears any it applies that the message does
+    not carry. `version` is the client's (it picks the room). The address
+    is the origin, the room's path, `[sim] query` and the categories, `#`
+    and the hash; it is checked once more before it is returned, as every
+    address here is."""
+    if sites is None:
+        try:
+            sites = load_link_sites()
+        except LinkSitesError:
+            return NoLink(link="wowsims", site="", site_name="", label="", why=_UNUSABLE)
+    sim = sites.sim
+    site = sites.sites[sim.site]
+
+    def none(why: str) -> NoLink:
+        return NoLink(link="wowsims", site=sim.site, site_name=site.name, label=sim.label, why=why)
+
+    room = room_of(version)
+    path = sim.rooms.get(room) if room is not None else None
+    if path is None:
+        return none(f"{site.name} has no sim wowlab knows for this game version")
+    if (
+        not isinstance(sim_class, str)
+        or not isinstance(spec, str)
+        or not _SIM_WORD.fullmatch(sim_class)
+        or not _SIM_WORD.fullmatch(spec)
+    ):
+        return none(f"{site.name} has no page wowlab knows for this class")
+    if (
+        not isinstance(settings_hash, str)
+        or not settings_hash
+        or len(settings_hash) > sim.max_hash
+        or not _SIM_HASH.fullmatch(settings_hash)
+    ):
+        return none("the settings could not be written into the address")
+    if not _in_order(categories, sim.categories):
+        return none("the settings name no category the sim's page applies")
+    page = (
+        site.origin
+        + path.replace("{class}", sim_class).replace("{spec}", spec)
+        + sim.query
+        + str(categories)
+    )
+    url = f"{page}#{settings_hash}"
+    parts = urllib.parse.urlsplit(url)
+    if (
+        not _checked(page, site.origin)
+        or parts.fragment != settings_hash
+        or parts.username is not None
+        or parts.password is not None
+        or f"{parts.scheme}://{parts.netloc}" != site.origin
+    ):
+        return none("its address did not check out")
+    return Link(link="wowsims", site=sim.site, site_name=site.name, label=sim.label, url=url)
+
+
+def _in_order(given: object, allowed: str) -> bool:
+    """Whether `given` is one or more letters of `allowed`, each once, in
+    `allowed`'s order."""
+    if not isinstance(given, str) or not given or len(given) > len(allowed):
+        return False
+    at = 0
+    for letter in given:
+        found = allowed.find(letter, at)
+        if found < 0:
+            return False
+        at = found + 1
+    return True
 
 
 # ─── pasted addresses ────────────────────────────────────────────────────────

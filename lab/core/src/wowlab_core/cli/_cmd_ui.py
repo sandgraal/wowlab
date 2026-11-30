@@ -28,7 +28,8 @@ def ui_command() -> None:
     and the old one stops working.
     The page has five sections. Characters lists every character and shows
     one as the lab-addon last saved it. Backups shows your backups and takes one.
-    Addons lists the addons the game may skip. Keybinds shows a character's
+    Addons lists the addons the game may skip, and reads a pasted share
+    string (Share strings). Keybinds shows a character's
     key bindings and macros. Advanced holds Explorer (the whole install's files, each
     with whether wowlab may edit it, and what a picked file is and who
     writes it), Gaps (the paths the file map does not describe), Commands
@@ -45,11 +46,13 @@ def ui_command() -> None:
     and crew send refuse when something changed after the plan;
     the others apply what is there when you confirm. ui itself, log tail
     --follow, looks page --out, casc cat --out, char model --out, char
-    sim-export --out, crew scan-log PATH, snap export, snap rm, blizzard
-    login and blizzard logout are not offered, so casc cat and char model
-    write only to their default places, char sim-export writes no file, crew
-    scan-log reads only the newest combat log and a Blizzard API client is
-    added and removed in a terminal.
+    sim-export --out, crew scan-log PATH, share show --file, share diff
+    --file, share save --file, snap export, snap rm, blizzard login and
+    blizzard logout are not offered, so casc cat and char model write only
+    to their default places, char sim-export writes no file, crew scan-log
+    reads only the newest combat log, a share string is pasted rather than
+    read from a file and a Blizzard API client is added and removed in a
+    terminal.
     If no browser opens, the URL is printed once on stdout."""
     # The browser is opened on a thread: `webbrowser` waits for a browser it
     # runs in the foreground (a text browser, or a `BROWSER` program), and

@@ -62,7 +62,9 @@ three shapes below (none on 2026-10-19), `ui` itself, `log tail` with
 anywhere outside an install), `casc cat` with `out` in either form, a path
 or `-` for its output (from the UI an extracted file goes only to its
 default place under the user data directory; §17.1, M15-06), `char
-sim-export` with `out` (from the UI the export is shown to copy, M21-08), `snap
+sim-export` with `out` (from the UI the export is shown to copy, M21-08),
+`share show`, `share diff` and `share save` with `file` (from the UI a share
+string is pasted, never read from a file; M22-19), `snap
 export` (it creates one), `snap rm` (the owner's ruling of 2026-11-19
 offers it on the command line only, §20.8 decision 9; M19-09), `blizzard
 login` (the API client's secret is typed, hidden, in a terminal, never into
@@ -330,6 +332,17 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
     # M21-08: from the UI the export is shown to copy; no file is written.
     ("char", "sim-export"): {
         "out": (False, "from the UI the export is shown to copy, not written")
+    },
+    # M22-19: `share show|diff|save --file PATH` reads any text file it is
+    # named; from the UI a share string is only pasted into the page.
+    ("share", "show"): {
+        "file": (False, "from the UI a share string is pasted, not read from a file")
+    },
+    ("share", "diff"): {
+        "file": (False, "from the UI a share string is pasted, not read from a file")
+    },
+    ("share", "save"): {
+        "file": (False, "from the UI a share string is pasted, not read from a file")
     },
 }
 # Flags the server gives a leaf on every run, as it gives `--json`, and never

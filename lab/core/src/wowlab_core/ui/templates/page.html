@@ -120,6 +120,8 @@
 <p id="char-sim-copy" class="sim-copy"></p>
 <ul id="char-sim-left" class="sim-left" hidden></ul>
 <p id="char-sim-note" class="sim-note"></p>
+<p class="sim-copy"><a id="char-sim-open" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>Open in WoWSims</a></p>
+<p id="char-sim-open-note" class="sim-note"></p>
 </div>
 <p id="char-talents" class="char-talents" hidden>
 <a id="char-talents-link" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>Open my talents</a>
@@ -465,6 +467,23 @@
 <h3 id="sources-heading">Where they came from</h3>
 <ul id="sources-lines" class="sources-lines"></ul>
 <p id="sources-status" role="status"></p>
+</div>
+<div id="share" class="panel share" role="region" aria-labelledby="share-heading">
+<h3 id="share-heading">Share strings</h3>
+<p class="share-intro">Paste an addon's export string, such as an ElvUI profile, a GSE sequence, a GRIP-EMS CVar profile or an EllesmereUI profile, to see what it is and what it holds, compare it with another, or keep a dated copy.</p>
+<div class="field"><label for="share-text">Share string</label><textarea id="share-text" rows="4" spellcheck="false" autocomplete="off"></textarea></div>
+<div class="share-actions">
+<button id="share-show" type="button">What is this?</button>
+<button id="share-save" type="button">Keep a copy</button>
+<button id="share-config" type="button" hidden>Compare with my game settings</button>
+</div>
+<details id="share-compare" class="share-compare"><summary>Compare with another string</summary>
+<div class="field"><label for="share-other">Second string</label><textarea id="share-other" rows="3" spellcheck="false" autocomplete="off"></textarea></div>
+<button id="share-diff" type="button">Compare</button>
+</details>
+<p id="share-status" role="status"></p>
+<div id="share-result" class="share-result"></div>
+<p class="share-note">Read as data: nothing in a string is run, a sealed GSE sequence is never decrypted, and nothing in your game folder or any addon's settings changes. A kept copy goes to wowlab's own data folder.</p>
 </div>
 <details class="about"><summary>About this data</summary>
 <p class="patch-day-intro">Addons the game may skip, and saved data no installed addon declares, as wowlab reads them from your files. Reads only. Pick a line to see its file in the Explorer. Where they came from is what the WowUp app and the CurseForge app recorded when they installed each addon into this game folder, read with <code>wowlab addons list</code>: the site, the version, an update the app knew of when it last checked, and whether its record still matches the folders here. Each app keeps one list for every game folder it manages; a record of another game folder is never counted as this folder's. A folder both apps list is shown as such. The apps' own files are read, never changed, and nothing is fetched. An addon in neither list was installed by hand or by an app wowlab does not read.</p>

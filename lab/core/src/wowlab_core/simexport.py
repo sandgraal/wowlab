@@ -166,11 +166,83 @@ class ClassTalents(_Model):
     trees: list[list[int]] = Field(min_length=1, max_length=3)
 
 
+_FIELD_MAX = (1 << 29) - 1  # protobuf's largest field number
+
+
+class LinkFields(_Model):
+    """`[link.fields]`: the protobuf field numbers the share link writes
+    (M22-17), each read from the pinned commit's proto files."""
+
+    settings_api_version: int = Field(ge=1, le=_FIELD_MAX)
+    settings_player: int = Field(ge=1, le=_FIELD_MAX)
+    player_api_version: int = Field(ge=1, le=_FIELD_MAX)
+    player_class: int = Field(ge=1, le=_FIELD_MAX)
+    player_equipment: int = Field(ge=1, le=_FIELD_MAX)
+    player_talents: int = Field(ge=1, le=_FIELD_MAX)
+    equipment_items: int = Field(ge=1, le=_FIELD_MAX)
+    item_id: int = Field(ge=1, le=_FIELD_MAX)
+    item_random_suffix: int = Field(ge=1, le=_FIELD_MAX)
+    item_enchant: int = Field(ge=1, le=_FIELD_MAX)
+
+    @model_validator(mode="after")
+    def _distinct(self) -> LinkFields:
+        for group in (
+            ("settings_api_version", "settings_player"),
+            (
+                "player_api_version",
+                "player_class",
+                "player_equipment",
+                "player_talents",
+            ),
+            ("item_id", "item_random_suffix", "item_enchant"),
+        ):
+            numbers = [getattr(self, name) for name in group]
+            if len(set(numbers)) != len(numbers):
+                raise ValueError(f"two fields of one message share a number: {', '.join(group)}")
+        return self
+
+
+class ClassPages(_Model):
+    """`[link.pages.<class>]`: the sim's spec page of each talent tree, the
+    trees' names, the page without talents, and each page's name ("" for a
+    class with one page)."""
+
+    trees: list[str] = Field(min_length=1, max_length=3)
+    tree_names: list[str] = Field(min_length=1, max_length=3)
+    default: str
+    names: dict[str, str] = Field(min_length=1, max_length=8)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> ClassPages:
+        if len(self.tree_names) != len(self.trees):
+            raise ValueError("one tree name per tree")
+        for page, name in self.names.items():
+            if not _WORD.fullmatch(page) or not (name == "" or _NAME.fullmatch(name)):
+                raise ValueError(f"page {page!r} named {name!r}")
+        for name in self.tree_names:
+            if not _NAME.fullmatch(name):
+                raise ValueError(f"tree name {name!r} is not a plain name")
+        if any(page not in self.names for page in [*self.trees, self.default]):
+            raise ValueError("a tree's page or the default page is not named")
+        return self
+
+
+class LinkFormat(_Model):
+    """`[link]` (M22-17): the setting categories the link carries (the
+    sim's one-letter keys), the proto version it is stamped with, its field
+    numbers, and each class's spec pages."""
+
+    categories: str = Field(pattern=r"^[a-z]{1,8}$")
+    api_version: int = Field(ge=1, le=1_000_000)
+    fields: LinkFields
+    pages: dict[str, ClassPages]
+
+
 class SimFormat(_Model):
     """The shipped file: where it was read, the export's `flavor`, the level
     the sim models, the sim's slot order, its random suffix ids, race and
-    class names by game id, and each class's talent trees as
-    TraitDefinition ids in the sim's order."""
+    class names by game id, each class's talent trees as TraitDefinition
+    ids in the sim's order, and the share link's format (M22-17)."""
 
     source: Source
     format: Format
@@ -178,6 +250,17 @@ class SimFormat(_Model):
     races: dict[int, str]
     classes: dict[int, str]
     talents: dict[str, ClassTalents]
+    link: LinkFormat
+
+    @model_validator(mode="after")
+    def _pages(self) -> SimFormat:
+        if set(self.link.pages) != set(self.classes.values()):
+            raise ValueError("[link.pages] must name exactly the sim's classes")
+        for name, pages in self.link.pages.items():
+            own = self.talents.get(name)
+            if own is None or len(pages.trees) != len(own.trees):
+                raise ValueError(f"[link.pages.{name}] needs one page per talent tree")
+        return self
 
     @model_validator(mode="after")
     def _consistent(self) -> SimFormat:
