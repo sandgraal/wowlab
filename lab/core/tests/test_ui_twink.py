@@ -165,9 +165,10 @@ def test_the_links_are_static_markup_with_no_href() -> None:
     ]
     # After M21-04's Profiles row, guild and twenty gear-row links, the
     # dressing room's, See my look's (M21-06), Open in WoWSims (M22-17) and
-    # M21-03's; M21-05's profile links follow.
+    # M21-03's, and Choose art's SteamGridDB link (M23-12) before them all;
+    # M21-05's profile links follow.
     assert [a for a in anchors if 'id="char-twink-' in a] == twink_links
-    assert anchors.index(twink_links[0]) == 32
+    assert anchors.index(twink_links[0]) == 33
     script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
     # Since M21-03 the page names no origin: each twink link takes only an
     # address checked against the origin the server's allowlist gives its

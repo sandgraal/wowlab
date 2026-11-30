@@ -227,8 +227,11 @@ def test_the_picker_adds_no_sink_and_never_runs_clear_or_key() -> None:
     for word in ("innerHTML", "setTimeout", "setInterval", "matchMedia", "fetch(", "createElement"):
         assert word not in section, word
     # The art commands the page names: never `clear` or `key`.
+    # Each is a literal list, so test_ui_explorer.py's allowlist sees it.
     named = set(re.findall(r'\["art", "([a-z]+)"\]', script))
-    named |= set(re.findall(r'artChange\("([a-z]+)"', script))
+    assert "runJson(command, params, false, true)" in section
+    # Every call names its command as a literal; only the definition does not.
+    assert re.findall(r'artChange\((?!\["art", ")\w*', section) == ["artChange(command"]
     assert named == {"show", "fill", "choices", "pin", "unpin", "level"}, named
     assert '"clear"' not in section and '"key"' not in section and "pins:" not in section
 

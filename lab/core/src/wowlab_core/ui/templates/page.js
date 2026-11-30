@@ -2478,7 +2478,7 @@
   }
 
   // ─── choose art (M23-12; ADR-0041 (2, 5)) ───
-  // Only on the click: `art choices`, and `art fill` once for a missing picture.
+  // Nothing runs before the click (ADR-0041 (2)).
   function artWho() {
     const w = artPicked();
     if (w) {
@@ -2535,7 +2535,7 @@
     const w = artWho();
     if (!w || (side && !w.c.faction)) return;
     if (side != null) Object.assign(params, { slot: byId("art-slot").value }, side ? { faction: w.c.faction } : w.p);
-    byId("art-note").textContent = visible((await runJson(["art", command], params, false, true)).error);
+    byId("art-note").textContent = visible((await runJson(command, params, false, true)).error);
     art.asked = null;
     artLoadAll();
     await art.asked;
@@ -2543,13 +2543,13 @@
     artPaint();
   }
 
-  const artPin = (side) => art.chosen && artChange("pin", { image: art.chosen.sha256 }, side);
+  const artPin = (side) => art.chosen && artChange(["art", "pin"], { image: art.chosen.sha256 }, side);
   for (const [id, f] of [["open", artChoose], ["pin-me", () => artPin(false)], ["pin-side", () => artPin(true)],
-    ["unpin-me", () => artChange("unpin", {}, false)], ["unpin-side", () => artChange("unpin", {}, true)]]) {
+    ["unpin-me", () => artChange(["art", "unpin"], {}, false)], ["unpin-side", () => artChange(["art", "unpin"], {}, true)]]) {
     byId("art-" + id).addEventListener("click", f);
   }
   byId("art-level").addEventListener("change", (v) => {
-    if (/^(full|install|off)$/.test((v = v.target.value))) artChange("level", { level: v });
+    if (/^(full|install|off)$/.test((v = v.target.value))) artChange(["art", "level"], { level: v });
   });
 
   // ─── the dressing-room link (M15-02, §16.3's amendment of 2026-10-19) ───
