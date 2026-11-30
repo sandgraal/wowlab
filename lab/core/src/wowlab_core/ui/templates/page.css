@@ -99,7 +99,36 @@
   --radius-card: 14px;
   --radius-row: 10px;
   --radius-sm: 6px;
+  --faction-accent: var(--accent);
+  --faction-ground: var(--bg);
+  --faction-scrim: #0d1015eb;
+  --faction-motif: #f4c15d12;
+  --faction-pattern: none;
   color-scheme: dark;
+}
+/* the faction themes (COMPANION.md, Art): `<html data-faction>` picks one.
+   The pattern is the look with no art: original geometry, never an emblem.
+   A scrim is a panel's ground over art, at least 0.92 opaque. */
+:root[data-faction="alliance"] {
+  --faction-accent: #8fb8ff;
+  --faction-ground: #0e1a2e;
+  --faction-scrim: #0c1322eb;
+  --faction-motif: #8fb8ff14;
+  --faction-pattern: repeating-linear-gradient(45deg, var(--faction-motif) 0 1px, transparent 1px 28px), repeating-linear-gradient(-45deg, var(--faction-motif) 0 1px, transparent 1px 28px);
+}
+:root[data-faction="horde"] {
+  --faction-accent: #ff9b7a;
+  --faction-ground: #2a1210;
+  --faction-scrim: #1a0e0deb;
+  --faction-motif: #ff9b7a14;
+  --faction-pattern: repeating-linear-gradient(60deg, var(--faction-motif) 0 2px, transparent 2px 36px), repeating-linear-gradient(120deg, var(--faction-motif) 0 2px, transparent 2px 36px);
+}
+:root[data-faction="neutral"] {
+  --faction-accent: #8fd6bf;
+  --faction-ground: #10221e;
+  --faction-scrim: #0e1715eb;
+  --faction-motif: #8fd6bf12;
+  --faction-pattern: repeating-radial-gradient(circle at 50% 0, var(--faction-motif) 0 1px, transparent 1px 40px);
 }
 
 /* ─── the page ─── */
@@ -677,7 +706,7 @@ span.gear-name { cursor: auto; }
 .lookup-hit { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); }
 .lookup-hit h3 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 18px; overflow-wrap: anywhere; unicode-bidi: isolate; }
 .crew-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0; }
-.crew-action { display: inline-flex; align-items: center; gap: var(--space-2); }
+.crew-action { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .crew-action label { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 14px; font-weight: 500; color: var(--muted); }
 .crew-action select, .crew-action input {
   min-height: 44px; padding: 0 var(--space-2); font: inherit; color: var(--text);
@@ -950,6 +979,32 @@ span.gear-name { cursor: auto; }
 .fill-19 { width: 95%; }
 .fill-20 { width: 100%; }
 
+/* ─── art (COMPANION.md, Art): a fixed layer of two stacked pictures,
+   crossfaded; text never sits on a picture, so no rule here sets a text
+   colour ─── */
+.art-ground { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.art-ground, .art-hero { background: var(--faction-pattern), linear-gradient(180deg, var(--faction-ground), var(--bg) 80%); }
+.art-ground img, .art-hero img, .art-logo img, .art-crest img, .art-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.art-ground img { opacity: 0; transition: opacity 400ms ease; }
+.art-ground img.on { opacity: 1; }
+.art-hero, .art-logo, .art-crest, .art-icon { position: relative; overflow: hidden; flex: none; }
+.art-hero { width: 100%; aspect-ratio: 1920 / 620; border-radius: var(--radius-card); }
+.art-logo { width: min(320px, 100%); aspect-ratio: 16 / 5; }
+.art-crest { width: 96px; aspect-ratio: 1; }
+.art-icon { width: 40px; aspect-ratio: 1; border-radius: 12px; }
+.art-logo img, .art-crest img { object-fit: contain; }
+/* the page's own ground is the art: every text block of the shell sits in a
+   scrim, each view and the tab strip a pane of their own, the art showing
+   in the gutters and between them */
+[data-faction] body { background: transparent; }
+[data-faction] .banner, [data-faction] .tabs, [data-faction] main > section, [data-faction] .panel, [data-faction] .parchment, [data-faction] .char-card { background: var(--faction-scrim); }
+[data-faction] .tabs, [data-faction] main > section { border-radius: var(--radius-card); }
+[data-faction] main > section { padding: var(--space-4); }
+[data-faction] .banner { border-bottom-color: var(--faction-accent); }
+@media (prefers-reduced-motion: reduce) {
+  .art-ground img { transition: none; }
+}
+
 /* Narrow windows and 400% zoom: the header and the nav wrap, the Commands
    list stacks above its form, the gutters narrow, and nothing is wider
    than the window. */
@@ -964,6 +1019,7 @@ span.gear-name { cursor: auto; }
   .char-panel, .parchment, #detail { padding: var(--space-3); }
   .status-cards { grid-template-columns: minmax(0, 1fr); }
   .status-card, .card-body { padding: var(--space-4); }
+  [data-faction] main > section { padding: var(--space-2); }
 }
 /* Forced colours (Windows High Contrast) drop backgrounds and box shadows,
    so a selection draws a system-colour outline instead. */
