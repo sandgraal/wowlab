@@ -387,6 +387,10 @@ The decision itself is unchanged. This amendment only stages it, so that the fir
 
 **Amended by (2026-11-12; Accepted with ADR-0038 the same day):** ADR-0038 admits PyInstaller as a build-time toolchain only, in the release workflow and under `packaging/`, for the macOS app and the Windows binary that ADR-0031's amendment of 2026-11-12 allows. It is never a runtime dependency.
 
+**Amended by (2026-11-30; Accepted with ADR-0042 the same day):** ADR-0042 admits Node's Playwright and a Chromium headless shell as a CI-only test tool for the browser UI tests, pinned under `.github/playwright`. It is never shipped, never a runtime dependency, and not needed for `make test`.
+
+**Amended by (2026-11-30; Accepted with ADR-0031's and ADR-0038's amendments the same day):** PyInstaller is no longer admitted. The apps it built are withdrawn (ADR-0031, amendment of 2026-11-30), and M22-31 removes it from `packaging/` and the release workflow.
+
 ---
 
 ## ADR-0031 — wowlab may be installed by other players; the trust model is the product
@@ -444,6 +448,9 @@ Consequences: a release grows by two downloads of tens of megabytes each, and th
 
 
 **Amendment (2026-11-24; Accepted 2026-11-24 — owner decision in session: "lets drop the windows version and the tests for it for now. lets come back to it later"; the status edit was made by the conductor on the owner's explicit instruction):** the Windows frozen binary (item 2 of the 2026-11-12 amendment) and the Windows test suite are paused. Releases carry the wheel, the sdist and the macOS app only; the release workflow builds no Windows app, and the nightly Windows suite and the Windows-app pull-request workflow do not run. The README and INSTALL.md say Windows is not supported for now. The code keeps its cross-platform paths (nothing Windows-specific is deleted from the library), so resuming is a matter of turning the workflows back on and fixing what the paused suite found (crew-database "file in use" errors since 2026-11-20). Ticket M22-24.
+
+**Amendment (2026-11-30; Accepted 2026-11-30 — owner decision in session: "drop both apps and ship PyPI only"; the status edit was made by the conductor on the owner's explicit instruction):** the 2026-11-12 amendment is withdrawn. Releases carry the wheel, the sdist and `SHA256SUMS` on GitHub, and the same wheel and sdist on PyPI, and nothing else. There is no macOS app and no Windows binary. Why: wowlab is unannounced and used by the owner, who installs from PyPI. Before v0.5.0, the Mac zip was downloaded 6 to 13 times a release. Each release spent build, smoke-test and attach jobs on it, plus docs and test pins that followed its text. The removal covers `packaging/`, `.github/workflows/macos-app.yml` and `windows-app.yml`, the app jobs in `release.yml`, the PyInstaller dependency group, `tests/packaging/`, and the app helper scripts, and the app text in the README, `INSTALL.md`, `docs/LAB_PLAN.md`, `docs/DATA_SOURCES.md` and the release-notes template (ticket M22-31). The suites that run the Lab on macOS (`macos.yml`) and the paused Windows suite are not app builds and are unchanged. Unchanged: no installer, no auto-update, the trust model, and L1 to L8. Bringing an app back needs a new amendment; the removed files stay in the history.
+
 ---
 
 ## ADR-0032 — A model may advise on a character's bindings and macros; how it sees the data
@@ -689,6 +696,10 @@ Each candidate below is described as its maintainers' documentation describes it
 - Intel Macs get no app download; they use the wheel. Adding `universal2` or an Intel runner is a later amendment.
 - If a later need (a smaller download, signing, an installer) outgrows this, a new ADR replaces this one; the artefacts' names and the smoke test stay.
 
+**Amendment (2026-11-30; Accepted 2026-11-30 — owner decision in session: "drop both apps and ship PyPI only"; the status edit was made by the conductor on the owner's explicit instruction):** ADR-0031's amendment of 2026-11-30 withdraws both double-click builds, so this ADR has nothing left to govern. PyInstaller leaves the repository: no `packaging/`, no build dependency group, no spec-hash or version pin test (ticket M22-31). ADR-0030's list no longer names it. If an app returns, it comes back through a new amendment to ADR-0031 and to this ADR, and that amendment re-checks the choice of tool.
+
+---
+
 ## ADR-0039 — The crew book's history is kept in a SQLite database under the user data directory
 
 **Status:** Accepted (2026-11-19; proposed 2026-11-19) — owner decision in session, "accept both ADRs"; the status edit was made by the conductor on the owner's explicit instruction. The owner said in session on 2026-11-19: "if we need to store to a better database internally, lets do that", and answered "yes" to the two-store design of `docs/handoffs/pvp-book-proposal.md`.
@@ -797,3 +808,33 @@ The forces:
 - Per-character theming becomes a data change, not a code change: the owner can improve `art_picks.toml` without a release of new code paths, and stale ids fall through to the next candidate.
 - `security-reviewer` reviews the fetcher, the sniffer, the store and the route; `domain-reviewer` reviews the install-art sources.
 - Tickets: M23-01 to M23-15 (`docs/handoffs/M23-art-proposal.md`), dispatched when the owner picks M23 at the end of M22 (ADR-0024).
+
+## ADR-0042 — Playwright and a Chromium headless shell in CI, for the browser UI tests only
+
+**Status:** Accepted (2026-11-30). This is the owner's decision in session: the owner chose "Yes, accept it" when the conductor asked whether to admit Playwright as a CI-only test tool. The conductor made the status edit on the owner's explicit instruction.
+
+**Context:** Three tests drive the real page in a browser:
+- the 320 px reflow test (`test_ui_contrast.py`, WCAG 1.4.10);
+- the shell's no-refused-request test (`test_ui_icon.py`);
+- the link, reload and second-tab test (`test_ui_local_exposure.py`).
+
+They skip when Playwright is missing, and CI had none. So they had never run in CI, and nothing graded the reflow of the M23-10 and M23-11 faction views. ADR-0030 requires an ADR for any new language, runtime or build toolchain, npm included. `docs/handoffs/outside-evaluation-2026-10.md` §5 row 8 says "A browser in CI is a new ADR with a measured benefit". With Playwright installed locally (M23-14), all three tests ran and passed. That is the measured benefit: the UI's layout and loading are graded on every PR instead of never.
+
+**Decision:**
+1. **Scope.** CI's test job may install Node's Playwright (pinned in `.github/playwright/package.json` and its lockfile, with sha512 integrity) and its Chromium headless shell. They run under `$RUNNER_TEMP`, outside the checkout. They are a CI test tool only:
+   - They are never a runtime dependency.
+   - They are never shipped in the package, the wheel or the desktop builds.
+   - They are never needed for `make test` on a player's or developer's machine, where the browser tests skip as before.
+2. **Install rules.**
+   - `npm ci --ignore-scripts`, with no install scripts.
+   - The runner's own Node; no new third-party action.
+   - The browser revision is the one the pinned `playwright-core` names, downloaded from Playwright's CDN. We do not hash-check that archive ourselves, and we accept that.
+   - No Actions cache: the repository's no-cache rule (M13-42) stands, so the browser is downloaded on every run.
+3. **Failing loudly.** A CI step launches Chromium through Playwright and fails the job if it cannot. CI also sets `WOWLAB_REQUIRE_BROWSER=1`, under which the browser tests fail instead of skipping, so they cannot skip quietly in CI.
+4. **Updates.** Dependabot gains the npm ecosystem for `.github/playwright` only.
+
+**Consequences:**
+- About a minute is added to the test job. The UI's browser behaviour is graded in CI.
+- One more supply-chain input. The npm packages are pinned with sha512. The browser archive is pinned by revision but not hash-checked by us. `security-reviewer` reviews every change to it.
+- ADR-0030 gains an "Amended by" line, and AGENTS.md's list of admitted languages and toolchains gains this entry. Any other use of Node or npm still needs its own ADR.
+- Ticket: M23-14.

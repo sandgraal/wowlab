@@ -6,13 +6,21 @@ answered by `test_httpsget.Server`, a stand-in for the https handler's
 `https_open`, so urllib's real opener, redirect handling and the shared
 fetcher run around it.
 
-Every API reply here is `constructed`, shaped exactly as SteamGridDB's API
-v2 documents it (`success`, `data[]` with `id`, `score`, `style`, `url`,
-`thumb`, `tags`, `author` and the rest): agents may not read the owner's
-key, so the recorded replies the ticket asks for are made later, by the
-owner, after `wowlab art key set` (`test_artsgdb_live.py` is that check).
-The images are `constructed` PNGs (`test_artstore._png`) and constructed
-hostile bytes; no SteamGridDB image is in the repository.
+The reply reader is graded on real API v2 replies, recorded on 2026-11-30
+through wowlab's own client with the key the owner kept by `wowlab art
+key set` (M23-16): the search for World of Warcraft (and for World of
+Warcraft Forever, which answers the same), and the heroes, logos, grids
+and icons of game 33707, under `fixtures/steamgriddb/`. Each author's
+Steam id and avatar were replaced by `"scrubbed"` byte for byte; the
+author names are kept. Their provenance rows are in the fixtures' README.
+
+The fill and budget tests serve lists made of items shaped as a recorded
+one (`_item`, `constructed`: its id, addresses and author are made up, so
+each test can name what it serves), and the hostile and odd replies are
+`constructed` too, labelled in their test ids. The images are
+`constructed` PNGs (`test_artstore._png`) and constructed hostile bytes;
+no SteamGridDB image is in the repository. `test_artsgdb_live.py` is the
+owner's check against the live API.
 
 The key in these tests is made up (`KEY`).
 """
@@ -25,6 +33,7 @@ import json
 import logging
 import os
 import pickle
+import re
 import stat
 import sys
 import threading
@@ -40,7 +49,7 @@ import pytest
 from test_httpsget import Answer, Server, no_network, serve
 from typer.testing import CliRunner
 
-from wowlab_core import art, artsgdb, artstore, cli, httpsget, png
+from wowlab_core import __version__, art, artsgdb, artstore, cli, httpsget, png
 
 __all__ = ["no_network", "serve"]  # fixtures, shared
 
@@ -81,31 +90,42 @@ def no_pause(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     return slept
 
 
+RECORDED = Path(__file__).resolve().parent / "fixtures" / "steamgriddb"
+RECORDED_LISTS: dict[art.AssetType, str] = {
+    "hero": "heroes-33707.2026-11-30.json",
+    "logo": "logos-33707.2026-11-30.json",
+    "grid": "grids-33707.2026-11-30.json",
+    "icon": "icons-33707.2026-11-30.json",
+}
+RECORDED_SEARCH = "search-world-of-warcraft.2026-11-30.json"
+RECORDED_FOREVER_SEARCH = "search-world-of-warcraft-forever.2026-11-30.json"
+
+
+def _recorded(name: str) -> bytes:
+    return (RECORDED / name).read_bytes()
+
+
+def _recorded_item(kind: art.AssetType, asset_id: int) -> dict[str, Any]:
+    reply = json.loads(_recorded(RECORDED_LISTS[kind]))
+    item = next(i for i in reply["data"] if i["id"] == asset_id)
+    assert isinstance(item, dict)
+    return item
+
+
+# A recorded hero (1920 x 620 PNG, style "alternate", no notes): the shape
+# `_item` copies, every field SteamGridDB sent for it, in its order.
+_SHAPE = _recorded_item("hero", 184624)
+
+
 def _item(asset_id: int, kind: str = "hero", **over: Any) -> dict[str, Any]:
-    """One list item, shaped as the API v2 sends it (constructed)."""
+    """One list item, shaped as a recorded one (`_SHAPE`), with a made-up id,
+    addresses and author (constructed), so a test can name what it serves."""
     item: dict[str, Any] = {
+        **_SHAPE,
         "id": asset_id,
-        "score": 0,
-        "style": "alternate",
-        "width": 1920,
-        "height": 620,
-        "nsfw": False,
-        "humor": False,
-        "notes": None,
-        "mime": "image/png",
-        "language": "en",
         "url": f"{CDN}/{kind}/{asset_id:032x}.png",
         "thumb": f"{CDN}/{kind}_thumb/{asset_id:032x}.jpg",
-        "lock": False,
-        "epilepsy": False,
-        "upvotes": 3,
-        "downvotes": 0,
-        "tags": [],
-        "author": {
-            "name": f"Maker{asset_id}",
-            "steam64": "76561190000000000",
-            "avatar": "https://avatars.steamstatic.com/0000000000000000000000000000000000000000_full.jpg",
-        },
+        "author": {"name": f"Maker{asset_id}", "steam64": "scrubbed", "avatar": "scrubbed"},
     }
     item.update(over)
     return item
@@ -117,18 +137,7 @@ def _reply(data: list[Any], **extra: Any) -> bytes:
     ).encode()
 
 
-SEARCH = _reply(
-    [
-        {"id": 999, "name": "World of Warcraft: Classic", "types": ["egs"], "verified": True},
-        {
-            "id": GAME,
-            "name": "World of Warcraft",
-            "release_date": 1101168000,
-            "types": ["egs"],
-            "verified": True,
-        },
-    ]
-)
+SEARCH = _recorded(RECORDED_SEARCH)
 
 
 def _list_url(kind: art.AssetType) -> str:
@@ -262,7 +271,146 @@ def test_the_download_checks_the_address_again(no_network: list[object]) -> None
 # ─── reading the replies ─────────────────────────────────────────────────────
 
 
-def test_a_list_reply_is_read_with_the_author_name_only() -> None:
+@pytest.mark.parametrize("kind", sorted(RECORDED_LISTS))
+def test_a_recorded_list_is_read_whole(kind: art.AssetType) -> None:
+    """Every item of a real reply is kept, in its order, with its id, score,
+    style, size, type, addresses and author name as sent."""
+    body = _recorded(RECORDED_LISTS[kind])
+    raw = json.loads(body)
+    assets = artsgdb.parse_assets(body, kind)
+    assert raw["success"] is True and len(raw["data"]) > 0
+    assert len(assets) == len(raw["data"])
+    for asset, item in zip(assets, raw["data"], strict=True):
+        assert asset.asset_type == kind
+        assert (asset.id, asset.score, asset.style) == (item["id"], item["score"], item["style"])
+        assert (asset.width, asset.height, asset.mime) == (
+            item["width"],
+            item["height"],
+            item["mime"],
+        )
+        assert (asset.url, asset.thumb) == (item["url"], item["thumb"])
+        assert asset.author == item["author"]["name"]
+        assert asset.store_id == f"{kind}-{item['id']}"
+        assert artsgdb.check_image_url(asset.url) == asset.url
+        assert asset.mime in artsgdb._MIMES[kind]
+        kept = asset.model_dump_json()
+        assert "steam64" not in kept and "avatar" not in kept and "scrubbed" not in kept
+
+
+def test_the_recorded_lists_hold_one_page() -> None:
+    """SteamGridDB answers a list 50 items a page (`limit`), its `total`
+    counting every page; wowlab asks for the first page only, so of the
+    heroes and grids of 2026-11-30 it keeps 50 of 61 and 50 of 210."""
+    counts = {}
+    for kind, name in RECORDED_LISTS.items():
+        raw = json.loads(_recorded(name))
+        assert (raw["page"], raw["limit"]) == (0, 50)
+        counts[kind] = (len(raw["data"]), raw["total"])
+    assert counts == {"hero": (50, 61), "logo": (33, 33), "grid": (50, 210), "icon": (25, 25)}
+
+
+@pytest.mark.parametrize("name", [*sorted(RECORDED_LISTS.values()), RECORDED_SEARCH])
+def test_the_recordings_carry_no_steam_id_or_avatar(name: str) -> None:
+    """Each author's `steam64` and `avatar` were replaced by "scrubbed",
+    byte for byte; no Steam id, avatar address or Steam host is left."""
+    data = _recorded(name)
+    assert re.search(rb"7656119\d{10}", data) is None
+    assert re.search(rb"steamstatic|steamcommunity|steampowered", data, re.I) is None
+    authors = data.count(b'"author":{')
+    assert data.count(b'"steam64":"scrubbed"') == authors
+    assert data.count(b'"avatar":"scrubbed"') == authors
+    assert data.lower().count(b"steam64") == data.lower().count(b"avatar") == authors
+
+
+def test_a_recorded_search_is_read() -> None:
+    hits = artsgdb.parse_search(_recorded(RECORDED_SEARCH))
+    assert len(hits) == 10
+    assert (hits[0].id, hits[0].name) == (GAME, "World of Warcraft")
+    assert all(h.name.startswith("World of Warcraft") for h in hits)
+    assert (5246530, "World of Warcraft: Classic") in [(h.id, h.name) for h in hits]
+
+
+def test_forever_has_no_game_of_its_own_at_steamgriddb() -> None:
+    """On 2026-11-30 a search for "World of Warcraft Forever" answered byte
+    for byte what a search for "World of Warcraft" did: no Forever game, so
+    every client is looked up as World of Warcraft (`SEARCH_TERM`)."""
+    assert _recorded(RECORDED_FOREVER_SEARCH) == _recorded(RECORDED_SEARCH)
+    hits = artsgdb.parse_search(_recorded(RECORDED_FOREVER_SEARCH))
+    assert not any("forever" in h.name.casefold() for h in hits)
+
+
+def test_a_recorded_search_and_lists_fill_a_slot(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """The client on the recorded replies: the game found is 33707, every
+    score is 0, so the game's top hero is the list's first (6271)."""
+    routes: dict[str, Answer] = {artsgdb.search_url(artsgdb.SEARCH_TERM): (200, {}, SEARCH)}
+    for kind, name in RECORDED_LISTS.items():
+        routes[_list_url(kind)] = (200, {}, _recorded(name))
+    first = _recorded_item("hero", 6271)
+    routes[first["url"]] = (200, {}, _png(b"6271"))
+    serve(routes)
+    store = _store()
+    filler = artsgdb.SgdbFiller(
+        store,
+        key=lambda: artsgdb.ApiKey(KEY),
+        client=lambda k: artsgdb.SgdbClient(k, now=lambda: NOW),
+    )
+    outcome = filler.fill("hero", FACTS, [GAME_TOP])
+    assert outcome.state == "filled", outcome.detail
+    (entry,) = store.index().images
+    assert (entry.asset_id, entry.author) == ("hero-6271", "Mirellanmal")
+
+
+def test_every_packaged_pick_is_on_the_recorded_first_page() -> None:
+    """A pick must be on the page wowlab asks for (the first), or the fill
+    reports it gone; every packaged pick's id is in its list's recording."""
+    listed = {
+        kind: {a.id for a in artsgdb.parse_assets(_recorded(name), kind)}
+        for kind, name in RECORDED_LISTS.items()
+    }
+    picks = art.load_picks().pick
+    assert picks
+    for p in picks:
+        assert p.asset_id in listed[p.asset_type], f"{p.store_id} ({p.for_}, {p.slot})"
+
+
+def test_the_packaged_picks_resolve_and_none_is_gone(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """With the recorded lists kept, a Horde character's background, hero
+    and logo take the Horde picks, and the game source reports none gone."""
+    routes: dict[str, Answer] = {artsgdb.search_url(artsgdb.SEARCH_TERM): (200, {}, SEARCH)}
+    for kind, name in RECORDED_LISTS.items():
+        routes[_list_url(kind)] = (200, {}, _recorded(name))
+    serve(routes)
+    client = artsgdb.SgdbClient(artsgdb.ApiKey(KEY), now=lambda: NOW)
+    game = client.game()
+    assert game is not None and game.id == GAME
+    for kind in RECORDED_LISTS:
+        client.assets(game.id, kind)
+    source = artsgdb.SgdbGameSource()
+    assert source.gone() == frozenset()
+    store = _store()
+    want = {(p.slot, p.store_id) for p in art.load_picks().pick if p.for_ == "faction:horde"}
+    got = art.resolve_all(
+        FACTS,
+        art=store.art(),
+        index=store.index(),
+        picks=art.load_picks(),
+        install=art.NoInstallArt(),
+        game=source,
+        slots=("background", "hero", "logo"),
+    )
+    firsts = set()
+    for s in got:
+        pick = next(c for c in s.candidates if c.source == "pick")
+        assert pick.key == "faction:horde"
+        firsts.add((s.slot, f"{pick.asset_type}-{pick.asset_id}"))
+    assert firsts == want
+
+
+def test_a_constructed_author_is_read_by_its_cleaned_name_only() -> None:
     body = _reply(
         [
             _item(
@@ -308,7 +456,7 @@ def test_an_item_wowlab_does_not_take_is_dropped(over: dict[str, Any]) -> None:
     assert [a.id for a in artsgdb.parse_assets(body, "hero")] == [8]
 
 
-def test_odd_but_harmless_fields_are_tolerated() -> None:
+def test_odd_but_harmless_fields_are_tolerated_constructed() -> None:
     body = _reply(
         [_item(7, score=None, style=None, width="big", author=None, tags=None), "x", None]
     )
@@ -337,7 +485,7 @@ def test_a_reply_that_is_not_a_success_is_refused(body: bytes) -> None:
         artsgdb.parse_search(body)
 
 
-def test_a_search_reply_is_read() -> None:
+def test_search_items_that_are_not_games_are_left_out_constructed() -> None:
     body = _reply([{"id": GAME, "name": "World of Warcraft"}, {"id": "x", "name": "y"}, {"id": 5}])
     assert [(h.id, h.name) for h in artsgdb.parse_search(body)] == [(GAME, "World of Warcraft")]
 
@@ -740,15 +888,45 @@ def test_a_redirect_from_the_api_to_the_cdn_does_not_carry_the_key(
     assert [urllib.parse.urlsplit(u).hostname for u, _ in server.seen] == [artsgdb.API_HOST]
 
 
+@pytest.mark.parametrize(
+    ("status", "said"),
+    [
+        (401, "SteamGridDB did not accept the key"),
+        (403, "SteamGridDB refused the request (403)"),
+    ],
+    ids=["constructed-401", "constructed-403"],
+)
 def test_a_key_the_api_refuses_is_said_and_not_quoted(
-    serve: Callable[[dict[str, Answer]], Server],
+    serve: Callable[[dict[str, Answer]], Server], status: int, said: str
 ) -> None:
+    """401 is the key; 403 is SteamGridDB's front refusing the request
+    (it answers urllib's own User-Agent so, 2026-11-30), not the key."""
     routes = _routes()
-    routes[artsgdb.search_url(artsgdb.SEARCH_TERM)] = (401, {}, b"")
+    routes[artsgdb.search_url(artsgdb.SEARCH_TERM)] = (status, {}, b"")
     serve(routes)
     outcome = _filler().fill("hero", FACTS, [GAME_TOP])
-    assert outcome.state == "failed" and "did not accept the key" in (outcome.detail or "")
+    assert outcome.state == "failed" and said in (outcome.detail or "")
+    if status == 403:
+        assert "key" not in (outcome.detail or "")
     assert KEY not in outcome.model_dump_json()
+
+
+def test_wowlab_names_itself_to_both_hosts(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """Every request, to the API and the CDN, says `wowlab/<version>`, never
+    urllib's `Python-urllib/3.x` (which SteamGridDB's front refuses), and the
+    User-Agent is an ordinary header: it is not the key's."""
+    server = serve(_routes(hero=[_item(5)], icon=[_item(8, "icon")]))
+    filler = _filler()
+    assert filler.fill("hero", FACTS, [GAME_TOP]).state == "filled"
+    assert filler.fill("class_icon", FACTS, [GAME_TOP]).state == "filled"
+    hosts = {urllib.parse.urlsplit(u).hostname for u, _ in server.seen}
+    assert hosts == {artsgdb.API_HOST, artsgdb.CDN_HOST}
+    assert f"wowlab/{__version__}" == artsgdb.USER_AGENT
+    for _, headers in server.seen:
+        assert headers.get("user-agent") == artsgdb.USER_AGENT
+        assert KEY not in headers["user-agent"]
 
 
 # ─── filling ─────────────────────────────────────────────────────────────────
@@ -836,9 +1014,11 @@ def test_a_list_older_than_thirty_days_is_asked_again(
     assert [u for u, _ in server.seen] == [_list_url("hero")]
 
 
-def test_the_game_is_the_exact_name_else_the_first(
+def test_the_game_is_the_exact_name_else_the_first_constructed(
     serve: Callable[[dict[str, Answer]], Server],
 ) -> None:
+    """The recorded search names the game exactly; the second search, with
+    no exact name, is constructed."""
     serve(_routes())
     assert artsgdb.SgdbClient(artsgdb.ApiKey(KEY)).game().id == GAME  # type: ignore[union-attr]
     other = _reply([{"id": 12, "name": "Something"}, {"id": 13, "name": "Else"}])

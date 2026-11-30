@@ -24,6 +24,7 @@ import pytest
 import test_ui_account as hub_tab
 import test_ui_explorer as first_stage
 import test_ui_server as srv
+from _browser import no_browser
 
 recorder = srv.recorder
 planted = srv.planted
@@ -189,7 +190,7 @@ def test_in_a_browser_the_page_loads_with_no_refused_request_and_no_console_erro
     warning. Skipped unless Node can load Playwright and launch Chromium."""
     node = shutil.which("node")
     if node is None:
-        pytest.skip("node is not on PATH")
+        no_browser("node is not on PATH")
     script = tmp_path / "m18-11-icon.js"
     script.write_text(_BROWSER_JS, encoding="utf-8")
     done = subprocess.run(
@@ -203,7 +204,7 @@ def test_in_a_browser_the_page_loads_with_no_refused_request_and_no_console_erro
     assert done.returncode == 0, done.stderr
     out: dict[str, Any] = json.loads(done.stdout.strip().splitlines()[-1])
     if "skip" in out:
-        pytest.skip(out["skip"])
+        no_browser(out["skip"])
     assert "error" not in out, out["error"]
     assert out["first"] == 200 and out["reload"] == 200
     assert out["refused"] == [], out["refused"]

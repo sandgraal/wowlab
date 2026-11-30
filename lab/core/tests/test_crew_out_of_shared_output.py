@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import sys
+import typing
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -287,14 +288,32 @@ def test_constructed_doctor_prints_the_probe_block_as_fixed_names_and_values(
 ) -> None:
     """M20-03 (§21.2): the block's names from fixed lists, its values whole
     numbers, true or false and Lua's type names; `?` for anything else. A
-    name planted anywhere in it is printed nowhere, text or `--json`."""
+    name planted anywhere in it is printed nowhere, text, `--notes` or
+    `--json`. Since 2026-11-30 the raw block is behind `--notes`; the main
+    text says per run, in player words, whether the scoreboard was readable."""
     env = make(_planted_probe())
     text = _doctor(env, *mode)
+    assert not _leaks(text), _leaks(text)
+    main = " ".join(" ".join(line.split()) for line in text.splitlines())
+    assert "calls." not in main and "fields." not in main, text
+    # The planted run's calls name no row count call.
+    assert (
+        "Battleground scoreboard, at the first check in the match: not readable: the game "
+        "does not offer the scoreboard calls the crew book uses"
+    ) in main, text
+    assert (
+        "Battleground scoreboard, after the winner was reported: the record of this check "
+        "could not be read"
+    ) in main, text
+    text = _doctor(env, *mode, "--notes")
     assert not _leaks(text), _leaks(text)
     account = "<ACCOUNT>" if mode else ACCOUNT
     lines = [" ".join(line.split()) for line in text.splitlines()]
     joined = " ".join(lines)
-    start = f"Battleground scoreboard check (game account {account}), after entering the match: "
+    start = (
+        f"Battleground scoreboard check of game account {account}, as the lab-addon recorded "
+        "it in your latest match: at the first check in the match: "
+    )
     assert start in joined, text
     for shown in (
         "calls.? true",
@@ -310,14 +329,194 @@ def test_constructed_doctor_prints_the_probe_block_as_fixed_names_and_values(
         "first_side 0",
     ):
         assert shown in joined, shown
-    second = f"check (game account {account}), after the winner was reported: ? ?"
-    assert second in joined, text
+    assert "; after the winner was reported: ? ?." in joined, text
     raw = _doctor(env, *mode, "--json")
     assert not _leaks(raw)
     (summary,) = _books(_report(raw))
     first, last = summary.probe_pvp
     assert {(i.name, i.value) for i in first} >= {("calls.?", True), ("rows", "?"), ("?", "?")}
     assert [(i.name, i.value) for i in last] == [("?", "?")]
+    assert summary.probe_pvp_states == ["no_call", "unreadable"]
+
+
+# 2026-11-30 (owner request): one plain line per probe run in the main text,
+# the raw block behind --notes. Constructed runs in the shape `pvpSnapshot`
+# writes; the field names are the believed list `doctor` may name.
+ALL_FIELDS = dict.fromkeys(crewbook.PROBE_SCORE_FIELDS, "number") | {
+    "name": "string",
+    "guid": "string",
+    "stats": "table",
+}
+
+
+def _probe_book(*runs: dict[str, Any]) -> bytes:
+    return book(_players(), schema=2, current=[KEY_A], probe={"loads": 3, "pvp": list(runs)})
+
+
+def _main_and_notes(env: Env) -> tuple[str, str]:
+    def flat(text: str) -> str:
+        return " ".join(" ".join(line.split()) for line in text.splitlines())
+
+    return flat(_doctor(env)), flat(_doctor(env, "--notes"))
+
+
+def _no_own_side() -> dict[str, Any]:
+    """A run whose first row has no `faction` field and no own side read."""
+    run = probe_run(rows=12, fields={"name": "string", "guid": "string"})
+    del run["own_side"]
+    return run
+
+
+def _no_count() -> dict[str, Any]:
+    """A run whose row count the addon did not store (secret or not a number)."""
+    run = probe_run()
+    del run["rows"]
+    return run
+
+
+BELIEVED = "the 21 fields wowlab believes a row holds"
+
+# Each case: the run after the winner, its state in `--json`, and the line
+# doctor gives it.
+SECOND_RUNS: dict[str, tuple[Any, str, str]] = {
+    "readable-complete": (
+        probe_run(rows=17, fields=ALL_FIELDS, winner=1),
+        "readable",
+        f"readable (17 players listed; names present, all {BELIEVED})",
+    ),
+    "readable-partial": (
+        probe_run(rows=10),
+        "readable",
+        f"readable (10 players listed; names present, 3 of {BELIEVED})",
+    ),
+    "readable-unnamed-fields": (
+        probe_run(rows=10, fields={"name": "string", "faction": "number", "zzNew": "number"}),
+        "readable",
+        f"readable (10 players listed; names present, 2 of {BELIEVED}, and 1 more wowlab "
+        "does not name)",
+    ),
+    "readable-no-own-side": (
+        _no_own_side(),
+        "readable",
+        f"readable (12 players listed; names present, 2 of {BELIEVED}), but your own side "
+        "was not known at this check; the crew book records a match only once it is",
+    ),
+    "names-secret": (
+        probe_run(rows=17, name_string=False, name_secret=True),
+        "names_secret",
+        "not readable: 17 players listed, but the game gives the names as secret values, "
+        "which an addon can show but not store or compare (checked on the first row)",
+    ),
+    "no-names": (
+        probe_run(rows=17, name_string=False),
+        "no_names",
+        "not readable: 17 players listed, but with no names",
+    ),
+    "no-row": (
+        probe_run(rows=17, fields={}),
+        "no_row",
+        "not readable: 17 players listed, but the first row could not be read",
+    ),
+    "still-empty": (
+        probe_run(rows=0, fields={}),
+        "no_rows",
+        "no players listed when this check ran; the crew book asked once more and reads "
+        "again at the next scoreboard update",
+    ),
+    "count-unknown": (
+        _no_count(),
+        "rows_unknown",
+        "not readable: the number of players could not be read at this check",
+    ),
+    "no-call": (
+        probe_run(calls={"GetScoreInfo": False, "GetNumBattlefieldScores": True}),
+        "no_call",
+        "not readable: the game does not offer the scoreboard calls the crew book uses",
+    ),
+    "unreadable": (
+        NOTE_C,  # a run that is not a table
+        "unreadable",
+        "the record of this check could not be read",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(SECOND_RUNS), ids=[f"constructed-{c}" for c in SECOND_RUNS])
+def test_constructed_doctor_sums_up_each_scoreboard_check_in_one_line(
+    make: Callable[..., Env], case: str
+) -> None:
+    second, state, said = SECOND_RUNS[case]
+    env = make(_probe_book(probe_run(rows=0, fields={}, requested=False), second))
+    main, notes = _main_and_notes(env)
+    assert (
+        "Battleground scoreboard, at the first check in the match: no players listed yet "
+        "(expected: this check asks the game for the scoreboard as it finishes, and the "
+        "answer comes later)"
+    ) in main, main
+    assert f"Battleground scoreboard, after the winner was reported: {said}" in main, main
+    assert not _leaks(main) and not _leaks(notes)
+    # No raw name or value of the block in the main text.
+    for raw in ("calls.", "fields.", "positions.", "name_string", "score_events", "rows "):
+        assert raw not in main, raw
+    # The raw block, both runs, is behind --notes.
+    assert f"Battleground scoreboard check of game account {ACCOUNT}" in notes, notes
+    assert "at the first check in the match: calls.GetScoreInfo true" in notes, notes
+    assert "requested false" in notes and "score_events 3" in notes, notes
+    # --json gives each run's state, and for a readable run after the winner
+    # whether a side was known, beside the raw block.
+    (summary,) = _books(_report(_doctor(env, "--json")))
+    assert summary.probe_pvp_states == ["no_rows", state]
+    side = None if state != "readable" else case != "readable-no-own-side"
+    assert summary.probe_pvp_side_known == [None, side]
+    assert ("your own side" in main) is (side is False), main
+
+
+def test_constructed_doctor_says_nothing_of_the_side_at_the_first_check(
+    make: Callable[..., Env],
+) -> None:
+    """A match is recorded only after the winner is reported, so the first
+    check's side is not said, even when it was not known then."""
+    env = make(_probe_book(_no_own_side(), probe_run(rows=0, fields={})))
+    main, _ = _main_and_notes(env)
+    assert (
+        f"Battleground scoreboard, at the first check in the match: readable (12 players "
+        f"listed; names present, 2 of {BELIEVED}) "
+    ) in main + " ", main
+    assert "your own side" not in main, main
+    (summary,) = _books(_report(_doctor(env, "--json")))
+    assert summary.probe_pvp_states == ["readable", "no_rows"]
+    assert summary.probe_pvp_side_known == [None, None]
+
+
+def test_constructed_doctor_notes_name_the_believed_fields_not_seen(
+    make: Callable[..., Env],
+) -> None:
+    env = make(_probe_book(probe_run(rows=0, fields={}), probe_run(rows=10)))
+    _, notes = _main_and_notes(env)
+    assert "fields.name string, fields.faction number, fields.guid string" in notes, notes
+    assert "(believed fields not seen: killingBlows, honorableKills," in notes, notes
+    # The run with no row read lists no missing fields.
+    assert notes.count("believed fields not seen") == 1, notes
+    assert "(not yet confirmed)" in notes and "[verify]" not in notes, notes
+
+
+def test_constructed_doctor_json_keeps_the_raw_probe_block(make: Callable[..., Env]) -> None:
+    """`--json` keeps the raw block as before; the states are added beside it."""
+    env = make(_probe_book(probe_run(rows=0, fields={}), probe_run(rows=17, fields=ALL_FIELDS)))
+    (summary,) = _books(_report(_doctor(env, "--json")))
+    first, last = summary.probe_pvp
+    assert ("rows", 0) in {(i.name, i.value) for i in first}
+    assert {("rows", 17), ("fields.mmrChange", "number")} <= {(i.name, i.value) for i in last}
+    assert summary.probe_pvp_states == ["no_rows", "readable"]
+    assert summary.probe_pvp_side_known == [None, True]
+
+
+def test_constructed_doctor_with_no_probe_adds_no_scoreboard_line_or_note(
+    make: Callable[..., Env],
+) -> None:
+    env = make(_full())
+    main, notes = _main_and_notes(env)
+    assert "Battleground scoreboard" not in main and "Battleground scoreboard" not in notes
 
 
 def test_constructed_doctor_says_off_with_the_count_kept(make: Callable[..., Env]) -> None:
@@ -377,7 +576,31 @@ def test_constructed_doctor_redact_json_carries_no_record_field() -> None:
         # M20-03: the scoreboard probe's block, whose items hold a name built
         # from fixed lists and a number, true or false, or a Lua type name.
         "probe_pvp",
+        # 2026-11-30: each run's state, a closed literal (`ProbeRunState`).
+        "probe_pvp_states",
+        # and whether a side was known at it: true, false or null.
+        "probe_pvp_side_known",
     }
+    fields = cli.CrewBookSummary.model_fields
+    # The states' members written out here, so widening the alias fails.
+    states = fields["probe_pvp_states"].annotation
+    assert typing.get_origin(states) is list
+    (member,) = typing.get_args(states)
+    assert typing.get_origin(member) is typing.Literal
+    assert typing.get_args(member) == (
+        "readable",
+        "no_rows",
+        "rows_unknown",
+        "names_secret",
+        "no_names",
+        "no_row",
+        "no_call",
+        "unreadable",
+    )
+    side = fields["probe_pvp_side_known"].annotation
+    assert typing.get_origin(side) is list
+    (member,) = typing.get_args(side)
+    assert set(typing.get_args(member)) == {bool, type(None)}
     assert set(cli.CrewProbeItem.model_fields) == {"name", "value"}
 
 

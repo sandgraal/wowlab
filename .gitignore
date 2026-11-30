@@ -35,3 +35,6 @@ lab/**/.cache/
 
 # Pinned tools fetched by scripts (make selene)
 .tools/
+
+# CI-only Playwright install (.github/playwright, M23-14) if run in place
+node_modules/

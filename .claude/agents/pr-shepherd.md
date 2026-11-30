@@ -246,8 +246,9 @@ ticket touches path handling, `guard`, `snapshot` or `process`, or when
 `gh workflow run macos.yml --ref <branch>` on the branch, wait for it with
 the §2 poll, and merge only when it is green on the head; name its run URL
 on the report's `checks:` line. Never start `windows.yml` or
-`windows-app.yml`: the Windows build and suite are paused (owner decision,
-ADR-0031 amendment of 2026-11-24, M22-24), and no merge waits on them. Then
+`windows-app.yml`: the Windows suite is paused (owner decision, ADR-0031
+amendment of 2026-11-24, M22-24), the apps are withdrawn (amendment of
+2026-11-30; M22-31 removes their workflows), and no merge waits on them. Then
 `gh pr merge <n> --squash --match-head-commit <head sha>` (never `--admin`,
 never `--auto`: auto-merge fires on the required checks alone and would not
 wait for the suite; and no `--delete-branch`: the
