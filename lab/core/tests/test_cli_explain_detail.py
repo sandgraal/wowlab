@@ -464,8 +464,23 @@ def test_restore_hints_carry_the_caveats_of_the_row(root: Path, flavor: Path) ->
     assert "again" not in hint.does
     [hint] = _restore_hints(explained(bak))
     assert hint.does.endswith("; the client writes this file and replaces it at its next save")
-    [hint] = _restore_hints(explained(SYNDICATOR))
+    report = explained(SYNDICATOR)
+    [hint] = _restore_hints(report)
     assert "server" not in hint.does and "client writes" not in hint.does
+    # M22-27: a SavedVariables file carries the CurseForge clause its `edit:`
+    # line does, appended as the server one is.
+    sync = (
+        "; if the CurseForge app's addon sync backs up your SavedVariables, it may write its "
+        "own copy over this file"
+    )
+    assert report.verdict.sync_may_restore is True
+    assert report.verdict.words.endswith(sync)
+    assert hint.does.endswith("`wowlab undo` reverses it" + sync)
+    for rel in (server, bak):
+        other = explained(rel)
+        assert other.verdict.sync_may_restore is False
+        [hint] = _restore_hints(other)
+        assert "CurseForge" not in hint.does
 
 
 def test_a_combat_log_gets_log_tail_only_when_it_is_the_newest(root: Path, flavor: Path) -> None:

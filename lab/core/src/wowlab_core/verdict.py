@@ -53,10 +53,12 @@ _SERVER_WORDS = "; the server may replace it at login (sync settings: wowlab doc
 # (`docs/LAB_FILE_MAP.md`, the SavedVariables rows; what it writes and when
 # is unconfirmed).
 _SYNC_MAY_RESTORE = "(CurseForge sync may restore)"
-_SYNC_WORDS = (
+SYNC_WORDS = (
     "; if the CurseForge app's addon sync backs up your SavedVariables, "
     "it may write its own copy over this file"
 )
+"""The clause the Edit words and the restore hint add for a file whose Edit
+cell is `gate (CurseForge sync may restore)` (M22-26, M22-27)."""
 _UNCLASSIFIED_WORDS = "no file-map row; wowlab does not know what this file is"
 _UNCLASSIFIED_FOLDER_WORDS = "no file-map row; wowlab does not know what this folder is"
 # The same words as `layout`'s reason for such a path (M13-29).
@@ -207,7 +209,9 @@ class Verdict(BaseModel):
     file, a file compressed with `compact /EXE`): the gate refuses to write through any reparse point.
 
     `server_may_replace`: the Edit cell is `gate (server may replace)`, so a
-    reader never has to parse `words` for it.
+    reader never has to parse `words` for it. `sync_may_restore` (M22-27):
+    the Edit cell is `gate (CurseForge sync may restore)`, for the same
+    reason; it is the last field, so the JSON only grows.
 
     `label`: the level in a player's words, for a badge (M13-25, owner
     2026-10-16). `server_label`: the words for a second marker when
@@ -235,6 +239,7 @@ class Verdict(BaseModel):
     server_label: str | None = None
     link: bool = False
     placeholder: bool = False
+    sync_may_restore: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -311,7 +316,7 @@ def _edit_words(edit: str, level: Level, tier: str, *, restorable: bool, folder:
         if rest == _SERVER_MAY_REPLACE:
             words = _GATE_WORDS + _SERVER_WORDS
         elif rest == _SYNC_MAY_RESTORE:
-            words = _GATE_WORDS + _SYNC_WORDS
+            words = _GATE_WORDS + SYNC_WORDS
         else:
             words = _GATE_WORDS + (f" {rest}" if rest else "")
     elif level == "no":
@@ -385,10 +390,11 @@ def verdict_of(
             level="unclassified" if entry is None else edit_level(entry.edit),
             restorable=None,
             server_may_replace=server,
+            sync_may_restore=synced,
             words=("no file-map row; " if entry is None else "")
             + _LINK_WORDS
             + (_SERVER_WORDS if server else "")
-            + (_SYNC_WORDS if synced else "")
+            + (SYNC_WORDS if synced else "")
             + (_TIER_B_WORDS if tier == "B" else ""),
             link=True,
         )
@@ -420,4 +426,5 @@ def verdict_of(
         restorable=None if folder or level == "folder" else can_restore,
         server_may_replace=entry.edit == f"{_GATE} {_SERVER_MAY_REPLACE}",
         words=words,
+        sync_may_restore=entry.edit == f"{_GATE} {_SYNC_MAY_RESTORE}",
     )

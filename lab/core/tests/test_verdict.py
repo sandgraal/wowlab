@@ -430,12 +430,43 @@ def test_a_curseforge_sync_row_says_so_in_its_edit_words(entry_id: str) -> None:
     path = "WTF/Account/90000001#6/SavedVariables/Foo.lua"
     v = verdict_of(entry, "flavor", path)
     assert v == Verdict(
-        level="gate", restorable=True, server_may_replace=False, words=_GATE + _SYNC
+        level="gate",
+        restorable=True,
+        server_may_replace=False,
+        words=_GATE + _SYNC,
+        sync_may_restore=True,
     )
     assert v.label == "wowlab can edit" and v.server_label is None
     linked = verdict_of(entry, "flavor", path, link=True)
     assert linked.words == _LINK + _SYNC
     assert not linked.server_may_replace
+    assert linked.sync_may_restore is True
+    under = verdict_of(entry, "flavor", path, placeholder=True)
+    assert under.sync_may_restore is True
+
+
+def test_sync_may_restore_is_a_field_not_only_words() -> None:
+    """M22-27: `sync_may_restore` is set from the Edit cell, plain, linked,
+    under a placeholder and as a folder, and on no other row."""
+    for entry in filemap.load().entries:
+        expected = entry.edit == _SYNC_CELL
+        found = [
+            verdict_of(entry, "flavor", "WTF/x"),
+            verdict_of(entry, "flavor", "WTF/x", link=True),
+            verdict_of(entry, "flavor", "WTF/x", placeholder=True),
+            verdict_of(entry, "flavor", "WTF/x", folder=True),
+        ]
+        for n, v in enumerate(found):
+            assert v.sync_may_restore is expected, (entry.id, n)
+            assert (_SYNC in v.words) is expected, (entry.id, n)
+    assert verdict_of(None, "flavor", "WTF/x").sync_may_restore is False
+    assert verdict_of(None, "flavor", "WTF/x", link=True).sync_may_restore is False
+
+
+def test_sync_may_restore_defaults_to_false_for_older_json_constructed() -> None:
+    """M22-27: an additive field; a verdict written before it still loads."""
+    old = {"level": "gate", "restorable": True, "server_may_replace": False, "words": "w"}
+    assert Verdict.model_validate(old).sync_may_restore is False
 
 
 def test_a_row_without_the_sync_cell_gets_no_sync_words() -> None:
@@ -654,7 +685,8 @@ def test_the_label_is_additive_and_keeps_the_words() -> None:
         "label",
         "server_label",
         "link",
-        "placeholder",  # M13-32, last: the JSON only grows
+        "placeholder",  # M13-32
+        "sync_may_restore",  # M22-27, last: the JSON only grows
     ]
     assert found.words == _GATE
     assert found.link is False
