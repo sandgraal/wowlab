@@ -16,6 +16,7 @@ network.
 from __future__ import annotations
 
 import ast
+import json
 import urllib.parse
 from pathlib import Path
 from typing import Any
@@ -54,23 +55,45 @@ def test_the_example_rebuilds_byte_for_byte() -> None:
 
 
 def test_the_panel_link_is_the_builders(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`twink.planner_link` returns what `links.build` makes; with the
-    builder answering something else, the panel follows it."""
+    """`twink.planner_link` returns what `links.build` makes, whatever that
+    is: a stand-in `Link` comes back as its url, a stand-in `NoLink` as its
+    `why` (constructed stand-ins)."""
     config = twink.shipped_config()
     assert twink.planner_link(config, "WARLOCK", 5, 29, version=FOREVER) == (PLANNER, None)
     seen: list[tuple[Any, ...]] = []
-    real = links.build
+    answer: list[links.Link | links.NoLink] = []
 
     def spy(link: str, **kwargs: Any) -> links.Link | links.NoLink:
-        seen.append((link, kwargs.get("level"), dict(kwargs.get("names") or {})))
-        return real(link, **kwargs)
+        seen.append((link, kwargs.get("version"), kwargs.get("level"), dict(kwargs["names"])))
+        return answer[0]
 
     monkeypatch.setattr(links, "build", spy)
+    answer.append(
+        links.Link(
+            link="twink_planner",
+            site="forevertwinking",
+            site_name="ForeverTwinking",
+            label="Plan on ForeverTwinking",
+            url="https://forevertwinking.com/stand-in",
+        )
+    )
     assert twink.planner_link(config, "MAGE", 8, 19, version=FOREVER) == (
-        "https://forevertwinking.com/planner?class=mage&race=troll&bracket=l19",
+        "https://forevertwinking.com/stand-in",
         None,
     )
-    assert seen == [("twink_planner", 19, {"class_word": "mage", "race_word": "troll"})]
+    answer[0] = links.NoLink(
+        link="twink_planner",
+        site="forevertwinking",
+        site_name="ForeverTwinking",
+        label="Plan on ForeverTwinking",
+        why="a stand-in reason",
+    )
+    assert twink.planner_link(config, "MAGE", 8, 19, version=FOREVER) == (
+        None,
+        "a stand-in reason",
+    )
+    called = ("twink_planner", FOREVER, 19, {"class_word": "mage", "race_word": "troll"})
+    assert seen == [called, called]
 
 
 _HOSTILE_WORDS = [
@@ -114,10 +137,17 @@ def test_a_hostile_word_gets_no_link_constructed(which: str, word: str) -> None:
 
 @pytest.mark.parametrize("word", _HOSTILE_WORDS, ids=lambda w: f"constructed: {w[:24]!r}")
 def test_a_hostile_word_in_a_players_config_gets_no_link_constructed(word: str) -> None:
-    """A word that reaches the configuration without `parse_config`'s own
-    check (which refuses all of these) still gets no link: the builder's
-    check is the one that decides."""
+    """`parse_config` refuses each of these words at load, naming the key
+    (its check is the builder's `planner_word` rule: ASCII letters and
+    hyphens, 1 to 32); and one that reaches the configuration past that
+    check still gets no link, because the builder's check decides."""
     shipped = twink.shipped_config()
+    for text in (
+        f"[planner.classes]\nWARLOCK = {json.dumps(word)}\n",
+        f"[planner.races]\n5 = {json.dumps(word)}\n",
+    ):
+        with pytest.raises(twink.TwinkConfigError, match="is not allowed here"):
+            twink.parse_config(text, shipped)
     for update in (
         {"classes": {**shipped.planner.classes, "WARLOCK": word}},
         {"races": {**shipped.planner.races, 5: word}},
@@ -169,20 +199,47 @@ def test_every_built_address_is_one_query_of_three_pairs() -> None:
                 assert query[2][1] == f"l{bracket}"
 
 
-def test_a_players_twink_toml_cannot_set_the_address_constructed() -> None:
-    shipped = twink.shipped_config()
-    for text, words in (
-        ('[planner]\norigin = "https://evil.example"\n', "origin can no longer be set"),
-        ('[planner]\npath = "/x"\n', "path can no longer be set"),
+@pytest.mark.parametrize(
+    ("text", "ignored"),
+    [
+        ('[planner]\norigin = "https://evil.example"\n', ["[planner] origin"]),
+        ('[planner]\npath = "/../x"\n', ["[planner] path"]),
         (
-            '[planner]\norigin = "https://forevertwinking.com"\npath = "/planner"\n',
-            "origin and path can no longer be set",
+            '[planner]\norigin = "https://evil.example"\npath = "/x"\n',
+            ["[planner] origin", "[planner] path"],
         ),
-    ):
-        with pytest.raises(twink.TwinkConfigError) as caught:
-            twink.parse_config(text, shipped)
-        assert words in str(caught.value) and "link_sites.toml" in str(caught.value)
+        ('[planner]\norigin = 7\npath = ["x"]\n', ["[planner] origin", "[planner] path"]),
+    ],
+    ids=lambda v: f"constructed: {str(v)[:40]!r}",
+)
+def test_a_players_twink_toml_cannot_set_the_address_constructed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str, ignored: list[str]
+) -> None:
+    """Owner ruling, 2026-11-30: `[planner] origin` and `path` (as v0.4.0's
+    shipped file had them) are read and ignored, with one note, not refused;
+    whatever they hold, the address is the builder's."""
+    shipped = twink.shipped_config()
+    assert twink.parse_config(text, shipped) == shipped
+    mine = tmp_path / "config" / twink.CONFIG_FILE
+    mine.parent.mkdir()
+    mine.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(twink, "user_config_path", lambda: mine)
+    source = twink.load_config()
+    assert source.source == "user" and source.ignored == ignored
+    assert twink.planner_link(source.config, "WARLOCK", 5, 29, version=FOREVER) == (PLANNER, None)
     assert not {"origin", "path"} & set(twink.Planner.model_fields)
+
+
+def test_a_file_without_the_old_keys_ignores_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mine = tmp_path / "config" / twink.CONFIG_FILE
+    mine.parent.mkdir()
+    mine.write_text('[planner.races]\n5 = "forsaken"\n', encoding="utf-8")
+    monkeypatch.setattr(twink, "user_config_path", lambda: mine)
+    assert twink.load_config().ignored == []
+    monkeypatch.setattr(twink, "user_config_path", lambda: tmp_path / "none" / "twink.toml")
+    assert twink.load_config().ignored == []
 
 
 def _strings(tree: ast.AST) -> list[str]:

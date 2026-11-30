@@ -404,6 +404,42 @@ def test_your_own_twink_toml_replaces_what_it_sets_constructed(
     assert head.score == sum(s.amount for s in head.stats if s.name == "stamina")
 
 
+_OLD_PLANNER = '[planner]\norigin = "https://evil.example"\npath = "/planner"\n'
+_IGNORED_NOTE = (
+    "The [planner] origin and path of a twink.toml no longer apply, so your [planner] origin "
+    "and [planner] path were ignored: the planner link's address is now wowlab's own (its list "
+    "of sites, link_sites.toml), and your twink.toml changes only the planner's class and race "
+    "words."
+)
+
+
+def test_an_old_planner_address_in_your_twink_toml_is_ignored_with_a_note_constructed(
+    served: Tables, root: Path, tmp_path: Path
+) -> None:
+    """Owner ruling, 2026-11-30 (M22-28): a twink.toml copied from an older
+    release, with `[planner] origin` and `path`, still works; the keys are
+    ignored and one note says so, in --json and in the text's notes."""
+    config = tmp_path / "userconfig" / "wowlab"
+    config.mkdir(parents=True)
+    (config / "twink.toml").write_text(_OLD_PLANNER, encoding="utf-8")
+    r = report("--bracket", "29")
+    assert r.config_source == "user"
+    assert r.twink.planner == PLANNER and r.twink.planner_absent is None
+    assert r.twink.notes.count(_IGNORED_NOTE) == 1
+    result = run("--bracket", "29", "--notes")
+    assert result.exit_code == 0, result.stderr
+    assert _IGNORED_NOTE in " ".join(result.stdout.split())
+    assert "evil.example" not in result.stdout
+    from test_cli_player_copy import Install as PlayerCopyInstall
+    from test_cli_player_copy import hits
+
+    assert hits(result.stdout + result.stderr, PlayerCopyInstall.of(root)) == []
+
+
+def test_without_the_old_keys_there_is_no_such_note(served: Tables, root: Path) -> None:
+    assert not any("no longer apply" in n for n in report("--bracket", "29").twink.notes)
+
+
 def test_a_damaged_twink_toml_is_refused_by_name_constructed(
     served: Tables, root: Path, tmp_path: Path
 ) -> None:

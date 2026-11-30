@@ -239,11 +239,12 @@ max_length = 32
 # ─── the links wowlab builds ────────────────────────────────────────────────
 #
 # Each: the site, the words the page shows (`label`), the kind (`profile`,
-# `guild`, `item`, `spell`, `dungeon`), the regions it has pages for
-# (absent: the link takes no region), the slug rule of each name it takes,
-# and its address after the origin per room. Placeholders: `{region}`,
-# `{locale}` (from [locales]), `{ruleset}` (from [rulesets]), `{id}`,
-# `{level}` (a level from 1 to [limits] level), and the names in `fields`.
+# `guild`, `item`, `spell`, `dungeon`, `talents`, `planner`), the regions
+# it has pages for (absent: the link takes no region), the slug rule of each
+# name it takes, and its address after the origin per room. Placeholders:
+# `{region}`, `{locale}` (from [locales]), `{ruleset}` (from [rulesets]),
+# `{id}`, `{level}` (a level from 1 to [limits] level), and the names in
+# `fields`.
 
 [links.armory_character]
 site = "blizzard"

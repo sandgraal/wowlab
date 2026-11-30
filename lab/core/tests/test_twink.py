@@ -96,13 +96,14 @@ def test_a_file_over_the_shipped_one_replaces_what_it_sets(config: twink.TwinkCo
         ("[stats]\n" + '"' + "9" * 5000 + '" = "y"\n', "is not a whole number"),
         ("[slots]\n1 = [0]\n", "from 1 to"),
         ("[classes.WARLOCK]\narmor = [1]\n", "needs armor and weapons"),
-        # M22-28: the planner's address is link_sites.toml's, not twink.toml's.
-        ('[planner]\norigin = "https://forevertwinking.com"\n', "origin can no longer be set"),
-        ('[planner]\norigin = "https://a.example/x"\n', "origin can no longer be set"),
-        ('[planner]\npath = "/planner"\n', "path can no longer be set"),
+        # M22-28: `[planner]` origin and path are ignored (a test below), any
+        # other key is still refused, and a word the link builder would
+        # refuse is refused at load.
         ('[planner]\nquery = "x"\n', "[planner]: unknown key query"),
         ('[planner.races]\n5 = "Un dead"\n', "is not allowed here"),
         ('[planner.classes]\nWARLOCK = "war&lock"\n', "is not allowed here"),
+        ('[planner.classes]\nWARLOCK = "warlock2"\n', "is not allowed here"),
+        ('[planner.races]\n5 = "' + "u" * 33 + '"\n', "is not allowed here"),
         ("[filters]\nno_level_margin = -1\n", "from 0 to"),
         ('[filters]\nskip_words = ["a b"]\n', "is not allowed here"),
         ("a = [" * 2000 + "]" * 2000, "not valid TOML"),

@@ -409,9 +409,10 @@ melee_hit_rating = 0.8
 # ?class=<class word>&race=<race word>&bracket=l<cap> on the site's planner,
 # a shape from the owner's browser history
 # (?class=warlock&race=undead&bracket=l29); the words for the other classes
-# and races are [verify]. A player's own twink.toml may change the words,
-# never the address; a word with anything but letters and hyphens gets no
-# link.
+# and races are [verify]. A player's own twink.toml may change the words
+# (1 to 32 lowercase letters and hyphens), never the address: an origin or
+# path it still sets, as older releases' copy of this file did, is ignored
+# with a note.
 
 [planner.classes]
 # The client's class token = the planner's word.
