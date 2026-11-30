@@ -234,6 +234,10 @@ class ImageEntry(_Model):
     source: ImageSource
     author: str | None = Field(default=None, min_length=1, max_length=100)
     asset_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,32}$")
+    # M23-06: a SteamGridDB list's small copy of the picture ``asset_id``
+    # names (its `thumb`), kept for a small slot; the resolver never shows
+    # it in a large one.
+    thumb: bool = False
     added_at: str = Field(pattern=r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
     order: int = Field(ge=0, le=1 << 53)
 
@@ -658,6 +662,7 @@ class ArtStore:
         source: ImageSource,
         author: str | None = None,
         asset_id: str | None = None,
+        thumb: bool = False,
         now: datetime | None = None,
     ) -> Stored:
         """Store ``data``, an image the sniffer passed as ``sniffed``. An
@@ -665,7 +670,7 @@ class ArtStore:
         kind = _check_bytes(data, sniffed)
         with self._locked() as outermost:
             entry, added = self._put(
-                self.index(), data, kind, sniffed, source, author, asset_id, now
+                self.index(), data, kind, sniffed, source, author, asset_id, now, thumb
             )
             return self._finish(entry, added, None, outermost)
 
@@ -707,6 +712,7 @@ class ArtStore:
         author: str | None,
         asset_id: str | None,
         now: datetime | None,
+        thumb: bool = False,
     ) -> tuple[ImageEntry, bool]:
         """Publish the image's file; the entry for it, and whether it is new.
         The index is changed in `_finish`, from a fresh read."""
@@ -727,6 +733,7 @@ class ArtStore:
                 source=source,
                 author=author,
                 asset_id=asset_id,
+                thumb=thumb,
                 added_at=_now_text(now),
                 order=index.next_order,
             )

@@ -24,6 +24,7 @@ avatar) are a follow-up, made with this key.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import platformdirs
@@ -52,9 +53,17 @@ def test_live_steamgriddb_lists_and_images_pass_the_readers(
 
     kinds: tuple[art.AssetType, ...] = ("hero", "grid", "logo", "icon")
     listed = {kind: client.assets(game.id, kind) for kind in kinds}
+    # The raw answers, on a budget of their own: every item the reader
+    # dropped is counted, so a dropped one shows up here.
+    raw_client = artsgdb.SgdbClient(key, cache=artsgdb.SgdbCache(tmp_path / "raw"))
     for kind, assets in listed.items():
-        print(f"{kind}: {len(assets)} picture(s), types {sorted({a.mime for a in assets})}")
+        raw = json.loads(raw_client._api(artsgdb.list_url(game.id, kind)))["data"]
+        print(
+            f"{kind}: {len(raw)} in the answer, {len(assets)} kept, "
+            f"types {sorted({a.mime for a in assets})}"
+        )
         assert assets, kind
+        assert len(assets) == len(raw), f"{kind}: the reader dropped {len(raw) - len(assets)}"
         for a in assets:
             assert artsgdb.check_image_url(a.url) == a.url
             assert a.thumb is None or artsgdb.check_image_url(a.thumb) == a.thumb
@@ -62,14 +71,15 @@ def test_live_steamgriddb_lists_and_images_pass_the_readers(
     store = artstore.ArtStore(tmp_path / "art")
     for kind, small in (("hero", False), ("hero", True), ("logo", False), ("icon", True)):
         asset = max(listed[kind], key=lambda a: a.score)  # type: ignore[index]
-        data, sniffed = client.download(asset, small=small)
+        data, sniffed, thumb = client.download(asset, small=small)
+        assert thumb == bool(small and asset.thumb)
         print(
             f"{kind} {asset.id} {'thumb' if small else 'full'}: {sniffed.kind} "
             f"{sniffed.width}x{sniffed.height}, {len(data)} bytes"
         )
         assert isinstance(imagesniff.sniff(data), imagesniff.Sniffed)
         assert len(data) <= artsgdb.MAX_IMAGE_BYTES
-        store.put(data, sniffed, source="steamgriddb", asset_id=asset.store_id)
+        store.put(data, sniffed, source="steamgriddb", asset_id=asset.store_id, thumb=thumb)
     assert budget.used <= artsgdb.MAX_REQUESTS
     print(f"requests made: {budget.used} of {artsgdb.MAX_REQUESTS}")
 

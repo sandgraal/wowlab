@@ -35,10 +35,16 @@ anything read from an install.
   within a total time (`DOWNLOAD_DEADLINE_S`) as well as the per-read
   timeout, then passed through `imagesniff.sniff` and kept in `artstore`
   under `art.sgdb_asset_id`. A small slot (an icon or a crest) takes the
-  list's `thumb`.
+  list's `thumb`, stored as a thumbnail (`ImageEntry.thumb`), which the
+  resolver never shows in a large slot. A picture that is refused (too
+  large, not a still image, an address or status wowlab does not take) is
+  kept as failed for a day (`failed.json`), and not asked for again until
+  then.
 - One fill (`SgdbFiller`, one per `art fill` run) makes at most
   `MAX_REQUESTS` requests, one at a time, at least `MIN_INTERVAL_S` apart
-  (`Budget`). The searches and lists kept on disk cost nothing.
+  (`Budget`). Separate processes share `requests.lock`, so two fills at
+  once are serialized and spaced too. The searches and lists kept on disk
+  cost nothing.
 
 What is kept of a list item: its id, score, style, size, type, addresses
 and the author's name. The author's Steam id and avatar are not read.
@@ -53,6 +59,7 @@ import json
 import os
 import re
 import stat
+import sys
 import threading
 import time
 import unicodedata
@@ -128,8 +135,11 @@ DOWNLOAD_DEADLINE_S = 30.0  # a whole image
 LIST_TTL = timedelta(days=30)
 MAX_LIST_ITEMS = 500
 
-SMALL_SLOTS: frozenset[art.ArtSlot] = frozenset({"class_icon", "spec_icon", "crest"})
-"""Slots shown small, which take a list item's `thumb`."""
+SMALL_SLOTS: frozenset[Slot] = art.THUMB_SLOTS
+"""Slots shown small, which take a list item's `thumb`, stored apart from
+the full-size picture (`ImageEntry.thumb`)."""
+FAILED_TTL = timedelta(hours=24)
+MAX_FAILED = 500
 
 # The list each picture kind comes from, and the image types it is asked for:
 # PNG, JPEG and WebP, less what SteamGridDB says that kind cannot be
@@ -162,6 +172,8 @@ _FOLDER = "steamgriddb"
 _KEY_FILE = "key.json"
 _GAMES_FILE = "games.json"
 _LISTS = "lists"
+_FAILED_FILE = "failed.json"
+_LOCK_FILE = "requests.lock"
 _MAX_FILE_BYTES = 4 * 1024 * 1024
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _O_BINARY = getattr(os, "O_BINARY", 0)
@@ -193,6 +205,12 @@ class BudgetSpentError(SgdbError):
     """The fill has made as many requests as it may."""
 
 
+class SgdbImageError(SgdbReplyError):
+    """A picture SteamGridDB's image server would not give, or that wowlab
+    refused (too large, not a still PNG, JPEG or WebP): kept as failed for a
+    day, so the next fill does not ask for it again."""
+
+
 # ─── where things are ────────────────────────────────────────────────────────
 
 
@@ -221,17 +239,26 @@ def _refuse_place(folder: Path, what: str) -> None:
         raise SgdbError(f"{folder} is a link; wowlab writes only into a real folder")
 
 
+def _private_folder(folder: Path, what: str, *, outside: bool) -> None:
+    """Make `folder` (0700), refused in a game install or through a link;
+    on POSIX one already there is made 0700 too (it may predate wowlab's
+    rules, or have been widened)."""
+    _refuse_place(folder, what)
+    make_private_dirs(folder, outside=outside)
+    _refuse_place(folder, what)
+    if not folder.is_dir():
+        raise SgdbError(f"{folder} is not a folder wowlab made")
+    if os.name == "posix" and stat.S_IMODE(folder.stat().st_mode) != 0o700:
+        folder.chmod(0o700)
+
+
 def _write_private(path: Path, data: bytes, what: str, *, outside: bool) -> None:
     """`data` into `path`, whole, 0600, through a new temporary file beside
     it (`O_EXCL`, no link followed) moved into place; the folder made 0700
     (`outside`: even when it is not under the user data directory). Refused,
     nothing written, in a game install or through a link."""
     folder = path.parent
-    _refuse_place(folder, what)
-    make_private_dirs(folder, outside=outside)
-    _refuse_place(folder, what)
-    if not folder.is_dir():
-        raise SgdbError(f"{folder} is not a folder wowlab made")
+    _private_folder(folder, what, outside=outside)
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise SgdbError(f"{path} is not a plain file; nothing was written")
     tmp = folder / f".{path.name}.{uuid.uuid4().hex}.tmp"
@@ -552,6 +579,16 @@ class _Games(_Model):
     games: dict[str, GameHit] = {}
 
 
+class _Failure(_Model):
+    at: str = Field(pattern=r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+    why: str = Field(max_length=300)
+
+
+class _Failed(_Model):
+    format: Literal[1] = 1
+    failed: dict[str, _Failure] = Field(default={}, max_length=MAX_FAILED)
+
+
 class AssetList(_Model):
     """One kept list: the game, the kind, when it was fetched, its pictures."""
 
@@ -637,6 +674,41 @@ class SgdbCache:
             outside=False,
         )
 
+    def _failed(self) -> _Failed:
+        data = self._read(self.root / _FAILED_FILE)
+        if data is None:
+            return _Failed()
+        try:
+            return _Failed.model_validate_json(data)
+        except ValidationError:
+            return _Failed()
+
+    def failed(self, key: str, now: datetime) -> str | None:
+        """Why the picture `key` could not be had, when that was under
+        `FAILED_TTL` ago; else None."""
+        kept = self._failed().failed.get(key)
+        if kept is None:
+            return None
+        at = datetime.fromisoformat(kept.at)
+        return kept.why if timedelta(0) <= now - at < FAILED_TTL else None
+
+    def keep_failure(self, key: str, why: str, now: datetime) -> None:
+        """Note that the picture `key` could not be had, and why; failures
+        older than `FAILED_TTL` are dropped, and at most `MAX_FAILED` kept."""
+        live = {
+            k: v
+            for k, v in self._failed().failed.items()
+            if timedelta(0) <= now - datetime.fromisoformat(v.at) < FAILED_TTL and k != key
+        }
+        live[key] = _Failure(at=_stamp(now), why=why[:300])
+        newest = dict(sorted(live.items(), key=lambda kv: kv[1].at)[-MAX_FAILED:])
+        _write_private(
+            self.root / _FAILED_FILE,
+            _Failed(failed=newest).model_dump_json().encode(),
+            self._WHAT,
+            outside=False,
+        )
+
 
 # ─── the budget ──────────────────────────────────────────────────────────────
 
@@ -647,22 +719,91 @@ _monotonic = time.monotonic
 _sleep = time.sleep
 
 
+_wall = time.time
+
+if sys.platform == "win32":  # pragma: no cover - Windows only
+    import msvcrt
+
+    def _lock_fd(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+
+    def _unlock_fd(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _lock_fd(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+
+    def _unlock_fd(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+@contextmanager
+def _shared_slot(path: Path) -> Iterator[int]:
+    """Hold the advisory lock on `path` (made 0600 in a 0700 folder, never
+    in an install or through a link), which every wowlab process asking
+    SteamGridDB shares; yields its descriptor."""
+    _private_folder(path.parent, "SteamGridDB's request lock", outside=False)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | _O_NOFOLLOW | _O_BINARY, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise SgdbError(f"{path} is not a plain file; it was not used")
+        _lock_fd(fd)
+        try:
+            yield fd
+        finally:
+            _unlock_fd(fd)
+    finally:
+        os.close(fd)
+
+
+def _last_shared(fd: int) -> float | None:
+    os.lseek(fd, 0, os.SEEK_SET)
+    try:
+        value = float(os.read(fd, 64).decode("ascii").strip())
+    except (UnicodeDecodeError, ValueError):
+        return None
+    return value if value == value else None  # NaN reads as none
+
+
+def _note_shared(fd: int, when: float) -> None:
+    os.lseek(fd, 0, os.SEEK_SET)
+    os.ftruncate(fd, 0)
+    os.write(fd, f"{when:.6f}\n".encode("ascii"))
+
+
 class Budget:
     """At most `limit` requests, one at a time (a lock is held through
-    each), their starts at least `interval` seconds apart."""
+    each), their starts at least `interval` seconds apart.
+
+    With `shared` (a lock file; `SgdbClient` gives `cache_dir()`'s
+    `requests.lock`), every process that asks SteamGridDB holds the same
+    advisory lock through each request, and the file keeps when the last
+    one began (wall-clock seconds), so separate `art fill` runs (the UI
+    allows several at once) are made one at a time and `interval` apart
+    too. A time in the file more than a minute ahead (the clock was set
+    back) is not waited for."""
 
     def __init__(
         self,
         limit: int = MAX_REQUESTS,
         interval: float = MIN_INTERVAL_S,
         *,
+        shared: Path | None = None,
         clock: Callable[[], float] | None = None,
+        wall: Callable[[], float] | None = None,
         sleep: Callable[[float], None] | None = None,
     ) -> None:
         self.limit = limit
         self.interval = interval
         self.used = 0
+        self.shared = shared
         self._clock = clock if clock is not None else _monotonic
+        self._wall = wall if wall is not None else _wall
         self._sleep = sleep if sleep is not None else _sleep
         self._last: float | None = None
         self._lock = threading.Lock()
@@ -677,13 +818,32 @@ class Budget:
                     f"wowlab asks SteamGridDB at most {self.limit} times per fill; "
                     "the rest waits for the next fill"
                 )
-            if self._last is not None:
-                wait = self._last + self.interval - self._clock()
-                if wait > 0:
-                    self._sleep(wait)
-            self.used += 1
-            self._last = self._clock()
-            yield
+            if self.shared is None:
+                self._wait(None)
+                self._began()
+                yield
+                return
+            with _shared_slot(self.shared) as fd:
+                self._wait(_last_shared(fd))
+                self._began()
+                _note_shared(fd, self._wall())
+                yield
+
+    def _wait(self, shared_last: float | None) -> None:
+        waits = [0.0]
+        if self._last is not None:
+            waits.append(self._last + self.interval - self._clock())
+        if shared_last is not None:
+            since = self._wall() - shared_last
+            if since > -60.0:
+                waits.append(self.interval - since)
+        wait = min(max(waits), self.interval)
+        if wait > 0:
+            self._sleep(wait)
+
+    def _began(self) -> None:
+        self.used += 1
+        self._last = self._clock()
 
 
 # ─── the client ──────────────────────────────────────────────────────────────
@@ -717,9 +877,12 @@ class SgdbClient:
     ) -> None:
         self._key = key
         self.cache = cache if cache is not None else SgdbCache()
-        self.budget = budget if budget is not None else Budget()
+        self.budget = budget if budget is not None else Budget(shared=self.cache.root / _LOCK_FILE)
         self._opener = opener
         self._now = now
+
+    def now(self) -> datetime:
+        return self._now()
 
     def _api(self, url: str) -> bytes:
         if self._key is None:
@@ -770,11 +933,14 @@ class SgdbClient:
 
     def download(
         self, asset: SgdbAsset, *, small: bool = False
-    ) -> tuple[bytes, imagesniff.Sniffed]:
-        """The picture's bytes (its `thumb` when `small` and it has one),
-        at most 6 MiB, within `DOWNLOAD_DEADLINE_S`, passed by the sniffer.
-        The key is never sent with it."""
-        url = check_image_url(asset.thumb if small and asset.thumb else asset.url)
+    ) -> tuple[bytes, imagesniff.Sniffed, bool]:
+        """The picture's bytes (its `thumb` when `small` and it has one;
+        the third value says which), at most 6 MiB, within
+        `DOWNLOAD_DEADLINE_S`, passed by the sniffer. The key is never sent
+        with it. A picture the server will not give (a status other than
+        200, 429 or 5xx) or that is refused raises `SgdbImageError`."""
+        thumb = bool(small and asset.thumb)
+        url = check_image_url(asset.thumb if thumb and asset.thumb else asset.url)
         with self.budget.request():
             reply = httpsget.fetch(
                 url,
@@ -785,16 +951,24 @@ class SgdbClient:
                 opener=self._opener,
             )
         if reply.status != 200:
-            raise SgdbError(f"SteamGridDB's picture server answered with status {reply.status}")
+            said = f"SteamGridDB's picture server answered with status {reply.status}"
+            if reply.status == 429 or reply.status >= 500:
+                raise SgdbError(said)
+            raise SgdbImageError(said)
         if reply.too_large:
-            raise SgdbReplyError("the picture is larger than the 6 MiB wowlab takes")
+            raise SgdbImageError("the picture is larger than the 6 MiB wowlab takes")
         sniffed = imagesniff.sniff(reply.body)
         if isinstance(sniffed, imagesniff.Refused):
-            raise SgdbReplyError(f"the picture was refused: {sniffed.detail}")
-        return reply.body, sniffed
+            raise SgdbImageError(f"the picture was refused: {sniffed.detail}")
+        return reply.body, sniffed, thumb
 
 
 # ─── the two sides `wowlab_core.art` asks ────────────────────────────────────
+
+
+def _failure_key(asset: SgdbAsset, *, thumb: bool) -> str:
+    """The name a failed download is kept under: the store id, and which copy."""
+    return f"{asset.store_id}-thumb" if thumb else asset.store_id
 
 
 def _slot_kinds(slot: Slot) -> tuple[art.AssetType, ...]:
@@ -934,6 +1108,7 @@ class SgdbFiller:
         if game is None:
             return self._outcome(slot, "nothing", f"SteamGridDB has no game named {self._term}")
         gone: list[str] = []
+        skipped: list[str] = []
         for cand in wanted:
             if cand.asset_type is not None and cand.asset_id is not None:
                 kinds: tuple[art.AssetType, ...] = (cand.asset_type,)
@@ -949,18 +1124,30 @@ class SgdbFiller:
                     if cand.asset_id is not None:
                         gone.append(art.sgdb_asset_id(kind, cand.asset_id))
                     continue
-                data, sniffed = client.download(asset, small=slot in SMALL_SLOTS)
+                small = store_slot in SMALL_SLOTS
+                tried = _failure_key(asset, thumb=bool(small and asset.thumb))
+                now = client.now()
+                if client.cache.failed(tried, now) is not None:
+                    skipped.append(asset.store_id)
+                    continue
+                try:
+                    data, sniffed, thumb = client.download(asset, small=small)
+                except (SgdbImageError, httpsget.HttpsRefusedError) as exc:
+                    client.cache.keep_failure(tried, str(exc), now)
+                    raise
                 stored = self._store.put(
                     data,
                     sniffed,
                     source="steamgriddb",
                     author=asset.author,
                     asset_id=asset.store_id,
+                    thumb=thumb,
                 )
                 return self._outcome(slot, "filled", added=[stored.entry.sha256])
-        detail = (
-            f"no longer on SteamGridDB: {', '.join(gone)}"
-            if gone
-            else "SteamGridDB lists no picture for this slot"
-        )
+        said = []
+        if gone:
+            said.append(f"no longer on SteamGridDB: {', '.join(gone)}")
+        if skipped:
+            said.append(f"refused in the last day, not asked again yet: {', '.join(skipped)}")
+        detail = "; ".join(said) or "SteamGridDB lists no picture for this slot"
         return self._outcome(slot, "nothing", detail)

@@ -936,3 +936,208 @@ def test_art_key_remove() -> None:
     assert artsgdb.read_key() is None
     again = runner.invoke(cli.app, ["art", "key", "remove"])
     assert again.exit_code == 0 and "No SteamGridDB key is kept" in again.output
+
+
+# ─── review round 1 (M23-06) ─────────────────────────────────────────────────
+
+
+def _chosen(slot: art.ArtSlot) -> art.Candidate:
+    return _resolved(slot).chosen
+
+
+def _resolved(slot: art.ArtSlot) -> art.SlotArt:
+    store = _store()
+    (resolved,) = art.resolve_all(
+        FACTS,
+        art=store.art(),
+        index=store.index(),
+        picks=art.load_picks(),
+        install=art.NoInstallArt(),
+        game=artsgdb.SgdbGameSource(),
+        slots=(slot,),
+    )
+    return resolved
+
+
+def test_a_thumbnail_is_kept_as_one_and_never_shown_in_a_large_slot(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """Code review: a crest takes logo 5's thumbnail; the logo slot still
+    wants the full size, and its fill downloads it."""
+    server = serve(_routes(logo=[_item(5, "logo")]))
+    assert _filler().fill("crest", FACTS, [GAME_TOP]).state == "filled"
+    (thumb,) = _store().index().images
+    assert (thumb.asset_id, thumb.thumb) == ("logo-5", True)
+    assert _chosen("crest").sha256 == thumb.sha256
+    assert _chosen("logo").source == "gradient"
+    logo = next(c for c in _resolved("logo").candidates if c.source == "game")
+    assert (logo.asset_id, logo.state) == (5, "missing")
+    server.seen.clear()
+    assert _filler().fill("logo", FACTS, [logo]).state == "filled"
+    assert [u for u, _ in server.seen if artsgdb.CDN_HOST in u] == [_item(5, "logo")["url"]]
+    full = next(e for e in _store().index().images if not e.thumb)
+    assert _chosen("logo").sha256 == full.sha256
+    assert _chosen("crest").sha256 == thumb.sha256  # the small slot keeps its thumbnail
+
+
+def test_a_small_slot_takes_the_full_size_when_it_has_no_thumbnail(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    serve(_routes(logo=[_item(5, "logo")]))
+    assert _filler().fill("logo", FACTS, [GAME_TOP]).state == "filled"
+    (full,) = _store().index().images
+    assert not full.thumb
+    crest = _chosen("crest")
+    assert crest.state == "ready" and crest.sha256 == full.sha256
+
+
+def test_an_item_with_no_thumb_is_stored_full_size_for_a_small_slot(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    server = serve(_routes(icon=[_item(8, "icon", thumb=None)]))
+    assert _filler().fill("class_icon", FACTS, [GAME_TOP]).state == "filled"
+    (entry,) = _store().index().images
+    assert not entry.thumb
+    assert [u for u, _ in server.seen if artsgdb.CDN_HOST in u] == [_item(8, "icon")["url"]]
+
+
+# The budget across processes (security review): two `Budget`s on one lock
+# file stand for two `art fill` processes.
+
+
+def test_two_budgets_on_one_lock_file_are_spaced_a_second_apart(tmp_path: Path) -> None:
+    shared = tmp_path / "steamgriddb" / "requests.lock"
+    wall = [1000.0]
+    slept: list[float] = []
+
+    def sleep(s: float) -> None:
+        slept.append(round(s, 6))
+        wall[0] += s
+
+    one = artsgdb.Budget(shared=shared, wall=lambda: wall[0], sleep=sleep)
+    two = artsgdb.Budget(shared=shared, wall=lambda: wall[0], sleep=sleep)
+    with one.request():
+        wall[0] += 0.3
+    with two.request():
+        pass
+    assert slept == [0.7]
+    assert float(shared.read_text()) == pytest.approx(1001.0)
+    if os.name == "posix":
+        assert stat.S_IMODE(shared.stat().st_mode) == 0o600
+        assert stat.S_IMODE(shared.parent.stat().st_mode) == 0o700
+
+
+def test_a_lock_file_time_far_ahead_is_not_waited_for(tmp_path: Path) -> None:
+    shared = tmp_path / "steamgriddb" / "requests.lock"
+    shared.parent.mkdir(parents=True)
+    shared.write_text("99999999999.0\n")
+    slept: list[float] = []
+    budget = artsgdb.Budget(shared=shared, wall=lambda: 1000.0, sleep=slept.append)
+    with budget.request():
+        pass
+    assert slept == []
+
+
+def test_two_processes_budgets_hold_one_request_at_a_time(tmp_path: Path) -> None:
+    shared = tmp_path / "steamgriddb" / "requests.lock"
+    budgets = [artsgdb.Budget(shared=shared, interval=0.0) for _ in range(3)]
+    inside: list[int] = []
+    most = [0]
+
+    def ask(budget: artsgdb.Budget) -> None:
+        for _ in range(2):
+            with budget.request():
+                inside.append(1)
+                most[0] = max(most[0], len(inside))
+                time.sleep(0.02)
+                inside.pop()
+
+    threads = [threading.Thread(target=ask, args=(b,)) for b in budgets]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert most[0] == 1 and sum(b.used for b in budgets) == 6
+
+
+def test_a_client_shares_the_lock_file_in_the_cache_folder() -> None:
+    client = artsgdb.SgdbClient(artsgdb.ApiKey(KEY))
+    assert client.budget.shared == artsgdb.cache_dir() / "requests.lock"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_a_lock_file_that_is_a_link_is_refused(tmp_path: Path) -> None:
+    target = tmp_path / "elsewhere"
+    target.write_text("")
+    shared = tmp_path / "steamgriddb" / "requests.lock"
+    shared.parent.mkdir(parents=True)
+    shared.symlink_to(target)
+    with pytest.raises(OSError), artsgdb.Budget(shared=shared).request():
+        pass
+
+
+# A refused picture is not asked for again for a day (security review).
+
+
+def test_a_refused_picture_is_not_asked_for_again_for_a_day(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    routes = _routes(hero=[_item(5)])
+    routes[_item(5)["url"]] = (200, {}, b"<svg/>")
+    server = serve(routes)
+    when = [NOW]
+
+    def filler() -> artsgdb.SgdbFiller:
+        return artsgdb.SgdbFiller(
+            _store(),
+            key=lambda: artsgdb.ApiKey(KEY),
+            client=lambda k: artsgdb.SgdbClient(k, now=lambda: when[0]),
+        )
+
+    assert filler().fill("hero", FACTS, [_pick("hero", 5)]).state == "failed"
+    cdn = [u for u, _ in server.seen if artsgdb.CDN_HOST in u]
+    assert cdn == [_item(5)["url"]]
+    server.seen.clear()
+    when[0] = NOW + timedelta(hours=23)
+    again = filler().fill("hero", FACTS, [_pick("hero", 5)])
+    assert again.state == "nothing" and "refused in the last day" in (again.detail or "")
+    assert server.seen == []
+    when[0] = NOW + artsgdb.FAILED_TTL
+    filler().fill("hero", FACTS, [_pick("hero", 5)])
+    assert [u for u, _ in server.seen if artsgdb.CDN_HOST in u] == [_item(5)["url"]]
+
+
+def test_a_refused_picture_falls_through_to_the_next_wanted(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    routes = _routes(hero=[_item(5), _item(6)])
+    routes[_item(5)["url"]] = (404, {}, b"")
+    serve(routes)
+    assert _filler().fill("hero", FACTS, [_pick("hero", 5)]).state == "failed"
+    done = _filler().fill("hero", FACTS, [_pick("hero", 5), _pick("hero", 6)])
+    assert done.state == "filled"
+    assert [e.asset_id for e in _store().index().images] == ["hero-6"]
+
+
+def test_a_busy_server_is_not_kept_as_a_failure(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    routes = _routes(hero=[_item(5)])
+    routes[_item(5)["url"]] = (503, {}, b"")
+    server = serve(routes)
+    assert _filler().fill("hero", FACTS, [_pick("hero", 5)]).state == "failed"
+    server.seen.clear()
+    _filler().fill("hero", FACTS, [_pick("hero", 5)])
+    assert [u for u, _ in server.seen if artsgdb.CDN_HOST in u] == [_item(5)["url"]]
+
+
+# An existing key folder is tightened (security review).
+
+
+@pytest.mark.skipif(os.name != "posix", reason="file modes are POSIX")
+def test_an_existing_wide_key_folder_is_made_0700() -> None:
+    folder = artsgdb.config_dir()
+    folder.mkdir(parents=True)
+    folder.chmod(0o755)
+    artsgdb.save_key(artsgdb.ApiKey(KEY))
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700

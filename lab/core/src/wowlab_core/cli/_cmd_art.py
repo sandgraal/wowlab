@@ -970,7 +970,10 @@ def art_clear(
     """Remove every image from wowlab's art folder but the pinned ones, as
     the size cap does; with --pins, take every pin away first and remove
     them all. The art level stays. wowlab ui shows gradients until the art
-    is filled again. Nothing in your game folder changes.
+    is filled again. The SteamGridDB game and lists wowlab keeps stay too:
+    they hold no picture, a list is asked for again after 30 days, and the
+    game's number does not change, so a fill after a clear asks SteamGridDB
+    only for the pictures. Nothing in your game folder changes.
 
     \f
     JSON: ArtClearReport."""

@@ -16,10 +16,14 @@ this module, so the rules for an outside request live in one place:
 - Each call names how many bytes it reads. A body over the cap is cut at
   the cap and flagged `too_large`.
 - A call may name a total time (`deadline_s`) as well as the per-read
-  `timeout`: the body is then read a piece at a time, and a server still
-  sending when the time is up is cut off (`HttpsUnavailableError`), so one
-  that trickles bytes cannot hold the call open. The call ends at most one
-  `timeout` after the deadline (a read already waiting is not interrupted).
+  `timeout`. The exchange (connecting, the status line and headers, the
+  body, chunk-size lines included) then runs on a worker thread, and the
+  call returns `HttpsUnavailableError` when the time is up, whatever the
+  server is still trickling. On the connection this module opened (no
+  `opener` given) the socket is shut down at that moment, so the worker
+  ends at once; a caller's own `opener` keeps its connection until that
+  connection's own `timeout` or the server ends it, and nothing it reads
+  after the deadline is used.
 - A call may carry one private header (an API key), bound to one named
   host. It is sent only when the request goes to that host, and it is
   dropped on any redirect, a same-host one included: it is added as an
@@ -35,7 +39,9 @@ from __future__ import annotations
 
 import contextlib
 import http.client
+import socket
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -175,13 +181,41 @@ class SameHostRedirect(urllib.request.HTTPRedirectHandler):
         return followed
 
 
-def make_opener(redirect: SameHostRedirect | None = None) -> urllib.request.OpenerDirector:
+class _TrackingHTTPSHandler(urllib.request.HTTPSHandler):
+    """The https handler, keeping each connection it makes in
+    `connections`, so a deadline can shut its socket down."""
+
+    def __init__(self, connections: list[http.client.HTTPConnection]) -> None:
+        super().__init__(context=ssl.create_default_context())
+        self._connections = connections
+
+    @override
+    def do_open(self, http_class: Any, req: Any, **http_conn_args: Any) -> Any:
+        def made(host: str, **kw: Any) -> http.client.HTTPConnection:
+            conn: http.client.HTTPConnection = http_class(host, **kw)
+            self._connections.append(conn)
+            return conn
+
+        return super().do_open(made, req, **http_conn_args)
+
+
+def make_opener(
+    redirect: SameHostRedirect | None = None,
+    *,
+    connections: list[http.client.HTTPConnection] | None = None,
+) -> urllib.request.OpenerDirector:
     """An opener that speaks https only (certificates checked), follows a
     redirect only to the same host (`redirect`, or a plain
-    `SameHostRedirect`), and takes no proxy from the environment."""
+    `SameHostRedirect`), and takes no proxy from the environment. With
+    `connections`, each connection it makes is added there."""
     opener = urllib.request.OpenerDirector()
+    https: urllib.request.HTTPSHandler = (
+        urllib.request.HTTPSHandler(context=ssl.create_default_context())
+        if connections is None
+        else _TrackingHTTPSHandler(connections)
+    )
     for handler in (
-        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+        https,
         redirect if redirect is not None else SameHostRedirect(),
         urllib.request.HTTPDefaultErrorHandler(),
         urllib.request.HTTPErrorProcessor(),
@@ -224,16 +258,21 @@ def _why(exc: BaseException) -> str:
     return "the address could not be found or reached"
 
 
-def _read_by(answer: Any, limit: int, ends: float, host: str) -> bytes:
+_TOO_LONG = "the answer took longer than wowlab waits"
+
+
+def _read_by(
+    answer: Any, limit: int, ends: float, host: str, gone: threading.Event | None = None
+) -> bytes:
     """Up to `limit` bytes of `answer`, a piece at a time (`read1`: one
     read of the connection each, so a trickle is seen between pieces),
-    refused once the clock passes `ends`."""
+    refused once the clock passes `ends` or the caller has given up (`gone`)."""
     read = getattr(answer, "read1", None) or answer.read
     pieces: list[bytes] = []
     got = 0
     while got < limit:
-        if _monotonic() > ends:
-            raise HttpsUnavailableError(host, "the answer took longer than wowlab waits")
+        if _monotonic() > ends or (gone is not None and gone.is_set()):
+            raise HttpsUnavailableError(host, _TOO_LONG)
         piece = read(min(_PIECE, limit - got))
         if not piece:
             break
@@ -278,14 +317,74 @@ def fetch(
     req = urllib.request.Request(url, data=body, headers=plain, method=method)
     if private is not None and private.host == host:
         req.add_unredirected_header(private.name, private.value)
+    connections: list[http.client.HTTPConnection] = []
     if opener is None:
-        opener = make_opener(SameHostRedirect(drop=() if private is None else (private.name,)))
+        opener = make_opener(
+            SameHostRedirect(drop=() if private is None else (private.name,)),
+            connections=connections if deadline_s is not None else None,
+        )
+    if deadline_s is None or ends is None:
+        return _exchange(opener, req, timeout, max_bytes, host, None, None)
+    return _within(opener, req, timeout, max_bytes, host, ends, deadline_s, connections)
+
+
+def _within(
+    opener: urllib.request.OpenerDirector,
+    req: urllib.request.Request,
+    timeout: float,
+    max_bytes: int,
+    host: str,
+    ends: float,
+    deadline_s: float,
+    connections: list[http.client.HTTPConnection],
+) -> Reply:
+    """`_exchange` on a worker thread, given `deadline_s` seconds: when it
+    has not ended by then, the sockets of `connections` are shut down and
+    the call says the answer took too long."""
+    gone = threading.Event()
+    done = threading.Event()
+    outcome: list[Reply | BaseException] = []
+
+    def work() -> None:
+        try:
+            outcome.append(_exchange(opener, req, timeout, max_bytes, host, ends, gone))
+        except BaseException as exc:  # handed to the caller's thread
+            outcome.append(exc)
+        finally:
+            done.set()
+
+    threading.Thread(target=work, name="wowlab-httpsget", daemon=True).start()
+    if not done.wait(deadline_s):
+        gone.set()
+        for conn in list(connections):
+            sock = getattr(conn, "sock", None)
+            if sock is not None:
+                with contextlib.suppress(OSError):
+                    sock.shutdown(socket.SHUT_RDWR)
+        raise HttpsUnavailableError(host, _TOO_LONG)
+    (result,) = outcome
+    if isinstance(result, BaseException):
+        raise result
+    return result
+
+
+def _exchange(
+    opener: urllib.request.OpenerDirector,
+    req: urllib.request.Request,
+    timeout: float,
+    max_bytes: int,
+    host: str,
+    ends: float | None,
+    gone: threading.Event | None,
+) -> Reply:
+    """Send `req` and read up to `max_bytes` of the answer (a piece at a
+    time, within `ends`, when it is given)."""
     try:
         with opener.open(req, timeout=timeout) as answer:
             if ends is None:
                 data = answer.read(max_bytes + 1)
             else:
-                data = _read_by(answer, max_bytes + 1, ends, host)
+                data = _read_by(answer, max_bytes + 1, ends, host, gone)
             return Reply(int(answer.status), data[:max_bytes], len(data) > max_bytes)
     except urllib.error.HTTPError as exc:
         with contextlib.suppress(OSError):

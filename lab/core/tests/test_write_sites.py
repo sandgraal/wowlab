@@ -187,8 +187,9 @@ _BNET_FILES = (
 _ARTSGDB = "lab/core/src/wowlab_core/artsgdb.py"
 _ARTSGDB_FILES = (
     "SteamGridDB (M23-06, ADR-0041 (2)): only <user config>/wowlab/steamgriddb/key.json (the "
-    "player's key, 0600) and <user data>/wowlab/steamgriddb/games.json and lists/<id>-<kind>.json "
-    "(the kept search and lists); every folder is refused before and after it is made, and "
+    "player's key, 0600) and <user data>/wowlab/steamgriddb/games.json, failed.json, "
+    "requests.lock and lists/<id>-<kind>.json (the kept search, failures, request lock and "
+    "lists); every folder is refused before and after it is made, and "
     "before the key is removed, when it or any folder above it holds .build.info or "
     ".flavor.info, and when it is a link; the file is refused when it is a link or not a "
     "regular file"
@@ -244,6 +245,16 @@ ALLOWED: dict[tuple[str, str], str] = {
         "a pipe) and writes nothing"
     ),
     (_ARTSGDB, "path.unlink()"): _ARTSGDB_FILES + "; `art key remove`: key.json only",
+    (_ARTSGDB, "folder.chmod(0o700)"): _ARTSGDB_FILES
+    + "; the steamgriddb folder itself, made 0700 when it was there already (POSIX)",
+    (
+        _ARTSGDB,
+        "fd = os.open(path, os.O_RDWR | os.O_CREAT | _O_NOFOLLOW | _O_BINARY, 0o600)",
+    ): _ARTSGDB_FILES + "; requests.lock, the request lock beside the kept lists (0600, no "
+    "link followed, its folder refused first)",
+    (_ARTSGDB, "os.ftruncate(fd, 0)"): _ARTSGDB_FILES + "; requests.lock only",
+    (_ARTSGDB, 'os.write(fd, f"{when:.6f}\\n".encode("ascii"))'): _ARTSGDB_FILES
+    + "; requests.lock only: the time the last request began",
     (_HTTPSGET, "with opener.open(req, timeout=timeout) as answer:"): (
         "not a file: urllib's OpenerDirector.open sends one https request (Blizzard's API for "
         "bnet, M22-11; SteamGridDB for the art client, M23-03) and opens nothing on disk"
