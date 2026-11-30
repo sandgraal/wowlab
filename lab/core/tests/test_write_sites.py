@@ -335,9 +335,12 @@ ALLOWED: dict[tuple[str, str], str] = {
     (_ARTSTORE, "fd = os.open("): _ART_DIR
     + "; creates or opens the store's advisory lock file, art/.lock (O_NOFOLLOW), which "
     "is never written to",
-    (_ARTSTORE, 'with path.open("xb") as out:'): _ART_DIR
-    + "; publishes an image under its hash name by exclusive create on a volume without "
-    "hard links (x mode: never replaces one, L5)",
+    (_ARTSTORE, "temporary.rename(path)  # onto an absent name, under the lock"): _ART_DIR
+    + "; publishes a whole image under its hash name on a volume without hard links, only "
+    "when lstat finds the name absent, under the store's lock",
+    (_ARTSTORE, "os.unlink(name, dir_fd=fd)"): _ART_DIR
+    + "; the sweep: one of the store's own names in images/ or art/ (an unlisted image or a "
+    "stale temporary file), unlinked through a descriptor of the folder it checked",
     (_LOOKSTORE, 'with tmp.open("xb") as handle:'): _LOOKS_DIR + "; a new temp name (x mode)",
     (_LOOKSTORE, "tmp.replace(final)"): _LOOKS_DIR + "; the temp file onto <name>.json",
     (_LOOKSTORE, "tmp.unlink(missing_ok=True)"): _LOOKS_DIR + "; its own temp file",

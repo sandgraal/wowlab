@@ -450,16 +450,63 @@ def test_another_version_is_kept_beside_the_first(store: ArtStore) -> None:
     assert store.install_entry(KEY) == old and store.install_entry(newer) == new
 
 
-def test_a_stored_image_file_is_never_replaced_constructed(store: ArtStore) -> None:
+def test_a_good_image_file_is_never_replaced(
+    store: ArtStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = _png(b"x")
+    store.put(data, Sniff(), source="steamgriddb")
+    path = store.images_dir / f"{_sha(data)}.png"
+    inode = path.stat().st_ino
+    removed: list[Path] = []
+    real = ArtStore._remove_file
+    monkeypatch.setattr(
+        ArtStore, "_remove_file", staticmethod(lambda p: (removed.append(p), real(p))[1])
+    )
+    store.put(data, Sniff(), source="steamgriddb")
+    store.put_install(KEY, data, Sniff())
+    assert path.stat().st_ino == inode and removed == []
+
+
+def test_an_unlisted_cut_short_image_is_replaced_by_the_right_bytes_constructed(
+    store: ArtStore,
+) -> None:
+    data = _png(b"x", 200)
+    path = store.images_dir / f"{_sha(data)}.png"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(data[:20])  # a crash left part of it, unlisted
+    got = store.put(data, Sniff(), source="steamgriddb")
+    assert got.added and path.read_bytes() == data
+    assert store.read_image(_sha(data)) == (got.entry, data)
+    assert not [p for p in path.parent.iterdir() if p.name.endswith(".tmp")]
+
+
+def test_a_listed_cut_short_image_is_replaced_by_the_right_bytes_constructed(
+    store: ArtStore,
+) -> None:
+    data = _png(b"x", 200)
+    entry = store.put(data, Sniff(), source="steamgriddb").entry
+    path = store.images_dir / entry.file_name
+    path.unlink()
+    path.write_bytes(data[:20])
+    with pytest.raises(ArtStoreError, match="damaged"):
+        store.read_image(entry.sha256)
+    store.put(data, Sniff(), source="steamgriddb")
+    assert store.read_image(entry.sha256) == (entry, data)
+
+
+def test_a_damaged_image_with_another_hard_link_is_never_removed_constructed(
+    store: ArtStore, tmp_path: Path
+) -> None:
     data = _png(b"x")
     path = store.images_dir / f"{_sha(data)}.png"
     path.parent.mkdir(parents=True)
-    path.write_bytes(b"not these bytes")
-    with pytest.raises(ArtStoreError, match="damaged"):
+    outside = tmp_path / "keep-me.png"
+    outside.write_bytes(b"the player's own file")
+    path.hardlink_to(outside)
+    with pytest.raises(ArtStoreError, match="another hard link"):
         store.put(data, Sniff(), source="steamgriddb")
-    assert path.read_bytes() == b"not these bytes"
+    assert outside.read_bytes() == b"the player's own file" and path.exists()
     assert store.index().images == []
-    assert not [p for p in path.parent.iterdir() if p.name.endswith(".tmp")]
 
 
 def test_a_damaged_image_is_reported_when_read_constructed(store: ArtStore) -> None:
@@ -696,8 +743,8 @@ def test_evict_sweeps_unlisted_files_and_stale_temporaries_constructed(store: Ar
     store.put(data, Sniff(), source="steamgriddb")
     store.set_level("off")
     (store.images_dir / f"{'e' * 64}.png").write_bytes(_png(b"orphan"))
-    (store.images_dir / f".{'e' * 64}.png.dead.tmp").write_bytes(b"partial")
-    (store.root / ".index.json.dead.tmp").write_bytes(b"partial")
+    (store.images_dir / f".{'e' * 64}.png.{'0' * 32}.tmp").write_bytes(b"partial")
+    (store.root / f".index.json.{'1' * 32}.tmp").write_bytes(b"partial")
     (store.images_dir / "a-folder").mkdir()
     assert store.evict() == []
     assert sorted(p.name for p in store.images_dir.iterdir()) == sorted(
@@ -727,9 +774,88 @@ def test_a_volume_without_hard_links_publishes_exclusively_constructed(
     assert not [p for p in store.images_dir.iterdir() if p.name.endswith(".tmp")]
     wrong = _png(b"other")
     (store.images_dir / f"{_sha(wrong)}.png").write_bytes(b"not these bytes")
-    with pytest.raises(ArtStoreError, match="damaged"):
-        store.put(wrong, Sniff(), source="steamgriddb")
-    assert (store.images_dir / f"{_sha(wrong)}.png").read_bytes() == b"not these bytes"
+    store.put(wrong, Sniff(), source="steamgriddb")
+    assert (store.images_dir / f"{_sha(wrong)}.png").read_bytes() == wrong
+
+
+def test_without_hard_links_a_listed_cut_short_image_is_published_whole_constructed(
+    store: ArtStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = _png(b"exfat", 200)
+    entry = store.put(data, Sniff(), source="steamgriddb").entry
+    path = store.images_dir / entry.file_name
+    path.unlink()
+    path.write_bytes(data[:20])  # what a crash during a direct write would leave
+
+    seen: list[bytes] = []
+    real_rename = Path.rename
+
+    def rename(self: Path, target: Path) -> Path:
+        assert not Path(target).exists()  # only ever onto an absent name
+        seen.append(self.read_bytes())
+        return real_rename(self, target)
+
+    def no_links(src: object, dst: object) -> None:
+        raise OSError(errno.ENOTSUP, "Operation not supported")
+
+    monkeypatch.setattr(artstore, "_WINDOWS", False)
+    monkeypatch.setattr(artstore.os, "link", no_links)
+    monkeypatch.setattr(Path, "rename", rename)
+    store.put(data, Sniff(), source="steamgriddb")
+    assert seen == [data]  # the name took the whole image, from a temporary file
+    assert store.read_image(entry.sha256) == (entry, data)
+    assert not [p for p in store.images_dir.iterdir() if p.name.endswith(".tmp")]
+
+
+def test_the_sweep_leaves_files_the_store_did_not_make_constructed(store: ArtStore) -> None:
+    data = _png(b"kept")
+    store.put(data, Sniff(), source="steamgriddb")
+    foreign = [
+        store.images_dir / "holiday.png",
+        store.images_dir / ".notes.tmp",
+        store.images_dir / f"{'e' * 64}.gif",
+        store.images_dir / f"{'E' * 64}.png",
+        store.root / ".notes.tmp",
+        store.root / "readme.txt",
+        store.root / f".index.json.{'z' * 32}.tmp",
+    ]
+    for path in foreign:
+        path.write_bytes(b"the player's")
+    ours = [
+        store.images_dir / f"{'e' * 64}.webp",
+        store.images_dir / f".{'e' * 64}.jpg.{'0' * 32}.tmp",
+        store.root / f".art.json.{'a' * 32}.tmp",
+    ]
+    for path in ours:
+        path.write_bytes(b"left over")
+    store.put(_png(b"second"), Sniff(), source="steamgriddb")
+    store.evict()
+    assert all(p.read_bytes() == b"the player's" for p in foreign)
+    assert not any(p.exists() for p in ours)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the descriptor sweep is POSIX")
+def test_the_sweep_refuses_a_folder_swapped_after_its_check_constructed(
+    store: ArtStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store.put(_png(b"kept"), Sniff(), source="steamgriddb")
+    decoy = tmp_path / "decoy"
+    decoy.mkdir()
+    planted = decoy / f"{'e' * 64}.png"
+    planted.write_bytes(b"not the store's")
+    real = ArtStore._checked
+
+    def checked(path: Path, *, folder: bool) -> os.stat_result | None:
+        result = real(path, folder=folder)
+        if path == store.images_dir and folder:
+            return os.lstat(decoy)  # the folder checked is not the one opened
+        return result
+
+    monkeypatch.setattr(ArtStore, "_checked", staticmethod(checked))
+    with pytest.raises(ArtStoreError, match="changed while it was opened"):
+        store._sweep_folder(store.images_dir, lambda name: True)
+    assert planted.exists()
+    assert len(list(store.images_dir.iterdir())) == 1
 
 
 # ─── review fixes (code review of 683b4e19) ──────────────────────────────
@@ -760,7 +886,7 @@ def test_every_put_sweeps_what_the_index_does_not_list_constructed(store: ArtSto
     store.put(_png(b"first"), Sniff(), source="steamgriddb")
     orphan = store.images_dir / f"{'d' * 64}.png"
     orphan.write_bytes(_png(b"left by a put that lost its index write"))
-    stale = store.root / ".art.json.dead.tmp"
+    stale = store.root / f".art.json.{'2' * 32}.tmp"
     stale.write_bytes(b"partial")
     second = store.put(_png(b"second"), Sniff(), source="steamgriddb").entry
     assert not orphan.exists() and not stale.exists()

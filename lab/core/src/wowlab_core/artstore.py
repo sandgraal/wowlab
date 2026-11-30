@@ -5,11 +5,15 @@ ADR-0041 (4). One folder, ``<user data>/wowlab/art/``, never in an install
 above it holds ``.build.info`` or ``.flavor.info``. It holds:
 
 - ``images/<sha256>.<png|jpg|webp>``: each image once, named by the SHA-256
-  of its bytes. An image is published under its name by a hard link (a
-  rename that refuses an existing name, on Windows; an exclusive create on a
-  volume without hard links), so a name that exists is never replaced; one
-  whose bytes no longer hash to its name is reported as damage, never
-  repaired in place.
+  of its bytes. An image is written whole to a temporary file, then takes
+  its name by a hard link (a rename that refuses an existing name, on
+  Windows; a rename onto an absent name, under the lock, on a volume without
+  hard links), so a name never holds part of an image and a good one is
+  never replaced. A name whose bytes do not hash to it (cut short by a
+  crash, or damaged) is reported when read; a put of the right bytes
+  removes it, when it is the store's own regular file with no other hard
+  link, and publishes again. A name is the hash of the only bytes it may
+  hold, so no key's image changes (L5).
 - ``index.json``: per image, the kind and dimensions its sniff found, its
   size in bytes, its source, author and asset id, and the order it was
   added; and the install art, each keyed by product, version, file id and
@@ -67,7 +71,7 @@ import stat
 import sys
 import threading
 import uuid
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol, TypeVar
@@ -151,6 +155,10 @@ Slot = Literal["background", "hero", "logo", "crest", "class_icon", "spec_icon"]
 
 _EXTENSION: dict[str, str] = {"png": "png", "jpeg": "jpg", "webp": "webp"}
 _SHA_RE = re.compile(r"[0-9a-f]{64}")
+# The names the store makes, and so the only names its sweep removes.
+_IMAGE_NAME = re.compile(r"[0-9a-f]{64}\.(?:png|jpg|webp)")
+_IMAGE_TEMPORARY = re.compile(r"\.[0-9a-f]{64}\.(?:png|jpg|webp)\.[0-9a-f]{32}\.tmp")
+_JSON_TEMPORARY = re.compile(r"\.(?:index|art)\.json\.[0-9a-f]{32}\.tmp")
 _INDEX = "index.json"
 _ART = "art.json"
 _LOCK = ".lock"
@@ -164,6 +172,10 @@ _M = TypeVar("_M", bound=BaseModel)
 
 class ArtStoreError(WowlabError):
     """The art store cannot be read or written, or refused what it was given."""
+
+
+class _DamagedImageError(ArtStoreError):
+    """An image file's bytes do not hash to its name."""
 
 
 class Sniffed(Protocol):
@@ -513,11 +525,24 @@ class ArtStore:
             temporary.unlink(missing_ok=True)
             raise ArtStoreError(f"{path}: {exc.strerror or exc}") from exc
 
-    def _publish(self, path: Path, data: bytes) -> None:
-        """Put ``data`` at ``path`` without ever replacing what is there.
-        A name already there must already hold these bytes."""
+    def _publish(self, path: Path, data: bytes, *, repair: bool = True) -> None:
+        """Put ``data`` at ``path``, whole, under the lock.
+
+        The bytes go to a temporary file first, synced, then take the name
+        by a hard link (POSIX) or a rename (Windows), both of which refuse a
+        name that exists. A POSIX volume without hard links takes the name
+        by a rename too, only when the name is absent (POSIX rename would
+        replace; the lock keeps the name absent until it lands). The name
+        never holds part of an image.
+
+        A name already there must hold these bytes. One that holds other
+        bytes (an image cut short by a crash, or damaged) and is the store's
+        own regular file, with no other hard link, is removed and published
+        again, once: a name is the hash of the only bytes it may hold, so
+        this changes no key's image (L5). A link, or a file with another
+        hard link, is refused, never removed."""
+        sha = hashlib.sha256(data).hexdigest()
         temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-        exclusive = False
         try:
             with temporary.open("xb") as out:
                 out.write(data)
@@ -531,40 +556,29 @@ class ArtStore:
                 except OSError as exc:
                     if exc.errno not in _NO_HARD_LINKS:
                         raise
-                    exclusive = True
+                    if self._checked(path, folder=False) is None:
+                        temporary.rename(path)  # onto an absent name, under the lock
         except FileExistsError:
             pass
         except OSError as exc:
             raise ArtStoreError(f"{path}: {exc.strerror or exc}") from exc
         finally:
             temporary.unlink(missing_ok=True)
-        if exclusive:
-            self._publish_exclusive(path, data)
-        self._verified(path, hashlib.sha256(data).hexdigest())
-
-    @staticmethod
-    def _publish_exclusive(path: Path, data: bytes) -> None:
-        """A volume without hard links: create the name exclusively (which
-        refuses an existing name, a link included) and write the bytes. The
-        image is published before the index lists it, so one cut short is
-        unlisted, and `evict()` sweeps it."""
         try:
-            with path.open("xb") as out:
-                out.write(data)
-                out.flush()
-                os.fsync(out.fileno())
-        except FileExistsError:
-            return
-        except OSError as exc:
-            path.unlink(missing_ok=True)
-            raise ArtStoreError(f"{path}: {exc.strerror or exc}") from exc
+            self._verified(path, sha)
+        except _DamagedImageError:
+            if not repair:
+                raise
+            # _read_file has just found it a regular file with one link.
+            self._remove_file(path)
+            self._publish(path, data, repair=False)
 
     def _verified(self, path: Path, sha: str) -> bytes:
         data = self._read_file(path, MAX_IMAGE_BYTES)
         if data is None:
             raise ArtStoreError(f"{path} is missing")
         if hashlib.sha256(data).hexdigest() != sha:
-            raise ArtStoreError(
+            raise _DamagedImageError(
                 f"{path} does not hold the image its name says; the art store is damaged "
                 "(clear it and fill it again)"
             )
@@ -773,25 +787,58 @@ class ArtStore:
             raise ArtStoreError(f"{path}: {exc.strerror or exc}") from exc
 
     def _sweep(self, index: IndexFile) -> None:
-        """Remove what no index entry lists from ``images/``, and the
-        temporary files of interrupted writes. Runs under the lock, when no
-        write of this store is under way. Folders are left alone."""
+        """Remove the store's own names that no index entry lists from
+        ``images/`` (an image file, or the temporary file of an interrupted
+        publish) and the temporary files of interrupted JSON writes from the
+        art folder. A name the store never makes (a file the player put
+        there) is left alone, and so is every folder. Runs under the lock,
+        when no write of this store is under way."""
         listed = {e.file_name for e in index.images}
-        for folder, keep in ((self.images_dir, listed), (self._root, None)):
+
+        def stray_image(name: str) -> bool:
+            if _IMAGE_NAME.fullmatch(name):
+                return name not in listed
+            return _IMAGE_TEMPORARY.fullmatch(name) is not None
+
+        self._sweep_folder(self.images_dir, stray_image)
+        self._sweep_folder(self._root, lambda name: _JSON_TEMPORARY.fullmatch(name) is not None)
+
+    def _sweep_folder(self, folder: Path, stray: Callable[[str], bool]) -> None:
+        """Unlink each non-folder entry of ``folder`` that ``stray`` names.
+        On POSIX the folder is opened once, not followed, checked to be the
+        folder ``_checked`` saw, and listed and unlinked through that
+        descriptor, so a folder swapped in meanwhile is never touched."""
+        checked = self._checked(folder, folder=True)
+        if checked is None:
+            return
+        if _WINDOWS or not hasattr(os, "O_DIRECTORY"):
             for child in folder.iterdir():
-                try:
+                if stray(child.name):
                     st = os.lstat(child)
+                    if not (stat.S_ISDIR(st.st_mode) and not _is_link(st)):
+                        self._remove_file(child)
+            return
+        try:
+            fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except OSError as exc:
+            raise ArtStoreError(f"{folder}: {exc.strerror or exc}") from exc
+        try:
+            st = os.fstat(fd)
+            if (st.st_dev, st.st_ino) != (checked.st_dev, checked.st_ino):
+                raise ArtStoreError(f"{folder} changed while it was opened; not swept")
+            with os.scandir(fd) as entries:
+                names = [
+                    e.name for e in entries if stray(e.name) and not e.is_dir(follow_symlinks=False)
+                ]
+            for name in names:
+                try:
+                    os.unlink(name, dir_fd=fd)
                 except FileNotFoundError:
                     continue
-                if stat.S_ISDIR(st.st_mode) and not _is_link(st):
-                    continue
-                stray = (
-                    child.name not in keep
-                    if keep is not None
-                    else child.name.startswith(".") and child.name.endswith(".tmp")
-                )
-                if stray:
-                    self._remove_file(child)
+                except OSError as exc:
+                    raise ArtStoreError(f"{folder / name}: {exc.strerror or exc}") from exc
+        finally:
+            os.close(fd)
 
     def evict(self) -> list[str]:
         """Evict to the cap now (after unpinning, say) and sweep what the
