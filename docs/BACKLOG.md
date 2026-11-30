@@ -4432,16 +4432,24 @@ wago.tools began sending `Content-Disposition: attachment; filename=<Table>.<bui
 
 ---
 
-## [ ] M22-30 — Twink candidates name where each item comes from
+## [x] M22-30 — Twink candidates name where each item comes from
 **Size:** S · **Depends on:** M22-06, M22-08 · **Sources:** the M22 wave review (finding 3)
 
 M22-06's clause "each candidate names its source (a quest or drop, via M22-08)" was never built: `twink.item_sources` returns `{}` and `lookup.item_sources(flavor_path, version, ids)` ("the twink view's call") is unused. Wire it in: each Twink candidate and worn item names its quest or drop source from the lookup index when one is known, and says plainly when none is. `char twink --json` gains the source; the panel shows it.
 
 **Acceptance:** tests on the recorded QuestieDB and lookup fixtures; a candidate with no known source says so. Reviewed by `code-reviewer`. User-facing: yes.
 
+*Amended 2026-11-30 (conductor, from the security review):* `security-reviewer` was added because the panel shows text read from a third-party addon. Its three rounds bounded `lookup` against a crafted QuestieDB:
+- every list is cut to 50 unique ids, with the true count kept;
+- at most 20 zones per NPC or object;
+- at most 8 drop tables;
+- drops are ranked before they are built.
+
+The `wowlab lookup --json` and `char twink --json` changes are listed under "Since v0.5.0" in the release notes. Merged as #777.
+
 ---
 
-## [ ] M22-31 — Releases ship PyPI only: remove the Mac and Windows apps
+## [x] M22-31 — Releases ship PyPI only: remove the Mac and Windows apps
 **Size:** M · **Depends on:** — · **Sources:** ADR-0031 and ADR-0038 amendments of 2026-11-30 (owner: "drop both apps and ship PyPI only")
 
 **Remove:**
@@ -4474,6 +4482,26 @@ Out of scope: `macos.yml` (the Lab suite on macOS), the paused Windows suite, th
 - `actionlint` (or the repo's workflow test) is clean on `release.yml`.
 
 Reviewed by `code-reviewer` and `security-reviewer` (the release workflow). User-facing: yes (README, INSTALL, release notes, wiki).
+
+*Amended 2026-11-30 (conductor, from the code review):*
+- **Grep exceptions.** The acceptance grep also excepts:
+  - the older dated amendments in `docs/LAB_PLAN.md`, `docs/AGENT_WORKFLOW.md` and `docs/DATA_SOURCES.md`, which stay as written, with a new dated note beside each;
+  - the negative pins in `tests/scripts`, which name the removed files as plain literals.
+- **pipx line.** It names Python 3.12 (`pipx install --python python3.12 wowlab`), since pipx does not download Python.
+- **Merge.** Merged as #774; the wiki followed in wiki commit 5917473.
+
+---
+
+## [ ] M22-32 — The art client refuses every redirect
+**Size:** XS · **Depends on:** M22-31 · **Sources:** the v0.5.0 security review of #765
+
+`artsgdb`'s requests go through `httpsget.fetch` with `SameHostRedirect`, which follows up to 10 same-host redirects inside one budget slot. So "at most 12 requests a fill, one a second" counts slots, not requests. The v0.5.0 text was reworded to say so.
+
+Give `SgdbClient` an opener that refuses every redirect, so that one slot is one request. Then put the disclosure back to the plain "at most 12 requests a fill, one a second", in `disclosure.py`, the README and INSTALL blocks, and SECURITY.md, with pins.
+
+`bnet` keeps its own redirect rule.
+
+**Acceptance:** a constructed test shows that a 3xx from either SteamGridDB host is refused and counted as one request. The disclosure and SECURITY.md sentences are pinned. Reviewed by `code-reviewer` and `security-reviewer`. User-facing: yes (the network disclosure).
 
 ---
 
