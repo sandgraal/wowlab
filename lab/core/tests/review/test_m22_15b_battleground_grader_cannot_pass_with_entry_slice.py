@@ -5,7 +5,9 @@ keeps a killing blow or a death. The branch commits
 `macos-71139/.../WoWCombatLog-060727_055330.txt`, which enters Warsong Gulch
 (map 489, `InstanceType` 3) and holds no line of the match. So when the
 owner's real battleground slice with kills lands, the grader still fails on
-the entry slice, and deleting the marker cannot activate it.
+the entry slice, and deleting the marker cannot activate it. Fixed at
+94b98324 (only logs with a player's `PARTY_KILL` or `UNIT_DIED` on a
+battleground map are graded); the second test now pins the fixed behaviour.
 
 The grader's body is run with its `FIXTURES` pointed at a `tmp_path` tree.
 The kill slice is CONSTRUCTED INPUT (`_world_lines`, the real beta log's
@@ -70,10 +72,24 @@ def test_positive_control_a_kill_slice_alone_passes_the_grader(
 
 
 @pytest.mark.parser
-def test_the_entry_slice_beside_a_kill_slice_still_fails_the_grader(
+def test_the_entry_slice_beside_a_kill_slice_is_left_out_and_the_grader_passes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     grader = _grader(monkeypatch, _tree(tmp_path, monkeypatch, with_entry=True))
-    assert len(grader._battleground_logs(grader._maps())) == 2
-    with pytest.raises(AssertionError, match=r"WoWCombatLog-060727_055330\.txt: no killing blow"):
+    graded = grader._battleground_logs(grader._maps())
+    assert [p.name for p in graded] == ["WoWCombatLog-010101_000000.txt"]
+    grader.test_a_real_battleground_slice_keeps_its_killing_blows_and_deaths()
+
+
+@pytest.mark.parser
+def test_the_entry_slice_alone_is_not_graded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixtures = tmp_path / "fixtures"
+    entry = fixtures / "macos-71139" / "forever" / "Logs"
+    entry.mkdir(parents=True)
+    shutil.copyfile(ENTRY_SLICE, entry / ENTRY_SLICE.name)
+    grader = _grader(monkeypatch, fixtures)
+    assert grader._battleground_logs(grader._maps()) == []
+    with pytest.raises(AssertionError, match="no committed combat log holds a kill"):
         grader.test_a_real_battleground_slice_keeps_its_killing_blows_and_deaths()
