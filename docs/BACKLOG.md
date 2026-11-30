@@ -4694,6 +4694,8 @@ In `page.css`:
 **Acceptance:** Node vm harness tests cover:
 - faction switching;
 - the fill rules: none at start, none off screen, none without a key or at level `off`;
+
+*Amendment 2026-11-30 (conductor, from the M23-11 review):* the page cannot see whether a key is set, because no report carries it. "None without a key" therefore means that `art fill` makes no SteamGridDB request without a key, which the CLI enforces (M23-06). The page may still run a fill that only reads the install.
 - reduced motion;
 - offline and no-key rendering.
 
@@ -4737,6 +4739,23 @@ Reviewed by `security-reviewer`. User-facing: yes.
 *Amendment 2026-11-30 (conductor, from M23-10's merge):* Playwright is not installed in CI or locally, so every browser test in the suite skips. That includes the 320 px reflow test, which M23-10 extended to faction views. CI should install Playwright for Node and a Chromium so these tests run, with any newly visible failure fixed or filed.
 
 User-facing: no.
+
+---
+
+## [ ] M23-16 — Recorded SteamGridDB replies and the first picks
+**Size:** S · **Depends on:** M23-06, M23-O1 (the owner has run `wowlab art key set`) · **Sources:** ADR-0041 (1, 5); M23-O1's amendment of 2026-11-30
+
+Using the key kept by `wowlab art key set` (never `.env`), do three things:
+- **Record replies.** Record real API v2 replies (search, heroes, logos, grids, icons) through wowlab's own client. Strip each author's Steam id and avatar. Add them as fixtures with provenance rows, and switch the reply reader's grading from constructed replies to these recordings.
+- **Live test.** The `@live` test also compares each list's raw item count with the count kept, so it catches a whole-list drop, not only an empty one.
+- **Draft picks.** Draft `art_picks.toml` for `faction:alliance`, `faction:horde`, `faction:neutral` and `game:forever`, with a one-line reason per pick, for the owner to review.
+
+**Acceptance:**
+- the fixtures carry no Steam id or avatar and have provenance rows;
+- the reader tests pass on them;
+- the picks load and resolve.
+
+Reviewed by `security-reviewer`. User-facing: yes (the picks).
 
 ---
 
