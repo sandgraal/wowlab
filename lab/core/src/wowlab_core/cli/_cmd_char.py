@@ -33,6 +33,7 @@ from wowlab_core import (
     macroplace,
     region,
     simexport,
+    simlink,
     snapshot,
     talentlink,
     twink,
@@ -2015,8 +2016,9 @@ class CharSimExportReport(_Out):
     """`wowlab char sim-export --json` (M21-08): one character as the JSON
     WoWSims' individual sim imports (`simexport.SimExport`: `text` to paste,
     the same object as `export`, and `left_out`, what the record holds that
-    the export does not carry, each with why), and `path`, the file
-    `--out` wrote, or None."""
+    the export does not carry, each with why), `path`, the file `--out`
+    wrote, or None, and `link`, the same export as WoWSims' share link
+    (M22-17)."""
 
     character: str  # "<realm folder>/<character folder>"
     file: str  # relative to the flavor folder
@@ -2025,6 +2027,9 @@ class CharSimExportReport(_Out):
     sim: simexport.SimExport
     path: str | None
     notes: list[str]
+    # The same export as WoWSims' share link, to open rather than paste
+    # (M22-17, `simlink.SimLink`): the address, or why there is none.
+    link: simlink.SimLink
     # The game's hotfix cache over the TraitNodeEntry table the talents were
     # read with (M22-23): what it changed, or why it was not used; None when
     # no table was read.
@@ -2095,6 +2100,14 @@ def char_sim_export(
             "printing it. A plain file name only.",
         ),
     ] = None,
+    link: Annotated[
+        bool,
+        typer.Option(
+            "--link",
+            help="Print the WoWSims address that opens this character's gear and talents, as "
+            "far as the export has them, in the sim, instead of the text to paste.",
+        ),
+    ] = False,
     root: RootOpt = None,
     flavor: FlavorOpt = None,
     json_out: JsonOpt = False,
@@ -2105,13 +2118,17 @@ def char_sim_export(
     and random suffix, from what the lab-addon recorded. Without --character,
     the character whose WowLab.lua was written last. Printed on its own on
     stdout, to paste or redirect; what the record holds that the export
-    leaves out is listed on stderr. The talents need the game table
+    leaves out is listed on stderr. With --link, the WoWSims address that
+    opens this character's gear and talents, as far as the export has them,
+    in the sim is printed instead; the browser opens it only when you do. The talents need the game table
     TraitNodeEntry in wowlab's cache (wowlab db2 fetch TraitNodeEntry);
     nothing is fetched here and nothing is sent anywhere. Reads only, except
     the file --out writes in wowlab's data folder.
 
     \f
     JSON: CharSimExportReport."""
+    if out is not None and link:
+        raise CliError("--link prints the address and --out writes the text; give one", EXIT_USAGE)
     if out is not None:
         try:
             simexport.out_path(out)
@@ -2158,6 +2175,7 @@ def char_sim_export(
         gear_absent=gear_absent,
         fmt=fmt,
     )
+    opened = simlink.build(sim.export, version=chosen.version, left_out=sim.left_out, fmt=fmt)
     notes = _char_notes(record)
     if how == "latest":
         notes.append(
@@ -2165,6 +2183,9 @@ def char_sim_export(
             "choose another with --character."
         )
     notes.append(sim.note)
+    notes.append(opened.note)
+    if not link:
+        notes.append("--link prints the address that opens it in WoWSims instead.")
     path: Path | None = None
     if out is not None:
         try:
@@ -2180,11 +2201,17 @@ def char_sim_export(
         path=None if path is None else str(path),
         notes=notes,
         hotfix_cache=hotfixes,
+        link=opened,
     )
     if json_out:
         _emit(report)
         return
-    if path is None:
+    if link:
+        if opened.url is None:
+            raise CliError(f"no WoWSims link: {opened.why}")
+        # The address alone on stdout, so it can be copied or redirected.
+        _say(opened.url)
+    elif path is None:
         # The export alone on stdout, so it can be redirected to a file.
         _say(sim.text)
     else:
@@ -2209,6 +2236,9 @@ def char_sim_export(
         _note("{}", talents.table_note)
     for item in sim.left_out:
         _note("Left out: {}: {}", item.what, item.why)
+    if link:
+        for item in opened.left_out:
+            _note("Not in the link: {}: {}", item.what, item.why)
     # The notes go to stderr too: stdout holds the export alone.
     if notes_out:
         _say_err("Notes:")

@@ -2473,9 +2473,9 @@
   // character picked from the game folder (never one kept only in a backup,
   // and never with --out: the server refuses it). Its `sim.text` is shown
   // as text beside a Copy button that copies it exactly; what the export
-  // leaves out is listed, and its note shown, each in the report's words. The page opens and
+  // leaves out is listed, and its note shown, each in the report's words. The page
   // fetches nothing outside its own server: the player pastes the text into
-  // WoWSims themselves.
+  // WoWSims themselves, or opens the same export with Open in WoWSims (below).
   function clearSim() {
     character.simSeq += 1;
     const button = byId("char-sim-button");
@@ -2490,6 +2490,49 @@
     byId("char-sim-left").replaceChildren();
     byId("char-sim-left").hidden = true;
     byId("char-sim-note").textContent = "";
+    clearSimLink();
+  }
+
+  // ─── Open in WoWSims (M22-17) ───
+  // The same report's `link`: `{url, note, left_out}`, or `{why, note}`. Its
+  // address becomes the static link's href only when `outsideAddress` passes
+  // it for the site "wowsims" of the allowlist; anything else leaves the link
+  // hidden with no href, and says why. Nothing is fetched: the player's
+  // browser opens the sim on a click, with the settings after the `#`.
+  const SIM_SITE = "wowsims";
+
+  function clearSimLink() {
+    const open = byId("char-sim-open");
+    open.removeAttribute("href");
+    open.hidden = true;
+    open.title = "";
+    byId("char-sim-open-note").textContent = "";
+  }
+
+  function drawSimLink(given) {
+    clearSimLink();
+    if (!given || typeof given !== "object") return;
+    const note = byId("char-sim-open-note");
+    if (typeof given.url !== "string") {
+      if (typeof given.why === "string") note.textContent = "No Open in WoWSims link: " + visible(given.why) + ".";
+      return;
+    }
+    const checked = outsideAddress(given.url, SIM_SITE);
+    if (checked === null) {
+      note.textContent = "The WoWSims address in the report is not one this page links to, so no link is shown.";
+      return;
+    }
+    const open = byId("char-sim-open");
+    pointLink(open, checked);
+    const carried = (Array.isArray(given.carries) ? given.carries : []).filter((c) => c === "gear" || c === "talents");
+    open.title = carried.length
+      ? "Opens WoWSims in a new tab with this character's " + carried.join(" and ")
+      : "Opens WoWSims in a new tab";
+    open.hidden = false;
+    const left = objects(given.left_out).filter((l) => typeof l.what === "string" && typeof l.why === "string");
+    const words = typeof given.note === "string" ? visible(given.note) : "";
+    const missing = left.map((l) => visible(l.what) + ": " + visible(l.why)).join("; ");
+    note.textContent = missing ? words + " Not in the link: " + missing + "." : words;
   }
 
   async function loadSim() {
@@ -2506,6 +2549,7 @@
     byId("char-sim-left").replaceChildren();
     byId("char-sim-left").hidden = true;
     byId("char-sim-note").textContent = "";
+    clearSimLink();
     byId("char-sim-status").textContent = "Writing the export…";
     const reply = await runJson(["char", "sim-export"], params);
     if (seq !== character.seq || mine !== character.simSeq) return;
@@ -2532,6 +2576,7 @@
     // The report's own note, word for word as the CLI and --json give it:
     // where to paste, what WoWSims warns, and that the import is not yet confirmed.
     byId("char-sim-note").textContent = typeof sim.note === "string" ? visible(sim.note) : "";
+    drawSimLink(report.link);
   }
 
   byId("char-sim-button").addEventListener("click", () => {
