@@ -100,6 +100,9 @@ def test_the_block_has_the_six_rows() -> None:
         "Each click on Choose art, and each click on its More, runs `wowlab art fill "
         "--choices` once, which fetches up to 20 thumbnails",
         "in at most 20 requests (the next 20 on More)",
+        # M23-17: a thumbnail pinned to a large slot, on that click only.
+        "Pinning a SteamGridDB thumbnail to the background, banner or logo runs the same "
+        "`art fill` once, for the character shown, to get that picture's full size",
         "never at start, on a timer or for a character not on screen",
         "at most 12 requests, at most one a second "
         "(a redirect within the same site is followed as part of the request it answers):",

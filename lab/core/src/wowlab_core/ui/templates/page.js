@@ -2467,10 +2467,15 @@
     const key = artKey(c.account, c.character, c.flavor);
     if (art.filled.has(key)) return;
     art.filled.add(key);
+    const params = { character: c.character, account: c.account };
+    if (c.flavor) params.flavor = c.flavor;
+    await artFillFor(params);
+  }
+
+  // One `art fill` for one character; its report holds the art after.
+  async function artFillFor(params) {
     art.filling = true;
     try {
-      const params = { character: c.character, account: c.account };
-      if (c.flavor) params.flavor = c.flavor;
       const done = (await runJson(["art", "fill"], params, true, true)).data;
       if (done && done.character) {
         artTake({ level: done.level, flavor_folder: done.flavor_folder, characters: [done.character] });
@@ -2581,15 +2586,28 @@
     const w = artWho();
     if (!w || (side && !w.c.faction)) return;
     if (side != null) Object.assign(params, { slot: byId("art-slot").value }, side ? { faction: w.c.faction } : w.p);
-    byId("art-note").textContent = visible((await runJson(command, params, false, true)).error);
+    const got = await runJson(command, params, false, true);
+    byId("art-note").textContent = visible(got.error);
     art.asked = null;
     artLoadAll();
     await art.asked;
     await artReadOne(w);
     artPaint();
+    return got;
   }
 
-  const artPin = (side) => art.chosen && artChange(["art", "pin"], { image: art.chosen.sha256 }, side);
+  // A SteamGridDB thumbnail pinned to a large slot stands for its full
+  // size: that pin click alone runs one `art fill` for the character shown,
+  // at level full, none while another fill runs (M23-17).
+  async function artPin(side) {
+    const e = art.chosen;
+    const got = e && (await artChange(["art", "pin"], { image: e.sha256 }, side));
+    const w = artWho();
+    if (got && !got.error && w && w.c.level == "full" && !art.filling && e.thumb === true &&
+      e.source === "steamgriddb" && ["background", "hero", "logo"].includes(byId("art-slot").value)) {
+      await artFillFor(w.p);
+    }
+  }
   byId("art-slot").addEventListener("change", () => artGrid(""));
   for (const [id, f] of [["open", artChoose], ["more", () => artBrowse(artWho())], ["pin-me", () => artPin(false)], ["pin-side", () => artPin(true)],
     ["unpin-me", () => artChange(["art", "unpin"], {}, false)], ["unpin-side", () => artChange(["art", "unpin"], {}, true)]]) {

@@ -718,6 +718,61 @@ def test_pins_go_only_through_the_cli(server: Any, home: Path, timed: Path, tmp_
     assert side["picker"]["sideHidden"] == [False, False]
 
 
+def _thumbs() -> dict[str, str]:
+    """Constructed images in the real store: a SteamGridDB hero and logo
+    kept as thumbnails, and one from the game folder."""
+    store = ArtStore()
+
+    def put(tag: str, **kw: Any) -> str:
+        return store.put(_png(tag), _Sniff(), **kw).entry.sha256
+
+    return {
+        "hero": put("t-hero", source="steamgriddb", author="T", asset_id="hero-50", thumb=True),
+        "logo": put("t-logo", source="steamgriddb", author="T", asset_id="logo-51", thumb=True),
+        "install": put("t-install", source="install"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("image", "slot", "tile", "level", "fills"),
+    [
+        ("hero", "hero", 0, "full", 1),  # a thumbnail to a large slot: one fill
+        ("install", "hero", 1, "full", 0),  # the game folder's picture: none
+        ("logo", "crest", 0, "full", 0),  # a thumbnail to a small slot: none
+        ("hero", "hero", 0, "install", 0),  # below level full: none
+    ],
+    ids=["thumb-large", "install-large", "thumb-small", "thumb-level-install"],
+)
+def test_pinning_a_thumbnail_to_a_large_slot_runs_one_fill_constructed(
+    server: Any,
+    home: Path,
+    timed: Path,
+    tmp_path: Path,
+    image: str,
+    slot: str,
+    tile: int,
+    level: str,
+    fills: int,
+) -> None:
+    """M23-17: a SteamGridDB thumbnail pinned to the background, banner or
+    logo stands for its full size, so that pin click, and only it, runs one
+    `art fill` for the character shown; never for the game folder's
+    picture, a small slot, or below level full."""
+    shas = _thumbs()
+    steps = [*OPEN, {"picker": {"slot": slot, "tile": tile, "press": "pin-me"}}]
+    scenario = _scene(server, steps)
+    _side(scenario, "horde", level)
+    pin = {"image": shas[image], "slot": slot, **_one(NEWER)}
+    assert _add(scenario, server, ["art", "pin"], pin)["exit_code"] == 0
+    out = _drive(tmp_path / "node", scenario)
+    pressed = _pickers(out)[-1]
+    bodies = _art_bodies(pressed["newRequests"])
+    assert bodies[0] == {"command": ["art", "pin"], "params": pin}
+    fill = {"command": FILL, "params": _one(NEWER)}
+    assert bodies.count(fill) == fills, bodies
+    assert not any(b["params"].get("choices") for b in bodies)
+
+
 def test_no_side_hides_the_side_buttons_and_pins_nothing_constructed(
     server: Any,
     home: Path,

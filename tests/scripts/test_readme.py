@@ -189,7 +189,9 @@ def test_the_trust_model_sentences_name_the_clicked_link() -> None:
         "tables, the Blizzard profile fetch (`wowlab blizzard fetch` or the UI's Fetch "
         "button; ADR-0040 (2)), the SteamGridDB art fetch (`wowlab art fill` or the "
         "Character tab's fill for the character shown, and `wowlab art fill --choices` "
-        "once per click on Choose art or its More, up to 20 thumbnails a click, only at "
+        "once per click on Choose art or its More, up to 20 thumbnails a click, and one "
+        "`art fill` for the character shown when a SteamGridDB thumbnail is pinned to a "
+        "large slot, only at "
         "art level `full` with the "
         "player's own key kept by `wowlab art key set`; ADR-0041), " + LINK_CLAUSE + "." in security
     )

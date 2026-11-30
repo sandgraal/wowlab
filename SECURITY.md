@@ -62,7 +62,8 @@ not a pseudonym. If you find one of these in a fixture, do this:
   the UI's Fetch button; ADR-0040 (2)), the SteamGridDB art fetch (`wowlab
   art fill` or the Character tab's fill for the character shown, and
   `wowlab art fill --choices` once per click on Choose art or its More, up
-  to 20 thumbnails a click, only at art
+  to 20 thumbnails a click, and one `art fill` for the character shown when
+  a SteamGridDB thumbnail is pinned to a large slot, only at art
   level `full` with the player's own key kept by `wowlab art key set`;
   ADR-0041), and a link you click opens in your own browser, carrying a character's name, realm, region and guild, and
   game ids to that site. Anything that transmits data read from an install
