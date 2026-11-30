@@ -4802,8 +4802,9 @@ second is built after the first:
   rest. This stage needs no change to any accepted ADR.
 - *Stage two, opt-in, if the owner accepts it:* a `wowlab char advise
   --send` that posts the same packet, redacted by `wowlab_core.redact`
-  (character, realm and account placeholders; the packet never held a GUID
-  or a path), to a hosted model the player configured, with the player's
+  (account-level identifiers only: the account folder, email, BattleTag and
+  home path; character, realm and guild names go as they are, ADR-0032 as
+  amended 2026-11-23; the packet never held a GUID or a path), to a hosted model the player configured, with the player's
   own key from the user config directory, never from the environment of a
   child run and never logged. It is off until configured, it shows the
   exact bytes before sending, it sends nothing else, ever, and it is never
