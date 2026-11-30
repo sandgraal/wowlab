@@ -459,7 +459,15 @@ def test_constructed_a_version_no_range_covers_gets_no_install_art(tmp_path: Pat
         assert reader.range is None
         for filled in reader.fill_all(ALLIANCE_HUMAN_MALE):
             assert filled.image is None and filled.reason is not None
-            assert filled.reason.startswith("no install art: art_install.toml has no entry")
+            if version is None:
+                assert filled.reason == (
+                    "no install art: the client's version is not known "
+                    "(no .build.info entry for this flavor)"
+                )
+            else:
+                assert filled.reason == (
+                    f"no install art: art_install.toml has no entry for version {version}"
+                )
 
 
 def test_constructed_the_install_is_opened_only_when_a_file_is_needed(tmp_path: Path) -> None:
@@ -504,7 +512,11 @@ def test_fill_all_answers_every_slot(tmp_path: Path) -> None:
     [
         ("class_icon", Character(), "the character's class is not known"),
         ("spec_icon", Character(), "the character's specialization is not known"),
-        ("spec_icon", Character(spec_id=11), "specialization 11 is of class 0, which"),
+        (
+            "spec_icon",
+            Character(spec_id=11),
+            "specialization 11 belongs to class 0, which art_install.toml's 'test' entry skips",
+        ),
         ("race_icon", Character(sex="male"), "the character's race is not known"),
         ("race_icon", Character(race_id=1), "the character's sex is not known"),
         ("race_icon", Character(race_id=77, sex="male"), "race 77 is not in this build's ChrRaces"),

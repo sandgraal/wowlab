@@ -488,8 +488,8 @@ def resolve(slot: InstallSlot, character: Character, tables: Tables, entry: Rang
         class_id = _int(row.get("ClassID")) if row is not None else None
         if class_id is not None and class_id in set(entry.spec_skip_class_ids):
             return _none(
-                f"specialization {character.spec_id} is of class {class_id}, which "
-                "art_install.toml skips (it is no class's specialization)"
+                f"specialization {character.spec_id} belongs to class {class_id}, which "
+                f"art_install.toml's {entry.label!r} entry skips"
             )
         found = _column(entry.spec_icon, table, column, row, f"spec {character.spec_id}")
         return Resolved(candidates=[found])
@@ -642,6 +642,8 @@ class ArtInstall:
         return self._opened
 
     def resolve(self, slot: InstallSlot, character: Character) -> Resolved:
+        if self.version is None:
+            return _none("the client's version is not known (no .build.info entry for this flavor)")
         if self.range is None:
             return _none(f"art_install.toml has no entry for version {self.version}")
         return resolve(slot, character, self.tables, self.range)
