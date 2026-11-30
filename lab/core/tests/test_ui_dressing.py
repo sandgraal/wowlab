@@ -181,7 +181,10 @@ def test_the_link_is_static_markup_with_no_href(server: Any) -> None:
     def static(i: str, cls: str = "dressing-link") -> str:
         return f'<a id="{i}" class="{cls}" target="_blank" rel="noopener noreferrer" hidden>'
 
+    # M23-12 added Choose art's SteamGridDB link under the hero, before
+    # them all, graded in test_ui_art_picker.py.
     assert anchors == [
+        static("art-source"),
         *(static(i) for i in profiles),
         static("char-dressing-link"),
         static("char-purist-link"),
@@ -197,7 +200,7 @@ def test_the_link_is_static_markup_with_no_href(server: Any) -> None:
         ),
     ]
     body = _page(server).body.decode("utf-8")
-    assert body.count('target="_blank" rel="noopener noreferrer"') == 40
+    assert body.count('target="_blank" rel="noopener noreferrer"') == 41
     assert "See it dressed</a>" in body
 
 
