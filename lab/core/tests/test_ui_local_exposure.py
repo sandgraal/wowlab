@@ -38,6 +38,7 @@ from typing import Any
 
 import pytest
 import typer
+from _browser import no_browser
 from _user_dirs import redirect_user_dirs
 from typer.testing import CliRunner
 
@@ -602,7 +603,7 @@ def test_in_a_browser_the_link_a_reload_and_a_second_tab_work(tmp_path: Path, pl
     launch Chromium."""
     node = shutil.which("node")
     if node is None:
-        pytest.skip("node is not on PATH")
+        no_browser("node is not on PATH")
     script = tmp_path / "m16-113-session.js"
     script.write_text(_BOOT_JS, encoding="utf-8")
     with _serving_planted() as neighbour:
@@ -615,11 +616,11 @@ def test_in_a_browser_the_link_a_reload_and_a_second_tab_work(tmp_path: Path, pl
             check=False,
         )
     if "Cannot find module 'playwright'" in done.stderr:
-        pytest.skip("Playwright is not installed for Node")
+        no_browser("Playwright is not installed for Node")
     assert done.returncode == 0, done.stderr
     out: dict[str, Any] = json.loads(done.stdout.strip().splitlines()[-1])
     if "skip" in out:
-        pytest.skip(out["skip"])
+        no_browser(out["skip"])
     assert "error" not in out, out["error"]
     assert out["first"] == 200
     assert out["href"] == f"http://127.0.0.1:{planted.port}/"

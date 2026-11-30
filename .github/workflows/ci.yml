@@ -178,10 +178,15 @@ jobs:
           cp .github/playwright/package.json .github/playwright/package-lock.json "$pw/"
           npm ci --prefix "$pw" --ignore-scripts --no-audit --no-fund
           PLAYWRIGHT_BROWSERS_PATH="$browsers" "$pw/node_modules/.bin/playwright" install --only-shell chromium
-          echo "NODE_PATH=$pw/node_modules" >> "$GITHUB_ENV"
-          echo "PLAYWRIGHT_BROWSERS_PATH=$browsers" >> "$GITHUB_ENV"
-      # A browser test skips, not fails, when Chromium does not launch; this
-      # step turns that into a red job, so the browser tests cannot go quiet.
+          {
+            echo "NODE_PATH=$pw/node_modules"
+            echo "PLAYWRIGHT_BROWSERS_PATH=$browsers"
+            echo "WOWLAB_REQUIRE_BROWSER=1"
+          } >> "$GITHUB_ENV"
+      # A browser test skips where Node, Playwright or Chromium is missing;
+      # WOWLAB_REQUIRE_BROWSER=1 (lab/core/tests/_browser.py, ADR-0042) makes
+      # each such skip a failure here, and this step fails first when
+      # Chromium does not launch at all, so the browser tests cannot go quiet.
       - name: Chromium launches through Playwright
         if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
         run: >-
