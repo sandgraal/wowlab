@@ -50,9 +50,9 @@ def ui_command() -> None:
     --file, share save --file, snap export, snap rm, blizzard login and
     blizzard logout are not offered, so casc cat and char model write only
     to their default places, char sim-export writes no file, crew scan-log
-    reads only the newest combat log, a share string is pasted rather than
-    read from a file and a Blizzard API client is added and removed in a
-    terminal.
+    reads every combat log in the Logs folder it has not read before, a
+    share string is pasted rather than read from a file and a Blizzard API
+    client is added and removed in a terminal.
     If no browser opens, the URL is printed once on stdout."""
     # The browser is opened on a thread: `webbrowser` waits for a browser it
     # runs in the foreground (a text browser, or a `BROWSER` program), and

@@ -16,7 +16,8 @@ The first screen is everything above the marker comment the README carries
   three first commands are leaves of it;
 - the platform claims match the CI workflows, read from the runners of the
   jobs that run pytest (Linux in `ci.yml`, macOS in `macos.yml` since
-  M18-15, Windows in `windows.yml`), and macOS is called "Supported" only while its recorded
+  M18-15, Windows in `windows.yml`, called "Paused" while that workflow starts only by hand,
+  M22-27), and macOS is called "Supported" only while its recorded
   first run on a real install (`MACOS_RECORD`) exists and is linked;
 - the statements ADR-0029's and ADR-0031's owner rulings ask for are there.
 - the first screen leads with what a player gets, names no ticket or ADR,
@@ -226,11 +227,28 @@ def _suite_runners(name: str) -> set[str]:
 def test_the_platform_claims_match_ci() -> None:
     screen = _first_screen()
     assert "| macOS | **Supported.** CI runs the test suite on macOS" in screen
-    assert "| Windows | **Untested.** CI runs the test suite on Windows" in screen
     assert "| Linux | **Untested.** CI runs the test suite on Linux" in screen
     assert _suite_runners("ci.yml") == {"ubuntu-latest"}
     assert _suite_runners("macos.yml") == {"macos-latest"}
+    # M22-27: the Windows suite and app are paused (M22-24, ADR-0031
+    # amendment of 2026-11-24). `windows.yml` still holds the suite job, but
+    # it starts only by hand, and the README says so instead of claiming CI
+    # runs it. When the trigger comes back, the row has to change with it.
     assert _suite_runners("windows.yml") == {"windows-latest"}
+    assert set(_windows_triggers()) == {"workflow_dispatch"}
+    assert (
+        "| Windows | **Paused.** The Windows test suite and the Windows app are paused for now: "
+        "CI no longer runs the suite on Windows on its own, and v0.4.0 has no Windows app."
+    ) in screen
+    assert "CI runs the test suite on Windows" not in _readme()
+
+
+def _windows_triggers() -> dict[str, Any]:
+    data = yaml.safe_load((WORKFLOWS / "windows.yml").read_text(encoding="utf-8"))
+    # PyYAML reads the bare key `on` as the boolean True.
+    on = data.get("on", data.get(True))
+    assert isinstance(on, dict)
+    return on
 
 
 def test_macos_is_supported_only_with_a_recorded_first_run() -> None:

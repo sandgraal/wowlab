@@ -42,7 +42,13 @@ ROWS: tuple[str, ...] = (
     "`wowlab char twink` the item tables it scores with and the item icon tables, once. "
     "`wowlab lookup --fetch` downloads the item and zone tables (ItemSparse and AreaTable) "
     "for your installed version, only the ones not already downloaded; without `--fetch`, "
-    "`wowlab lookup` makes no network request.",
+    "`wowlab lookup` makes no network request. In `wowlab ui`, the Character tab's "
+    "Download the talent tables button, for Open my talents, downloads the talent tables, "
+    "the Crew tab's Download the game's map table button downloads the game's map table, "
+    "and the Practice tab's Download spell timings button downloads the spell timing "
+    "table; `wowlab char sim-export` downloads nothing, and names the talent table it "
+    "reads for `wowlab db2 fetch`. Each of these requests sends only the table's name and "
+    "a build string, the number of the game version the table is for.",
     "`wowlab blizzard fetch`, and the Blizzard profile panel's Fetch button, ask Blizzard's "
     "own API for one character's public profile, gear, guild and portrait address, only when "
     "you run it or press it, and only with the API client you created at develop.battle.net "
