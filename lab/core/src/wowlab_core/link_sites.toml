@@ -89,6 +89,15 @@ origin = "https://www.wowsims.com"
 name = "ForeverTwinking"
 origin = "https://forevertwinking.com"
 
+# SteamGridDB: the page of one picture the art picker shows (M23-12,
+# ADR-0041 (5): each picture names its author and links to its page). The
+# page builds `<origin>/<hero|grid|logo|icon>/<id>` from the stored image's
+# checked kind and numeric id; the address carries nothing else. wowlab's
+# own art requests go through `artsgdb`, never through this link.
+[sites.steamgriddb]
+name = "SteamGridDB"
+origin = "https://www.steamgriddb.com"
+
 # Blizzard's armory pages, by region: the locale part of the address. A
 # region not listed (cn) has no armory link. The locale is only the page's
 # language, not part of the character's identity: `en-gb/forever/us/…`

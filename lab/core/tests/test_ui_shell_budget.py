@@ -10,8 +10,9 @@ Two things are pinned:
   `<image>`. Art reaches the page only through the art route, after first
   paint.
 - **The wave's growth.** `page.css` grows by at most 6,000 bytes and
-  `page.js` by at most 15,000 over their sizes before the wave (the plan's
-  "6 KB" and "15 KB", read strictly). The baseline is the two files at
+  `page.js` by at most 20,000 over their sizes before the wave (the plan's
+  "6 KB", read strictly; its "15 KB" of JS was raised to 20,000 by the
+  owner on 2026-11-30 for M23-12's picker). The baseline is the two files at
   443aafff (`git show 443aafff:lab/core/src/wowlab_core/ui/templates/page.css`),
   the parent of 3cd52597, M23-10's merge (#754), the first M23 change to
   either. The sizes are the files' bytes on disk, which is what the shell
@@ -45,9 +46,10 @@ TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
 # 2026-11-30 (M23-14): the parent of M23-10's merge commit 3cd52597 (#754).
 BASE_CSS_BYTES = 60_895
 BASE_JS_BYTES = 374_160
-# The plan's budgets: "at most 6 KB of CSS and 15 KB of JS", in bytes, strictly.
+# The budgets in bytes, strictly: the plan's "at most 6 KB of CSS", and 20,000
+# of JS (the plan's 15 KB, raised by the owner on 2026-11-30 for M23-12).
 CSS_BUDGET_BYTES = 6_000
-JS_BUDGET_BYTES = 15_000
+JS_BUDGET_BYTES = 20_000  # owner decision 2026-11-30: raised from 15,000 for M23-12's picker
 
 # The leading bytes of each raster kind, base64-encoded from the start of a
 # string (as a `data:` URL or a pasted blob would carry them).
@@ -126,7 +128,7 @@ def test_the_css_grows_by_at_most_6_kib_over_the_pre_m23_shell() -> None:
     assert grown <= CSS_BUDGET_BYTES, words
 
 
-def test_the_js_grows_by_at_most_15_kib_over_the_pre_m23_shell() -> None:
+def test_the_js_grows_by_at_most_20_kb_over_the_pre_m23_shell() -> None:
     grown, words = _grown("page.js", BASE_JS_BYTES, JS_BUDGET_BYTES)
     print(words)
     assert grown <= JS_BUDGET_BYTES, words
