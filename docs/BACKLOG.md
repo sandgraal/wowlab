@@ -4589,6 +4589,8 @@ Reviewed by `security-reviewer`. User-facing: no.
 - An `@live` test runs by hand.
 - `art key set` and `art key remove` are added to the UI's refusal list, with the parity test updated.
 
+*Amendment 2026-11-30 (conductor):* agents cannot read `.env`, so the recorded replies, their provenance rows and the raw-count check in the `@live` test move to M23-16. Until then, the reply reader is graded on constructed replies, labelled as such. ADR-0041 (5) is met when M23-16 merges, before M23-15.
+
 *Amendment 2026-11-30 (conductor, from the M23-08 review):*
 - The store's `asset_id` for a SteamGridDB image is `<asset_type>-<id>`, built by `art.sgdb_asset_id` (M23-08), because ids in different lists can collide.
 - The client plugs into `_cmd_art`'s `_art_game_source()` and `_art_fillers()` through `art.GameArtSource` and `art.Filler`.
@@ -4694,10 +4696,10 @@ In `page.css`:
 **Acceptance:** Node vm harness tests cover:
 - faction switching;
 - the fill rules: none at start, none off screen, none without a key or at level `off`;
-
-*Amendment 2026-11-30 (conductor, from the M23-11 review):* the page cannot see whether a key is set, because no report carries it. "None without a key" therefore means that `art fill` makes no SteamGridDB request without a key, which the CLI enforces (M23-06). The page may still run a fill that only reads the install.
 - reduced motion;
 - offline and no-key rendering.
+
+*Amendment 2026-11-30 (conductor, from the M23-11 review):* the page cannot see whether a key is set, because no report carries it. "None without a key" therefore means that `art fill` makes no SteamGridDB request without a key, which the CLI enforces (M23-06). The page may still run a fill that only reads the install.
 
 Reviewed by `security-reviewer`. User-facing: yes.
 
@@ -4760,6 +4762,6 @@ Reviewed by `security-reviewer`. User-facing: yes (the picks).
 ---
 
 ## [ ] M23-15 — Wave review
-**Size:** S · **Depends on:** M23-02 to M23-14
+**Size:** S · **Depends on:** M23-02 to M23-14, M23-16
 
 `docs/handoffs/M23-review.md`.
