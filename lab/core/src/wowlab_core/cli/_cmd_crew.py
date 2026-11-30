@@ -2221,8 +2221,7 @@ def _read_log_parts(
 
 @crew_app.command(
     "scan-log",
-    short_help="Read a combat log for the players who fought you in the open world and "
-    "battlegrounds.",
+    short_help="Read combat logs for PvP fights in the open world and battlegrounds.",
 )
 @_handled
 def crew_scan_log(
