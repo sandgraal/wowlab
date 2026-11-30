@@ -266,7 +266,7 @@ def test_text_says_what_was_downloaded_in_the_players_words_constructed(
     assert " ".join(result.stdout.split()) == (
         f"Names for {FLAVOR} ({VERSION}): downloaded the names of races and classes; "
         "the names of specs and professions were already here. "
-        "Also downloaded the tables for the art from your game folder."
+        "Also downloaded the tables wowlab needs to find art in your game folder."
     )
 
 
@@ -448,7 +448,10 @@ def test_art_tables_the_source_lacks_do_not_fail_the_names_constructed(
     lines = result.stdout.splitlines()
     assert lines[0] == f"Names for {FLAVOR} ({VERSION}): already downloaded; nothing fetched."
     flat = " ".join(result.stdout.split())
-    assert "The tables for the art from your game folder could not all be downloaded" in flat
+    assert (
+        "Some of the tables wowlab needs to find art in your game folder could not be downloaded"
+        in flat
+    )
     assert flat.count("is not published") <= 1  # one reason, not one per table
 
 
