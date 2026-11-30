@@ -324,6 +324,12 @@ def test_runs_in_reads_commands_and_not_tab_names() -> None:
         ("const r = /`[^`]+`/g; // gone", "const r = /`[^`]+`/g;        "),
         ("const h = a / b; // gone", "const h = a / b;        "),
         ("x = '//' + `//`;", "x = '//' + `//`;"),
+        # A quote left open ends at the line end: the next line reads fresh.
+        (
+            'if (ok) /"/.test(s);\nconst u = "a//b"; // gone',
+            'if (ok) /"/.test(s);\nconst u = "a//b";        ',
+        ),
+        ("const t = `a\n//b`;", "const t = `a\n//b`;"),
     ],
 )
 def test_code_only_takes_out_comments_and_nothing_else(js: str, kept: str) -> None:
@@ -343,6 +349,8 @@ def _with_line(page: Any, line: str) -> Any:
         "  const extra = () => postRun({ command: picked, params: {} });",
         "  const extra = (body) => postRun(body);",
         '  const extra = () => fetch(api("/api/run"), {});',
+        "  const extra = () => fetch(api('/api/run'), {});",
+        "  const extra = () => fetch(api(`/api/run`), {});",
     ],
 )
 def test_a_run_whose_command_is_not_named_fails_constructed(page: Any, line: str) -> None:

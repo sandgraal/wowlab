@@ -420,9 +420,16 @@ def code_only(js: str) -> str:
             i = end
             continue
         if c in "\"'`":
+            # A `"` or `'` string ends at an unescaped line end, as in
+            # JavaScript, so quotes a misread regular expression left open
+            # never pair across lines; a template may span lines.
             j = i + 1
-            while j < n and js[j] != c:
+            while j < n and js[j] != c and (c == "`" or js[j] != "\n"):
                 j += 2 if js[j] == "\\" else 1
+            if j < n and js[j] == "\n":
+                out.append(js[i:j])
+                i, last = j, c
+                continue
             out.append(js[i : j + 1])
             i, last = j + 1, c
             continue
@@ -459,6 +466,8 @@ def runs_in(text: str, leaves: Iterable[str]) -> set[str]:
 
 # A call that runs a command: the helpers that post one to `/api/run`.
 _RUN_CALL = re.compile(r"\b(runJson|savedPlan|crewPlan|postRun)\(\s*")
+# The run endpoint as a string in any of JavaScript's three quotes.
+_RUN_URL = re.compile(r"""['"`]/api/run['"`]""")
 _BOUND = r"\bconst\s+{name}\s*=\s*(\[[^\]]*\])\s*;"
 _NAME = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 
@@ -499,7 +508,7 @@ def _call_problems(parts: Sequence[tuple[str, str]], leaves: set[str]) -> list[s
     out: list[str] = []
     seen: dict[tuple[str, str], int] = dict.fromkeys(DYNAMIC_RUNS, 0)
     for title, text in parts:
-        direct = text.count('"/api/run"')
+        direct = len(_RUN_URL.findall(text))
         allowed = sum(n for start, n in DIRECT_RUNS.items() if title.startswith(start))
         if direct != allowed:
             out.append(f"page.js posts to /api/run {direct} time(s) in {title!r}, not {allowed}")
