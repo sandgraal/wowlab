@@ -4441,3 +4441,262 @@ The lab-addon's combat-log rule (M20-19) also turns logging on in a battleground
 **Acceptance:** stub-client tests for the switch on entering and leaving a battleground; scan-log tests on a constructed battleground segment and, once the owner has played one battleground with logging on, a real captured slice (M22-O1); the record traces each battleground kill to its log line. Reviewed by `code-reviewer` and `domain-reviewer`. User-facing: yes (the chat lines, the Nemesis counts, the wiki's addon and crew pages).
 
 *Amendment 2026-11-24 (conductor, from M22-20's domain review):* on the launch client, `SWING_DAMAGE_LANDED` is written one-sided: a creature's melee on a player appears only as `LANDED`, with no `SWING_DAMAGE` before it. `worldpvp.DAMAGE_EVENTS` leaves `LANDED` out, so if an enemy player's melee on the owner is also written that way, the open-world record and Nemesis lose those hits. Check it on a real player-versus-player slice ([verify]; no committed slice has one) and, if so, count `SWING_DAMAGE_LANDED` as the target's damage taken, never twice. Players' spell and ranged damage on creatures was also missing from the 20:04 slice; whether the logging player's own spell damage is written is [verify].
+
+---
+
+# Milestone M23 — Art and theming
+
+*Owner decisions, 2026-11-30, in session:* the owner accepted ADR-0041 and the plan in `docs/handoffs/M23-art-proposal.md`, and said to run M23 now, alongside M22's open tickets, without waiting for the M22 wave review. This is an exception to ADR-0024's one-wave rule for this wave only. The owner also decided three things:
+- The owner puts a SteamGridDB key in the repository's gitignored `.env` as `SGDB_API_KEY`, to record fixtures and for `@live` tests. No agent prints it or writes it anywhere else.
+- Agents draft `art_picks.toml` and the owner reviews it.
+- The install may be read, read-only, unattended.
+
+Every ticket is reviewed by `code-reviewer`; extra reviewers are named per ticket. No ticket needs a `[TEST]`/`[IMPL]` split.
+
+## [x] M23-01 — ADR-0041 and the M23 plan
+**Size:** XS · **Sources:** owner request, 2026-11-30
+
+ADR-0041 (accepted) and `docs/handoffs/M23-art-proposal.md`, and this section.
+
+---
+
+## [ ] M23-O1 — Owner: a SteamGridDB key and a look at the picks
+**Size:** XS · **owner**
+
+- Create a key at steamgriddb.com/profile/preferences and add `SGDB_API_KEY=…` to `.env`. Once M23-06 has merged, store it with `wowlab art key set`.
+- Review the drafted `art_picks.toml` (M23-08) and swap any pick.
+- Settle the defaults in the plan's "Defaults to settle" if any should change.
+
+---
+
+## [ ] M23-02 — Spike: where the install keeps faction, race, class and spec art
+**Size:** S · **Sources:** ADR-0041 (1); ADR-0033; plan "Install art" table
+
+For each flavor on the owner's machine, read-only, settle or drop every **[verify]** in the plan's install-art table:
+- class icons (`ChrClasses`, or a sprite sheet and its crop on Classic);
+- spec icons (`ChrSpecialization`);
+- race icons (`UiTextureAtlas*` `raceicon128-*`);
+- faction logos;
+- faction loading screens (`LoadingScreens`);
+- expansion logos.
+
+Confirm whether wago.tools serves the atlas tables for each flavor.
+
+**Deliverables:**
+- derived JSON (file id, size, crop, table row; never bytes), with provenance rows;
+- a draft `art_install.toml` keyed by client-version range, like `bnet_games.toml`;
+- a dated note in `docs/LAB_FILE_MAP.md` or `docs/DATA_SOURCES.md`.
+
+**Acceptance:** each row is settled or dropped, with its evidence. Reviewed by `domain-reviewer`. User-facing: no.
+
+---
+
+## [ ] M23-03 — One https fetcher, shared by `bnet` and the art client
+**Size:** S · **Sources:** ADR-0041 (3); ADR-0040 (2)
+
+Move `bnet.py`'s opener (https only, verification on, `_SameHostRedirect`) into `wowlab_core/httpsget.py`. Add:
+- a host allowlist per call;
+- a size cap per call;
+- a header that is sent to the named host only and dropped on any redirect.
+
+`bnet` uses it unchanged.
+
+**Acceptance:** the `bnet` tests pass unchanged. New tests cover:
+- a host outside the allowlist;
+- `Authorization` never sent to a second host;
+- a cross-host redirect refused;
+- http refused;
+- the size cap.
+
+Reviewed by `security-reviewer`. User-facing: no.
+
+---
+
+## [ ] M23-04 — Image sniffer
+**Size:** S · **Sources:** ADR-0041 (3, 5)
+
+`wowlab_core/imagesniff.py` returns the kind and dimensions of a PNG, JPEG or still WebP, or a refusal with a reason. It refuses:
+- SVG, APNG (`acTL`) and animated WebP (VP8X animation flag);
+- truncated files;
+- a declared size over 4096 × 4096;
+- anything else.
+
+**Acceptance:**
+- a constructed, labelled hostile set: SVG, APNG, animated WebP, truncated files, a header claiming 100000², and a polyglot;
+- real images the project owns, with provenance rows, for the accepted kinds.
+
+Reviewed by `security-reviewer`. User-facing: no.
+
+---
+
+## [ ] M23-05 — The art store
+**Size:** S · **Sources:** ADR-0041 (4)
+
+`wowlab_core/artstore.py` covers:
+- **Images:** content-addressed under `<user data>/art/`.
+- **Install art:** keyed by product, version, file id and crop, and never overwritten (L5).
+- **`index.json`:** the sniffed kind, size, source, author and asset id of each image.
+- **`art.json`:** pins and the art level (`full`, `install`, `off`), written atomically as `linkstore.py` does.
+- **The cap:** 200 MB, oldest first, never a pinned image.
+
+**Acceptance:** tests show that:
+- writes are atomic;
+- a store inside an install is refused;
+- links are refused;
+- eviction works as specified;
+- L5 holds.
+
+Reviewed by `security-reviewer`. User-facing: no.
+
+---
+
+## [ ] M23-06 — SteamGridDB client
+**Size:** M · **Depends on:** M23-03, M23-04, M23-05 · **Sources:** ADR-0041 (2, 3, 5)
+
+`wowlab_core/artsgdb.py` covers:
+- **The key:** `art key set` (hidden prompt, terminal only) and `art key remove`, stored in `user_config_path("wowlab")/steamgriddb/`, mode 0600.
+- **Game discovery:** by search, cached for good; Forever's game is [verify].
+- **Lists:** heroes, logos, grids and icons, with `types=static`, nsfw, humor and epilepsy off, PNG, JPEG and WebP only. Lists are cached and refreshed after 30 days.
+- **Downloads:** each image through the sniffer into the store, with `thumb` for small slots.
+- **Address check:** image addresses are validated as `https://cdn2.steamgriddb.com/…` with no port, userinfo or query.
+- **Budget:** at most 12 requests per fill, serial, at most one a second.
+
+**Acceptance:**
+- Recorded API replies, made with the owner's `.env` key, with each author's Steam id and avatar removed, each with a provenance row in `lab/core/tests/fixtures/README.md`. No image bytes are committed.
+- Hostile image addresses are refused.
+- The budget is enforced.
+- The key is never sent to the CDN and never logged.
+- An `@live` test runs by hand.
+
+Reviewed by `security-reviewer`. User-facing: yes (the `art key` commands).
+
+---
+
+## [ ] M23-07 — Install art: tables and atlas to PNG
+**Size:** M · **Depends on:** M23-02, M23-05 · **Sources:** ADR-0041 (1); ADR-0033
+
+`wowlab_core/artinstall.py` resolves each install slot through the game tables, with `art_install.toml` as the fallback. It then reads the file through `casc`, decodes it through `blp`, crops atlas members by byte slicing, and stores the result through `png` into the art store.
+
+**Acceptance:** ADR-0033's three layers:
+- constructed BLPs and atlases;
+- M23-02's derived JSON;
+- an `@live` test on the owner's install.
+
+No file id is named in library code (L6). Reviewed by `domain-reviewer`. User-facing: no.
+
+---
+
+## [ ] M23-08 — The art resolver, the picks file and the `art` commands
+**Size:** M · **Depends on:** M23-05 (stubs for M23-06 and M23-07 until they merge) · **Sources:** ADR-0041 (1, 2)
+
+`wowlab_core/art.py` is a pure resolver. For each slot (background, hero, logo, crest, class icon, spec icon) it returns candidates in this order: pins, install art, `art_picks.toml`, the game's top asset, a gradient. Faction comes from `ChrRaces.Alliance`; Pandaren race 24 is neutral.
+
+Packaged `art_picks.toml`:
+- schema with `faction:`, `race:`, `class:`, `spec:` and `game:` keys holding SteamGridDB asset ids, never bytes;
+- an agent-drafted first set with a one-line reason per pick, for the owner to review (M23-O1).
+
+Commands, each with `--json`:
+- `wowlab art show [--all]` reads the cache only;
+- `art fill --character …`;
+- `art choices`, `art pin`, `art unpin`, `art level`.
+
+**Acceptance:**
+- Resolver order and fall-through, including a stale pick id.
+- Faction derivation.
+- The parity test, with `art key set` and `art key remove` refused in the UI.
+
+Reviewed by `domain-reviewer`. User-facing: yes (the `art` commands).
+
+---
+
+## [ ] M23-09 — The image route
+**Size:** S · **Depends on:** M23-05 · **Sources:** ADR-0041 (4)
+
+`GET /api/art/<64-hex>.<png|jpg|webp>` takes no query. It needs no session key, like `/favicon.svg`, and keeps the Host and Origin checks and `Cross-Origin-Resource-Policy: same-origin`. It makes no network call, reads a regular file in the store only, and sends the recorded type.
+
+**Acceptance:**
+- path-shape, query, link, directory and extension refusals;
+- every other route still needs the key;
+- the CSP and `no-store` are byte-identical to today.
+
+Reviewed by `security-reviewer`. User-facing: no.
+
+---
+
+## [ ] M23-10 — Faction tokens, the art layer and the contrast grader
+**Size:** M · **Sources:** ADR-0041; plan "Visual design"
+
+In `page.css`:
+- `--faction-accent`, `--faction-ground` and `--faction-scrim` for `[data-faction="alliance|horde|neutral"]`;
+- a fixed `.art-ground` with two stacked images, crossfaded over 400 ms, instant under `prefers-reduced-motion`;
+- panels over art at least 0.92 opaque;
+- fixed-ratio boxes for the hero (1920/620), the logo, the crest and the icons;
+- per-faction gradients and original motifs as the no-art look; no Blizzard emblem is redrawn.
+
+`docs/design/COMPANION.md` gains an Art section.
+
+**Acceptance:** `test_ui_contrast.py` grades each faction block as a scheme at 4.5:1, and refuses a text colour in a rule that paints art. User-facing: yes.
+
+---
+
+## [ ] M23-11 — Art in the page
+**Size:** M · **Depends on:** M23-08, M23-09, M23-10 · **Sources:** ADR-0041 (2)
+
+`page.js` does the following:
+- sets `data-faction` from the current character;
+- calls `art show --all` once for the list;
+- shows art on the cards, the character page's hero banner and the background;
+- calls `art fill` only under ADR-0041 (2)'s trigger;
+- awaits `img.decode()` before a swap.
+
+**Acceptance:** Node vm harness tests cover:
+- faction switching;
+- the fill rules: none at start, none off screen, none without a key or at level `off`;
+- reduced motion;
+- offline and no-key rendering.
+
+Reviewed by `security-reviewer`. User-facing: yes.
+
+---
+
+## [ ] M23-12 — Choose art: the picker, pins, the level and attribution
+**Size:** M · **Depends on:** M23-06, M23-11 · **Sources:** ADR-0041 (2, 5)
+
+"Choose art" opens a thumbnail grid of SteamGridDB choices. Thumbnails are fetched only on that click. Each shows its author, set through `textContent`, and a link to its SteamGridDB page. The player can pin per character or per faction, unpin, and set the art level, all through the `art` commands.
+
+**Acceptance:**
+- hostile author names;
+- pins go only through the CLI;
+- no fetch before the click.
+
+Reviewed by `security-reviewer`. User-facing: yes.
+
+---
+
+## [ ] M23-13 — The trust sentence, `doctor` and the README
+**Size:** S · **Depends on:** M23-06 · **Sources:** ADR-0041, Consequences
+
+- `doctor` reports whether a SteamGridDB key is set and the art cache size, never the key.
+- The README and `doctor` trust sentence names SteamGridDB, behind the player's own key.
+- The changes are listed for the wiki.
+
+**Acceptance:** tests on `doctor`'s output with and without a key. Reviewed by `security-reviewer`. User-facing: yes.
+
+---
+
+## [ ] M23-14 — Performance check
+**Size:** S · **Depends on:** M23-11
+
+**Acceptance:**
+- a shell-size test: no image bytes, at most 6 KB more CSS and 15 KB more JS than before M23;
+- a timing script: the art route under 20 ms at p95 from the cache;
+- a fill at most 10 s cold per character and free when warm, with numbers in the report.
+
+User-facing: no.
+
+---
+
+## [ ] M23-15 — Wave review
+**Size:** S · **Depends on:** M23-02 to M23-14
+
+`docs/handoffs/M23-review.md`.

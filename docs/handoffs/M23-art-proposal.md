@@ -79,7 +79,7 @@ M23, one docs PR moves the tickets below into the backlog and adds a
    - `art key set` and `art key remove` run only in a terminal.
 3. **The server proxies the art.** The Lab downloads each image once into
    `<user data>/art/`, by content hash. The page loads
-   `/api/art/<sha256>.<ext>?token=…`, the browser never contacts
+   `/api/art/<sha256>.<ext>`, a read-only route that needs no session key, like the favicon (ADR-0041 (4)). The browser never contacts
    SteamGridDB, and the CSP is unchanged.
 4. **Safety:**
    - Hosts are allowlisted, and the key is sent to the API host only.
@@ -203,7 +203,7 @@ Order of work:
     are refused in the UI.
 - **M23-09:**
   - Path-shape, query, link, directory and extension refusals.
-  - The session check applies.
+  - No session key is needed, the Host and Origin checks and CORP `same-origin` apply, and no other route loses the key.
   - The CSP and `no-store` are byte-identical to today.
 - **M23-10:** the contrast grader passes for every faction scheme and
   refuses text colour in rules that paint art.
