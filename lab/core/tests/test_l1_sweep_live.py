@@ -165,10 +165,13 @@ EXCLUDED: dict[str, str] = {
     # M22-19: show and diff run (on constructed strings); save keeps a copy.
     "share save": "writes a copy into wowlab's user data directory",
     # M23-08: show, choices, list and level (no argument) run.
-    "art fill": "fills wowlab's art folder (and, once built, asks SteamGridDB)",
+    "art fill": "fills wowlab's art folder and, with a key kept, asks SteamGridDB",
     "art pin": "writes wowlab's art folder",
     "art unpin": "writes wowlab's art folder",
     "art clear": "removes from wowlab's art folder",
+    # M23-06: the SteamGridDB key.
+    "art key set": "asks for the SteamGridDB key and writes wowlab's settings folder",
+    "art key remove": "removes the SteamGridDB key from wowlab's settings folder",
 }
 
 

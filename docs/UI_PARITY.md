@@ -110,6 +110,8 @@ it), *refused* (with the reason), or *not offered*.
 | `art level` | `LEVEL`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
 | `art list` | `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
 | `art clear` | `--pins` (refused: dropping every pin is offered on the command line only), `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
+| `art key set` | `--json` | Command line only: the SteamGridDB key is typed in a terminal, not into a page |
+| `art key remove` | `--json` | Command line only: removing the SteamGridDB key is offered on the command line only |
 | `share show` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--rows`, `--json` (always given), `--notes` | Addons > Share strings: What is this? |
 | `share diff` | `STRINGS`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--config`, `--rows`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Share strings: Compare with another string; Addons > Share strings: Compare with my game settings |
 | `share save` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--json` (always given), `--notes` | Addons > Share strings: Keep a copy |
