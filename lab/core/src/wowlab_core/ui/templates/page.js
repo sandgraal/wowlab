@@ -5287,6 +5287,7 @@
       .filter((n) => typeof n === "string").map((n) => make("li", visible(n))));
     byId("crew-tools").hidden = !on;
     byId("crew-send").hidden = !on;
+    drawCrewHeld(on ? report.sync : null);
     // The nemeses and rival-team views say the rule they apply, in Python's
     // words (M22-03).
     const rule = byId("crew-rule");
@@ -5372,6 +5373,7 @@
       byId("crew-table").hidden = true;
       byId("crew-tools").hidden = true;
       byId("crew-send").hidden = true;
+      drawCrewHeld(null);
       byId("crew-words").textContent = "";
       byId("crew-offer").hidden = true;
       crewSay(reply.error ? shown(reply.error) : "The crew book's list came back in a shape this page does not know.", true);
@@ -5859,6 +5861,140 @@
   byId("crew-note").addEventListener("click", () => crewPlan(["crew", "note"], { text: byId("crew-note-text").value }));
   byId("crew-forget").addEventListener("click", () => crewPlan(["crew", "forget"], {}));
   byId("crew-confirm").addEventListener("click", () => crewConfirm());
+
+  // ─── a held sync (M22-07) ───
+  // `crew list` syncs the crew book into wowlab's crew database by itself,
+  // except a book that is held: one wowlab put back (a restore, an undo or
+  // a merge) or one the database was not filled from. Its report says so
+  // (`sync.state` "held", with its words); this panel offers `crew sync`'s
+  // plan run, then Confirm with the server's token, as the crew book's
+  // other changes go, and reads the list again after. The plan and its
+  // words are the command's; the page only shows them.
+  const SYNC = ["crew", "sync"];
+  const crewHeld = { seq: 0, pending: null };
+
+  function crewHeldSay(text, isError) {
+    const node = byId("crew-held-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  function crewHeldSaid(text) {
+    const box = byId("crew-held-said");
+    box.textContent = shown(text);
+    box.hidden = !text;
+  }
+
+  function clearCrewHeld() {
+    crewHeld.pending = null;
+    byId("crew-held-box").hidden = true;
+    byId("crew-held-lines").textContent = "";
+    byId("crew-held-lines").hidden = true;
+    byId("crew-held-note").textContent = "";
+    const button = byId("crew-held-confirm");
+    button.hidden = true;
+    button.disabled = true;
+    button.textContent = "Confirm";
+    crewHeldSaid("");
+  }
+
+  // The panel, from a list report's `sync`: shown only while it is held.
+  function drawCrewHeld(sync) {
+    const held = Boolean(sync) && typeof sync === "object" && sync.state === "held";
+    const panel = byId("crew-held");
+    if (!held) {
+      if (!panel.hidden) {
+        ++crewHeld.seq;
+        clearCrewHeld();
+      }
+      panel.hidden = true;
+      return;
+    }
+    byId("crew-held-words").textContent = visible(hubStr(sync.words) || "");
+    panel.hidden = false;
+  }
+
+  async function crewHeldPlan() {
+    const seq = ++crewHeld.seq;
+    clearCrewHeld();
+    crewHeldSay("Working out what a sync would change…", false);
+    const params = withFlavor(SYNC, crewParams({}));
+    const reply = await postRun({ command: SYNC, params: params });
+    if (seq !== crewHeld.seq) return;
+    if (reply.error) {
+      crewHeldSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    const outcome = result.outcome && typeof result.outcome.text === "string" ? result.outcome : null;
+    const offer = result.confirm && result.confirm.stage === "plan" ? result.confirm : null;
+    const token = offer && typeof offer.token === "string" && offer.token ? offer.token : null;
+    if (!token) {
+      // Not held any more (it synced as a list's sync does), or refused:
+      // the command's own words, then the list as it is now.
+      crewHeldSay(outcome ? outcome.text : "", Boolean(outcome && outcome.alert));
+      crewHeldSaid(String(result.stderr || "").trim());
+      await loadCrew();
+      return;
+    }
+    crewHeld.pending = { params: params, token: token };
+    crewHeldSay(outcome ? outcome.text : "", false);
+    const lines = Array.isArray(offer.plan_lines) ? offer.plan_lines.filter((l) => typeof l === "string") : [];
+    const planLines = byId("crew-held-lines");
+    planLines.textContent = lines.map(shown).join("\n");
+    planLines.hidden = lines.length === 0;
+    byId("crew-held-box").hidden = false;
+    byId("crew-held-note").textContent = typeof offer.note === "string" ? shown(offer.note) : "";
+    const button = byId("crew-held-confirm");
+    if (typeof offer.label === "string" && offer.label) button.textContent = offer.label;
+    button.hidden = false;
+    button.disabled = false;
+    byId("crew-held-heading").focus();
+  }
+
+  // The confirmed run of the plan shown: its parameters as the plan ran
+  // them, and the server's token; one click, one run; then the list again,
+  // which hides the panel once the sync went through.
+  async function crewHeldConfirm() {
+    const plan = crewHeld.pending;
+    if (plan === null) return;
+    crewHeld.pending = null;
+    const seq = ++crewHeld.seq;
+    const button = byId("crew-held-confirm");
+    button.disabled = true;
+    button.hidden = true;
+    crewHeldSay("Syncing…", false);
+    const reply = await postRun({ command: SYNC, params: plan.params, confirm: plan.token });
+    if (seq !== crewHeld.seq) return;
+    byId("crew-held-box").hidden = true;
+    if (reply.error) {
+      crewHeldSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    const outcome = result.outcome && typeof result.outcome.text === "string" ? result.outcome : null;
+    const note = result.confirm && typeof result.confirm.note === "string" ? result.confirm.note : "";
+    const said = [outcome ? outcome.text : "", shown(note)].filter(Boolean).join(" ");
+    if (result.exit_code !== 0) {
+      crewHeldSay(said, true);
+      crewHeldSaid(String(result.stderr || "").trim());
+      return;
+    }
+    let words = "";
+    try {
+      const report = JSON.parse(result.stdout);
+      if (report && typeof report.words === "string") words = visible(report.words);
+    } catch (_) {
+      // no report: the run's own outcome says how it ended
+    }
+    crewHeldSay("", false);
+    await loadCrew();
+    // The panel is hidden now: the sync's words go on the tab's status line.
+    crewSay(words || said, false);
+  }
+
+  byId("crew-held-plan").addEventListener("click", () => crewHeldPlan());
+  byId("crew-held-confirm").addEventListener("click", () => crewHeldConfirm());
 
 
   // ─── look up (M22-08) ───
@@ -7206,6 +7342,7 @@
     box.replaceChildren(
       ...backup.lines.filter((b) => !flavor || "f:" + b.flavor === flavor).map((b) => backupLine(b, several)),
     );
+    drawUndo();
     drawHomeStatus();
   }
 
@@ -7284,6 +7421,31 @@
     showTab("commands");
     byId("run").focus();
   }
+
+  // Opens the Commands tab on `undo`, which takes back the most recent
+  // change wowlab made: the player asks for the plan there, and Confirm
+  // runs it, as for any change. It names nothing, so no field is filled in.
+  function undoLastChange() {
+    const button = Array.from(byId("commands").querySelectorAll("button"))
+      .find((b) => b.textContent === "undo" && !b.disabled);
+    if (!button) {
+      backupSay("This page does not offer undo: run wowlab undo in a terminal.", true);
+      return;
+    }
+    button.click();
+    showTab("commands");
+    byId("run").focus();
+  }
+
+  // Undo waits for a backup in progress, and for the command list, whose
+  // form it opens: it starts disabled in the page.
+  function drawUndo() {
+    byId("backup-undo").disabled = backup.busy || offeredCommands.length === 0;
+  }
+
+  byId("backup-undo").addEventListener("click", () => {
+    if (!backup.busy) undoLastChange();
+  });
 
   // ─── the command list ───
 
@@ -7839,6 +8001,7 @@
       }
       list.appendChild(button);
     }
+    drawUndo();
     // The home tab first, then the whole install's tree, one run at a time.
     try {
       await loadHub();

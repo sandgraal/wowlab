@@ -1638,6 +1638,18 @@ class CrewSyncReport(_Out):
     # M22-02: what taking the Spy addon's saved data did; None when it did
     # not run (a book not on, or a held sync declined).
     spy: crewdb.SpySyncOutcome | None = None
+    # M22-07: the pin of a held sync, which `--expect` takes back: the saved
+    # file's SHA-256 as read, and the SHA-256 of the plan shown (its counts,
+    # `_sync_plan_sha256`). None when the sync was not held.
+    target_sha256: str | None = None
+    plan_sha256: str | None = None
+
+
+def _sync_plan_sha256(plan: crewdb.SyncPlan) -> str:
+    """The SHA-256 of a held sync's plan, as `--expect` pins it: its counts
+    in one canonical JSON encoding."""
+    text = json.dumps(plan.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
 def _sync_plan_line(plan: crewdb.SyncPlan) -> str:
@@ -1668,6 +1680,20 @@ def crew_sync(
             "merged with another.",
         ),
     ] = False,
+    expect: Annotated[
+        str | None,
+        typer.Option(
+            "--expect",
+            metavar="PIN",
+            help="Sync a held book only if WowLab.lua is still as an earlier run's --json read "
+            "it and the sync would change the same counts (its target_sha256 and plan_sha256, "
+            "joined by ':'): else refused, exit 3, nothing synced. For a plan shown by one run "
+            "and confirmed by another.",
+        ),
+    ] = None,
+    yes: Annotated[
+        bool, typer.Option("--yes", "-y", help="Do not ask before syncing a held book.")
+    ] = False,
     account: AccountOpt = None,
     root: RootOpt = None,
     flavor: FlavorOpt = None,
@@ -1684,10 +1710,12 @@ def crew_sync(
     When the book is not the one the database was filled from, or wowlab put
     WowLab.lua back since the last sync (a snapshot restore, an undo or a
     merge), the sync shows what it would change and asks first (type y to
-    sync), and it never lowers a count.
+    sync, or give --yes), and it never lowers a count. A book that is not
+    held syncs as crew list's does, --yes or not.
 
     \f
     JSON: CrewSyncReport."""
+    pin = _pin(expect, "sync")
     opened = _open_book(root, flavor, account)
     book, place = opened.book, opened.place
     target = _target(opened)
@@ -1714,21 +1742,34 @@ def crew_sync(
     if adopted is not None:
         show(adopted.words)
 
+    data = opened.data
+    stale = False
+
     def ask(plan: crewdb.SyncPlan, why: str) -> bool:
+        nonlocal stale
         show(why)
         show(_sync_plan_line(plan))
+        if pin is not None and pin != [_sha(data), _sync_plan_sha256(plan)]:
+            stale = True
+            return False
         try:
-            # No --yes: a held sync is confirmed only by a typed answer.
-            _confirm("Sync this crew book into wowlab's crew database?", False)
+            _confirm("Sync this crew book into wowlab's crew database?", yes)
         except typer.Exit:
             return False
         return True
 
-    data = opened.data
     outcome = crewdb.sync(target, data, book, by_hand=True, confirm=ask, reread=_rereader(opened))
+    if stale:
+        raise CliError(
+            "WowLab.lua is not as the plan read it, or the sync would now change other counts: "
+            "it changed after the plan was made, so nothing was synced; run crew sync again "
+            "to see the new plan",
+            EXIT_REFUSED,
+        )
     spied = _crew_sync_spy(opened, target, by_hand=True) if outcome.state != "declined" else None
     total = len(crewdb.read(target.flavor_folder, target.account))
     words = f"{outcome.words} ({_place_words(place)}, {_AS_OF})" if place else outcome.words
+    pinned = bool(outcome.held) and outcome.plan is not None
     report = CrewSyncReport(
         flavor_folder=target.flavor_folder,
         account=target.account,
@@ -1739,6 +1780,10 @@ def crew_sync(
         total=total,
         words=words,
         spy=spied,
+        target_sha256=_sha(data) if pinned else None,
+        plan_sha256=_sync_plan_sha256(outcome.plan)
+        if outcome.plan is not None and pinned
+        else None,
     )
     failed = outcome.state in ("declined", "skipped", "refused", "elsewhere")
     if json_out:
@@ -2493,9 +2538,11 @@ _EXPECT_FIELDS_OF: dict[str, tuple[str, ...]] = {
     "forget": ("target_sha256", "written_sha256", "backup_sha256", "backup_written_sha256"),
     "rate": ("target_sha256", "written_sha256", "row_sha256"),
     "note": ("target_sha256", "written_sha256", "row_sha256"),
+    # M22-07: a held `crew sync`.
+    "sync": ("target_sha256", "plan_sha256"),
 }
 # From which part on a pin part may be `absent` rather than a SHA-256.
-_ABSENT_FROM = {"forget": 2, "rate": 1, "note": 1}
+_ABSENT_FROM = {"forget": 2, "rate": 1, "note": 1, "sync": 2}
 
 
 def _pin(expect: str | None, command: str) -> list[str] | None:

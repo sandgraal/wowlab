@@ -695,15 +695,16 @@ span.gear-name { cursor: auto; }
 .backup-line { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .backup-updated { color: var(--order); }
 .backup-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); margin-left: var(--space-3); }
-/* Take a backup now is the screen's one primary button; restoring is secondary. */
-.backup-now, .backup-restore {
+/* Take a backup now is the screen's one primary button; restoring and undoing are secondary. */
+.backup-tools { margin-top: var(--space-3); }
+.backup-now, .backup-restore, .backup-undo {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-4); cursor: pointer;
   border-radius: var(--radius-row); font-weight: 600;
 }
 .backup-now { color: var(--on-accent); background: var(--accent); border: 0; }
-.backup-restore { font-weight: 500; color: var(--text); background: transparent; border: 1px solid var(--line-strong); }
-.backup-restore:hover:enabled { background: var(--hover); }
-.backup-now:disabled, .backup-restore:disabled { cursor: progress; color: var(--faint); background: var(--bar); border: 1px solid var(--line); }
+.backup-restore, .backup-undo { font-weight: 500; color: var(--text); background: transparent; border: 1px solid var(--line-strong); }
+.backup-restore:hover:enabled, .backup-undo:hover:enabled { background: var(--hover); }
+.backup-now:disabled, .backup-restore:disabled, .backup-undo:disabled { cursor: progress; color: var(--faint); background: var(--bar); border: 1px solid var(--line); }
 #backup-status { margin: var(--space-2) 0 0; color: var(--muted); overflow-wrap: anywhere; }
 #backup-status:empty { display: none; }
 #backup-status.error { color: var(--ruin); }

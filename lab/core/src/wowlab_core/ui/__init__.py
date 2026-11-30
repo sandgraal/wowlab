@@ -143,7 +143,8 @@ pre-write snapshot. An unknown, spent or mismatched token answers 403
 `confirm` and runs nothing. A confirmed run's result names the journal
 record its report names, with the `wowlab undo` hint, and a confirmed run
 killed at its limit says what to do (`_KILLED_NOTE`, or
-`_KILLED_STORE_NOTE` for `snap gc` and `doctor`). The server writes
+`_KILLED_STORE_NOTE` for `snap gc` and `doctor`, or `_KILLED_CREWDB_NOTE`
+for a held `crew sync`, M22-07). The server writes
 nothing itself: the confirmed run is the CLI's, and every change it causes
 is the CLI's (L2).
 
@@ -1257,6 +1258,12 @@ _PIN_CHECKS: Mapping[tuple[str, ...], str] = {
         "if WowLab.lua has changed by then, or the records would now be other bytes than "
         "this plan's, it is refused (exit 3) and nothing is written"
     ),
+    # A held `crew sync` (M22-07): WowLab.lua as read, and the counts of
+    # the plan shown. It writes only wowlab's own crew database.
+    ("target_sha256", "plan_sha256"): (
+        "if WowLab.lua has changed by then, or the sync would now change other counts than "
+        "this plan's, it is refused (exit 3) and nothing is synced"
+    ),
     # `crew forget`: the same for the file and for the game's backup of it,
     # pinned even when the backup is left alone or there is none.
     ("target_sha256", "written_sha256", "backup_sha256", "backup_written_sha256"): (
@@ -1291,12 +1298,22 @@ _KILLED_STORE_NOTE = (
 # The leaves of the step whose confirmed run writes only the store (§16.1:
 # `snap gc` removes unreferenced objects, `doctor --yes` takes a first
 # snapshot), and those that write only wowlab's own list of saved links
-# (`char link set` and `forget`, M21-03; `_KILLED_LINKS_NOTE`). Any other
-# leaf of the step gets `_KILLED_NOTE`.
+# (`char link set` and `forget`, M21-03; `_KILLED_LINKS_NOTE`), and a held
+# `crew sync`, which writes only wowlab's own crew database (M22-07;
+# `_KILLED_CREWDB_NOTE`). Any other leaf of the step gets `_KILLED_NOTE`.
 _LINKS_ONLY: frozenset[tuple[str, ...]] = frozenset(
     {("char", "link", "set"), ("char", "link", "forget")}
 )
-_STORE_ONLY: frozenset[tuple[str, ...]] = frozenset({("snap", "gc"), _DOCTOR}) | _LINKS_ONLY
+# A held `crew sync` writes in one SQLite transaction, so a run killed before
+# it ends wrote none of it.
+_CREWDB_ONLY: frozenset[tuple[str, ...]] = frozenset({("crew", "sync")})
+_STORE_ONLY: frozenset[tuple[str, ...]] = (
+    frozenset({("snap", "gc"), _DOCTOR}) | _LINKS_ONLY | _CREWDB_ONLY
+)
+_KILLED_CREWDB_NOTE = (
+    "It was stopped before it finished. It changes only wowlab's own crew database, never "
+    "your game files, and a sync is written whole or not at all: run it again."
+)
 _KILLED_LINKS_NOTE = (
     "It was stopped before it finished. It changes only wowlab's own list of your links, "
     "never your game files, and that file is replaced whole or not at all: run it again."
@@ -1312,6 +1329,8 @@ def _confirmed_note(leaf: _Leaf, run: _Run) -> str | None:
     if run.timed_out or run.truncated:
         if leaf.path in _LINKS_ONLY:
             return _KILLED_LINKS_NOTE
+        if leaf.path in _CREWDB_ONLY:
+            return _KILLED_CREWDB_NOTE
         return _KILLED_STORE_NOTE if leaf.path in _STORE_ONLY else _KILLED_NOTE
     report = run.report()
     record = report.get("transaction") if report is not None else None
