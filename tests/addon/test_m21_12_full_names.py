@@ -137,8 +137,10 @@ def pin_problems(crew: Path = CREW) -> list[str]:
     problems: list[str] = []
     flow = _flow(crew)
     text = g._render(flow.tokens)
-    if g._crew_pins(flow.tokens) is not g.CREW_PINS_3:
-        problems.append("Crew.lua: not graded at schema 3")
+    # M22-12: the real file is at schema 4, whose pins are schema 3's with
+    # the schema 4 declaration and migration (the chat lists add nothing here).
+    if g._crew_pins(flow.tokens) is not g.CREW_PINS_4:
+        problems.append("Crew.lua: not graded at schema 4")
     for label, pin in (("readRegion", READ_REGION), ("resolveNames", RESOLVE_NAMES)):
         if g._body(flow, label) != pin:
             problems.append(f"Crew.lua: {label} is not the pinned one")
@@ -208,8 +210,11 @@ def test_m21_12_the_real_file_keeps_crew_lua_s_own_rules() -> None:
 
 def test_m21_12_the_migration_is_the_pinned_one() -> None:
     flow = _flow(CREW)
-    assert "local " + g._body(flow, "crewMigrate") == g.CREW_MIGRATE_3
+    # M22-12: schema 4's migration, which still gives a schema 1 or 2 book
+    # the number (and a schema 1 book its `matches`), as schema 3's did.
+    assert "local " + g._body(flow, "crewMigrate") == g.CREW_MIGRATE_4
     assert g.CREW_PINS_3.pinned["crewMigrate"] == g.CREW_MIGRATE_3
+    assert g.CREW_PINS_4.pinned["crewMigrate"] == g.CREW_MIGRATE_4
 
 
 def test_m21_12_the_client_has_no_event_for_a_late_answer() -> None:
@@ -268,8 +273,8 @@ EDITS: dict[str, tuple[str, str]] = {
         "",
     ),
     "migration: a schema 2 book left at 2": (
-        "    if WowLabCrewDB.schema ~= 1 and WowLabCrewDB.schema ~= 2 then\n",
-        "    if WowLabCrewDB.schema ~= 1 then\n",
+        "    if WowLabCrewDB.schema ~= 1 and WowLabCrewDB.schema ~= 2 and WowLabCrewDB.schema ~= 3 then\n",
+        "    if WowLabCrewDB.schema ~= 1 and WowLabCrewDB.schema ~= 3 then\n",
     ),
 }
 

@@ -171,18 +171,26 @@ _CUT_NAMES = frozenset({"sub", "strsub", "format", "strformat"})
 _PRECISION = re.compile(r"%[-+ #0]*\d*\.\d*s")
 
 
+# M22-12: the chat helpers cut other players' chat text (a whisper, a Trade
+# line, an item's name) to the book's bound, by design; none of them is ever
+# handed a note (`.note` is stored only by the slash handler, below).
+_CHAT_CUTTERS = ("chatText", "tradeText", "tradeItems")
+
+
 def _cuts_outside_note_start(flow: g._Flow) -> list[str]:
     """Each substring call or `%.Ns` precision in Crew.lua outside the one
-    noteStart (labelled source scan; M20-14 fix round 1)."""
+    noteStart (labelled source scan; M20-14 fix round 1) and M22-12's chat
+    helpers."""
     t = flow.tokens
-    heads = [h for h, lab in flow.labels.items() if lab == "noteStart"]
-    inside = flow.functions[heads[0]] if len(heads) == 1 else None
+    allowed = [
+        flow.functions[h] for h, lab in flow.labels.items() if lab in ("noteStart", *_CHAT_CUTTERS)
+    ]
     bad = []
     for k, x in enumerate(t):
         cut = (x.kind == "name" and x.text in _CUT_NAMES) or (
             x.kind == "string" and _PRECISION.search(x.text) is not None
         )
-        if cut and (inside is None or flow.function_at(k) is not inside):
+        if cut and flow.function_at(k) not in allowed:
             bad.append(f"line {x.line}: {x.text!r} outside noteStart")
     return bad
 
@@ -210,7 +218,9 @@ def test_crew_book_source_scan_the_note_rule_is_named_and_refuses_not_cuts() -> 
     )
     rendered = g._render(flow.tokens)
     start = _text(flow, "noteStart")
-    assert rendered.count(" . sub (") == start.count(" . sub (") == 2
+    chat = sum(_text(flow, label).count(" . sub (") for label in _CHAT_CUTTERS)
+    assert start.count(" . sub (") == 2
+    assert rendered.count(" . sub (") == start.count(" . sub (") + chat
     # Fix round 1 (code review of #673): no substring call in any form
     # (`string.sub`, `:sub`, `.sub`, `strsub`, a `format` and its `%.Ns`
     # precision) outside noteStart, whose result is only shown.
@@ -335,7 +345,21 @@ def test_crew_book_source_scan_every_printed_field_is_flattened() -> None:
 # same rule (plural's words are literals at every call; date prints a date).
 _PRINTED_HELPERS = ("lineFor", "featureMissing", "fieldsMissing")
 _PRINTED_CALLS = frozenset({"shown", "plural", "date", *_PRINTED_HELPERS})
-_PRINTED_CONSTANTS = frozenset({"KEPT", "TERMS", "NOTE_MAX_BYTES", "MAX_PLAYERS", "nil"})
+# M22-12: the chat switches' notices, file-level literals as TERMS is
+# (tests/addon/test_m22_12_chat.py pins each to string literals only).
+_PRINTED_CONSTANTS = frozenset(
+    {
+        "KEPT",
+        "TERMS",
+        "NOTE_MAX_BYTES",
+        "MAX_PLAYERS",
+        "nil",
+        "WHISPERS_TERMS",
+        "INVITES_TERMS",
+        "TRADE_TERMS",
+        "COMBAT_TERMS",
+    }
+)
 
 
 def _printable(flow: g._Flow, s: int, e: int, seen: set[int]) -> bool:

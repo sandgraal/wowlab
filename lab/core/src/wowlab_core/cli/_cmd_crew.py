@@ -32,6 +32,7 @@ import typer
 from wowlab_core import (
     combatlog,
     crewbook,
+    crewchat,
     crewdb,
     crewedit,
     desktable,
@@ -255,6 +256,10 @@ class CrewShowReport(_Out):
     # M22-15: their battleground killing blows from combat logs, each traced
     # to its log line (`fights`' `log_lines` name them by `kill_id`).
     battleground_kills: list[crewdb.CrewBattlegroundKillRow] = pydantic.Field(default_factory=list)
+    # M22-12: their whispers, group invites and Trade-channel lines as
+    # wowlab's crew database keeps them (each kept only while its switch in
+    # the game was on), newest first; empty without a player.
+    messages: crewdb.CrewChatRows = pydantic.Field(default_factory=crewdb.CrewChatRows)
     nemesis_rule: str = nemesis.NEMESIS_RULE
     rival_rule: str = nemesis.RIVAL_RULE
     sync: crewdb.SyncOutcome | None = None
@@ -1092,6 +1097,54 @@ _BG_SHOWN = 10
 """`crew show` prints at most this many battleground killing blows, the
 latest; `--json` lists them all."""
 
+_MESSAGES_SHOWN = 5
+"""`crew show` prints at most this many of a player's whispers and Trade
+lines each, the latest; `--json` lists up to `_MESSAGES_KEPT`."""
+_MESSAGES_KEPT = 200
+
+
+def _messages_of(opened: _Opened, player: crewdb.CrewRow | None) -> crewdb.CrewChatRows:
+    """The player's whispers, invites and Trade lines in wowlab's crew
+    database (M22-12); none without a player."""
+    target = _target(opened)
+    if player is None or target is None:
+        return crewdb.CrewChatRows()
+    return crewdb.chat_of(target.flavor_folder, target.account, player.key, _MESSAGES_KEPT)
+
+
+def _asked_words(asked: Sequence[crewchat.Asked]) -> str:
+    """What a Trade line asks, as `crew show` and `crew prices` say it."""
+    parts = [
+        f"{a.item_name} {crewchat.money_words(a.copper)}" for a in asked if a.copper is not None
+    ]
+    return "asks " + ", ".join(parts) if parts else "names no price"
+
+
+def _message_lines(messages: crewdb.CrewChatRows) -> list[str]:
+    """`crew show`'s lines for a player's chat (M22-12): how many whispers,
+    invites and Trade lines wowlab keeps, then the latest of each. The text
+    is other players' (or the player's own): `_say` escapes it."""
+    lines: list[str] = []
+    if messages.whispers_total:
+        lines.append(f"  Whispers: {messages.whispers_total:,} kept")
+        for w in messages.whispers[:_MESSAGES_SHOWN]:
+            who = "they wrote" if w.dir == "in" else "you wrote"
+            lines.append(f"    {_date(w.at)} {_hour_minute(w.at)} {who}: {w.text}")
+    if messages.invites_total:
+        latest = messages.invites[0].at if messages.invites else None
+        lines.append(
+            f"  Group invites from them: {messages.invites_total:,}, the latest {_date(latest)}"
+        )
+    if messages.trades_total:
+        lines.append(f"  Trade-channel lines: {messages.trades_total:,} kept")
+        for t in messages.trades[:_MESSAGES_SHOWN]:
+            times = f", said {t.times:,} times" if t.times > 1 else ""
+            lines.append(
+                f"    {_date(t.last_at)} {_hour_minute(t.last_at)}{times}: {t.text} "
+                f"({_asked_words(t.asked)})"
+            )
+    return lines
+
 
 def _battleground_lines(kills: Sequence[crewdb.CrewBattlegroundKillRow]) -> list[str]:
     """The battleground killing blows between you from combat logs (M22-15),
@@ -1299,7 +1352,9 @@ def crew_show(
     notes: NotesOpt = False,
 ) -> None:
     """Everything the crew book keeps about one player, as of your last
-    logout or /reload. Nothing is changed.
+    logout or /reload, with their whispers, group invites and Trade-channel
+    lines when those switches are on in the game (/wowlab crew whispers on,
+    invites on, trade on). Nothing is changed.
 
     \f
     JSON: CrewShowReport."""
@@ -1328,6 +1383,7 @@ def crew_show(
             )
         (player,) = _linked(found, opened)
     bg_kills: list[crewdb.CrewBattlegroundKillRow] = []
+    messages = crewdb.CrewChatRows()
     if player is None:
         lines = [_never_on(opened.places if place is None else [place])]
     else:
@@ -1351,6 +1407,8 @@ def crew_show(
         lines += _crew_spy_lines(
             player.spy, _crew_spy_shared(opened) if player.spy is not None else None
         )
+        messages = _messages_of(opened, player)
+        lines += _message_lines(messages)
         if player.never_in_game_list:
             # Only a combat log or the Spy addon named them (M22-02).
             named = [
@@ -1382,6 +1440,7 @@ def crew_show(
         notes=_SHOW_NOTES,
         fights=_fights_of(opened, player),
         battleground_kills=bg_kills,
+        messages=messages,
         sync=outcome,
         spy_sync=opened.spy_sync,
         region=_region_fields(reading)[0],
@@ -1642,6 +1701,151 @@ def crew_matches(
         _say(region_line)
     if lines:
         _say_notes(_WORLD_NOTES if world else _MATCH_NOTES, notes)
+
+
+# ─── Trade-channel prices (M22-12) ───────────────────────────────────────────
+
+_PRICE_NOTES = [
+    "Each price is read from what a player typed in the Trade channel: the first amount of "
+    "money written after an item's link and before the next one (50g, 1.5k, 5g 50s). A "
+    "line that names no amount after an item shows no price for it. Whether it is a price "
+    "for one or for a stack is not read.",
+    "The crew book keeps Trade-channel lines only while its Trade switch is on in the game "
+    "(/wowlab crew trade on, with the crew book on), and only out of combat; wowlab's crew "
+    "database keeps them after the game's list drops them.",
+]
+
+
+class CrewPriceRow(_Out):
+    """One price a Trade-channel line asked for one item: the item's number
+    and name, the price in copper and as it was written (None when the
+    line names none for it), whether the line sells or buys, who wrote it,
+    when it was last said and how often, and the line itself."""
+
+    item_id: int
+    item_name: str
+    copper: int | None
+    written: str | None
+    side: crewchat.Side | None
+    who: str
+    last_at: int
+    times: int
+    text: str
+
+
+class CrewPricesReport(_Out):
+    """`wowlab crew prices --json`: the prices Trade-channel lines asked,
+    from wowlab's crew database after a sync (`sync`, as in `CrewReport`),
+    newest line first; with an item named (`item`, as typed: a name or a
+    number), only that item's. `lines_kept` counts every Trade line the
+    database keeps."""
+
+    flavor_folder: str | None
+    account: str | None
+    file: str | None
+    state: crewbook.State
+    item: str | None
+    rows: list[CrewPriceRow]
+    lines_kept: int
+    notes: list[str]
+    sync: crewdb.SyncOutcome | None = None
+
+
+def _price_rows(lines: Sequence[crewdb.ChatTradeRow], item: str | None) -> list[CrewPriceRow]:
+    """Each item of each Trade line, newest line first; with `item`, only
+    the items whose number is `item` or whose name folds the same."""
+    want = crewbook.fold(item) if item else ""
+    number = int(item) if item is not None and item.strip().isdigit() else None
+    rows: list[CrewPriceRow] = []
+    for line in lines:
+        for a in line.asked:
+            if item and a.item_id != number and crewbook.fold(a.item_name) != want:
+                continue
+            rows.append(
+                CrewPriceRow(
+                    item_id=a.item_id,
+                    item_name=a.item_name,
+                    copper=a.copper,
+                    written=a.written,
+                    side=line.side,
+                    who=line.who,
+                    last_at=line.last_at,
+                    times=line.times,
+                    text=line.text,
+                )
+            )
+    return rows
+
+
+_SIDE_WORDS = {"sell": "selling", "buy": "buying", None: "asking"}
+
+
+@crew_app.command("prices", short_help="The prices players asked in the Trade channel.")
+@_handled
+def crew_prices(
+    item: Annotated[
+        str | None,
+        typer.Argument(
+            metavar="[ITEM]",
+            help="Only this item: its name as the link showed it (case and spaces ignored) "
+            "or its number.",
+            show_default=False,
+        ),
+    ] = None,
+    account: AccountOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes: NotesOpt = False,
+) -> None:
+    """The prices players asked in the Trade channel for the items they
+    linked, newest first: the item, the price, who wrote it and when. The
+    crew book keeps Trade lines only while its Trade switch is on in the
+    game (/wowlab crew trade on). Nothing is changed.
+
+    \f
+    JSON: CrewPricesReport."""
+    opened = _open_book(root, flavor, account)
+    book, place = opened.book, opened.place
+    outcome, _ = _from_database(opened, _crew_region(opened))
+    target = _target(opened)
+    kept = crewdb.trade_lines(target.flavor_folder, target.account) if target else []
+    rows = _price_rows(kept, item)
+    report = CrewPricesReport(
+        flavor_folder=place.flavor_folder if place else None,
+        account=place.account if place else None,
+        file=place.file if place else None,
+        state=book.state,
+        item=item,
+        rows=rows,
+        lines_kept=len(kept),
+        notes=_PRICE_NOTES,
+        sync=outcome,
+    )
+    if json_out:
+        _emit(report)
+        return
+    caveat = _sync_caveat(outcome)
+    if target is None or (book.state == "not_turned_on" and not kept):
+        _say(_never_on(opened.places if place is None else [place]))
+        return
+    priced = [r for r in rows if r.copper is not None]
+    which = f" for {item}" if item else ""
+    _say(
+        f"Trade-channel prices{which}: {len(priced):,} asked in {len(kept):,} Trade "
+        f"{'line' if len(kept) == 1 else 'lines'} wowlab keeps ({_AS_OF})."
+    )
+    if caveat is not None:
+        _say(caveat)
+    for r in rows:
+        price = crewchat.money_words(r.copper) if r.copper is not None else "no price"
+        times = f", said {r.times:,} times" if r.times > 1 else ""
+        _say(
+            f"  {r.item_name} (item {r.item_id}): {price}, {_SIDE_WORDS[r.side]}, {r.who}, "
+            f"{_date(r.last_at)} {_hour_minute(r.last_at)}{times}"
+        )
+    if rows:
+        _say_notes(_PRICE_NOTES, notes)
 
 
 # ─── sync (§21.3, M20-01) ────────────────────────────────────────────────────

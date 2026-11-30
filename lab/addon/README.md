@@ -915,7 +915,7 @@ records nothing.
 
 What it keeps: the account-wide `WowLabCrewDB` in the account's
 `WowLab.lua` (`## SavedVariables: WowLabDB, WowLabCrewDB, WowLabDeskDB`), with its own
-`schema = 3` (2 from M20, 1 before); the per-character schema does not change. "Account-wide" is
+`schema = 4` (3 from M21-12, 2 from M20, 1 before); the per-character schema does not change. "Account-wide" is
 narrower than it sounds: one book per game account folder in one flavor
 folder, and a renamed flavor folder leaves the book where it was. The
 record's layout is in `docs/LAB_PLAN.md` §20.1 and `docs/LAB_FORMATS.md`
@@ -1083,6 +1083,91 @@ player's own scoreboard row is recognised by its GUID alone, since no
 `<name>-<home realm>` key can be built for it; and a row whose name has no
 `-` gets no key and is counted in the match record's `rows_unkeyed`. Both
 are [verify] until a battleground on Forever.
+
+### Chat the crew book keeps (schema 4)
+
+M22-12 (ADR-0040 (3), ADR-0036 term 2). With the crew book on, `Crew.lua`
+can keep three more kinds of record, each behind its own switch, every
+switch off until you turn it on, and each in a list with a limit, the
+oldest dropped first:
+
+- `/wowlab crew whispers on`: each whisper you get (`CHAT_MSG_WHISPER`) and
+  send (`CHAT_MSG_WHISPER_INFORM`), with the time, the other player's
+  `Name-Realm` and the text, at most 1,000 (`MAX_WHISPERS`), in
+  `WowLabCrewDB.whispers` (`at`, `dir` `in` or `out`, `who`, `text`, and
+  `guid` when the event gives one).
+- `/wowlab crew invites on`: each group invite you get
+  (`PARTY_INVITE_REQUEST`), with the time and the inviter, at most 200
+  (`MAX_INVITES`), in `invites` (`at`, `who`, `guid`). An invite you send
+  has no event and is not kept.
+- `/wowlab crew trade on`: each line in the Trade channel
+  (`CHAT_MSG_CHANNEL`, kept when the channel's number is 2 or its base name
+  starts with "Trade") that links an item, at most 1,000 (`MAX_TRADES`), in
+  `trades` (`at`, the last time it was said; `first`; `times`; `who`;
+  `text`, each link written as `[name]`; `items`, each link's item number
+  and name, at most 8 a line; `guid`). The same line from the same player
+  among the last 50 counts once more instead of being kept twice.
+- `/wowlab crew combat on`: kept in `reads.combat` and shown by `/wowlab
+  crew`, and reads nothing: which reads in combat touch no secret value is
+  not yet confirmed, so nothing new is read in combat in this version.
+- `/wowlab crew whispers off` (and the others) stops that kind at once and
+  keeps what it holds. `/wowlab crew` says which are on and how many each
+  keeps. The switches are kept in the book's `reads`
+  (`whispers`, `invites`, `trade`, `combat`, each `true` or left out);
+  `/wowlab crew off` stops all of them with the book, and turning the book
+  back on does not turn a switch on.
+
+Turning a switch on prints what it keeps and where: WowLab.lua (and
+probably its backup), wowlab's snapshots of it and wowlab's crew database,
+and that nothing is sent anywhere.
+
+Chat is other players' text, and so hostile input. Each event's values
+reach only the pinned handlers (`onWhisperIn`, `onWhisperOut`, `onInvite`,
+`onChannel`), which hand them untouched to their keepers, and each keeper
+hands every one to `secret` first: a value the client calls secret skips
+the line and adds one to `skipped`, so it is never compared or stored. The
+text then has control characters, `|`, and the bidirectional embeddings
+and isolates removed, spaces trimmed, and is cut to 255 bytes
+(`CHAT_MAX_BYTES`) before a character's first byte, never inside one
+(`chatText`); at most 4,096 bytes of an event's text are looked at. A
+name is cut the same way to 128 bytes (`KEY_MAX_BYTES`); a name with a `-`
+is the key as given, one without takes your home realm, and one with
+neither, or as long as the bound, keeps nothing and adds one to
+`chat_unkeyed`. The desk holds every entry to the same bounds when it reads
+the book (`crewchat`), and the page draws chat only as text.
+
+Nothing is read in combat: every handler and keeper starts with the on and
+combat tests, so a whisper, an invite or a Trade line that arrives in
+combat is not kept, and is not counted either. The chat events are
+registered once per session for each switch that is on, out of combat (at
+a loading screen, at the end of combat, or when you turn the switch on).
+
+`wowlab crew sync` (and every crew command) takes the three lists into
+wowlab's crew database (schema 10), which keeps them after the book drops
+them; `wowlab crew show` and a player's page on the Crew tab ("Messages")
+show a player's, `wowlab crew prices` and the Crew tab's "Show the
+Trade-channel prices" the prices Trade lines asked. `wowlab crew forget`
+takes a player's whispers, invites and Trade lines out of the book, its
+backup, the database and its copies, and any other kept whisper or Trade
+line whose text names them.
+
+A book of schema 3 is moved to schema 4 as before (only the number
+changes, for a book that is on); an older WowLab leaves a schema 4 book
+alone. Run `wowlab addon install lab` (game closed) for the new lab-addon.
+
+**[verify]** in the owner's batched check (M22-O1): that the Forever client
+fires `CHAT_MSG_WHISPER`, `CHAT_MSG_WHISPER_INFORM`, `PARTY_INVITE_REQUEST`
+and `CHAT_MSG_CHANNEL` to addons (all four are in the launch build's event
+list) with the values at the documented positions (the text first, the
+name second, the GUID twelfth; the inviter's GUID seventh; the channel's
+number seventh and base name ninth); whether the sender's name comes with a
+realm (`Name-Realm`) or a second name on Forever; that the Trade channel's
+number is 2; whether any of these values is a secret value; and which reads
+in combat are safe (the combat switch). Check: turn the book and each
+switch on, get and send a whisper, get an invite, see a Trade line with an
+item link, `/reload`, then `/dump WowLabCrewDB.whispers`,
+`/dump WowLabCrewDB.invites`, `/dump WowLabCrewDB.trades` and
+`/dump WowLabCrewDB.chat_unkeyed`.
 
 ## Lint
 

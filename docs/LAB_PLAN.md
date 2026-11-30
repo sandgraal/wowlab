@@ -7985,6 +7985,41 @@ which field the launch client's killing `LANDED` sets, `DAMAGE_SHIELD`
 (not read), whether a hunter's Feign Death writes `UNIT_DIED`, and whether
 the arena-named map 2999 makes `IsInInstance` answer `arena`.
 
+*As built (2026-11-29, M22-12, ADR-0040 (3)): chat the book keeps.* The
+lab-addon's book is schema 4 (`docs/LAB_FORMATS.md`, amendment of
+2026-11-29; `lab/addon/README.md`, "Chat the crew book keeps"): with the
+book on, each of three switches, off until the owner turns it on in game
+(`/wowlab crew whispers on`, `invites on`, `trade on`; term 2 holds for
+each), keeps a list with a limit: whispers in and out (1,000), group
+invites received (200), and Trade-channel lines that link an item (1,000;
+each link kept as its item number and name). A fourth switch,
+`/wowlab crew combat on`, is kept and shown and reads nothing until the
+owner's batched check (M22-O1) says which reads in combat touch no secret
+value. Each event value goes to `secret` before anything else, a secret one
+skips the line; nothing is read in combat; the text is held to 255 bytes
+with control characters, `|` and bidirectional controls removed. The desk
+reads the lists (`crewchat`, which counts and never quotes an entry out of
+those bounds) into database schema 10, after the `.before-schema-9` copy:
+`chat_whispers` (one row per whisper, unique by time, direction, player and
+text), `chat_invites` (by time and player) and `chat_trades` (one row per
+player and text, with first and last time and count, the items as JSON
+text), each kept to 100,000, 20,000 and 50,000 rows, the oldest dropped.
+`crew show` (`CrewShowReport.messages`) and the Crew tab's "Messages" panel
+show a player's; `crew prices` (`CrewPricesReport`) and "Show the
+Trade-channel prices" list what each line asked for each item: the first
+amount of money written after the item's `[name]` and before the next
+item's (`50g`, `1.5k`, `5g 50s`), else, for a line of one item, the one
+amount before it; whether a line sells or buys is read from WTS/WTB words.
+The page draws chat only as text (`make`, `visible`). `crew forget` takes a
+player's chat out of the book (and its backup), the database and every
+copy, and with it every kept whisper or Trade line whose text names them
+(as `names_left` looks for a name), so the name is left nowhere; `--all`
+empties the three lists and keeps the switches. Not yet confirmed: that the
+Forever client hands addons the four events with the values at their
+documented positions, whether a chat sender's name carries a realm or a
+second name there, the Trade channel's number, and whether any of these
+values is secret.
+
 ### 21.4 The terms of ADR-0036, for the new store
 
 | Term | What holds it | Proof |

@@ -276,6 +276,7 @@
 <button id="crew-matches-show" type="button">Show the match history</button>
 <button id="crew-world-show" type="button">Show the open-world fights</button>
 <button id="crew-scan-log" type="button">Read the combat logs not read before</button>
+<button id="crew-prices-show" type="button">Show the Trade-channel prices</button>
 <button id="crew-maps-fetch" type="button" hidden>Download the game's map table</button>
 <p id="crew-maps-note" class="names-note" hidden>Downloads the game's public map table from wago.tools, sending your game version.</p>
 </div>
@@ -316,6 +317,13 @@
 <p id="crew-matches-people-words" class="crew-words" hidden>The players in these, each opening what the crew book keeps about them and their profile links:</p>
 <ul id="crew-matches-people" class="crew-people" hidden></ul>
 </section>
+<section id="crew-prices" class="panel crew-player" aria-labelledby="crew-prices-title" hidden>
+<h3 id="crew-prices-title" tabindex="-1">Trade-channel prices</h3>
+<p class="crew-words">What players asked in the Trade channel for the items they linked: the first amount written after each item.</p>
+<div class="toolbar"><label>Item <input id="crew-prices-item" type="search" placeholder="an item's name or number" autocomplete="off" spellcheck="false"></label></div>
+<p id="crew-prices-words" class="crew-words"></p>
+<ul id="crew-prices-lines" class="crew-lines"></ul>
+</section>
 <section id="crew-player" class="panel crew-player" aria-labelledby="crew-player-title" hidden>
 <h3 id="crew-player-title" tabindex="-1"></h3>
 <p id="crew-profiles" class="char-saved-links profile-links" hidden><span class="saved-title">Profiles:</span>
@@ -328,6 +336,11 @@
 <div class="crew-actions"><button id="crew-player-matches-show" type="button">Show their matches</button></div>
 <p id="crew-player-matches-words" class="crew-words" hidden></p>
 <ul id="crew-player-matches" class="crew-lines" hidden></ul>
+<section id="crew-messages" class="crew-messages" aria-labelledby="crew-messages-title" hidden>
+<h4 id="crew-messages-title">Messages</h4>
+<p id="crew-messages-words" class="crew-words"></p>
+<ul id="crew-messages-lines" class="crew-lines"></ul>
+</section>
 <section id="bnet-crew-panel" class="bnet-crew" aria-labelledby="bnet-crew-title">
 <h4 id="bnet-crew-title">Blizzard profile</h4>
 <p class="bnet-intro">Item level, gear, guild and portrait as Blizzard's armory shows them, each with the time it was fetched. Nothing is asked of Blizzard until you press Fetch.</p>
