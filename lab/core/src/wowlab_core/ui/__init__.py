@@ -10,7 +10,8 @@ it (a POST body included):
 - `Host` is exactly `127.0.0.1:<port>` or `localhost:<port>`;
 - an `Origin`, when present, is exactly `http://` plus that `Host`;
 - but for `GET` and `HEAD` of `/` or of the tab icon `/favicon.svg`
-  (`templates/favicon.svg`, M18-11), each with no query, it carries the
+  (`templates/favicon.svg`, M18-11), each with no query, and of an art
+  image `/api/art/<sha256>.<png|jpg|webp>` (M23-09), it carries the
   session:
   the session key (`secrets.token_urlsafe(32)`) in the header
   `X-Wowlab-Session`, or in the query parameter `token`; a `token` that is
@@ -111,6 +112,26 @@ It is read in this process, never through a run, opens the install
 read-only and writes nothing; its cost is in the body (`cost_us`). The page
 asks it every `live.POLL_SECONDS` while the Live view is shown, and runs
 `live recap` through `/api/run` only when the answer changed.
+
+The art route (ADR-0041 (4), M23-09). `GET` and `HEAD` of
+`/api/art/<sha256>.<png|jpg|webp>`, the hash in lower-case hex, answer one
+image of the art store (`artstore`, under the user data directory) and need
+no session key, as the tab icon needs none: an `<img>` cannot send
+`X-Wowlab-Session`, and a key in an image address would be a key in a URL
+the page builds. The Host and Origin checks stand, and every response's
+`Cross-Origin-Resource-Policy: same-origin` keeps another site from
+embedding it. The request is the path and nothing else: any query, even an
+empty one or one holding the key, and any fragment answer 400
+`bad_request`. The image is read only through `ArtStore.read_image`, which
+reads only a regular file in the store that is the one it checked, has no
+other hard link and hashes to its name; the server makes no network call.
+Its `Content-Type` is the kind the index recorded when the image was
+sniffed, never the extension or the bytes (with `X-Content-Type-Options:
+nosniff`, as on every response); an extension that is not the recorded
+kind's answers 404. An image the index does not list, a file that is gone
+(during a repair too), damaged, a link, a folder or a file with another hard
+link, and a store the server cannot read all answer 404 `not_found`, which
+names no path.
 
 The confirm step (ADR-0029 "Writes", §16.1, M14-02, M14-03). A leaf that
 declares `--yes` is never run with `--yes` from a form: its `yes` (and
@@ -1884,6 +1905,12 @@ _LOOKS_PAGE = "/api/looks-page"
 # The Live view's poll (M22-05): file times and the newest combat log's
 # zone lines, read in this process; no request names a file.
 _LIVE = "/api/live"
+# The art route (M23-09, ADR-0041 (4)): one image of the art store, named by
+# its hash and the extension of its recorded kind; it needs no session key.
+_ART_PREFIX = "/api/art/"
+_ART_ROUTE = re.compile(r"/api/art/([0-9a-f]{64})\.(png|jpg|webp)")
+# An image's recorded kind -> its Content-Type.
+_ART_TYPES: dict[str, str] = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}
 
 
 def _live_map_words(table: Any) -> str | None:
@@ -2004,19 +2031,23 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     # ── checks ──
 
-    def _check(self, shell: bool = False, icon: bool = False) -> str | None:
+    def _check(self, shell: bool = False, icon: bool = False, art: bool = False) -> str | None:
         """Host, Origin and the session, in that order; the refusal code, or
         None. With `shell` (`GET` and `HEAD` of `/`), no query at all passes
         (the shell holds no key), and so does a query that is exactly one
         `boot` field holding the boot key (the shell is served with the
         session key in it). With `icon` (`GET` and `HEAD` of the tab icon),
-        no query at all passes, and nothing else does without the key."""
+        no query at all passes, and nothing else does without the key. With
+        `art` (`GET` and `HEAD` of an art image's path), the key is never
+        asked for: the route answers any query with 400 itself."""
         hosts = self.headers.get_all("Host") or []
         if len(hosts) != 1 or hosts[0] not in self.server.hosts:
             return "host"
         origins = self.headers.get_all("Origin")
         if origins is not None and (len(origins) != 1 or origins[0] != "http://" + hosts[0]):
             return "origin"
+        if art:
+            return None
         query = self.path.partition("?")[2].partition("#")[0]
         if (shell or icon) and not query and "?" not in self.path.partition("#")[0]:
             return None
@@ -2045,7 +2076,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         route = self._route()
         reading = self.command in ("GET", "HEAD")
         shell = reading and route == "/"
-        refusal = self._check(shell, icon=reading and route == _ICON)
+        art = reading and _ART_ROUTE.fullmatch(route) is not None
+        refusal = self._check(shell, icon=reading and route == _ICON, art=art)
         if refusal is not None:
             query = self.path.partition("?")[2].partition("#")[0]
             if shell and refusal == "token" and query.startswith("boot="):
@@ -2076,6 +2108,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._looks_page()
         elif path == _LIVE:
             self._live()
+        elif _ART_ROUTE.fullmatch(path):
+            self._art(path)
         elif path == "/api/run":
             self._error(405, "method_not_allowed")
         else:
@@ -2120,6 +2154,27 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return
         self._reply(200, body, "application/json; charset=utf-8")
 
+    def _art(self, path: str) -> None:
+        """`GET /api/art/<sha256>.<ext>`: the path and nothing else (no
+        query, no fragment), one image read through `ArtStore.read_image`,
+        typed by its recorded kind. Every store refusal is a 404 that names
+        no path."""
+        if self.path != path:
+            self._error(400, "bad_request")
+            return
+        from wowlab_core.artstore import ArtStore, ArtStoreError
+
+        name = path.removeprefix(_ART_PREFIX)
+        try:
+            found = ArtStore().read_image(name.partition(".")[0])
+        except (ArtStoreError, OSError, ValueError):
+            found = None
+        if found is None or found[0].file_name != name:
+            self._error(404, "not_found")
+            return
+        entry, data = found
+        self._reply(200, data, _ART_TYPES[entry.kind])
+
     def do_HEAD(self) -> None:
         self.do_GET()
 
@@ -2132,7 +2187,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if path is None:
             return
         if path != "/api/run":
-            if path in static_files() or path in (_LOOKS_PAGE, _ICON, _LIVE):
+            if (
+                path in static_files()
+                or path in (_LOOKS_PAGE, _ICON, _LIVE)
+                or _ART_ROUTE.fullmatch(path)
+            ):
                 self._error(405, "method_not_allowed")
             else:
                 self._error(404, "not_found")
