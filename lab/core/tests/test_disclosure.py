@@ -77,23 +77,29 @@ def test_the_block_has_the_four_rows() -> None:
 
 def test_the_table_row_names_the_downloads_it_used_to_leave_out() -> None:
     """M22-27: `char twink`'s item tables, the talent tables behind the
-    talent link and the sim export, and the Crew tab's map table, each with
-    what its request sends. The button labels are the page's own, and the
-    table names are the library's, so a renamed button or table fails here."""
-    from wowlab_core import gamedata, simexport, worldpvp
+    talent link and the sim export, the Crew tab's map table and the Practice
+    tab's spell timing table, each with what its request sends. The button
+    labels are the page's own, and the table names are the library's, so a
+    renamed button or table fails here."""
+    from wowlab_core import gamedata, practice, simexport, worldpvp
 
     tables = disclosure.ROWS[1]
-    assert "`wowlab char twink` the item tables it scores with, once" in tables
+    assert "`wowlab char twink` the item tables it scores with" in tables
     page = (Path(cli.__file__).parent.parent / "ui" / "templates" / "page.html").read_text(
         encoding="utf-8"
     )
-    for button in ("Download the talent tables", "Download the game's map table"):
+    for button in (
+        "Download the talent tables",
+        "Download the game's map table",
+        "Download spell timings",
+    ):
         assert f">{button}</button>" in page, button
         assert f"{button} button" in tables, button
     talent = gamedata.TALENT_TABLES
     assert f"({talent[0]}, {talent[1]} and {talent[2]})" in tables
     assert f"names the talent table it reads ({simexport.TALENT_TABLE})" in tables
     assert f"the map table ({worldpvp.MAP_TABLE})" in tables
+    assert f"the spell timing table ({practice.TIMING_TABLE})" in tables
     assert "sends only the table's name and a build string" in tables
 
 

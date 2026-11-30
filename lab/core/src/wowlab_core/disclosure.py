@@ -44,8 +44,10 @@ ROWS: tuple[str, ...] = (
     "for your installed version, only the ones not already downloaded; without `--fetch`, "
     "`wowlab lookup` makes no network request. In `wowlab ui`, the Character tab's "
     "Download the talent tables button, for Open my talents, downloads the talent tables "
-    "(TraitNode, TraitNodeGroup and TraitNodeGroupXTraitNode), and the Crew tab's Download "
-    "the game's map table button downloads the map table (Map); `wowlab char sim-export` "
+    "(TraitNode, TraitNodeGroup and TraitNodeGroupXTraitNode), the Crew tab's Download "
+    "the game's map table button downloads the map table (Map), and the Practice tab's "
+    "Download spell timings button downloads the spell timing table (SpellCooldowns); "
+    "`wowlab char sim-export` "
     "downloads nothing, and names the talent table it reads (TraitNodeEntry) for `wowlab "
     "db2 fetch`. Each of these requests sends only the table's name and a build string, "
     "the number of the game version the table is for.",
