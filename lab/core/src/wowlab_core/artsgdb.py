@@ -47,6 +47,10 @@ anything read from an install.
   large, not a still image, an address or status wowlab does not take) is
   kept as failed for a day (`failed.json`), and not asked for again until
   then.
+- No redirect is followed, from either host, a same-host one included
+  (`httpsget.fetch(..., follow_redirects=False)`, M22-32): a 3xx is refused
+  and nothing is fetched from the address it names, so one budget slot is
+  one request.
 - One fill (`SgdbFiller`, one per `art fill` run) makes at most
   `MAX_REQUESTS` requests, one at a time, at least `MIN_INTERVAL_S` apart
   (`Budget`). Separate processes share `requests.lock`, so two fills at
@@ -916,6 +920,7 @@ class SgdbClient:
                 timeout=REQUEST_TIMEOUT_S,
                 deadline_s=API_DEADLINE_S,
                 opener=self._opener,
+                follow_redirects=False,
             )
         if reply.status != 200:
             raise _status_error(reply.status)
@@ -969,6 +974,7 @@ class SgdbClient:
                 timeout=REQUEST_TIMEOUT_S,
                 deadline_s=DOWNLOAD_DEADLINE_S,
                 opener=self._opener,
+                follow_redirects=False,
             )
         if reply.status != 200:
             said = f"SteamGridDB's picture server answered with status {reply.status}"

@@ -12,7 +12,8 @@ this module, so the rules for an outside request live in one place:
   before anything is sent.
 - A redirect is followed only to https on the same host and port, with no
   user name or password; any other is refused, and nothing is fetched from
-  it.
+  it. A call made with `follow_redirects=False` (the art client's, M22-32)
+  refuses every redirect (`NoRedirect`), so one call is one request.
 - Each call names how many bytes it reads. A body over the cap is cut at
   the cap and flagged `too_large`.
 - A call may name a total time (`deadline_s`) as well as the per-read
@@ -58,6 +59,7 @@ __all__ = [
     "HttpsGetError",
     "HttpsRefusedError",
     "HttpsUnavailableError",
+    "NoRedirect",
     "PrivateHeader",
     "Reply",
     "SameHostRedirect",
@@ -181,6 +183,27 @@ class SameHostRedirect(urllib.request.HTTPRedirectHandler):
         return followed
 
 
+class NoRedirect(SameHostRedirect):
+    """Refuses every redirect, a same-host one included, so a call is one
+    request and nothing is fetched from the address a 3xx names (M22-32).
+
+    A 3xx urllib itself does not follow (no `Location`, or one naming a
+    scheme other than http, https or ftp) is still the plain answer, its
+    status with no body, as with `SameHostRedirect`."""
+
+    @override
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        raise self.refusal()
+
+
 class _TrackingHTTPSHandler(urllib.request.HTTPSHandler):
     """The https handler, keeping each connection it makes in
     `connections`, so a deadline can shut its socket down."""
@@ -293,6 +316,7 @@ def fetch(
     timeout: float = DEFAULT_TIMEOUT_S,
     deadline_s: float | None = None,
     opener: urllib.request.OpenerDirector | None = None,
+    follow_redirects: bool = True,
 ) -> Reply:
     """Send one request to `url`, which must be on one of `hosts`, and read
     up to `max_bytes` of the answer.
@@ -302,8 +326,11 @@ def fetch(
     redirect. An HTTP error status is a `Reply` with an empty body. A
     refused address or redirect raises `HttpsRefusedError`; a host that
     cannot be reached, or an answer still coming `deadline_s` seconds after
-    the call began, `HttpsUnavailableError`. `opener` is for a caller
-    that builds its own (with its own redirect refusal); by default one is
+    the call began, `HttpsUnavailableError`. With `follow_redirects`
+    False every redirect is refused (`NoRedirect`), a same-host one
+    included, so the call is exactly one request. `opener` is for a caller
+    that builds its own (with its own redirect rule, which then decides;
+    `follow_redirects` shapes only the opener made here); by default one is
     made for this call."""
     if max_bytes < 0:
         raise ValueError("max_bytes is a count of bytes, zero or more")
@@ -319,8 +346,9 @@ def fetch(
         req.add_unredirected_header(private.name, private.value)
     connections: list[http.client.HTTPConnection] = []
     if opener is None:
+        drop = () if private is None else (private.name,)
         opener = make_opener(
-            SameHostRedirect(drop=() if private is None else (private.name,)),
+            SameHostRedirect(drop=drop) if follow_redirects else NoRedirect(drop=drop),
             connections=connections if deadline_s is not None else None,
         )
     if deadline_s is None or ends is None:

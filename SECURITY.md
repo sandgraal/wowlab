@@ -85,17 +85,17 @@ not a pseudonym. If you find one of these in a fixture, do this:
   widened, is a vulnerability. The SteamGridDB art fetch (ADR-0041 (2),
   (3)) sends nothing read from an install, so it is not an exception: it
   runs only under those conditions, never at start, on a timer or for a
-  character not on screen, at most 12 requests a fill, one a second (a
-  redirect within the same site is followed as part of the request it
-  answers), over https to `www.steamgriddb.com` (the API, the only host
+  character not on screen, at most 12 requests a fill, one a second, over
+  https to `www.steamgriddb.com` (the API, the only host
   that gets the key, with the game's name or id, the kind of picture and
   fixed filters: still pictures only, PNG, JPEG or WebP, no adult, joke or
   flashing pictures) and
   `cdn2.steamgriddb.com` (the images, which get only an image address from
-  a list), with no redirect to another host. Its images reach the page only
+  a list), following no redirect from either host, not even to the same
+  host. Its images reach the page only
   through wowlab's own `/api/art/` route; the CSP is unchanged. A character
   name or anything read from an install in one of its requests, any other
-  host it reaches, the key sent to the image host, or a request made
+  host it reaches, a redirect followed, the key sent to the image host, or a request made
   when no key is kept or at another art level, is a vulnerability.
 - **Secrets.** The project needs no credentials of its own. The player's
   Blizzard API client and SteamGridDB key are kept 0600 in wowlab's settings
