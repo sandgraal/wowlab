@@ -594,6 +594,11 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # prices`, on a click or an Item change (graded in
         # test_ui_crew_chat.py).
         ("crew", "prices"),
+        # M23-11: art in the page. `art show` only reads; `art fill` writes
+        # only into wowlab's art store, for the character whose page is
+        # shown, under ADR-0041 (2)'s trigger (graded in test_ui_art_page.py).
+        ("art", "show"),
+        ("art", "fill"),
         # M22-22: and, when a read says the game's map table is missing,
         # "Download the game's map table" runs `db2 fetch` for `Map`, which
         # writes only into wowlab's own game-table cache, on a click

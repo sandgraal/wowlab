@@ -185,7 +185,7 @@ main {
 }
 .tab:hover { color: var(--text); background: var(--hover); }
 .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
-main > section { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+main > section { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: var(--space-4); }
 .page-title { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 34px; font-weight: 700; color: var(--text); }
 
 /* ─── cards ─── */
@@ -890,7 +890,7 @@ span.gear-name { cursor: auto; }
 .bar-track { height: 0; border-top: 5px solid var(--line); border-radius: 3px; }
 .bar-fill { height: 0; margin-top: -5px; border-top: 5px solid var(--prof); border-radius: 3px; }
 .card-foot {
-  display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3);
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-3);
   padding-top: var(--space-3); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px;
 }
 .card-gain { color: var(--ok); }
@@ -988,18 +988,22 @@ span.gear-name { cursor: auto; }
 .art-ground img { opacity: 0; transition: opacity 400ms ease; }
 .art-ground img.on { opacity: 1; }
 .art-hero, .art-logo, .art-crest, .art-icon { position: relative; overflow: hidden; flex: none; }
-.art-hero { width: 100%; aspect-ratio: 1920 / 620; border-radius: var(--radius-card); display: flex; align-items: flex-end; gap: var(--space-3); padding: var(--space-4); }
+.art-hero { width: 100%; aspect-ratio: 1920 / 620; border-radius: var(--radius-card); display: flex; align-items: flex-end; gap: min(var(--space-3), 2%); padding: min(var(--space-4), 3%); }
 .art-logo { width: min(320px, 100%); aspect-ratio: 16 / 5; }
 .art-crest { width: 96px; aspect-ratio: 1; }
 .art-icon { width: 40px; aspect-ratio: 1; border-radius: 12px; background: var(--faction-motif); }
 .art-logo img, .art-crest img { object-fit: contain; }
+/* in the hero the boxes scale with its width, so a narrow window clips nothing */
+.art-hero .art-crest { width: min(96px, 18%); }
+.art-hero .art-logo { width: min(320px, 40%); flex: 0 1 auto; min-width: 0; }
+.art-hero .art-icon { width: min(40px, 9%); }
+.card-art { display: flex; gap: var(--space-2); margin-left: auto; }
 /* the page's own ground is the art: every text block of the shell sits in a
    scrim, each view and the tab strip a pane of their own, the art showing
    in the gutters and between them */
 [data-faction] body { background: transparent; }
 [data-faction] .banner, [data-faction] .tabs, [data-faction] main > section, [data-faction] .panel, [data-faction] .parchment, [data-faction] .char-card { background: var(--faction-scrim); }
 [data-faction] .tabs, [data-faction] main > section { border-radius: var(--radius-card); }
-[data-faction] main > section { padding: var(--space-4); }
 [data-faction] .banner { border-bottom-color: var(--faction-accent); }
 @media (prefers-reduced-motion: reduce) {
   .art-ground img { transition: none; }
@@ -1019,7 +1023,7 @@ span.gear-name { cursor: auto; }
   .char-panel, .parchment, #detail { padding: var(--space-3); }
   .status-cards { grid-template-columns: minmax(0, 1fr); }
   .status-card, .card-body { padding: var(--space-4); }
-  [data-faction] main > section { padding: var(--space-2); }
+  main > section { padding: var(--space-2); }
 }
 /* Forced colours (Windows High Contrast) drop backgrounds and box shadows,
    so a selection draws a system-colour outline instead. */

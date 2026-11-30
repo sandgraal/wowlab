@@ -34,6 +34,7 @@ import pytest
 import test_ui_account as hub_tab
 import test_ui_character as char_tab
 import test_ui_explorer as first_stage
+from test_ui_account import both, no_env_flavor  # noqa: F401 - the fixtures
 from test_ui_character import ACCOUNT, NEWER, OLDER, timed  # noqa: F401 - the fixture
 from test_ui_explorer import FLAVOR, _page_ids, _send
 
@@ -46,7 +47,7 @@ server = first_stage.server
 _TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
 SHOW = ["art", "show"]
 FILL = ["art", "fill"]
-ALL = {"all_characters": True}
+ALL = {"all_characters": True, "flavor": FLAVOR}
 SUMMARY = {"summary": True}
 SLOTS = ["background", "hero", "logo", "crest", "class_icon", "spec_icon", "race_icon"]
 SHA = {slot: hashlib.sha256(slot.encode()).hexdigest() for slot in SLOTS}
@@ -72,7 +73,9 @@ function artView() {
       boxes: hero.children.filter((c) => c.tagName !== "img").map((b) => ({ cls: b.className, pic: pic(b) })) },
     cards: ids["char-cards"].all().filter((e) => has(e, "char-card")).map((card) => ({
       name: (card.all().find((e) => has(e, "card-name")) || { textContent: null }).textContent,
-      tiles: card.all().filter((e) => has(e, "art-icon")).map((b) => pic(b)) })),
+      tiles: card.all().filter((e) => has(e, "art-icon")).map((b) => pic(b)),
+      tilesIn: [...new Set(card.all().filter((e) => has(e, "art-icon")).map((b) =>
+        b.parentElement.className + " " + b.parentElement.parentElement.className))] })),
     artRuns: requests.filter((r) => r.body && r.body.command[0] === "art").map((r) => r.body),
     pendingTimers: timers.length,
     text: roots().filter((e) => e.id !== "commands").map((e) => e.textContent).join("\n"),
@@ -185,14 +188,23 @@ def _stock_both(
     faction: str | None,
     chosen: dict[str, Any] | None = None,
 ) -> None:
-    """`_stock` in `art show --all` and in the character's own `art show`
-    (what the page reads again after a fill)."""
+    """`_stock` in `art show --all` and in the character's `art fill`
+    report (its `character`, which the page takes after a fill)."""
     every = _report(scenario, SHOW, ALL)
     _stock(_character(every, character), faction, chosen)
     _set(scenario, SHOW, ALL, every)
-    one = _report(scenario, SHOW, _one(character))
-    _stock(_character(one, character), faction, chosen)
-    _set(scenario, SHOW, _one(character), one)
+    _stock_fill(scenario, character, faction, chosen)
+
+
+def _stock_fill(
+    scenario: dict[str, Any],
+    character: str,
+    faction: str | None,
+    chosen: dict[str, Any] | None = None,
+) -> None:
+    filled = _report(scenario, FILL, _one(character))
+    _stock(filled["character"], faction, chosen)
+    _set(scenario, FILL, _one(character), filled)
 
 
 def _address(slot: str, kind: str = "png") -> str:
@@ -254,6 +266,21 @@ def test_the_hero_box_is_in_the_shell_with_a_fixed_shape() -> None:
     assert html.count('<div id="char-art" class="art-hero" aria-hidden="true"></div>') == 1
     css = (_TEMPLATES / "page.css").read_text(encoding="utf-8")
     assert "aspect-ratio: 1920 / 620" in css
+    # In the hero the boxes scale with its width (a narrow window clips
+    # none), and the logo may shrink.
+    assert ".art-hero .art-crest { width: min(96px, 18%); }" in css
+    assert ".art-hero .art-logo { width: min(320px, 40%); flex: 0 1 auto; min-width: 0; }" in css
+    assert ".art-hero .art-icon { width: min(40px, 9%); }" in css
+
+
+def test_a_view_keeps_its_padding_with_or_without_a_side() -> None:
+    """The faction changes a view's scrim, never its padding, so the side
+    arriving after the first paint moves nothing."""
+    css = (_TEMPLATES / "page.css").read_text(encoding="utf-8")
+    assert re.search(r"\[data-faction\][^{]*\{[^}]*padding", css) is None
+    assert "main > section { display: flex; flex-direction: column; gap: var(--space-4); " in css
+    assert "min-width: 0; padding: var(--space-4); }" in css
+    assert "  main > section { padding: var(--space-2); }" in css
 
 
 # ─── the page ────────────────────────────────────────────────────────────────
@@ -264,7 +291,7 @@ def test_no_key_and_an_empty_store_show_every_gradient_and_fill_once(
 ) -> None:
     """The real CLI's replies: no key, nothing stored. The start reads
     `art show --all` once and fills nothing; opening the character page
-    fills that character once and reads it again; going back and forth asks
+    fills that character once, taking its art from the fill's report; going back and forth asks
     nothing more. Every box is drawn, empty, and no word about art shows."""
     steps = [
         {"art": True},
@@ -282,12 +309,19 @@ def test_no_key_and_an_empty_store_show_every_gradient_and_fill_once(
     assert [g["on"] for g in start["ground"]] == [False, False]
     recorded = [c for c in start["cards"] if c["tiles"]]
     assert len(recorded) == 2 and all(c["tiles"] == [None, None] for c in recorded)
-    # The page of the latest played: one fill, then its art read again.
+    # The page of the latest played: one fill, whose report holds its art.
     assert opened["artRuns"] == [
         {"command": SHOW, "params": ALL},
         {"command": FILL, "params": _one(NEWER)},
-        {"command": SHOW, "params": _one(NEWER)},
     ]
+    # The real fill, with no key: the install is asked, and SteamGridDB only
+    # answers that it is not available (no request leaves the machine).
+    filled = _report(scenario, FILL, _one(NEWER))
+    assert any(a["source"] == "install" for a in filled["asked"])
+    assert all(a["state"] == "not_available" for a in filled["asked"] if a["source"] != "install")
+    assert all(a["state"] != "filled" for a in filled["asked"])
+    # The icon tiles sit in the card's foot, never beside its name.
+    assert all(c["tilesIn"] == ["card-art card-foot"] for c in recorded)
     assert opened["hero"]["pic"] is None
     assert [b["cls"] for b in opened["hero"]["boxes"]] == [
         "art-crest",
@@ -331,10 +365,8 @@ def test_the_side_follows_the_current_character_constructed(scene: Any, tmp_path
     every = _report(scenario, SHOW, ALL)
     _stock(_character(every, NEWER), "alliance")
     _set(scenario, SHOW, ALL, every)
-    # After its fill, NEWER's own read says nothing of its side: cleared.
-    one = _report(scenario, SHOW, _one(NEWER))
-    _stock(_character(one, NEWER), None)
-    _set(scenario, SHOW, _one(NEWER), one)
+    # After its fill, NEWER's report says nothing of its side: cleared.
+    _stock_fill(scenario, NEWER, None)
     out = _drive(tmp_path / "node", scenario)
     start, opened, picked = _views(out)
     assert start["faction"] == "alliance"
@@ -457,16 +489,15 @@ def test_a_failed_fill_is_not_asked_again_this_session_constructed(
 
 
 def test_a_picture_appears_after_a_fill_constructed(scene: Any, tmp_path: Path) -> None:
-    """The fill's own reread brings the stored pictures: the hero and the
-    card's icons show them."""
+    """The fill's report brings the stored pictures: the hero and the
+    card's icons show them, with no `art show` after the fill."""
     scenario = scene([{"char_tab": True}, {"art": True}])
-    one = _report(scenario, SHOW, _one(NEWER))
     chosen = {s: _ready(s) for s in ("hero", "class_icon", "spec_icon")}
-    _stock(_character(one, NEWER), "horde", chosen)
-    _set(scenario, SHOW, _one(NEWER), one)
+    _stock_fill(scenario, NEWER, "horde", chosen)
     out = _drive(tmp_path / "node", scenario)
     [view] = _views(out)
     assert view["faction"] == "horde"
+    assert [r["command"] for r in view["artRuns"]] == [SHOW, FILL]
     assert view["hero"]["pic"]["src"] == _address("hero")
     newer = next(c for c in view["cards"] if c["tiles"])
     assert [t["src"] for t in newer["tiles"]] == [_address("class_icon"), _address("spec_icon")]
@@ -523,3 +554,32 @@ def test_a_report_of_another_shape_draws_gradients_constructed(scene: Any, tmp_p
     out = _drive(tmp_path / "node", scenario)
     start, opened = _views(out)
     assert out["images"] == [] and start["faction"] is None and opened["hero"]["pic"] is None
+
+
+# ─── several game folders ────────────────────────────────────────────────────
+
+
+def test_every_game_folder_with_a_card_is_read_once_constructed(
+    server: Any,
+    both: Path,  # noqa: F811 - the imported fixture
+    tmp_path: Path,
+) -> None:
+    """Two flavor folders (the captures side by side, `test_ui_account.py`):
+    one `art show --all` for each, at the start, so a card of either shows
+    its icons."""
+    scenario = hub_tab._scenario(server, [{"art": True}])
+    scenario["art"] = True
+    reads = {f: {"all_characters": True, "flavor": f} for f in (hub_tab.BETA, hub_tab.FOREVER)}
+    for flavor, params in reads.items():
+        run = hub_tab._run_of(server, SHOW, params)
+        report = json.loads(run["stdout"])
+        who = hub_tab.FIRST if flavor == hub_tab.BETA else hub_tab.WARLOCK
+        _stock(_character(report, who), None, {"class_icon": _ready("class_icon")})
+        run["stdout"] = json.dumps(report)
+        scenario["runs"].append(run)
+    out = _drive(tmp_path / "node", scenario)
+    [view] = _views(out)
+    assert sorted(r["params"]["flavor"] for r in view["artRuns"]) == sorted(reads)
+    assert all(r["command"] == SHOW for r in view["artRuns"])
+    shown = [c["name"] for c in view["cards"] if c["tiles"] and c["tiles"][0]]
+    assert len(shown) == 2, view["cards"]

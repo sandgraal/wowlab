@@ -2314,10 +2314,13 @@
     return box;
   }
 
-  // A card's class and spec icons, in their tiles, drawn with the card.
-  function artTiles(head, row) {
+  // A card's class and spec icons, in their tiles at the end of its foot
+  // (never beside the name), drawn with the card.
+  function artTiles(foot, row) {
     const tiles = [artBox("art-icon"), artBox("art-icon")];
-    head.append(...tiles);
+    const box = artBox("card-art");
+    box.append(...tiles);
+    foot.appendChild(box);
     art.cards.push([row, ...tiles]);
     artCard(row, tiles[0], tiles[1]);
   }
@@ -2406,20 +2409,22 @@
     return art.boxes;
   }
 
-  // The cards' art, read once a page session.
+  // The cards' art, read once a page session: one `art show --all` for
+  // each game folder a card is in, one after the other.
   function artLoadAll() {
     if (art.asked || !artOffered()) return;
     art.asked = (async () => {
-      await runFlavor.ready;
       await (patchDay.reading || Promise.resolve());
-      const reply = await runJson(["art", "show"], { all_characters: true }, true);
-      artTake(reply.data);
-      artPaint();
+      const rows = homeView.report ? objects(homeView.report.rows).filter(recorded) : [];
+      for (const flavor of new Set(rows.map((r) => hubStr(r.flavor) || ""))) {
+        const params = flavor ? { all_characters: true, flavor: flavor } : { all_characters: true };
+        artTake((await runJson(["art", "show"], params, true, true)).data);
+        artPaint();
+      }
     })();
   }
 
-  // One character's art, read again (after a fill) or for the first time
-  // when the list did not hold it.
+  // One character's art, when the cards' reads did not hold it.
   async function artReadOne(who) {
     const params = { character: who.character, account: who.account };
     if (who.flavor) params.flavor = who.flavor;
@@ -2432,7 +2437,6 @@
   // The character page's art, once its reads are done.
   async function artPick() {
     if (!artOffered()) return;
-    artLoadAll();
     await art.asked;
     const who = artPicked();
     if (!who) return artPaint();
@@ -2447,7 +2451,7 @@
   // ADR-0041 (2)'s trigger: the character whose page is shown, art not
   // off, a slot still on its gradient, and no fill yet for it this page
   // session (a failing download is not asked again on every view). One
-  // fill at a time; afterwards the character's art is read again.
+  // fill at a time; its report holds the character's art after.
   async function artFill() {
     if (art.filling) return;
     const who = tabShown === "character" ? artPicked() : null;
@@ -2461,8 +2465,10 @@
     try {
       const params = { character: c.character, account: c.account };
       if (c.flavor) params.flavor = c.flavor;
-      await runJson(["art", "fill"], params, true, true);
-      await artReadOne(c);
+      const done = (await runJson(["art", "fill"], params, true, true)).data;
+      if (done && done.character) {
+        artTake({ level: done.level, flavor_folder: done.flavor_folder, characters: [done.character] });
+      }
     } finally {
       art.filling = false;
     }
@@ -6933,13 +6939,13 @@
     card.appendChild(stripe);
     const body = make("div");
     body.className = "card-body";
-    const head = cardHead(row, recorded(row));
-    if (recorded(row)) artTiles(head, row);
-    body.appendChild(head);
+    body.appendChild(cardHead(row, recorded(row)));
     if (recorded(row)) {
       const profs = cardProfessions(row);
       if (profs) body.appendChild(profs);
-      body.appendChild(cardFoot(row, several));
+      const foot = cardFoot(row, several);
+      artTiles(foot, row);
+      body.appendChild(foot);
     } else {
       const why = row.state === "no_lab_record"
         ? "No details yet. Log in with this character once with the wowlab addon installed, then log out."
