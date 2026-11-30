@@ -15,6 +15,7 @@ wowlab {{VERSION}} runs on your own machine against your own World of Warcraft i
 
 - **Choose art.** The Character tab's Choose art shows the pictures in wowlab's art folder as a grid, each with its author's name, and a link to the chosen picture's SteamGridDB page, which opens in your browser. Pin a picture to a slot of this character or of its whole side, unpin it, or set the art level (your game folder and SteamGridDB, your game folder only, or off), each through the `wowlab art` commands. Nothing about it is read before you click it.
 - **`wowlab doctor` reports your art.** It says whether a SteamGridDB key is kept, and whether its file is readable by you only, never the key itself, and how many pictures wowlab's art folder holds and their size. A key file other users of your computer can read is not used, and `doctor` lists it as a problem until `wowlab art key set` keeps it again.
+- **SteamGridDB: no redirect is followed.** The art fetch now follows no redirect from www.steamgriddb.com or its image site, not even to the same site, so the cap of 12 requests a fill, one a second, counts requests as they are sent.
 
 ## New in v0.5
 
