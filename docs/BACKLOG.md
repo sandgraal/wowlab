@@ -4449,23 +4449,27 @@ M22-06's clause "each candidate names its source (a quest or drop, via M22-08)" 
 - `.github/workflows/macos-app.yml` and `windows-app.yml`.
 - From `release.yml`: the app build, smoke-test and attach jobs, keeping the wheel, sdist, `SHA256SUMS`, attestation, GitHub release and PyPI jobs unchanged.
 - The PyInstaller dependency group in `pyproject.toml`, then `uv lock`.
-- `tests/packaging/`.
+- `tests/packaging/`, and `scripts/app_smoke.py` and `scripts/record_url.py` (app smoke test only).
+- `.github/actionlint.yaml`, if it only silences the Windows `if: false` jobs.
+- The app attestation pins in `lab/core/tests/test_doc_examples.py`, with the doc text they pin.
+- In `scripts/bootstrap-github.sh`, rewrite the reason comment on "immutable releases stay off" (apps are no longer attached after publishing). The setting itself is the owner's call.
+- `docs/DATA_SOURCES.md`'s paused-Windows resume steps: resuming means the suite only, with a dated note.
 - Any app reference in `tests/repo` and `tests/scripts` (`test_release.py`, `test_readme.py`, `test_workflows_use_no_cache.py`), `scripts/release_check.py` and `scripts/bootstrap-github.sh`. The ruleset's required checks are listed there too: drop any app job name.
 
-**Rewrite** the README, `docs/INSTALL.md`, `SECURITY.md`, `lab/core/README.md` and `.github/release-notes.md` so that:
+**Rewrite** the README, `docs/INSTALL.md`, `lab/core/README.md` and `.github/release-notes.md` so that:
 - install is PyPI (`uv tool install wowlab` / `pipx install wowlab`), with the GitHub wheel line, which carries the hash, as the alternative;
 - no Mac app or Windows app section remains, nor any sentence that promises one;
 - Windows still says "not supported for now";
 - the next release's notes say once, in plain words, that the apps are gone and to install from PyPI.
 
 Update the pins to the new exact text; never loosen them. Also update:
-- `docs/LAB_PLAN.md`'s distribution text (§19 CW-5 and §6) and `docs/AGENT_WORKFLOW.md`'s release checklist, with a dated note;
+- `docs/LAB_PLAN.md`'s app text (§9 Testing and §19 CW-5) and `docs/AGENT_WORKFLOW.md`'s release checklist, with a dated note;
 - `lab/core/src/wowlab_core/bnet.py`, if its app mention is player text.
 
 Out of scope: `macos.yml` (the Lab suite on macOS), the paused Windows suite, the Windows code paths in the library, and any `docs/handoffs/` record (history stays as written).
 
 **Acceptance:**
-- `grep -riE "pyinstaller|macos-app|windows-app|macos-arm64|windows-x64"` finds nothing outside `docs/DECISIONS.md`, `docs/BACKLOG.md`, `docs/handoffs/`, `uv.lock` history and the harness.
+- `grep -riE "pyinstaller|macos-app|windows-app|macos-arm64|windows-x64|app_smoke|record_url"` finds nothing outside `docs/DECISIONS.md`, `docs/BACKLOG.md`, `docs/handoffs/`, `uv.lock` history and the harness.
 - `make lint`, `tests/scripts`, `tests/repo` and `release_check.py` pass.
 - `actionlint` (or the repo's workflow test) is clean on `release.yml`.
 

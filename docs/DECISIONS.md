@@ -387,9 +387,9 @@ The decision itself is unchanged. This amendment only stages it, so that the fir
 
 **Amended by (2026-11-12; Accepted with ADR-0038 the same day):** ADR-0038 admits PyInstaller as a build-time toolchain only, in the release workflow and under `packaging/`, for the macOS app and the Windows binary that ADR-0031's amendment of 2026-11-12 allows. It is never a runtime dependency.
 
-**Amended by (2026-11-30, owner decision "drop both apps and ship PyPI only"; ADR-0038's amendment of the same day):** PyInstaller is no longer admitted. The apps it built are withdrawn (ADR-0031, amendment of 2026-11-30), and it leaves `packaging/` and the release workflow.
-
 **Amended by (2026-11-30; Accepted with ADR-0042 the same day):** ADR-0042 admits Node's Playwright and a Chromium headless shell as a CI-only test tool for the browser UI tests, pinned under `.github/playwright`. It is never shipped, never a runtime dependency, and not needed for `make test`.
+
+**Amended by (2026-11-30; Accepted with ADR-0031's and ADR-0038's amendments the same day):** PyInstaller is no longer admitted. The apps it built are withdrawn (ADR-0031, amendment of 2026-11-30), and M22-31 removes it from `packaging/` and the release workflow.
 
 ---
 
@@ -449,7 +449,8 @@ Consequences: a release grows by two downloads of tens of megabytes each, and th
 
 **Amendment (2026-11-24; Accepted 2026-11-24 — owner decision in session: "lets drop the windows version and the tests for it for now. lets come back to it later"; the status edit was made by the conductor on the owner's explicit instruction):** the Windows frozen binary (item 2 of the 2026-11-12 amendment) and the Windows test suite are paused. Releases carry the wheel, the sdist and the macOS app only; the release workflow builds no Windows app, and the nightly Windows suite and the Windows-app pull-request workflow do not run. The README and INSTALL.md say Windows is not supported for now. The code keeps its cross-platform paths (nothing Windows-specific is deleted from the library), so resuming is a matter of turning the workflows back on and fixing what the paused suite found (crew-database "file in use" errors since 2026-11-20). Ticket M22-24.
 
-**Amendment (2026-11-30; Accepted 2026-11-30 — owner decision in session: "drop both apps and ship PyPI only"; the status edit was made by the conductor on the owner's explicit instruction):** the 2026-11-12 amendment is withdrawn. Releases carry the wheel, the sdist and `SHA256SUMS` on GitHub, and the same wheel and sdist on PyPI, and nothing else. There is no macOS app and no Windows binary. Why: wowlab is private for now and used by the owner, who installs from PyPI. The Mac zip was downloaded 6 to 13 times a release. Each release spent build, smoke-test and attach jobs on it, plus docs and test pins that followed its text. The removal covers `packaging/`, `.github/workflows/macos-app.yml` and `windows-app.yml`, the app jobs in `release.yml`, the PyInstaller dependency group, `tests/packaging/`, and the app sections of the README, `INSTALL.md`, `SECURITY.md` and the release-notes template (ticket M22-31). The suites that run the Lab on macOS (`macos.yml`) and the paused Windows suite are not app builds and are unchanged. Unchanged: no installer, no auto-update, the trust model, and L1 to L8. Bringing an app back needs a new amendment; the removed files stay in the history.
+**Amendment (2026-11-30; Accepted 2026-11-30 — owner decision in session: "drop both apps and ship PyPI only"; the status edit was made by the conductor on the owner's explicit instruction):** the 2026-11-12 amendment is withdrawn. Releases carry the wheel, the sdist and `SHA256SUMS` on GitHub, and the same wheel and sdist on PyPI, and nothing else. There is no macOS app and no Windows binary. Why: wowlab is unannounced and used by the owner, who installs from PyPI. Before v0.5.0, the Mac zip was downloaded 6 to 13 times a release. Each release spent build, smoke-test and attach jobs on it, plus docs and test pins that followed its text. The removal covers `packaging/`, `.github/workflows/macos-app.yml` and `windows-app.yml`, the app jobs in `release.yml`, the PyInstaller dependency group, `tests/packaging/`, and the app helper scripts, and the app text in the README, `INSTALL.md`, `docs/LAB_PLAN.md`, `docs/DATA_SOURCES.md` and the release-notes template (ticket M22-31). The suites that run the Lab on macOS (`macos.yml`) and the paused Windows suite are not app builds and are unchanged. Unchanged: no installer, no auto-update, the trust model, and L1 to L8. Bringing an app back needs a new amendment; the removed files stay in the history.
+
 ---
 
 ## ADR-0032 — A model may advise on a character's bindings and macros; how it sees the data
@@ -696,6 +697,8 @@ Each candidate below is described as its maintainers' documentation describes it
 - If a later need (a smaller download, signing, an installer) outgrows this, a new ADR replaces this one; the artefacts' names and the smoke test stay.
 
 **Amendment (2026-11-30; Accepted 2026-11-30 — owner decision in session: "drop both apps and ship PyPI only"; the status edit was made by the conductor on the owner's explicit instruction):** ADR-0031's amendment of 2026-11-30 withdraws both double-click builds, so this ADR has nothing left to govern. PyInstaller leaves the repository: no `packaging/`, no build dependency group, no spec-hash or version pin test (ticket M22-31). ADR-0030's list no longer names it. If an app returns, it comes back through a new amendment to ADR-0031 and to this ADR, and that amendment re-checks the choice of tool.
+
+---
 
 ## ADR-0039 — The crew book's history is kept in a SQLite database under the user data directory
 
