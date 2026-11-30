@@ -250,16 +250,28 @@ def test_the_platform_claims_match_ci() -> None:
     assert "| Linux | **Untested.** CI runs the test suite on Linux" in screen
     assert _suite_runners("ci.yml") == {"ubuntu-latest"}
     assert _suite_runners("macos.yml") == {"macos-latest"}
-    # M22-27: the Windows suite and app are paused (M22-24, ADR-0031
-    # amendment of 2026-11-24). `windows.yml` still holds the suite job, but
+    # M22-27: the Windows suite is paused (M22-24, ADR-0031 amendment of
+    # 2026-11-24); M22-31: the apps are withdrawn (ADR-0031 amendment of
+    # 2026-11-30). `windows.yml` still holds the suite job, but
     # it starts only by hand, and the README says so instead of claiming CI
     # runs it. When the trigger comes back, the row has to change with it.
     assert _suite_runners("windows.yml") == {"windows-latest"}
     assert set(_windows_triggers()) == {"workflow_dispatch"}
     assert (
-        "| Windows | **Paused.** The Windows test suite and the Windows app are paused for now: "
-        "CI no longer runs the suite on Windows on its own, and v0.5.0 has no Windows app."
+        "| Windows | **Paused.** The Windows test suite is paused for now: "
+        "CI no longer runs the suite on Windows on its own, and there is no Windows app."
     ) in screen
+    # M22-31: no Mac app or Windows app is offered; install is PyPI.
+    assert (
+        "There is no Mac app and no Windows app any more: install wowlab from PyPI, "
+        "with the lines below. Windows is not supported for now."
+    ) in screen
+    assert (
+        "(`uv tool upgrade wowlab` updates it later; with [pipx](https://pipx.pypa.io/) "
+        "instead of uv, `pipx install --python python3.12 wowlab`):"
+    ) in screen
+    for gone in ("macos-arm64", "windows-x64", "the-mac-app"):
+        assert gone not in _readme()
     assert "CI runs the test suite on Windows" not in _readme()
 
 

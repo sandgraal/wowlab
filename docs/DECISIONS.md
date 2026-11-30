@@ -809,6 +809,8 @@ The forces:
 - `security-reviewer` reviews the fetcher, the sniffer, the store and the route; `domain-reviewer` reviews the install-art sources.
 - Tickets: M23-01 to M23-15 (`docs/handoffs/M23-art-proposal.md`), dispatched when the owner picks M23 at the end of M22 (ADR-0024).
 
+**Amendment (2026-11-30, owner decision in session):** opening the art picker may fetch up to 20 SteamGridDB thumbnails per click, more than decision 2's 12-request cap for a fill. The owner chose "Allow 20 per click" when the conductor asked; the conductor made this edit on the owner's explicit instruction. Requests stay serial, at least one second apart, and shared across processes, and only the click triggers them (M23-17). Recorded on the same day (M23-16): SteamGridDB serves each list in pages of 50 and gave every picture a score of 0, so "the top-scored asset" is in practice the first item of page 0; there is no Forever game of its own at SteamGridDB; and SteamGridDB's firewall refuses Python's default User-Agent, so wowlab names itself `wowlab/<version>`.
+
 ## ADR-0042 — Playwright and a Chromium headless shell in CI, for the browser UI tests only
 
 **Status:** Accepted (2026-11-30). This is the owner's decision in session: the owner chose "Yes, accept it" when the conductor asked whether to admit Playwright as a CI-only test tool. The conductor made the status edit on the owner's explicit instruction.

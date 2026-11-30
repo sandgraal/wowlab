@@ -69,7 +69,10 @@ discovery.
   API for one character's public profile, only on a command or a click and
   only with the player's own API client: it names the region, the game and
   the character's names, and sends the client ID and secret only to
-  Blizzard's sign-in address.
+  Blizzard's sign-in address. *Amended 2026-11-30 (M23, ADR-0041):* `artsgdb`
+  asks SteamGridDB for art with the player's own key, under ADR-0041 (2)'s
+  trigger; it sends a game name or number and the kind of picture, never a
+  character or anything from the install.
 - **The repository is public, so fixtures are scrubbed.** Anything captured
   from a real install passes through the scrub tool before it is committed
   (§8).
@@ -2122,6 +2125,15 @@ yet, and a fixture produced by the thing under test proves nothing).
   resumes; the library keeps its Windows paths and `skipif` tests, and what
   the paused suite last found is in `docs/DATA_SOURCES.md`, "The paused
   Windows suite".
+
+  *Amended 2026-11-30 (owner decision, "drop both apps and ship PyPI only";
+  ADR-0031 and ADR-0038 amendments of 2026-11-30, M22-31):* the macOS and
+  Windows apps are withdrawn. Their two workflows, `packaging/`, the app
+  jobs of `release.yml` and `tests/packaging/` are deleted, so the app
+  sentences in the two amendments above are history. A release carries the
+  wheel, the sdist and `SHA256SUMS`, and the same wheel and sdist go to
+  PyPI. Resuming Windows means the test suite only. `macos.yml`, the Lab
+  suite on macOS, is not an app build and is unchanged.
 
   *Amended 2026-11-18 (owner decisions, M15-21; the measurements are in
   `docs/handoffs/test-time-2026-11.md`):* what runs when.
@@ -5995,7 +6007,7 @@ snapshots that wowlab already has, and writes only through `guard`.
 | CW-2 | **Timeline**: a character's item level, gold, currencies and gear changes over time, from dated lab-addon records kept in the store at each snapshot | `snapshot`, `labaddon` | M |
 | CW-3 | **Back up before patch day**: one button on the home tab for a snapshot, its diff against the previous one in player words, and undo | `snapshot`, M16-10 plan lines | S |
 | CW-4 | **Patch-day card**: `addons check` and unreadable SavedVariables shown on the home tab | M16-34 | S |
-| CW-5 | **Packaging**: a double-click launcher on macOS as a release asset (from the owner's `install-wowlab-app.sh`) and a frozen binary on Windows. Needs an ADR-0031 amendment, Proposed | release workflow | M |
+| CW-5 | **Packaging**: a double-click launcher on macOS as a release asset (from the owner's `install-wowlab-app.sh`) and a frozen binary on Windows. Needs an ADR-0031 amendment, Proposed. *Withdrawn 2026-11-30, below.* | release workflow | M |
 | CW-6 | Whether the lab-addon records what CW-1 and CW-2 need (gold, last played, item level); a schema change only if it does not | lab-addon, M16-45 | S |
 | CW-7 | Owner and volunteers: one retail capture from the owner's own install (M17-10), and one human Windows run (M13-02) recruited through M16-32's announcement | — | owner |
 
@@ -6187,6 +6199,8 @@ the Explorer, with its reason and the `.lua.bak` sentence) before the
 orphans, with the caveat under it by the same rule. Every SavedVariables
 file of both real captures reads; the failures are graded on constructed
 files, some of them a real capture cut short.
+
+*CW-5, amended 2026-11-30 (owner decision, "drop both apps and ship PyPI only"; ADR-0031 and ADR-0038 amendments of that day, M22-31):* both apps are withdrawn. Releases ship the wheel, the sdist and `SHA256SUMS` on GitHub and the same wheel and sdist on PyPI, and nothing else; install is `uv tool install wowlab` or `pipx install --python python3.12 wowlab`. The amendment of 2026-11-12 below is history. Earlier releases keep their app downloads.
 
 *CW-5, amended 2026-11-12 (M17-13):* ADR-0031's amendment of that date and ADR-0038 are accepted. The macOS download is a frozen PyInstaller app, not a launcher over a clone; the owner's `install-wowlab-app.sh` is the model only for what a double-click does. M17-08 and M17-09 carry the details.
 
