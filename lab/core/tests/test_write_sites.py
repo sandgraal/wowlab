@@ -76,6 +76,13 @@ _LINKS_FILE = (
     "gives), whose folder write() refuses, before and after creating it, when it or any "
     "folder above it holds .build.info or .flavor.info"
 )
+_ARTSTORE = "lab/core/src/wowlab_core/artstore.py"
+_ART_DIR = (
+    "the art store (ADR-0041 (4), M23-05): only inside ArtStore.root, the user data "
+    "directory's art/ folder (or the folder a test gives), refused before and after it is "
+    "made when it or any folder above it holds .build.info or .flavor.info, and when it or "
+    "its images/ folder is a link"
+)
 _LOOKSPAGE = "lab/core/src/wowlab_core/lookspage.py"
 _PAGE_FILE = (
     "the looks page (§13.2, ADR-0027, M11-07): only at the file `wowlab looks page` "
@@ -307,6 +314,34 @@ ALLOWED: dict[tuple[str, str], str] = {
     + "; a new temp name beside the file (x mode)",
     (_LINKSTORE, "temporary.replace(path)"): _LINKS_FILE + "; the temp file onto it, whole",
     (_LINKSTORE, "temporary.unlink(missing_ok=True)"): _LINKS_FILE + "; its own temp file",
+    (_ARTSTORE, "from wowlab_core.snapshot import make_private_dirs"): _ART_DIR
+    + "; imports the folder maker for the art folder only",
+    (_ARTSTORE, "make_private_dirs(self.images_dir)"): _ART_DIR
+    + "; the art folder, its images/ folder and missing parents (0700 under the user data "
+    "directory)",
+    (_ARTSTORE, 'with temporary.open("xb") as out:'): _ART_DIR
+    + "; a new temp name beside index.json, art.json or an image (x mode)",
+    (_ARTSTORE, "temporary.replace(path)"): _ART_DIR
+    + "; index.json or art.json, the temp file onto it, whole",
+    (_ARTSTORE, "temporary.unlink(missing_ok=True)"): _ART_DIR + "; its own temp file",
+    (_ARTSTORE, "temporary.rename(path)  # refuses an existing name on Windows"): _ART_DIR
+    + "; publishes an image under its hash name on Windows, where rename refuses an "
+    "existing name (L5: never replaces one)",
+    (_ARTSTORE, "os.link(temporary, path)  # refuses an existing name"): _ART_DIR
+    + "; publishes an image under its hash name by a hard link, which refuses an existing "
+    "name (L5: never replaces one)",
+    (_ARTSTORE, "path.unlink(missing_ok=True)"): _ART_DIR
+    + "; evicts or sweeps a file in images/ (or a stale temp file in art/), or removes an "
+    "image its exclusive create could not finish",
+    (_ARTSTORE, "fd = os.open("): _ART_DIR
+    + "; creates or opens the store's advisory lock file, art/.lock (O_NOFOLLOW), which "
+    "is never written to",
+    (_ARTSTORE, "temporary.rename(path)  # onto an absent name, under the lock"): _ART_DIR
+    + "; publishes a whole image under its hash name on a volume without hard links, only "
+    "when lstat finds the name absent, under the store's lock",
+    (_ARTSTORE, "os.unlink(name, dir_fd=fd)"): _ART_DIR
+    + "; the sweep: one of the store's own names in images/ or art/ (an unlisted image or a "
+    "stale temporary file), unlinked through a descriptor of the folder it checked",
     (_LOOKSTORE, 'with tmp.open("xb") as handle:'): _LOOKS_DIR + "; a new temp name (x mode)",
     (_LOOKSTORE, "tmp.replace(final)"): _LOOKS_DIR + "; the temp file onto <name>.json",
     (_LOOKSTORE, "tmp.unlink(missing_ok=True)"): _LOOKS_DIR + "; its own temp file",
