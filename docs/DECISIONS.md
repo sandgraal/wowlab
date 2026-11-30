@@ -387,6 +387,8 @@ The decision itself is unchanged. This amendment only stages it, so that the fir
 
 **Amended by (2026-11-12; Accepted with ADR-0038 the same day):** ADR-0038 admits PyInstaller as a build-time toolchain only, in the release workflow and under `packaging/`, for the macOS app and the Windows binary that ADR-0031's amendment of 2026-11-12 allows. It is never a runtime dependency.
 
+**Amended by (2026-11-30; Accepted with ADR-0042 the same day):** ADR-0042 admits Node's Playwright and a Chromium headless shell as a CI-only test tool for the browser UI tests, pinned under `.github/playwright`. It is never shipped, never a runtime dependency, and not needed for `make test`.
+
 ---
 
 ## ADR-0031 — wowlab may be installed by other players; the trust model is the product
@@ -825,5 +827,5 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 **Consequences:**
 - About a minute is added to the test job. The UI's browser behaviour is graded in CI.
 - One more supply-chain input. The npm packages are pinned with sha512. The browser archive is pinned by revision but not hash-checked by us. `security-reviewer` reviews every change to it.
-- AGENTS.md's list of admitted languages and toolchains gains this entry. Any other use of Node or npm still needs its own ADR.
+- ADR-0030 gains an "Amended by" line, and AGENTS.md's list of admitted languages and toolchains gains this entry. Any other use of Node or npm still needs its own ADR.
 - Ticket: M23-14.
