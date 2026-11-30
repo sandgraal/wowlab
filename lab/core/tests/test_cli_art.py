@@ -15,6 +15,7 @@ what `fill` asks.
 from __future__ import annotations
 
 import json
+import shlex
 import socket
 from collections.abc import Sequence
 from pathlib import Path
@@ -176,6 +177,25 @@ def test_show_chooses_a_faction_pin_from_the_store(tables: str) -> None:
     assert hero["chosen"]["source"] == "pin"
     assert hero["chosen"]["url"] == f"/api/art/{_sha(data)}.png"
     assert hero["chosen"]["author"] == "maker"
+
+
+def test_show_and_fill_text_describe_the_picture_not_its_address(tables: str) -> None:
+    # Owner, 2026-11-30: the address only `wowlab ui` answers means nothing
+    # to a player; the text gives the picture's size, the JSON keeps both.
+    data = _png(b"horde-hero")
+    sniff = Sniff(width=2992, height=1152)
+    _store().put(data, sniff, source="steamgriddb", author="maker", now=NOW)
+    _json("pin", _sha(data), "--slot", "hero", "--faction", "horde")
+    size = "2992x1152 picture"
+    for args in (["show", *_char_args()], ["fill", *_char_args()]):
+        out = _run(*args).stdout
+        assert f"  hero: your pin for faction:horde ({size}), by maker" in out, out
+        assert "/api/art/" not in out
+    hero = next(
+        s for s in _json("show", *_char_args())["characters"][0]["slots"] if s["slot"] == "hero"
+    )
+    assert hero["chosen"]["url"] == f"/api/art/{_sha(data)}.png"
+    assert hero["chosen"]["sha256"] == _sha(data)
 
 
 # ─── pin, unpin, level ───────────────────────────────────────────────────────
@@ -477,14 +497,18 @@ def test_a_character_pin_names_the_folder_show_resolves(macos_install: Path) -> 
 
 # ─── show --all text (owner, 2026-11-30: one line per character) ─────────────
 
+# The --account and --flavor `show --all` was given, carried into each hint.
+GIVEN = f" --account {shlex.quote(ACCOUNT)} --flavor {shlex.quote(FLAVOR)}"
+NO_HINT = _cmd_art._FillHint({}, account=False, flavor=None)
+
 
 def test_show_all_text_is_one_line_per_character(tables: str) -> None:
     out = _run("show", "--all", "--account", ACCOUNT, "--flavor", FLAVOR).stdout
     assert out.splitlines() == [
         f"{MAGE} (Horde): 0 of 7 pictures; 7 on the gradient "
-        "(`wowlab art fill --character Dangling-Participle` tries to fill them)",
+        f"(`wowlab art fill --character Dangling-Participle{GIVEN}` tries to fill them)",
         f"{WARLOCK} (Horde): 0 of 7 pictures; 7 on the gradient "
-        "(`wowlab art fill --character Sangraal-Sett` tries to fill them)",
+        f"(`wowlab art fill --character Sangraal-Sett{GIVEN}` tries to fill them)",
     ]
     # The per-slot detail stays with one character.
     assert "passed over:" not in out
@@ -503,7 +527,7 @@ def test_show_all_says_plainly_when_every_slot_shows_a_picture_constructed(
     full = one.model_copy(
         update={"slots": [s.model_copy(update={"chosen": picture}) for s in one.slots]}
     )
-    _cmd_art._say_art_line(full, [full])
+    _cmd_art._say_art_line(full, NO_HINT)
     assert capsys.readouterr().out == f"{MAGE} (Horde): every slot shows a picture (7 of 7).\n"
     # Six pinned: the race icon is on its gradient, which the fill may get.
     data = _png(b"horde-everything")
@@ -514,7 +538,7 @@ def test_show_all_says_plainly_when_every_slot_shows_a_picture_constructed(
     out = _run("show", "--all", "--account", ACCOUNT, "--flavor", FLAVOR).stdout
     assert out.splitlines()[0] == (
         f"{MAGE} (Horde): 6 of 7 pictures; 1 on the gradient "
-        "(`wowlab art fill --character Dangling-Participle` tries to fill them)"
+        f"(`wowlab art fill --character Dangling-Participle{GIVEN}` tries to fill them)"
     )
 
 
@@ -527,19 +551,22 @@ def test_show_all_without_the_race_table_says_why_once(install70450: Path, data_
     assert flat.count("Side unknown") == 1
 
 
-def test_show_all_names_the_realm_and_account_only_when_needed_constructed(tables: str) -> None:
+def test_show_all_names_the_realm_account_and_flavor_only_when_needed_constructed(
+    tables: str,
+) -> None:
     (row,) = _json("show", *_char_args())["characters"]
     one = cli.ArtCharacter.model_validate(row)
-    same_name = one.model_copy(update={"character": "2/Dangling-Participle"})
-    other_account = one.model_copy(update={"account": "90000002#1", "character": "1/Else"})
-    assert (
-        _cmd_art._art_fill_command(one, [one]) == "wowlab art fill --character Dangling-Participle"
+    alone = _cmd_art._FillHint({ACCOUNT: ["Dangling-Participle", "Else"]}, False, None)
+    assert _cmd_art._art_fill_command(one, alone) == (
+        "wowlab art fill --character Dangling-Participle"
     )
-    assert _cmd_art._art_fill_command(one, [one, same_name]) == (
-        f"wowlab art fill --character {MAGE}"
-    )
-    assert _cmd_art._art_fill_command(one, [one, other_account]) == (
-        f"wowlab art fill --character Dangling-Participle --account {ACCOUNT}"
+    # A folder of the same name on another realm, with or without a record.
+    shared = alone._replace(folders={ACCOUNT: ["Dangling-Participle", "Dangling-Participle"]})
+    assert _cmd_art._art_fill_command(one, shared) == f"wowlab art fill --character {MAGE}"
+    both = alone._replace(account=True, flavor="_some flavor_")
+    assert _cmd_art._art_fill_command(one, both) == (
+        "wowlab art fill --character Dangling-Participle "
+        f"--account {shlex.quote(ACCOUNT)} --flavor '_some flavor_'"
     )
 
 
@@ -548,5 +575,5 @@ def test_show_all_says_a_record_it_could_not_read_constructed(
 ) -> None:
     (row,) = _json("show", *_char_args())["characters"]
     broken = cli.ArtCharacter.model_validate(row).model_copy(update={"error": "bad record"})
-    _cmd_art._say_art_line(broken, [broken])
+    _cmd_art._say_art_line(broken, NO_HINT)
     assert capsys.readouterr().out == f"{MAGE} (Horde): not read: bad record\n"

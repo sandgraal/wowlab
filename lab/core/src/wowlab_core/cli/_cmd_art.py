@@ -19,7 +19,8 @@ only. Every change is to wowlab's own folders; nothing in the install is
 written (L1).
 """
 
-from collections.abc import Iterator, Sequence
+import shlex
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, NamedTuple, get_args
 
@@ -49,6 +50,7 @@ from wowlab_core.cli._common import (
     RootOpt,
     _discover,
     _emit,
+    _given_flavor,
     _handled,
     _is_lab_file,
     _lab_char_file,
@@ -480,15 +482,27 @@ _ART_SOURCE_WORDS = {
 }
 
 
-def _chosen_words(c: art.Candidate) -> str:
+def _picture_words(c: art.Candidate, entries: Mapping[str, artstore.ImageEntry]) -> str:
+    """The picture a candidate shows, as a player sees it: its size from the
+    art folder's index, else its kind; never the address only `wowlab ui`
+    serves (`--json` keeps that)."""
+    entry = entries.get(c.sha256) if c.sha256 is not None else None
+    if entry is not None:
+        return f"{entry.width}x{entry.height} picture"
+    return f"{c.kind.upper()} picture" if c.kind is not None else "picture"
+
+
+def _chosen_words(c: art.Candidate, entries: Mapping[str, artstore.ImageEntry]) -> str:
     if c.source == "gradient":
         return f"the {c.gradient} gradient"
     words = _ART_SOURCE_WORDS[c.source]
     if c.source == "pin" and c.key:
-        words += f" ({c.key})"
+        words += f" for {c.key}"
+    if c.sha256 is not None or c.url is not None:
+        words += f" ({_picture_words(c, entries)})"
     if c.author:
         words += f", by {c.author}"
-    return f"{words}: {c.url}" if c.url else words
+    return words
 
 
 _STATE_WORDS = {
@@ -502,7 +516,7 @@ def _tried_words(c: art.Candidate) -> str:
     """One passed-over candidate, with why it was passed over."""
     what = _ART_SOURCE_WORDS[c.source]
     if c.source in ("pin", "pick") and c.key:
-        what += f" ({c.key})"
+        what += f" for {c.key}" if c.source == "pin" else f" ({c.key})"
     if c.asset_id is not None:
         what += f", SteamGridDB {c.asset_type} {c.asset_id}"
     return f"{what}: {_STATE_WORDS.get(c.state, c.state)}"
@@ -512,7 +526,12 @@ def _side_words(facts: art.CharacterFacts) -> str:
     return facts.faction.capitalize() if facts.faction is not None else "side unknown"
 
 
-def _say_character(c: ArtCharacter, *, passed_over: bool = True) -> None:
+def _say_character(
+    c: ArtCharacter,
+    entries: Mapping[str, artstore.ImageEntry],
+    *,
+    passed_over: bool = True,
+) -> None:
     """One character's slots; with ``passed_over``, each candidate a slot
     passed over first, with why (`art fill` says why once, in its own
     block, and leaves them out here)."""
@@ -522,26 +541,55 @@ def _say_character(c: ArtCharacter, *, passed_over: bool = True) -> None:
     elif c.faction_absent:
         _say_prose(f"Side unknown, so the art is neutral: {c.faction_absent}", indent="  ")
     for s in c.slots:
-        _say(f"  {s.slot}: {_chosen_words(s.chosen)}")
+        _say(f"  {s.slot}: {_chosen_words(s.chosen, entries)}")
         for tried in s.candidates if passed_over else ():
             if tried == s.chosen:
                 break
             _say_prose(f"passed over: {_tried_words(tried)}", indent="    ")
 
 
-def _art_fill_command(c: ArtCharacter, rows: Sequence[ArtCharacter]) -> str:
-    """The `art fill` command for one of ``rows``: the character folder
-    alone unless another row shares it, and the account when the rows span
-    more than one."""
+class _FillHint(NamedTuple):
+    """What `art show --all` knows to make each `art fill` hint run as
+    printed: every character folder of each account (``folders``, with or
+    without a lab-addon record, since `--character` is looked up among them
+    all), whether `--account` is needed (given, or more than one account),
+    and the flavor folder when `--flavor` is (given, or more than one)."""
+
+    folders: dict[str, list[str]]
+    account: bool
+    flavor: str | None
+
+
+def _fill_hint(
+    inst: install.Install,
+    chosen: install.Flavor,
+    lay: layout.Layout,
+    account: str | None,
+    flavor: str | None,
+) -> _FillHint:
+    accounts = lay.wtf_walk().accounts
+    folders = {a.folder: [c.folder for r in a.realms for c in r.characters] for a in accounts}
+    named = _given_flavor(flavor) is not None or len(inst.flavors) > 1
+    return _FillHint(
+        folders, account is not None or len(accounts) > 1, chosen.folder if named else None
+    )
+
+
+def _art_fill_command(c: ArtCharacter, hint: _FillHint) -> str:
+    """The `art fill` command for ``c`` that runs as printed: the character
+    folder alone unless another folder of the account has its name, then
+    the account and the flavor when ``hint`` says they are needed."""
     folder = c.character.rsplit("/", 1)[-1]
-    same = [r for r in rows if r.account == c.account and r.character.rsplit("/", 1)[-1] == folder]
-    command = f"wowlab art fill --character {folder if len(same) == 1 else c.character}"
-    if len({r.account for r in rows}) > 1:
-        command += f" --account {c.account}"
-    return command
+    alone = hint.folders.get(c.account, []).count(folder) == 1
+    words = ["wowlab art fill --character", shlex.quote(folder if alone else c.character)]
+    if hint.account:
+        words += ["--account", shlex.quote(c.account)]
+    if hint.flavor is not None:
+        words += ["--flavor", shlex.quote(hint.flavor)]
+    return " ".join(words)
 
 
-def _say_art_line(c: ArtCharacter, rows: Sequence[ArtCharacter]) -> None:
+def _say_art_line(c: ArtCharacter, hint: _FillHint) -> None:
     """One line, never wrapped, for one character of `art show --all`: how
     many slots show a picture, how many their gradient, and the fill that
     may help."""
@@ -556,9 +604,8 @@ def _say_art_line(c: ArtCharacter, rows: Sequence[ArtCharacter]) -> None:
         _say(f"{head}: every slot shows a picture ({shown} of {total}).")
         return
     line = f"{head}: {shown} of {total} pictures; {len(plain)} on the gradient"
-    command = _art_fill_command(c, rows)
     if any(art.needs_fill(s) for s in plain):
-        line += f" (`{command}` tries to fill them)"
+        line += f" (`{_art_fill_command(c, hint)}` tries to fill them)"
     _say(line)
 
 
@@ -614,6 +661,7 @@ def art_show(
             for acc, name, record, error in _every_character(lay, account)
         ]
         version, folder = chosen.version, chosen.folder
+        hint = _fill_hint(inst, chosen, lay, account, flavor)
     else:
         one = _one_character(root, flavor, account, character)
         version, folder = one.version, one.folder
@@ -638,15 +686,16 @@ def art_show(
         # One line each: the detail, with what each slot passed over, is
         # `art show --character`'s.
         for row in rows:
-            _say_art_line(row, rows)
+            _say_art_line(row, hint)
         absent = list(dict.fromkeys(r.faction_absent for r in rows if r.faction_absent))
         if absent:
             _say_prose(f"Side unknown, so that art is neutral: {absent[0]}")
         return
+    entries = {e.sha256: e for e in store.index().images}
     for i, row in enumerate(rows):
         if i:
             _say()
-        _say_character(row)
+        _say_character(row, entries)
 
 
 _FILL_SOURCE = {"install": "from your game folder", "steamgriddb": "from SteamGridDB"}
@@ -755,7 +804,8 @@ def art_fill(
         for line in left:
             _say_prose(line, indent="  ")
     _say()
-    _say_character(report.character, passed_over=False)
+    entries = {e.sha256: e for e in store.index().images}
+    _say_character(report.character, entries, passed_over=False)
 
 
 def _game_label(root: Path | None, flavor: str | None) -> str | None:
