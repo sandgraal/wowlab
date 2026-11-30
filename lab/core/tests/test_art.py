@@ -85,9 +85,46 @@ def test_faction_of_a_looks_race_built_from_the_table() -> None:
 
 def test_a_race_not_in_the_table_or_unreadable_has_no_facts_constructed() -> None:
     assert art.race_facts(_rows(), 9999) is None
-    assert art.race_facts([{"ID": "7", "Alliance": "x"}], 7) is None
     assert art.faction_for_alliance(None) == "neutral"
     assert art.faction_for_alliance(3) == "neutral"
+
+
+def test_a_side_cell_that_is_not_a_number_says_so_constructed() -> None:
+    """Not the same as a race the table lacks: the row is there, its
+    `Alliance` cell cannot be read."""
+    with pytest.raises(art.ArtError, match=r"race 7's side .* 'x', not a whole number"):
+        art.race_facts([{"ID": "7", "Alliance": "x"}], 7)
+
+
+def test_unit_sex_maps_to_the_race_icons_sex() -> None:
+    assert [art.sex_for_unit_sex(v) for v in (2, 3, 1, 0, None)] == [
+        "male",
+        "female",
+        None,
+        None,
+        None,
+    ]
+
+
+def test_an_unknown_side_skips_faction_pins_and_picks_constructed() -> None:
+    """A side that is not known is not neutral: no `faction:` pin or pick
+    applies (not even the neutral ones), and the gradient is the neutral
+    one."""
+    unknown = FACTS.model_copy(update={"faction": None})
+    assert art.pin_scopes(unknown) == [f"character:{CHARACTER}"]
+    assert not any(k.startswith("faction:") for k in art.pick_keys(unknown))
+    neutral_pin = Pin(scope="faction:neutral", slot="background", sha256=_sha("pin-faction"))
+    neutral_pick = _pick("faction:neutral", 40)
+    got = art.resolve(
+        "background",
+        unknown.model_copy(update={"character": None}),
+        art=ArtFile(pins=[neutral_pin]),
+        index=FULL_INDEX,
+        picks=Picks(pick=[neutral_pick]),
+    )
+    assert [c.source for c in got.candidates] == ["install", "game", "gradient"]
+    assert got.chosen.gradient == "neutral"
+    assert CharacterFacts().faction is None
 
 
 # ─── the picks file ──────────────────────────────────────────────────────────
@@ -473,7 +510,10 @@ def test_pick_keys_and_pin_scopes_most_specific_first() -> None:
         "game:any",
     ]
     assert art.pin_scopes(FACTS) == [f"character:{CHARACTER}", "faction:alliance"]
-    assert art.pick_keys(CharacterFacts()) == ["faction:neutral", "game:any"]
+    assert art.pick_keys(CharacterFacts()) == ["game:any"]
+    neutral = CharacterFacts(faction="neutral")
+    assert art.pick_keys(neutral) == ["faction:neutral", "game:any"]
+    assert art.pin_scopes(neutral) == ["faction:neutral"]
 
 
 def test_the_stand_in_filler_fills_nothing_and_says_so() -> None:

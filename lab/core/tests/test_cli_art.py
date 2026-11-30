@@ -70,19 +70,31 @@ def _store() -> artstore.ArtStore:
 # ─── show ────────────────────────────────────────────────────────────────────
 
 
-def test_show_without_the_race_table_is_neutral_and_says_why(
+def test_show_without_the_race_table_the_side_is_unknown_and_says_why(
     install70450: Path, data_dir: Path
 ) -> None:
     report = _json("show", *_char_args())
     cli.ArtShowReport.model_validate(report)
     (row,) = report["characters"]
     assert row["character"] == MAGE
-    assert row["facts"]["faction"] == "neutral"
+    assert row["facts"]["faction"] is None  # unknown, not neutral
     assert "names fetch" in row["faction_absent"]
     assert [s["slot"] for s in row["slots"]] == list(art.ART_SLOTS)
     assert all(s["chosen"]["source"] == "gradient" for s in row["slots"])
+    assert {s["chosen"]["gradient"] for s in row["slots"]} == {"neutral"}
+    # No faction pin or pick is a candidate while the side is unknown.
+    assert not any(
+        (c["key"] or "").startswith("faction:") for s in row["slots"] for c in s["candidates"]
+    )
+    out = _run("show", *_char_args()).stdout
+    assert f"{MAGE} (side unknown)" in out
     # Read only: no art folder was made.
     assert not (data_dir / "art").exists()
+
+
+def test_the_race_table_message_names_where_to_look() -> None:
+    _, why = _cmd_art._race_rows(None, 2)
+    assert why is not None and "wowlab install show" in why
 
 
 def test_show_reads_the_side_from_the_cached_race_table(tables: str, data_dir: Path) -> None:
@@ -91,6 +103,7 @@ def test_show_reads_the_side_from_the_cached_race_table(tables: str, data_dir: P
     assert row["facts"] == {
         "character": MAGE,
         "faction": "horde",
+        "sex": "male",  # the record's sex_raw 2
         "race": "Orc",
         "race_id": 2,
         "class_file": "MAGE",
@@ -119,6 +132,9 @@ def test_show_text_names_each_slot(tables: str) -> None:
     assert f"{MAGE} (Horde)" in out
     for slot in art.ART_SLOTS:
         assert f"  {slot}: the horde gradient" in out
+    # Each candidate passed over is named with why, as the help says.
+    assert "passed over: your game folder: not in the art folder" in out
+    assert "passed over: SteamGridDB's top picture: not in the art folder" in out
 
 
 def test_show_chooses_a_faction_pin_from_the_store(tables: str) -> None:
@@ -192,23 +208,32 @@ def test_list_and_clear(data_dir: Path) -> None:
 
 
 def test_choices_lists_the_store_and_the_picks_for_a_side(
-    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+    install70450: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A side's picks, and the picks for the flavor's game (`game:forever`
+    for the capture's version) and every game, in that order (constructed
+    picks)."""
     picks = art.load_picks(
+        '[[pick]]\nfor = "game:any"\nslot = "hero"\nasset_type = "hero"\n'
+        'asset_id = 7\nreason = "any"\n'
         '[[pick]]\nfor = "faction:horde"\nslot = "hero"\nasset_type = "hero"\n'
         'asset_id = 9\nreason = "Orgrimmar"\n'
         '[[pick]]\nfor = "faction:alliance"\nslot = "hero"\nasset_type = "hero"\n'
         'asset_id = 8\nreason = "Stormwind"\n'
+        '[[pick]]\nfor = "game:forever"\nslot = "hero"\nasset_type = "hero"\n'
+        'asset_id = 6\nreason = "Forever"\n'
+        '[[pick]]\nfor = "game:other"\nslot = "hero"\nasset_type = "hero"\n'
+        'asset_id = 5\nreason = "another game"\n'
     )
     monkeypatch.setattr(art, "load_picks", lambda text=None: picks)
     data = _png(b"x")
     _store().put(data, Sniff(), source="steamgriddb", now=NOW)
     got = cli.ArtChoicesReport.model_validate(
-        _json("choices", "--faction", "horde", "--slot", "hero")
+        _json("choices", "--faction", "horde", "--slot", "hero", "--flavor", FLAVOR)
     )
     assert got.scope == "faction:horde"
     assert [i.entry.sha256 for i in got.images] == [_sha(data)]
-    assert [p.asset_id for p in got.picks] == [9]
+    assert [p.asset_id for p in got.picks] == [9, 6, 7]
     assert got.game == [] and got.game_absent
 
 
@@ -276,3 +301,133 @@ def test_fill_skips_a_slot_that_already_shows_a_picture(
     _json("fill", *_char_args())
     assert "hero" not in {slot for slot, _ in install.asked + sgdb.asked}
     assert [s for s, _ in sgdb.asked] == [s for s in art.SLOTS if s != "hero"]
+
+
+class Storing:
+    """An install filler that decodes (constructed) art for some slots into
+    the store, and an install source that finds what it stored."""
+
+    def __init__(self, slots: Sequence[str]) -> None:
+        self.slots = set(slots)
+        self.found: dict[str, str] = {}
+        self.asked: list[str] = []
+
+    @property
+    def source(self) -> Any:
+        return "install"
+
+    def find(self, slot: Any, facts: art.CharacterFacts) -> str | None:
+        return self.found.get(slot)
+
+    def fill(
+        self, slot: Any, facts: art.CharacterFacts, wanted: Sequence[art.Candidate]
+    ) -> art.FillOutcome:
+        self.asked.append(slot)
+        if slot not in self.slots:
+            return art.FillOutcome(source="install", slot=slot, state="nothing")
+        data = _png(f"install-{slot}".encode())
+        key = artstore.InstallKey(product="p", version="1.2.3.4", file_id=len(self.found) + 1)
+        stored = _store().put_install(key, data, Sniff(), now=NOW)
+        self.found[slot] = stored.entry.sha256
+        return art.FillOutcome(
+            source="install", slot=slot, state="filled", added=[stored.entry.sha256]
+        )
+
+
+def test_fill_asks_steamgriddb_only_for_slots_the_install_could_not_fill(
+    tables: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Code review: the install is asked first, and SteamGridDB only for the
+    slots it did not fill, so the request budget is not spent on them."""
+    install = Storing(["background", "crest", "class_icon"])
+    sgdb = Recording("steamgriddb")
+    monkeypatch.setattr(_cmd_art, "_art_fillers", lambda: [install, sgdb])
+    monkeypatch.setattr(_cmd_art, "_art_install_source", lambda: install)
+    report = cli.ArtFillReport.model_validate(_json("fill", *_char_args()))
+    assert install.asked == [s for s in art.ART_SLOTS if s in art.INSTALL_SLOTS]
+    assert [s for s, _ in sgdb.asked] == ["hero", "logo", "spec_icon"]
+    chosen = {s.slot: s.chosen.source for s in report.character.slots}
+    assert chosen["crest"] == "install" and chosen["hero"] == "gradient"
+
+
+def test_fill_asks_for_a_better_candidate_than_a_shared_picture(
+    tables: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Code review: a stored picture shared by every character (the game's
+    top asset) does not stop a fill from asking for the character's own,
+    better-ranked install art."""
+
+    class TopCrest:
+        def top(self, slot: Any, facts: art.CharacterFacts) -> art.GameAsset | None:
+            return art.GameAsset(asset_type="icon", asset_id=70) if slot == "crest" else None
+
+        def gone(self) -> frozenset[str]:
+            return frozenset()
+
+        def choices(self, slot: Any) -> list[art.GameAsset]:
+            return []
+
+    _store().put(_png(b"top"), Sniff(), source="steamgriddb", asset_id="icon-70", now=NOW)
+    install = Storing(["crest"])
+    sgdb = Recording("steamgriddb")
+    monkeypatch.setattr(_cmd_art, "_art_fillers", lambda: [install, sgdb])
+    monkeypatch.setattr(_cmd_art, "_art_install_source", lambda: install)
+    monkeypatch.setattr(_cmd_art, "_art_game_source", lambda: TopCrest())
+    before = _json("show", *_char_args())
+    crest = next(s for s in before["characters"][0]["slots"] if s["slot"] == "crest")
+    assert crest["chosen"]["source"] == "game"
+    report = cli.ArtFillReport.model_validate(_json("fill", *_char_args(), "--slot", "crest"))
+    assert install.asked == ["crest"] and sgdb.asked == []
+    by_slot = {s.slot: s.chosen.source for s in report.character.slots}
+    assert by_slot["crest"] == "install"
+
+
+def test_fill_text_names_the_slots_left_on_the_gradient_and_why(tables: str) -> None:
+    out = _run("fill", *_char_args(), "--slot", "race_icon").stdout
+    assert "Every slot already" not in out
+    assert "Still on the gradient, and why:" in out
+    assert "race_icon: your game folder: not in the art folder" in out
+
+
+# ─── the macos capture's twin folder (domain review) ─────────────────────────
+
+TWIN_ACCOUNT = "90000001#6"
+
+
+@pytest.fixture
+def macos_install(home: Path, monkeypatch: pytest.MonkeyPatch, data_dir: Path) -> Path:
+    """The `macos/` capture: `1/Labchard-Labrealmg` holds a WowLab.lua, and
+    its retail-style twin `Labrealmb Partb Partc Partd/Labchard` none."""
+    import shutil
+
+    from wowlab_core import install
+
+    root = home / "Games" / "World of Warcraft"
+    root.mkdir(parents=True)
+    shutil.copy2(FIXTURES / "macos" / ".build.info", root / ".build.info")
+    shutil.copytree(FIXTURES / "macos" / "forever", root / FLAVOR)
+    monkeypatch.setenv(install.ENV_ROOT, str(root))
+    return root
+
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+def test_a_character_pin_names_the_folder_show_resolves(macos_install: Path) -> None:
+    data = _png(b"twin")
+    _store().put(data, Sniff(), source="steamgriddb", now=NOW)
+    base = ["--account", TWIN_ACCOUNT, "--flavor", FLAVOR]
+    # The name alone matches the retail-style twin, which has no record:
+    # refused with the folders that have one, as `show` refuses it.
+    pinned = _run("pin", _sha(data), "--slot", "crest", "--character", "Labchard", *base, code=1)
+    shown = _run("show", "--character", "Labchard", *base, code=1)
+    assert "1/Labchard-Labrealmg" in pinned.output
+    assert pinned.output.split("wowlab: ", 1)[-1] == shown.output.split("wowlab: ", 1)[-1]
+    assert _store().art().pins == []
+    # The record's folder: the pin is the one `show` applies.
+    got = _json("pin", _sha(data), "--slot", "crest", "--character", "Labchard-Labrealmg", *base)
+    assert got["scope"] == "character:1/Labchard-Labrealmg"
+    report = _json("show", "--character", "Labchard-Labrealmg", *base)
+    crest = next(s for s in report["characters"][0]["slots"] if s["slot"] == "crest")
+    assert crest["chosen"]["source"] == "pin"
+    assert crest["chosen"]["key"] == got["scope"]

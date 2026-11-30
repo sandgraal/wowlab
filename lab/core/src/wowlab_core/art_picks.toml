@@ -33,7 +33,8 @@
 #
 # Order. For a character the picks are tried most specific first: spec,
 # class, race, faction, `game:<label>`, then `game:any`; within one key, in
-# the order they are listed here.
+# the order they are listed here. So a `class:` background pick beats a
+# `faction:` background pick for a character of that class.
 #
 # Example (not a pick):
 #

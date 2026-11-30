@@ -79,8 +79,10 @@ __all__ = [
     "Pick",
     "Picks",
     "RaceFacts",
+    "Sex",
     "SlotArt",
     "art_url",
+    "better_missing",
     "character_scope",
     "faction_for_alliance",
     "faction_of",
@@ -92,6 +94,7 @@ __all__ = [
     "race_facts",
     "resolve",
     "resolve_all",
+    "sex_for_unit_sex",
     "sgdb_asset_id",
     "store_slot_of",
 ]
@@ -99,6 +102,7 @@ __all__ = [
 PICKS_FILE = "art_picks.toml"
 
 Faction = Literal["alliance", "horde", "neutral"]
+Sex = Literal["male", "female"]
 AssetType = Literal["hero", "grid", "logo", "icon"]
 CandidateSource = Literal["pin", "install", "pick", "game", "gradient"]
 CandidateState = Literal["ready", "missing", "stale", "off"]
@@ -168,8 +172,8 @@ class RaceFacts(_Model):
 
 def race_facts(rows: Iterable[Mapping[str, str]], race_id: int) -> RaceFacts | None:
     """Row ``race_id`` of a `ChrRaces` table (rows as `gamedata.rows` yields
-    them), or None when the table has no such row or its `Alliance` cell is
-    not a whole number."""
+    them), or None when the table has no such row. A row whose `Alliance`
+    cell is not a whole number raises `ArtError`, which says so."""
     wanted = str(race_id)
     for row in rows:
         if (row.get("ID") or "").strip() != wanted:
@@ -178,7 +182,9 @@ def race_facts(rows: Iterable[Mapping[str, str]], race_id: int) -> RaceFacts | N
         try:
             alliance = int(cell)
         except ValueError:
-            return None
+            raise ArtError(
+                f"race {race_id}'s side in the race table is {cell[:20]!r}, not a whole number"
+            ) from None
         return RaceFacts(
             race_id=race_id,
             client_file_string=(row.get("ClientFileString") or "").strip(),
@@ -196,10 +202,15 @@ class CharacterFacts(_Model):
     character as wowlab names it (``<Realm folder>/<Character folder>``),
     None for no particular character. ``race`` is `ChrRaces.ClientFileString`,
     ``class_file`` `ChrClasses.Filename` (as the record has it), ``game`` the
-    game's label (`bnet_games.toml`) for the client's version."""
+    game's label (`bnet_games.toml`) for the client's version. ``faction``
+    is None while it is not known (no race recorded, no race table cached):
+    then no faction pin or pick applies, and the gradient is the neutral
+    one. ``sex`` is the record's (`UnitSex` 2 male, 3 female), None when it
+    is not known; the install's race icons are kept per sex."""
 
     character: str | None = Field(default=None, min_length=1, max_length=100)
-    faction: Faction = "neutral"
+    faction: Faction | None = None
+    sex: Sex | None = None
     race: str | None = None
     race_id: int | None = None
     class_file: str | None = None
@@ -221,7 +232,18 @@ def faction_scope(faction: Faction) -> str:
 def pin_scopes(facts: CharacterFacts) -> list[str]:
     """The pin scopes that apply to a character, the first winning."""
     scopes = [character_scope(facts.character)] if facts.character else []
-    return [*scopes, faction_scope(facts.faction)]
+    if facts.faction is not None:
+        scopes.append(faction_scope(facts.faction))
+    return scopes
+
+
+def sex_for_unit_sex(value: int | None) -> Sex | None:
+    """The sex `UnitSex` reports (2 male, 3 female); None for anything else."""
+    if value == 2:
+        return "male"
+    if value == 3:
+        return "female"
+    return None
 
 
 def pick_keys(facts: CharacterFacts) -> list[str]:
@@ -233,7 +255,8 @@ def pick_keys(facts: CharacterFacts) -> list[str]:
         keys.append(f"class:{facts.class_file.upper()}")
     if facts.race:
         keys.append(f"race:{facts.race}")
-    keys.append(f"faction:{facts.faction}")
+    if facts.faction is not None:
+        keys.append(f"faction:{facts.faction}")
     if facts.game:
         keys.append(f"game:{facts.game}")
     keys.append("game:any")
@@ -532,7 +555,7 @@ def _resolve(
         out.append(Candidate(source="game", state=state))
 
     # 5. The gradient, always there.
-    out.append(Candidate(source="gradient", state="ready", gradient=facts.faction))
+    out.append(Candidate(source="gradient", state="ready", gradient=facts.faction or "neutral"))
 
     chosen = next(c for c in out if c.state == "ready")
     return SlotArt(slot=slot, chosen=chosen, candidates=out)
@@ -556,12 +579,24 @@ def resolve_all(
     return [_resolve(s, facts, art, found, picks, install, game, gone) for s in slots]
 
 
+def better_missing(resolved: SlotArt) -> list[Candidate]:
+    """The ``missing`` candidates ranked above the one the slot shows, that
+    a fill could get (a pin whose image is gone cannot be fetched): the
+    slot's own install art or pick, say, while a picture shared with other
+    characters (the game's top asset) is shown in their place."""
+    out: list[Candidate] = []
+    for c in resolved.candidates:
+        if c is resolved.chosen or c == resolved.chosen:
+            break
+        if c.state == "missing" and c.source != "pin":
+            out.append(c)
+    return out
+
+
 def needs_fill(resolved: SlotArt) -> bool:
-    """Whether a fill may help the slot: it shows its gradient and some
-    candidate before it is ``missing``."""
-    return resolved.chosen.source == "gradient" and any(
-        c.state == "missing" and c.source != "pin" for c in resolved.candidates
-    )
+    """Whether a fill may help the slot: some candidate ranked above the
+    one it shows is ``missing``."""
+    return bool(better_missing(resolved))
 
 
 # ─── filling ─────────────────────────────────────────────────────────────────

@@ -130,6 +130,8 @@ REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, str]] = {
     ("share", "show"): {"file": "from the UI a share string is pasted, not read from a file"},
     ("share", "diff"): {"file": "from the UI a share string is pasted, not read from a file"},
     ("share", "save"): {"file": "from the UI a share string is pasted, not read from a file"},
+    # M23-08 (security review): dropping every pin has no confirm step.
+    ("art", "clear"): {"pins": "dropping every pin is offered on the command line only"},
 }
 """Parameters the UI refuses on a leaf that otherwise runs."""
 
@@ -907,15 +909,17 @@ ART_LEAVES = {
     ("art", "unpin"): {"faction": "horde"},
     ("art", "level"): {"level": "install"},
     ("art", "list"): {},
-    ("art", "clear"): {"pins": True},
+    ("art", "clear"): {},
 }
 
 
 def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
     """M23-08: every `art` leaf is in the UI, declares `--json`, is neither
     excluded nor in the confirm step (each changes only wowlab's art
-    folder), refuses no parameter, and runs with the parameters a form
-    sends. M23-06 adds `art key set` and `art key remove`, refused."""
+    folder), refuses no parameter but `art clear --pins` (security review:
+    dropping every pin is the command line's), and runs with the
+    parameters a form sends. M23-06 adds `art key set` and `art key
+    remove`, refused."""
     leaves = {path: cmd for path, cmd in _leaves(_real_tree()) if path[0] == "art"}
     assert set(leaves) == set(ART_LEAVES)
     listed = real.commands()
@@ -924,11 +928,19 @@ def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
         assert not _declares_yes(leaves[path]), path
         item = listed[path]
         assert item["excluded"] is None and item["confirm"] is None, path
-        assert all(p["refused"] is None for p in item["params"]), path
+        refused = {p["name"]: p["refused"] for p in item["params"] if p["refused"] is not None}
+        assert refused == dict(REFUSED_PARAMS.get(path, {})), path
         status, payload = real.run(path, params)
         assert status == 200, (path, payload)
         argv = json.loads(payload["stdout"])
         assert argv[: len(path)] == list(path) and _JSON_OPT in argv, argv
+    assert REFUSED_PARAMS[("art", "clear")] == {
+        "pins": "dropping every pin is offered on the command line only"
+    }
+    assert real.run(("art", "clear"), {"pins": True}) == (403, {"error": "excluded"})
+    # A form may send the flag off: only a true value is refused.
+    status, payload = real.run(("art", "clear"), {"pins": False})
+    assert status == 200 and "--pins" not in json.loads(payload["stdout"])
 
 
 def test_log_tail_without_follow_still_runs(real: _Served) -> None:

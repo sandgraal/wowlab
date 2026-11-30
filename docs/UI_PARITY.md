@@ -109,7 +109,7 @@ it), *refused* (with the reason), or *not offered*.
 | `art unpin` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
 | `art level` | `LEVEL`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
 | `art list` | `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
-| `art clear` | `--pins`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
+| `art clear` | `--pins` (refused: dropping every pin is offered on the command line only), `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
 | `share show` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--rows`, `--json` (always given), `--notes` | Addons > Share strings: What is this? |
 | `share diff` | `STRINGS`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--config`, `--rows`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Share strings: Compare with another string; Addons > Share strings: Compare with my game settings |
 | `share save` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--json` (always given), `--notes` | Addons > Share strings: Keep a copy |

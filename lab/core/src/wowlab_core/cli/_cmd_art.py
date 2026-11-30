@@ -31,6 +31,7 @@ from wowlab_core.cli._common import (
     FlavorOpt,
     JsonOpt,
     RootOpt,
+    _discover,
     _emit,
     _handled,
     _is_lab_file,
@@ -41,9 +42,10 @@ from wowlab_core.cli._common import (
     _say,
     _say_prose,
     _select_account,
-    _select_character,
+    _select_flavor,
     art_app,
 )
+from wowlab_core.errors import WowlabError
 
 # ─── where the art sources plug in ───────────────────────────────────────────
 
@@ -253,10 +255,15 @@ class ArtClearReport(_Out):
 def _race_rows(version: str | None, race_id: int) -> tuple[art.RaceFacts | None, str | None]:
     """The race's facts from the race table cached for ``version``, or why not."""
     if version is None:
-        return None, "the game version is not known, so the race table cannot be read"
+        return None, (
+            "the game version is not known, so the race table cannot be read "
+            "(wowlab install show says what wowlab found)"
+        )
     try:
         rows = gamedata.cached_rows("ChrRaces", version)
         found = art.race_facts(rows, race_id) if rows is not None else None
+    except art.ArtError as exc:
+        return None, str(exc)
     except (ValueError, OSError, gamedata.GameDataError) as exc:
         return None, f"the race table could not be read ({exc})"
     if rows is None:
@@ -281,6 +288,7 @@ def _facts(
         "class_id": identity.class_id,
         "class_file": identity.class_file,
         "spec_id": spec.id,
+        "sex": art.sex_for_unit_sex(identity.sex_raw),
     }
     absent: str | None
     if identity.race_id is None:
@@ -403,15 +411,39 @@ def _chosen_words(c: art.Candidate) -> str:
     return f"{words}: {c.url}" if c.url else words
 
 
+_STATE_WORDS = {
+    "missing": "not in the art folder",
+    "stale": "no longer on SteamGridDB",
+    "off": "off at this art level",
+}
+
+
+def _tried_words(c: art.Candidate) -> str:
+    """One passed-over candidate, with why it was passed over."""
+    what = _ART_SOURCE_WORDS[c.source]
+    if c.source in ("pin", "pick") and c.key:
+        what += f" ({c.key})"
+    if c.asset_id is not None:
+        what += f", SteamGridDB {c.asset_type} {c.asset_id}"
+    return f"{what}: {_STATE_WORDS.get(c.state, c.state)}"
+
+
+def _side_words(facts: art.CharacterFacts) -> str:
+    return facts.faction.capitalize() if facts.faction is not None else "side unknown"
+
+
 def _say_character(c: ArtCharacter) -> None:
-    side = c.facts.faction.capitalize()
-    _say(f"{c.character} ({side}), account {c.account}")
+    _say(f"{c.character} ({_side_words(c.facts)}), account {c.account}")
     if c.error:
         _say_prose(f"Not read: {c.error}", indent="  ")
     elif c.faction_absent:
-        _say_prose(f"Neutral art: {c.faction_absent}", indent="  ")
+        _say_prose(f"Side unknown, so the art is neutral: {c.faction_absent}", indent="  ")
     for s in c.slots:
         _say(f"  {s.slot}: {_chosen_words(s.chosen)}")
+        for tried in s.candidates:
+            if tried == s.chosen:
+                break
+            _say_prose(f"passed over: {_tried_words(tried)}", indent="    ")
 
 
 def _image(entry: artstore.ImageEntry, pins: Sequence[artstore.Pin]) -> ArtImage:
@@ -443,14 +475,16 @@ def art_show(
     json_out: JsonOpt = False,
 ) -> None:
     """The picture each slot (background, hero banner, logo, crest, class,
-    spec and race icon) of a character shows in wowlab ui, and what it
-    would try before it: your pins, art from your game folder, wowlab's
-    picks from SteamGridDB, SteamGridDB's top picture, then a gradient in
-    the colours of the character's side. The race icon comes only from
-    your game folder, and the hero banner never does. Reads wowlab's art folder only:
-    nothing is downloaded and nothing changes. Without --character, the
-    character whose lab-addon record was written last; --all shows every
-    one.
+    spec and race icon) of a character shows in wowlab ui, and each one it
+    passed over first, with why: your pins, art from your game folder,
+    wowlab's picks from SteamGridDB, SteamGridDB's top picture, then a
+    gradient in the colours of the character's side. The race icon comes
+    only from your game folder, and the hero banner never does. Reads
+    wowlab's art folder, the character's WowLab.lua (as of your last
+    logout or /reload) and the race table wowlab has downloaded for your
+    game version; nothing is downloaded and nothing changes. Without
+    --character, the character whose lab-addon record was written last;
+    --all shows every one.
 
     \f
     JSON: ArtShowReport."""
@@ -491,11 +525,41 @@ _FILL_SOURCE = {"install": "from your game folder", "steamgriddb": "from SteamGr
 
 
 def _fill_wanted(resolved: art.SlotArt, filler: art.Filler) -> list[art.Candidate]:
-    """The slot's ``missing`` candidates the filler serves: the install
-    candidate for the install, picks and the game's top picture for
-    SteamGridDB. A pin whose image is gone cannot be filled."""
+    """The slot's ``missing`` candidates ranked above the picture it shows
+    that the filler serves: the install candidate for the install, picks
+    and the game's top picture for SteamGridDB. A pin whose image is gone
+    cannot be filled."""
     serves = {"install"} if filler.source == "install" else {"pick", "game"}
-    return [c for c in resolved.candidates if c.state == "missing" and c.source in serves]
+    return [c for c in art.better_missing(resolved) if c.source in serves]
+
+
+def _art_ask(
+    fillers: Sequence[art.Filler],
+    facts: art.CharacterFacts,
+    store: artstore.ArtStore,
+    slots: Sequence[art.ArtSlot],
+) -> list[art.FillOutcome]:
+    """Ask each filler, in turn, for every slot where a candidate it serves
+    ranks above the picture shown, resolving again before each, so a slot
+    the install has just filled is never asked of SteamGridDB."""
+    asked: list[art.FillOutcome] = []
+    for filler in fillers:
+        for resolved in _resolved(facts, store, slots):
+            missing = _fill_wanted(resolved, filler)
+            if missing:
+                asked.append(filler.fill(resolved.slot, facts, missing))
+    return asked
+
+
+def _gradient_lines(c: ArtCharacter) -> list[str]:
+    """For each slot left on its gradient, why: each candidate before it."""
+    out = []
+    for s in c.slots:
+        if s.chosen.source != "gradient":
+            continue
+        why = [_tried_words(t) for t in s.candidates if t != s.chosen]
+        out.append(f"{s.slot}: " + ("; ".join(why) if why else "nothing but the gradient"))
+    return out
 
 
 @art_app.command("fill", short_help="Get the missing pictures for one character's slots.")
@@ -508,12 +572,13 @@ def art_fill(
     flavor: FlavorOpt = None,
     json_out: JsonOpt = False,
 ) -> None:
-    """For each slot of a character that shows only its gradient, ask for
-    the pictures it is missing: art from your game folder, then, at art
-    level full, SteamGridDB's. What is found goes into wowlab's art
-    folder; nothing in your game folder changes. At art level off nothing
-    is asked. Without --character, the character whose lab-addon record
-    was written last.
+    """For each slot of a character, ask for the pictures it is missing
+    that rank above the one it shows: art from your game folder first,
+    then, at art level full, SteamGridDB's, only for the slots your game
+    folder could not fill. What is found goes into wowlab's art folder;
+    nothing in your game folder changes. At art level off nothing is
+    asked. Without --character, the character whose lab-addon record was
+    written last.
 
     \f
     JSON: ArtFillReport."""
@@ -524,14 +589,11 @@ def art_fill(
     level = store.art().level
     asked: list[art.FillOutcome] = []
     if level != "off":
-        fillers = [f for f in _art_fillers() if level == "full" or f.source == "install"]
-        for resolved in _resolved(facts, store, wanted):
-            if not art.needs_fill(resolved):
-                continue
-            for filler in fillers:
-                missing = _fill_wanted(resolved, filler)
-                if missing:
-                    asked.append(filler.fill(resolved.slot, facts, missing))
+        every = _art_fillers()
+        fillers = [f for f in every if f.source == "install"]
+        if level == "full":
+            fillers += [f for f in every if f.source != "install"]
+        asked = _art_ask(fillers, facts, store, wanted)
     report = ArtFillReport(
         level=level,
         flavor_folder=folder,
@@ -542,10 +604,13 @@ def art_fill(
     if json_out:
         _emit(report)
         return
+    left = _gradient_lines(report.character)
     if level == "off":
         _say("Art is off (wowlab art level full turns it on): nothing was asked.")
+    elif not asked and not left:
+        _say("Every slot already shows its best picture: nothing was asked.")
     elif not asked:
-        _say("Every slot already has a picture in wowlab's art folder: nothing was asked.")
+        _say("Nothing was asked: no slot has a missing picture ranked above the one it shows.")
     for outcome in asked:
         what = {
             "filled": f"added {len(outcome.added)} picture(s)",
@@ -554,8 +619,24 @@ def art_fill(
             "failed": f"failed: {outcome.detail or 'no reason given'}",
         }[outcome.state]
         _say_prose(f"{outcome.slot}, {_FILL_SOURCE[outcome.source]}: {what}")
+    if left and level != "off":
+        _say("Still on the gradient, and why:")
+        for line in left:
+            _say_prose(line, indent="  ")
     _say()
     _say_character(report.character)
+
+
+def _game_label(root: Path | None, flavor: str | None) -> str | None:
+    """The game label of the flavor's version, for `game:` picks; None when
+    no install or no flavor is found (a side's pins and picks need none)."""
+    try:
+        inst, _ = _discover(root)
+        chosen = _select_flavor(inst, flavor)
+    except (CliError, WowlabError):
+        return None
+    game = bnet.game_for_version(chosen.version)
+    return game.label if game else None
 
 
 def _scope(
@@ -566,15 +647,16 @@ def _scope(
     flavor: str | None,
 ) -> str:
     """The pin scope `--character` or `--faction` names. A character is
-    looked up in the install, so the scope names its folders exactly."""
+    found as `art show` finds it, by the folder that holds its lab-addon
+    record, so the pin names the folders `show` resolves; a folder with no
+    record (on Forever, the retail-style twin of a character's folder) is
+    refused with the folders that have one."""
     if (character is None) == (faction is None):
         raise CliError("give --character or --faction, one of them", EXIT_USAGE)
     if faction is not None:
         return art.faction_scope(_art_faction(faction))
-    assert character is not None
-    _, _, lay = _open_char(root, flavor, account)
-    found = _select_character(_select_account(lay, account), character)
-    return art.character_scope(f"{found.realm_folder}/{found.folder}")
+    _, _, _, name, _, _ = _one_character(root, flavor, account, character)
+    return art.character_scope(name)
 
 
 @art_app.command("choices", short_help="What can be pinned to a slot: stored images and picks.")
@@ -591,7 +673,9 @@ def art_choices(
     """What can be pinned to a slot for one character (--character) or one
     side (--faction): the images in wowlab's art folder, wowlab's picks
     from SteamGridDB for them, and the game's pictures SteamGridDB lists.
-    Reads wowlab's art folder only: nothing is downloaded.
+    Reads wowlab's art folder, the character's WowLab.lua (as of your last
+    logout or /reload) and the race table wowlab has downloaded for your
+    game version; nothing is downloaded and nothing changes.
 
     \f
     JSON: ArtChoicesReport."""
@@ -604,7 +688,8 @@ def art_choices(
         keys = art.pick_keys(facts)
     else:
         scope = _scope(character, faction, account, root, flavor)
-        keys = [scope, "game:any"]
+        game = _game_label(root, flavor)
+        keys = [scope, *([f"game:{game}"] if game else []), "game:any"]
     pins = [p for p in store.art().pins if p.scope == scope]
     images = [_image(e, pins) for e in sorted(store.index().images, key=lambda e: e.order)]
     every = art.load_picks().pick
@@ -615,14 +700,14 @@ def art_choices(
         if p.for_ == key and (chosen_slot is None or p.slot == chosen_slot)
     ]
     source = _art_game_source()
-    game = [g for s in _slots(slot) for g in source.choices(s)]
+    listed = [g for s in _slots(slot) for g in source.choices(s)]
     report = ArtChoicesReport(
         scope=scope,
         slot=chosen_slot,
         images=images,
         picks=picks,
-        game=game,
-        game_absent=None if game else _SGDB_NOT_BUILT,
+        game=listed,
+        game_absent=None if listed else _SGDB_NOT_BUILT,
     )
     if json_out:
         _emit(report)
@@ -637,7 +722,7 @@ def art_choices(
     _say(f"wowlab's picks: {len(picks)}")
     for p in picks:
         _say(f"  {p.slot}: SteamGridDB {p.asset_type} {p.asset_id} ({p.for_}): {p.reason}")
-    if not game:
+    if not listed:
         _say_prose(f"SteamGridDB's pictures: none listed; {report.game_absent}.")
 
 
@@ -656,8 +741,10 @@ def art_pin(
     """Show IMAGE, an image in wowlab's art folder, in one slot of a
     character (--character) or of every character of a side (--faction),
     before anything else. It replaces that slot's pin, and a pinned image
-    stays when the art folder is trimmed or cleared. Changes only wowlab's
-    art folder.
+    stays when the art folder is trimmed or cleared. A character's pin is
+    kept by its realm and character folder names only, so it also applies
+    to a character with the same folder names in another game version,
+    game folder or account. Changes only wowlab's art folder.
 
     \f
     JSON: ArtPinReport."""
