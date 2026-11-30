@@ -395,3 +395,32 @@ def _no_real_manager_folders(
             "this test opened a file in the user's real addon manager folder: " + "; ".join(seen),
             pytrace=False,
         )
+
+
+# ─── the SteamGridDB key stays out of reach (M23-13) ─────────────────────────
+
+# `wowlab doctor` asks whether a SteamGridDB key is kept, and the key lives
+# in the user config folder, which most tests do not move. No test reads the
+# real one: `_user_dirs.keep_sgdb_key_out` answers the key folder rule with a
+# folder that does not exist wherever it would name the real folder. An
+# `@live` test, run by hand, is exempt.
+
+if _USER_DIRS is not None:
+    _USER_DIRS.note_real_sgdb_folder()  # type: ignore[attr-defined]
+
+
+@pytest.fixture(autouse=True)
+def _no_real_sgdb_key(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[None]:
+    """Keep this test out of the real SteamGridDB key folder."""
+    if _USER_DIRS is None or request.node.get_closest_marker("live") is not None:
+        yield
+        return
+    patches = pytest.MonkeyPatch()
+    blocked = tmp_path_factory.getbasetemp() / "no-sgdb-key"
+    _USER_DIRS.keep_sgdb_key_out(patches, blocked)  # type: ignore[attr-defined]
+    try:
+        yield
+    finally:
+        patches.undo()

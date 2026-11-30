@@ -20,6 +20,8 @@ from pydantic import Field
 import wowlab_core
 from wowlab_core import (
     addoninstall,
+    artsgdb,
+    artstore,
     combatlog,
     doctorredact,
     firstrun,
@@ -354,6 +356,31 @@ class RunningWowlab(_Out):
     other_checkout_version: str | None
 
 
+# Whether a SteamGridDB key is kept, as artsgdb's own reader finds it (M23-13,
+# ADR-0041): `none`, no key file; `set`, a key wowlab uses; `readable_by_others`,
+# a key file other users of this computer can read, which wowlab refuses;
+# `unusable`, a key file wowlab cannot read or use. The key is never read into
+# the report.
+ArtKeyState = Literal["none", "set", "readable_by_others", "unusable"]
+
+
+class ArtReport(_Out):
+    """The art `wowlab ui` shows (M23-13): whether a SteamGridDB key is kept,
+    never the key itself, and what wowlab's art folder holds."""
+
+    key_set: bool
+    key_state: ArtKeyState
+    # Whether the key file is readable by the player only: None with no key,
+    # and on Windows, where wowlab does not check the file's modes.
+    key_safe: bool | None
+    store_path: str
+    store_exists: bool
+    # None when the store could not be read (`store_error` says why).
+    store_images: int | None
+    store_bytes: int | None
+    store_error: str | None
+
+
 class DoctorReport(_Out):
     """`wowlab doctor --json`."""
 
@@ -367,6 +394,8 @@ class DoctorReport(_Out):
     other_dirs: list[str]
     client: ClientReport | None
     store: StoreReport
+    # The SteamGridDB key (set or not, never its value) and the art store (M23-13).
+    art: ArtReport
     problems: list[str]
     # Present on a first run only: the store held no snapshot of this install
     # (M13-04, `wowlab_core.firstrun`).
@@ -855,6 +884,87 @@ def _store_report() -> StoreReport:
     )
 
 
+# ─── doctor: art (M23-13) ────────────────────────────────────────────────────
+
+
+def _art_key_state() -> ArtKeyState:
+    """What artsgdb's own key reader says of the kept key. The key it
+    returns is dropped at once; only whether there was one is kept."""
+    try:
+        kept = artsgdb.read_key()
+    except artsgdb.SgdbKeyExposedError:
+        return "readable_by_others"
+    except (artsgdb.SgdbError, OSError):
+        return "unusable"
+    found = kept is not None
+    del kept
+    return "set" if found else "none"
+
+
+def _art_report() -> ArtReport:
+    state = _art_key_state()
+    store = artstore.ArtStore()
+    images: int | None = None
+    size: int | None = None
+    error: str | None = None
+    try:
+        index = store.index()
+    except (artstore.ArtStoreError, OSError) as exc:
+        error = str(exc)
+    else:
+        images = len(index.images)
+        size = sum(e.bytes for e in index.images)
+    return ArtReport(
+        key_set=state != "none",
+        key_state=state,
+        key_safe=(None if state == "none" or os.name != "posix" else state != "readable_by_others"),
+        store_path=str(store.root),
+        store_exists=store.root.is_dir() and not store.root.is_symlink(),
+        store_images=images,
+        store_bytes=size,
+        store_error=error,
+    )
+
+
+_ART_KEY_AGAIN = "wowlab art key set"
+
+
+def _art_problem(art: ArtReport) -> str | None:
+    """The one problem a key wowlab refuses makes, or None."""
+    if art.key_state == "readable_by_others":
+        return (
+            "other users of this computer can read the SteamGridDB key's file, so wowlab "
+            f"does not use it; run `{_ART_KEY_AGAIN}` again to keep it readable by you only"
+        )
+    if art.key_state == "unusable":
+        return f"the SteamGridDB key's file cannot be used; run `{_ART_KEY_AGAIN}` again"
+    return None
+
+
+def _art_key_line(art: ArtReport) -> str:
+    if art.key_state == "none":
+        return f"Art: no SteamGridDB key is kept (`{_ART_KEY_AGAIN}` keeps one)"
+    if art.key_state == "set":
+        mine = ", readable by you only" if art.key_safe else ""
+        return f"Art: a SteamGridDB key is kept{mine}"
+    if art.key_state == "readable_by_others":
+        return (
+            "Art: a SteamGridDB key is kept, but other users of this computer can read its "
+            "file, so wowlab does not use it"
+        )
+    return "Art: a SteamGridDB key file is kept, but wowlab cannot use it"
+
+
+def _art_store_line(art: ArtReport) -> str:
+    if art.store_error is not None:
+        return f"  Art folder: {art.store_path}: cannot be read ({art.store_error})"
+    if not art.store_exists:
+        return f"  Art folder: {art.store_path} (not created yet)"
+    images = art.store_images or 0
+    size = art.store_bytes or 0
+    return f"  Art folder: {art.store_path}: {images} image(s), {size / 1_000_000:.1f} MB"
+
+
 # ─── doctor: the wowlab that is running (M16-122) ───────────────────────────
 
 _DIST = "wowlab"
@@ -1088,6 +1198,7 @@ def _doctor(
         client = _client_report(inst)
 
     store = _read_left(_store_report(), inst)
+    art = _art_report()
     if store.damaged:
         problems.append(f"{len(store.damaged)} damaged snapshot manifest(s)")
     unsure: CannotWorkOut | None = None
@@ -1119,6 +1230,9 @@ def _doctor(
                 stopped=t.passed_over,
             )
         )
+    art_problem = _art_problem(art)
+    if art_problem is not None:
+        problems.append(art_problem)
     return DoctorReport(
         install_root=str(inst.root) if inst is not None else None,
         found_by=found_by,
@@ -1129,6 +1243,7 @@ def _doctor(
         other_dirs=list(inst.other_dirs) if inst is not None else [],
         client=client,
         store=store,
+        art=art,
         problems=problems,
         not_taken=list(inst.not_taken) if inst is not None else [],
         build_info_missing=build_info_missing,
@@ -2079,6 +2194,8 @@ def _print_doctor(report: DoctorReport, show_notes: bool = False) -> None:
         if store.exposure.checked
         else f"{_STORE_VERIFY_NOTE} {_STORE_MODES_NOTE}"
     )
+    _say_prose(_art_key_line(report.art), hang="  ", keep=[_ART_KEY_AGAIN])
+    _say_prose(_art_store_line(report.art), hang="    ", keep=[report.art.store_path])
     # Why the command exits 1, as `problems` says it in `--json` (M13-56):
     # without this, a run that skips the first run said nothing.
     if report.problems:

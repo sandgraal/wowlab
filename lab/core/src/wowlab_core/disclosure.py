@@ -24,7 +24,7 @@ BEGIN = "<!-- network:begin -->"
 END = "<!-- network:end -->"
 
 HEAD = (
-    "What leaves your machine. Nothing is uploaded: these five are wowlab's only "
+    "What leaves your machine. Nothing is uploaded: these six are wowlab's only "
     "network traffic, and no other command makes a request."
 )
 
@@ -55,6 +55,15 @@ ROWS: tuple[str, ...] = (
     "and gave to `wowlab blizzard login`: the request names your region, the game and the "
     "character's names; the client ID and secret go only to Blizzard's sign-in address; "
     "nothing else from your install is sent. Without an API client nothing is asked.",
+    "`wowlab art fill` asks SteamGridDB, a community site of game pictures, for World of "
+    "Warcraft's pictures, only when you run it, at art level full, and only with the key you "
+    "created in your SteamGridDB preferences and gave to `wowlab art key set`: the requests "
+    "name the game and the kind of picture, at most 12 a run and one a second, and like any "
+    "request each carries your IP address; the key goes "
+    "only to SteamGridDB's API (www.steamgriddb.com), and the pictures come from its image "
+    "site (cdn2.steamgriddb.com) without it; no character name and nothing from your install "
+    "is sent. Without a key nothing is asked. The pictures are kept in wowlab's own art "
+    "folder, and your browser never asks SteamGridDB for them.",
     "The pictures in `wowlab ui`, item icons on the gear and Twink rows and a portrait on a "
     "Crew row, are loaded by your browser from two sites only: Wowhead's icon site "
     "(wow.zamimg.com) and Blizzard's picture site (render.worldofwarcraft.com). An icon's "
