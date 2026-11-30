@@ -47,5 +47,94 @@
 
 format = 1
 
-# No picks yet: the first set is drafted for the owner to review (M23-O1).
-pick = []
+# The first set, drafted 2026-11-30 (M23-16) for the owner to review
+# (M23-O1): chosen by eye from the thumbnails of World of Warcraft's
+# (game 33707) heroes and logos, from the first page of each list, which
+# is the page wowlab asks for. SteamGridDB has no Forever game of its own,
+# so Forever's picks come from the same game. A background takes a hero,
+# shown behind the page's content, so a calm or soft one is preferred.
+
+# ── Alliance: blue and gold, lions, the Alliance's own races ──
+
+[[pick]]
+for = "faction:alliance"
+slot = "background"
+asset_type = "hero"
+asset_id = 111113
+reason = "Painted Alliance woodland village: blue roofs, a gryphon, a night saber rider; listed in SteamGridDB's blurred style, calm behind text"
+
+[[pick]]
+for = "faction:alliance"
+slot = "hero"
+asset_type = "hero"
+asset_id = 188858
+reason = "Classic box art of the Alliance: a human warrior, a dwarf, a night elf and a gnome look out over a blue-green land"
+
+[[pick]]
+for = "faction:alliance"
+slot = "logo"
+asset_type = "logo"
+asset_id = 27163
+reason = "The World of Warcraft logo in bright blue and gold, the Alliance's colours"
+
+# ── Horde: red and black, the Horde's own races ──
+
+[[pick]]
+for = "faction:horde"
+slot = "background"
+asset_type = "hero"
+asset_id = 184622
+reason = "Classic Horde box art (a tauren hunter, an orc, a blood elf) fading to dark at the left, leaving room for text"
+
+[[pick]]
+for = "faction:horde"
+slot = "hero"
+asset_type = "hero"
+asset_id = 188860
+reason = "Classic box art of the Horde: a tauren hunter, an orc and a blood elf look out over an elven city at dusk"
+
+[[pick]]
+for = "faction:horde"
+slot = "logo"
+asset_type = "logo"
+asset_id = 27162
+reason = "The World of Warcraft logo in red and bronze, made for the Horde (its SteamGridDB notes say so)"
+
+# ── Neutral: no side shown ──
+
+[[pick]]
+for = "faction:neutral"
+slot = "background"
+asset_type = "hero"
+asset_id = 11
+reason = "Parchment map of Kalimdor and the Eastern Kingdoms: no side shown, quiet behind text"
+
+[[pick]]
+for = "faction:neutral"
+slot = "hero"
+asset_type = "hero"
+asset_id = 184624
+reason = "Painted mountains, lake and a city at dusk with no figures in it: no side shown"
+
+[[pick]]
+for = "faction:neutral"
+slot = "logo"
+asset_type = "logo"
+asset_id = 27158
+reason = "The first World of Warcraft logo, darker blue and gold, belonging to neither side"
+
+# ── World of Warcraft Forever ──
+
+[[pick]]
+for = "game:forever"
+slot = "hero"
+asset_type = "hero"
+asset_id = 6271
+reason = "Official Classic art: Ragnaros towering over raiders of both sides; Forever is a classic-era game"
+
+[[pick]]
+for = "game:forever"
+slot = "logo"
+asset_type = "logo"
+asset_id = 186070
+reason = "A World of Warcraft: Forever logo in the classic style (its SteamGridDB notes say so): the game's own name"

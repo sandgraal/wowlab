@@ -6,10 +6,12 @@ owner's own key. Keep the key first, then run it by hand:
     uv run wowlab art key set
     uv run pytest -m live lab/core/tests/test_artsgdb_live.py -q -s
 
-It answers what the constructed replies of `test_artsgdb.py` assume:
+It checks that the live API still answers as the recorded replies of
+`test_artsgdb.py` (`fixtures/steamgriddb/`, 2026-11-30) did:
 - that a search for World of Warcraft finds game 33707 (ADR-0041's
-  context), and what a search for Forever finds (whether Forever has a game
-  of its own is [verify]; the names found are printed);
+  context), and what a search for Forever finds (on 2026-11-30 the same
+  games as the World of Warcraft search: Forever has no game of its own
+  there; the names found are printed, so a new one would show);
 - that each list (heroes, grids, logos, icons) answers with the filters and
   types `artsgdb.list_url` asks for, and that its items pass the reply
   reader: every address on the CDN, every type PNG, JPEG or WebP;
@@ -18,8 +20,14 @@ It answers what the constructed replies of `test_artsgdb.py` assume:
 
 The key is never printed. The lists and images go to a folder in
 `tmp_path`; nothing is kept in wowlab's own data folder. The recorded
-replies the ticket asks for (scrubbed of each author's Steam id and
-avatar) are a follow-up, made with this key.
+replies `test_artsgdb.py` reads (`fixtures/steamgriddb/`, scrubbed of each
+author's Steam id and avatar) were made with this key on 2026-11-30 (M23-16).
+
+Each list's raw item count is compared with the count the reader kept, so
+a whole list dropped by the reader fails here, not only an empty one. The
+list's `total` is printed beside them: SteamGridDB answers 50 items a page
+and wowlab reads the first page only (heroes 61 and grids 210 on
+2026-11-30).
 """
 
 from __future__ import annotations
@@ -57,9 +65,11 @@ def test_live_steamgriddb_lists_and_images_pass_the_readers(
     # dropped is counted, so a dropped one shows up here.
     raw_client = artsgdb.SgdbClient(key, cache=artsgdb.SgdbCache(tmp_path / "raw"))
     for kind, assets in listed.items():
-        raw = json.loads(raw_client._api(artsgdb.list_url(game.id, kind)))["data"]
+        reply = json.loads(raw_client._api(artsgdb.list_url(game.id, kind)))
+        raw = reply["data"]
         print(
-            f"{kind}: {len(raw)} in the answer, {len(assets)} kept, "
+            f"{kind}: {len(raw)} in the answer of {reply.get('total')} listed, "
+            f"{len(assets)} kept, "
             f"types {sorted({a.mime for a in assets})}"
         )
         assert assets, kind
@@ -83,7 +93,8 @@ def test_live_steamgriddb_lists_and_images_pass_the_readers(
     assert budget.used <= artsgdb.MAX_REQUESTS
     print(f"requests made: {budget.used} of {artsgdb.MAX_REQUESTS}")
 
-    # Forever's own game, if it has one, is [verify]: print what is found.
+    # Forever had no game of its own on 2026-11-30 (the recordings); print
+    # what the search finds, so one added since would show.
     other = artsgdb.SgdbClient(key, cache=artsgdb.SgdbCache(tmp_path / "sgdb2"))
     hits = artsgdb.parse_search(other._api(artsgdb.search_url("World of Warcraft Forever")))
     print("search 'World of Warcraft Forever':", [(h.id, h.name) for h in hits[:10]])
