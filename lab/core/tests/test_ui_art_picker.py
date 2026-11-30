@@ -51,6 +51,9 @@ _TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
 CHOICES = ["art", "choices"]
 FILL = ["art", "fill"]
 SHOW = ["art", "show"]
+# M23-17: the browse Choose art runs on its click, for the Slot select's
+# slot (the shell's first, the background), page 0.
+BROWSE0 = {"choices": True, "slot": "background", "page": 0}
 ALL = art_page.ALL
 _one = art_page._one
 SGDB = "https://www.steamgriddb.com"
@@ -122,6 +125,7 @@ function pickerView() {
       kids: t.all().map((e) => e.tagName),
       src: (t.all().find((e) => e.tagName === "img") || {}).src || null,
       text: t.textContent })),
+    more: ids["art-more"].hidden ? null : ids["art-more"].textContent,
     link: src.hidden ? null : String(src.href),
     note: ids["art-note"].textContent,
   };
@@ -132,7 +136,7 @@ _STEPS = r"""
       } else if (step.picker !== undefined) {
         const before = requests.length;
         const s = step.picker;
-        if (s.slot !== undefined) ids["art-slot"].value = s.slot;
+        if (s.slot !== undefined) { ids["art-slot"].value = s.slot; ids["art-slot"].fire("change"); }
         if (s.open) ids["art-open"].fire("click");
         if (s.tile !== undefined) ids["art-grid"].children[s.tile].fire("click");
         if (s.press) ids["art-" + s.press].fire("click");
@@ -179,6 +183,10 @@ def _add(scenario: dict[str, Any], server: Any, command: list[str], params: dict
 def _scene(server: Any, steps: list[dict[str, Any]]) -> dict[str, Any]:
     scenario = art_page._scenario(server, steps)
     _add(scenario, server, CHOICES, _one(NEWER))
+    browse = _add(scenario, server, FILL, BROWSE0)
+    # The real CLI with no key kept: it lists nothing and asks nothing.
+    assert browse["exit_code"] == 0, browse["stderr"]
+    assert json.loads(browse["stdout"])["requests"] == 0
     return scenario
 
 
@@ -242,6 +250,7 @@ def test_the_shell_holds_the_picker_with_a_static_link() -> None:
         '<button id="art-open" class="link-button" type="button" hidden>Choose art</button>' in html
     )
     assert '<div id="art-pick" class="art-pick" hidden>' in html
+    assert '<button id="art-more" type="button" hidden>More</button>' in html  # M23-17
     assert (
         '<a id="art-source" class="dressing-link" target="_blank" rel="noopener noreferrer" '
         "hidden>See it on SteamGridDB</a>"
@@ -296,7 +305,10 @@ def test_nothing_is_asked_before_the_click(server: Any, timed: Path, tmp_path: P
     shown = _art_bodies(out["requests"][: len(out["requests"]) - len(opened["newRequests"])])
     assert all(b["command"] not in (CHOICES,) for b in shown)
     assert [b["command"] for b in shown].count(FILL) <= 1  # the page's own fill (M23-11)
-    assert _art_bodies(opened["newRequests"]) == [{"command": CHOICES, "params": _one(NEWER)}]
+    assert _art_bodies(opened["newRequests"]) == [
+        {"command": FILL, "params": BROWSE0},
+        {"command": CHOICES, "params": _one(NEWER)},
+    ]
     assert opened["picker"]["pickHidden"] is False and opened["picker"]["tiles"] == []
     assert opened["picker"]["link"] is None
 
@@ -494,63 +506,154 @@ def test_the_level_shows_full_when_the_art_is_not_known_constructed(
 # ─── the fill for the picker ─────────────────────────────────────────────────
 
 
-def _listed(scenario: dict[str, Any], game: list[dict[str, Any]]) -> None:
-    """Constructed: SteamGridDB's cached lists name `game`."""
-    report = _report(scenario, CHOICES, _one(NEWER))
-    report["game"] = game
-    report["game_absent"] = None
-    _set(scenario, CHOICES, _one(NEWER), report)
+def _browsed(
+    scenario: dict[str, Any], page: int, states: list[str], *, more: bool, requests: int = 20
+) -> dict[str, Any]:
+    """Constructed: what `art fill --choices` printed for the background's
+    page ``page``: one hero per state (made-up ids, no picture), ``more``
+    and the requests it made. Returns the params the page sends for it."""
+    params = {"choices": True, "slot": "background", "page": page}
+    items = [
+        {
+            "asset_type": "hero",
+            "asset_id": 100 + n,
+            "store_id": f"hero-{100 + n}",
+            "author": None,
+            "state": state,
+            "sha256": None,
+            "url": None,
+            "thumb": False,
+            "slots": ["background", "hero"],
+            "fits": [],
+            "detail": None,
+        }
+        for n, state in enumerate(states)
+    ]
+    report = {
+        "level": "full",
+        "slot": "background",
+        "page": page,
+        "page_size": 20,
+        "items": items,
+        "more": more,
+        "requests": requests,
+        "limit": 20,
+        "problem": None,
+    }
+    if params == BROWSE0:
+        _set(scenario, FILL, BROWSE0, report)
+    else:
+        scenario["runs"].append(
+            {
+                "command": FILL,
+                "params": params,
+                "stdout": json.dumps(report),
+                "exit_code": 0,
+                "stderr": "",
+            }
+        )
+    return params
 
 
-def test_a_listed_picture_not_stored_fills_once_at_level_full_constructed(
+def _browses(requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [b["params"] for b in _art_bodies(requests) if b["params"].get("choices")]
+
+
+def test_each_click_runs_one_browse_and_more_is_its_own_click_constructed(
     server: Any,
     timed: Path,
     tmp_path: Path,
 ) -> None:
-    steps = [*OPEN, {"tab": "account"}, {"char_tab": True}, {"picker": {"open": True}}]
+    """Choose art runs `art fill --choices` once, for page 0; "More" runs
+    it once more, for page 1, only when pressed; at the list's end it is
+    gone. No click runs two, and nothing runs between the clicks."""
+    steps = [*OPEN, {"picker": {}}, {"picker": {"press": "more"}}, {"picker": {}}]
     scenario = _scene(server, steps)
-    _side(scenario, "horde")
-    _listed(scenario, [{"asset_type": "hero", "asset_id": 7, "author": "x"}])
+    _browsed(scenario, 0, ["fetched"] * 20, more=True)
+    page1 = _browsed(scenario, 1, ["fetched"] * 5, more=False, requests=5)
     out = _drive(tmp_path / "node", scenario)
-    first, again = _pickers(out)[1], _pickers(out)[2]
-    assert _art_bodies(first["newRequests"]) == [
-        {"command": CHOICES, "params": _one(NEWER)},
-        {"command": FILL, "params": _one(NEWER)},
+    opened, idle, more, after = _pickers(out)[1:]
+    assert _browses(opened["newRequests"]) == [BROWSE0]
+    assert opened["picker"]["more"] == "More"
+    assert idle["newRequests"] == []
+    assert _art_bodies(more["newRequests"]) == [
+        {"command": FILL, "params": page1},
         {"command": CHOICES, "params": _one(NEWER)},
     ]
-    # Once a page session: the second click only reads the choices.
-    assert _art_bodies(again["newRequests"]) == [{"command": CHOICES, "params": _one(NEWER)}]
+    assert more["picker"]["more"] is None
+    assert after["newRequests"] == []
+
+
+def test_pictures_the_cap_left_wait_for_the_next_click_constructed(
+    server: Any,
+    timed: Path,
+    tmp_path: Path,
+) -> None:
+    """A cold slot's first click spends two of its 20 requests on the
+    lists, so two pictures are left: the button and the note say so, and
+    its click asks for the same page again."""
+    steps = [*OPEN, {"picker": {"press": "more"}}]
+    scenario = _scene(server, steps)
+    _browsed(scenario, 0, ["fetched"] * 18 + ["not_fetched"] * 2, more=True)
+    out = _drive(tmp_path / "node", scenario)
+    opened, again = _pickers(out)[1:]
+    assert opened["picker"]["more"] == "Get the other 2"
+    assert opened["picker"]["note"] == (
+        "2 more pictures wait for the next click: press Get the other 2."
+    )
+    assert _browses(again["newRequests"]) == [BROWSE0]
 
 
 @pytest.mark.parametrize("level", ["install", "off"])
-def test_no_fill_for_the_picker_below_level_full_constructed(
+def test_no_browse_below_level_full_constructed(
     server: Any,
     timed: Path,
     tmp_path: Path,
     level: str,
 ) -> None:
-    scenario = _scene(server, OPEN)
+    scenario = _scene(server, [*OPEN, {"picker": {"press": "more"}}])
     _side(scenario, "horde", level)
-    _listed(scenario, [{"asset_type": "hero", "asset_id": 7, "author": "x"}])
     out = _drive(tmp_path / "node", scenario)
-    opened = _pickers(out)[-1]
-    assert opened["picker"]["level"] == level
-    assert FILL not in [b["command"] for b in _art_bodies(opened["newRequests"])]
+    opened, pressed = _pickers(out)[1:]
+    assert opened["picker"]["level"] == level and opened["picker"]["more"] is None
+    assert [b["command"] for b in _art_bodies(opened["newRequests"])] == [CHOICES]
+    assert _browses(pressed["newRequests"]) == []
 
 
-def test_no_fill_when_every_listed_picture_is_stored_constructed(
+def test_with_no_key_the_click_asks_nothing_and_offers_no_more(
+    server: Any,
+    timed: Path,
+    tmp_path: Path,
+) -> None:
+    """The real CLI with no key kept (`_scene`): the browse asks nothing,
+    and no button offers another."""
+    out = _drive(tmp_path / "node", _scene(server, OPEN))
+    opened = _pickers(out)[-1]["picker"]
+    assert opened["more"] is None
+    assert opened["note"].startswith("no SteamGridDB key is kept")
+
+
+def test_the_grid_follows_the_slot_select_with_no_request_constructed(
     server: Any,
     home: Path,
     timed: Path,
     tmp_path: Path,
 ) -> None:
+    """The four heroes are offered for the background and the banner, the
+    logo for the logo and the crest, the game folder's picture for every
+    slot; changing the slot redraws the grid and asks nothing."""
     _stock(home)
-    scenario = _scene(server, OPEN)
-    _side(scenario, "alliance")
-    _listed(scenario, [{"asset_type": "hero", "asset_id": n, "author": None} for n in (1, 2)])
-    out = _drive(tmp_path / "node", scenario)
-    opened = _pickers(out)[-1]
-    assert _art_bodies(opened["newRequests"]) == [{"command": CHOICES, "params": _one(NEWER)}]
+    ArtStore().put(_png("logo"), _Sniff(), source="steamgriddb", author="L", asset_id="logo-9")
+    steps = [*OPEN, {"picker": {"slot": "logo"}}, {"picker": {"slot": "hero"}}]
+    out = _drive(tmp_path / "node", _scene(server, steps))
+    opened, logo, hero = _pickers(out)[1:]
+    by = [t["text"] for t in opened["picker"]["tiles"]]
+    assert len(by) == 5 and "By L" not in by
+    assert [t["text"] for t in logo["picker"]["tiles"]] == ["Your game folder", "By L"]
+    assert len(hero["picker"]["tiles"]) == 5
+    assert logo["newRequests"] == [] and hero["newRequests"] == []
+    # A slot not yet browsed offers its own first click.
+    assert logo["picker"]["more"] == "Show SteamGridDB's pictures"
 
 
 # ─── pins and the level, only through the CLI ────────────────────────────────

@@ -60,9 +60,9 @@ not a pseudonym. If you find one of these in a fixture, do this:
 - **Nothing leaves the machine.** The network traffic is downloading
   public game tables, the Blizzard profile fetch (`wowlab blizzard fetch` or
   the UI's Fetch button; ADR-0040 (2)), the SteamGridDB art fetch (`wowlab
-  art fill` or the Character tab's fill for the character shown, and once
-  more when Choose art is clicked and SteamGridDB lists a picture wowlab has
-  not kept, only at art
+  art fill` or the Character tab's fill for the character shown, and
+  `wowlab art fill --choices` once per click on Choose art or its More, up
+  to 20 thumbnails a click, only at art
   level `full` with the player's own key kept by `wowlab art key set`;
   ADR-0041), and a link you click opens in your own browser, carrying a character's name, realm, region and guild, and
   game ids to that site. Anything that transmits data read from an install
@@ -87,10 +87,13 @@ not a pseudonym. If you find one of these in a fixture, do this:
   widened, is a vulnerability. The SteamGridDB art fetch (ADR-0041 (2),
   (3)) sends nothing read from an install, so it is not an exception: it
   runs only under those conditions, never at start, on a timer or for a
-  character not on screen, at most 12 requests a fill, one a second (a
+  character not on screen, at most 12 requests a fill and at most 20 a
+  Choose art click (`art fill --choices`, its list requests included), one
+  a second (a
   redirect within the same site is followed as part of the request it
   answers), over https to `www.steamgriddb.com` (the API, the only host
-  that gets the key, with the game's name or id, the kind of picture and
+  that gets the key, with the game's name or id, the kind of picture, the
+  list's `page=` number and
   fixed filters: still pictures only, PNG, JPEG or WebP, no adult, joke or
   flashing pictures) and
   `cdn2.steamgriddb.com` (the images, which get only an image address from
