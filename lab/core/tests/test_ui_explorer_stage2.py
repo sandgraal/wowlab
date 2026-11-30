@@ -988,11 +988,18 @@ def test_a_refused_command_is_never_offered_constructed(
     # A command refused whole is never run; one refused for a parameter
     # (`looks page --out`, `log tail --follow`) is never run with it. The
     # Looks tab's own `looks page` (M14-04), with no parameter, is allowed.
+    # So is the Crew tab's held-sync panel (M22-07): its Show the plan posts
+    # `crew sync` with no parameter and no token, the declined plan run,
+    # which writes nothing. The views above still hold for a `crew sync` view.
     whole = {tuple(v["command"]) for v in refused if not v["params"]}
     by_param = {(tuple(v["command"]), name) for v in refused for name in v["params"]}
+    held_plan = ("crew", "sync")
     for request in out["requests"]:
         if request["body"] is not None:
             command = tuple(request["body"]["command"])
+            body = request["body"]
+            if command == held_plan and not body.get("params") and "confirm" not in body:
+                continue
             assert command not in whole, request
             for name in request["body"].get("params", {}):
                 assert (command, name) not in by_param, request
