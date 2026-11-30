@@ -312,6 +312,75 @@ def test_plain_headers_are_kept_on_a_same_host_redirect_without_drop() -> None:
     assert followed is not None and followed.get_header("Authorization") == "Bearer x"
 
 
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308], ids=lambda c: f"constructed-{c}")
+@pytest.mark.parametrize("host", [API, CDN])
+@pytest.mark.parametrize("deadline", [None, 5.0], ids=["no-deadline", "deadline"])
+def test_with_follow_redirects_off_a_same_host_redirect_is_refused(
+    code: int, host: str, deadline: float | None, serve: Callable[[dict[str, Answer]], Server]
+) -> None:
+    """M22-32: `follow_redirects=False` refuses every redirect, a same-host
+    one included, so the call is one request and nothing is fetched from
+    the address the 3xx names."""
+    server = serve(
+        {
+            f"https://{host}/a": (code, {"Location": "/b"}, b""),
+            f"https://{host}/b": (200, {}, b"should not be read"),
+        }
+    )
+    with pytest.raises(httpsget.HttpsRefusedError, match="does not follow"):
+        httpsget.fetch(
+            f"https://{host}/a",
+            hosts=HOSTS,
+            max_bytes=100,
+            private=_key(),
+            deadline_s=deadline,
+            follow_redirects=False,
+        )
+    assert [u for u, _ in server.seen] == [f"https://{host}/a"]
+
+
+def test_with_follow_redirects_off_a_3xx_urllib_does_not_follow_is_its_status(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """A 3xx with no `Location` is the plain answer, as before: one request."""
+    server = serve({f"https://{CDN}/a": (302, {}, b"")})
+    got = httpsget.fetch(f"https://{CDN}/a", hosts=HOSTS, max_bytes=100, follow_redirects=False)
+    assert got == httpsget.Reply(302, b"")
+    assert len(server.seen) == 1
+
+
+def test_a_callers_opener_with_follow_redirects_off_is_refused_before_sending() -> None:
+    """M22-32 security review: a caller's opener keeps its own redirect
+    rule, so `fetch` refuses the pair rather than let it override
+    `follow_redirects=False`; nothing is opened."""
+
+    class Opens:
+        def __init__(self) -> None:
+            self.asked: list[object] = []
+
+        def open(self, req: object, timeout: float = 0) -> object:
+            self.asked.append(req)
+            raise AssertionError("the opener was used")
+
+    opens = Opens()
+    with pytest.raises(ValueError, match="follow_redirects=False"):
+        httpsget.fetch(
+            f"https://{CDN}/a",
+            hosts=HOSTS,
+            max_bytes=10,
+            opener=cast(Any, opens),
+            follow_redirects=False,
+        )
+    assert opens.asked == []
+
+
+def test_the_no_redirect_handler_refuses_even_the_same_path() -> None:
+    handler = httpsget.NoRedirect(drop=("authorization",))
+    req = urllib.request.Request(f"https://{API}/a")
+    with pytest.raises(httpsget.HttpsRefusedError):
+        handler.redirect_request(req, None, 302, "Found", cast(Any, Message()), "/a")
+
+
 def test_the_private_header_cannot_also_be_a_plain_header(
     serve: Callable[[dict[str, Answer]], Server],
 ) -> None:
