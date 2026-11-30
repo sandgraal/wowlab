@@ -352,6 +352,10 @@ def test_no_external_url_appears_in_the_page(server: Any) -> None:
     # (test_ui_icon.py); no other `<link`.
     assert body.count(ICON_LINK) == 1
     body = body.replace(ICON_LINK, "")
+    # The art layer's two pictures (M23-10): no `src` in the shell, so they
+    # fetch nothing until the script gives each the server's own art path.
+    assert body.count(ART_IMG) == 2
+    body = body.replace(ART_IMG, "")
     body = body.replace(DRESSING_PARSE, "").lower()
     for marker in _EXTERNAL:
         assert marker not in body, marker
@@ -444,6 +448,7 @@ IMAGE_SRC = "img.src = checked;"
 # fetch, link, run script or animate an attribute.
 SVG_NS_LINE = 'const SVG_NS = "http://www.w3.org/2000/svg";'
 ICON_LINK = '<link rel="icon" href="/favicon.svg" type="image/svg+xml">'
+ART_IMG = '<img alt="" decoding="async" fetchpriority="low">'
 SVG_TAGS = frozenset({"svg", "polyline", "circle", "text"})
 SVG_ATTRS = frozenset({"viewBox", "aria-hidden", "points", "cx", "cy", "r", "x", "y"})
 
