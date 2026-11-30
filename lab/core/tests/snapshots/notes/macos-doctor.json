@@ -102,6 +102,16 @@
       "entries": []
     }
   },
+  "art": {
+    "key_set": false,
+    "key_state": "none",
+    "key_safe": null,
+    "store_path": "<tmp>/userdata/wowlab/art",
+    "store_exists": false,
+    "store_images": 0,
+    "store_bytes": 0,
+    "store_error": null
+  },
   "problems": [],
   "first_run": null,
   "next_steps": [

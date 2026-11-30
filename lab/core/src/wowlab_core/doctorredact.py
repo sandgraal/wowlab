@@ -431,6 +431,12 @@ DOCTOR_FIELDS: dict[str, Treatment] = {
     "store.last_transaction.passed_over": REDACT,
     # Store-relative paths: object names and snapshot ids (M16-41).
     "store.exposure.entries": REDACT,
+    # The SteamGridDB key and the art store (M23-13): the key's state is a
+    # closed literal (the key itself is never in the report); the store's
+    # path and why it cannot be read are text.
+    "art.key_state": AS_IS,
+    "art.store_path": REDACT,
+    "art.store_error": REDACT,
     "problems": REDACT,
     # What to do next (M16-37): the item and its state are closed literals;
     # the flavor folder, the reason and the fix (which can name the flavor
