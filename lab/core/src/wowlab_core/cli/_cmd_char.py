@@ -2104,8 +2104,8 @@ def char_sim_export(
         bool,
         typer.Option(
             "--link",
-            help="Print the WoWSims address that opens this character's gear and talents in "
-            "the sim, instead of the text to paste.",
+            help="Print the WoWSims address that opens this character's gear and talents, as "
+            "far as the export has them, in the sim, instead of the text to paste.",
         ),
     ] = False,
     root: RootOpt = None,
@@ -2119,8 +2119,8 @@ def char_sim_export(
     the character whose WowLab.lua was written last. Printed on its own on
     stdout, to paste or redirect; what the record holds that the export
     leaves out is listed on stderr. With --link, the WoWSims address that
-    opens the same gear and talents in the sim is printed instead; the
-    browser opens it only when you do. The talents need the game table
+    opens this character's gear and talents, as far as the export has them,
+    in the sim is printed instead; the browser opens it only when you do. The talents need the game table
     TraitNodeEntry in wowlab's cache (wowlab db2 fetch TraitNodeEntry);
     nothing is fetched here and nothing is sent anywhere. Reads only, except
     the file --out writes in wowlab's data folder.

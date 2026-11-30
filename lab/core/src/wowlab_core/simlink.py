@@ -234,7 +234,11 @@ def page_of(klass: str, talents: str | None, fmt: simexport.SimFormat) -> tuple[
             picked = f"the page of the talent tree with the most points, {pages.tree_names[best]}"
         else:
             spec = pages.default
-            picked = "the record has no talent points to choose a page by"
+            picked = (
+                "the export has no talent string to choose a page by"
+                if talents is None
+                else "the record has no talent points to choose a page by"
+            )
         others = [name for page, name in pages.names.items() if page != spec]
         picked += f"; the class's other pages are {', '.join(others)}"
     name = klass.capitalize()

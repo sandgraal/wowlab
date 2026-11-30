@@ -2524,7 +2524,10 @@
     }
     const open = byId("char-sim-open");
     pointLink(open, checked);
-    open.title = "Opens WoWSims in a new tab with this character's gear and talents";
+    const carried = (Array.isArray(given.carries) ? given.carries : []).filter((c) => c === "gear" || c === "talents");
+    open.title = carried.length
+      ? "Opens WoWSims in a new tab with this character's " + carried.join(" and ")
+      : "Opens WoWSims in a new tab";
     open.hidden = false;
     const left = objects(given.left_out).filter((l) => typeof l.what === "string" && typeof l.why === "string");
     const words = typeof given.note === "string" ? visible(given.note) : "";

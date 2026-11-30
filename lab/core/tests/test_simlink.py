@@ -302,6 +302,10 @@ def test_the_picked_words_name_the_tree() -> None:
         "pages are Balance, Feral Bear, Restoration"
     )
     assert simlink.page_of("shaman", None, FMT)[2] == (
+        "the export has no talent string to choose a page by; the class's other pages are "
+        "Enhancement, Restoration"
+    )
+    assert simlink.page_of("shaman", "000-0", FMT)[2] == (
         "the record has no talent points to choose a page by; the class's other pages are "
         "Enhancement, Restoration"
     )

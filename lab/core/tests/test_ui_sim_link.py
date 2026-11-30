@@ -138,9 +138,8 @@ def test_a_click_draws_the_reports_address_and_note(
     assert before["openHidden"] is True and before["href"] is None
     assert clicked["openHidden"] is False
     assert clicked["href"] == link["url"]
-    assert (
-        clicked["openTitle"] == "Opens WoWSims in a new tab with this character's gear and talents"
-    )
+    # The title names what the link carries: the gear only here.
+    assert clicked["openTitle"] == "Opens WoWSims in a new tab with this character's gear"
     missing = "; ".join(f"{x['what']}: {x['why']}" for x in link["left_out"])
     assert clicked["openNote"] == f"{link['note']} Not in the link: {missing}."
     assert all(r["url"] == "/api/run" for r in clicked["newRequests"])
