@@ -1,0 +1,8 @@
+{
+  "name": "wowlab-ci-playwright",
+  "private": true,
+  "description": "CI only: Playwright for Node, which the browser tests under lab/core/tests load (M23-14). Never a runtime dependency.",
+  "dependencies": {
+    "playwright": "1.65.1"
+  }
+}
