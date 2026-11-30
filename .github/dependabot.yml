@@ -1,8 +1,8 @@
 version: 2
 
 # Every PR Dependabot opens runs the full CI workflow; an update that breaks
-# lint, tests, or a scan cannot merge. The repository is Python only; a new
-# ecosystem is added here in the wave whose ADR introduces it (ADR-0020).
+# lint, tests, or a scan cannot merge. The repository is Python only, except for npm (Playwright, CI only,
+# ADR-0042); a new ecosystem is added here in the wave whose ADR introduces it (ADR-0020).
 updates:
   - package-ecosystem: uv
     directory: "/"
@@ -27,3 +27,11 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # ADR-0042: Playwright for the browser UI tests in CI only.
+  - package-ecosystem: npm
+    directory: "/.github/playwright"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
