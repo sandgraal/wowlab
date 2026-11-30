@@ -2377,10 +2377,17 @@ Dated entries, newest last. Each names the fixture that prompted it.
     apart; so is every creature swing on the owner (a Snapjaw's, a Gray
     Bear's). The duel slice `WoWCombatLog-081527_132845.txt` (two other
     players, both `0x518`) writes its 4 landed swings the same way. So the
-    one-sided `LANDED` of the 2026-11-24 slice was a creature's swing on
-    another player, not the launch client's rule for every swing; the
-    logging player's own melee is still unseen (the owner fought with a
-    wand). `worldpvp`'s rule of 2026-11-29 (a pair is one hit) holds.
+    one-sided `LANDED` of the 2026-11-24 slice is not the launch client's
+    rule for every swing. Two explanations fit and neither is shown: who is
+    in the swing (that slice's one-sided lines were all a creature's swing
+    on another player, a case these slices do not hold), or the build
+    (that slice is of 71037, these of 71139); the cause is **[verify]**.
+    That slice's `SWING_DAMAGE` alone on a creature (a player's or a pet's
+    swing, no `LANDED` after it) was not re-examined here, and these
+    slices hold a pet's swing on a creature only as a pair. The logging
+    player's own melee is still unseen (the owner fought with a wand).
+    `worldpvp`'s rule of 2026-11-29 (a pair is one hit, a line alone is one
+    hit) covers both writings.
   - *A `SWING_DAMAGE_LANDED` alone.* Line 89 is a `LANDED` with no
     `SWING_DAMAGE`: amount 0, base 99, absorbed 86, after
     `SWING_MISSED,…,ABSORB,nil,86,99,nil` and a `SPELL_ABSORBED` naming the
@@ -2421,5 +2428,7 @@ Dated entries, newest last. Each names the fixture that prompted it.
     reads it as the open world, as before. Whether the client
     writes the battleground's line when the log is already on while
     entering, and `PARTY_KILL` and `UNIT_DIED` inside a match, stay
-    **[verify]**; `test_worldpvp_battleground_slice.py` stays strict-xfail
-    (it needs a kill or a death in a match).
+    **[verify]**; `test_worldpvp_battleground_slice.py` grades only a log
+    with a player's `PARTY_KILL` or `UNIT_DIED` read on a battleground map,
+    so it leaves this slice out and stays strict-xfail until such a slice
+    is committed.
