@@ -66,19 +66,24 @@ def test_ranges_are_well_formed_and_do_not_overlap(config: dict[str, Any]) -> No
 # L6, as test_dressing.py and test_filemap.py check their data files: no flavor
 # folder, no product code, no build number. A `file:<id>` fallback names a file
 # id, which ADR-0041 (1) allows in this file, and an `evidence` value is the
-# repository path of the entry's provenance (a fixture's run folder is named for
-# its build), which no reader uses to choose anything; both are removed before
-# the checks. Version ranges (`from`, `below`) are dotted and never match.
+# repository path of the entry's provenance, whose run folder is named for its
+# build and which no reader uses to choose anything; the id and that one folder
+# name are removed before the checks. Version ranges (`from`, `below`) are dotted and never match.
 FOLDER = re.compile(r"(?<![A-Za-z0-9])_[a-z]+(?:_[a-z]+)*_(?![A-Za-z0-9])")
 PRODUCT = re.compile(r"wow_|wowt|wowf|wowz|wowxptr|wowlivetest")
 BUILD = re.compile(r"(?<![\d.])\d{5,6}(?![\d.])")
 FILE_ENTRY = re.compile(r"file:\d+")
-EVIDENCE = re.compile(r'^(\s*evidence\s*=\s*)"[^"\n]*"', re.M)
+# Only the run folder of a derived fixture's path is exempt, and only in an
+# `evidence` value that is such a path: `lab/core/tests/fixtures/<platform>-<build>/derived/`.
+# The rest of the value is checked like any other text.
+EVIDENCE = re.compile(
+    r'^(\s*evidence\s*=\s*"lab/core/tests/fixtures/)[a-z]+-\d{5,6}(/derived/)', re.M
+)
 
 
 def _l6_findings(text: str) -> list[str]:
     body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-    body = EVIDENCE.sub(r'\1""', body)
+    body = EVIDENCE.sub(r"\1run\2", body)
     found = [m.group(0) for m in FOLDER.finditer(body)]
     found += [m.group(0) for m in PRODUCT.finditer(body)]
     found += [m.group(0) for m in BUILD.finditer(FILE_ENTRY.sub("file:", body))]
@@ -100,6 +105,11 @@ def test_the_file_names_no_flavor_folder_product_or_build() -> None:
         ('logo = ["logo-wow-71139"]', "71139"),
         ('folder = "_classic_beta_"', "_classic_beta_"),
         ('folder = "_forever_"', "_forever_"),
+        ('[range.faction.neutral.x]\nevidence = "_retail_/wowt/71139"', "_retail_"),
+        ('[range.faction.neutral.x]\nevidence = "_retail_/wowt/71139"', "wowt"),
+        ('[range.faction.neutral.x]\nevidence = "_retail_/wowt/71139"', "71139"),
+        ('evidence = "lab/core/tests/fixtures/_retail_/wowt.json"', "_retail_"),
+        ('evidence = "lab/core/tests/fixtures/macos-71139/derived/wowt.json"', "wowt"),
     ],
     ids=lambda v: f"constructed-{v}",
 )
