@@ -412,7 +412,7 @@ def _chosen_words(c: art.Candidate) -> str:
 
 
 _STATE_WORDS = {
-    "missing": "not in the art folder",
+    "missing": "not yet read into wowlab's art folder",
     "stale": "no longer on SteamGridDB",
     "off": "off at this art level",
 }
@@ -432,7 +432,10 @@ def _side_words(facts: art.CharacterFacts) -> str:
     return facts.faction.capitalize() if facts.faction is not None else "side unknown"
 
 
-def _say_character(c: ArtCharacter) -> None:
+def _say_character(c: ArtCharacter, *, passed_over: bool = True) -> None:
+    """One character's slots; with ``passed_over``, each candidate a slot
+    passed over first, with why (`art fill` says why once, in its own
+    block, and leaves them out here)."""
     _say(f"{c.character} ({_side_words(c.facts)}), account {c.account}")
     if c.error:
         _say_prose(f"Not read: {c.error}", indent="  ")
@@ -440,7 +443,7 @@ def _say_character(c: ArtCharacter) -> None:
         _say_prose(f"Side unknown, so the art is neutral: {c.faction_absent}", indent="  ")
     for s in c.slots:
         _say(f"  {s.slot}: {_chosen_words(s.chosen)}")
-        for tried in s.candidates:
+        for tried in s.candidates if passed_over else ():
             if tried == s.chosen:
                 break
             _say_prose(f"passed over: {_tried_words(tried)}", indent="    ")
@@ -551,11 +554,12 @@ def _art_ask(
     return asked
 
 
-def _gradient_lines(c: ArtCharacter) -> list[str]:
-    """For each slot left on its gradient, why: each candidate before it."""
+def _gradient_lines(c: ArtCharacter, slots: Sequence[art.ArtSlot]) -> list[str]:
+    """For each of ``slots`` left on its gradient, why: each candidate
+    before it."""
     out = []
     for s in c.slots:
-        if s.chosen.source != "gradient":
+        if s.slot not in slots or s.chosen.source != "gradient":
             continue
         why = [_tried_words(t) for t in s.candidates if t != s.chosen]
         out.append(f"{s.slot}: " + ("; ".join(why) if why else "nothing but the gradient"))
@@ -604,7 +608,7 @@ def art_fill(
     if json_out:
         _emit(report)
         return
-    left = _gradient_lines(report.character)
+    left = _gradient_lines(report.character, wanted)
     if level == "off":
         _say("Art is off (wowlab art level full turns it on): nothing was asked.")
     elif not asked and not left:
@@ -624,7 +628,7 @@ def art_fill(
         for line in left:
             _say_prose(line, indent="  ")
     _say()
-    _say_character(report.character)
+    _say_character(report.character, passed_over=False)
 
 
 def _game_label(root: Path | None, flavor: str | None) -> str | None:

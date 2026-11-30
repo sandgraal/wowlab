@@ -48,7 +48,7 @@ from typing import Literal, Protocol, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from wowlab_core import looks
+from wowlab_core import labaddon, looks
 from wowlab_core.artstore import ArtFile, ArtLevel, ImageEntry, ImageKind, IndexFile, Slot
 from wowlab_core.errors import WowlabError
 
@@ -205,8 +205,10 @@ class CharacterFacts(_Model):
     game's label (`bnet_games.toml`) for the client's version. ``faction``
     is None while it is not known (no race recorded, no race table cached):
     then no faction pin or pick applies, and the gradient is the neutral
-    one. ``sex`` is the record's (`UnitSex` 2 male, 3 female), None when it
-    is not known; the install's race icons are kept per sex."""
+    one. ``sex`` is the record's body type (`sex_for_unit_sex`: `UnitSex`
+    2 male; 3 female **[verify]**, only 2 has been captured,
+    docs/GLOSSARY.md "Body type"), None when it is not known; the
+    install's race icons are kept per sex."""
 
     character: str | None = Field(default=None, min_length=1, max_length=100)
     faction: Faction | None = None
@@ -238,10 +240,14 @@ def pin_scopes(facts: CharacterFacts) -> list[str]:
 
 
 def sex_for_unit_sex(value: int | None) -> Sex | None:
-    """The sex `UnitSex` reports (2 male, 3 female); None for anything else."""
-    if value == 2:
+    """The body type a record's `UnitSex()` value names, through the mapping
+    the lab-addon reader uses (`labaddon.UNIT_SEX_TO_ENUM`: 2 to body 0,
+    male; 3 to body 1, female **[verify]**: only 2 has been captured,
+    docs/GLOSSARY.md "Body type"); None for any other value."""
+    body = labaddon.UNIT_SEX_TO_ENUM.get(value) if value is not None else None
+    if body == 0:
         return "male"
-    if value == 3:
+    if body == 1:
         return "female"
     return None
 

@@ -132,9 +132,11 @@ def test_show_text_names_each_slot(tables: str) -> None:
     assert f"{MAGE} (Horde)" in out
     for slot in art.ART_SLOTS:
         assert f"  {slot}: the horde gradient" in out
-    # Each candidate passed over is named with why, as the help says.
-    assert "passed over: your game folder: not in the art folder" in out
-    assert "passed over: SteamGridDB's top picture: not in the art folder" in out
+    # Each candidate passed over is named with why, as the help says (the
+    # prose is wrapped to the terminal, so compare it unwrapped).
+    flat = " ".join(out.split())
+    assert "passed over: your game folder: not yet read into wowlab's art folder" in flat
+    assert "passed over: SteamGridDB's top picture: not yet read into wowlab's art folder" in flat
 
 
 def test_show_chooses_a_faction_pin_from_the_store(tables: str) -> None:
@@ -383,10 +385,15 @@ def test_fill_asks_for_a_better_candidate_than_a_shared_picture(
 
 
 def test_fill_text_names_the_slots_left_on_the_gradient_and_why(tables: str) -> None:
-    out = _run("fill", *_char_args(), "--slot", "race_icon").stdout
+    out = " ".join(_run("fill", *_char_args(), "--slot", "race_icon").stdout.split())
     assert "Every slot already" not in out
     assert "Still on the gradient, and why:" in out
-    assert "race_icon: your game folder: not in the art folder" in out
+    assert "race_icon: your game folder: not yet read into wowlab's art folder" in out
+    # The reasons are printed once: not again under the character's slots.
+    assert out.count("not yet read into wowlab's art folder") == 1
+    assert "passed over:" not in out
+    # `show` still prints them under each slot.
+    assert "passed over:" in _run("show", *_char_args()).stdout
 
 
 # ─── the macos capture's twin folder (domain review) ─────────────────────────
