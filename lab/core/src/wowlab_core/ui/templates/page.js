@@ -5095,6 +5095,7 @@
     pending: null, // the plan Confirm would run: { command, params, token }
     sendSeq: 0, // the latest send plan or confirmed run (M22-04)
     sendPending: null, // the send plan Confirm would run: { params, token }
+    pricesSeq: 0, // the latest Trade-channel prices read (M22-12)
     searchTimer: null,
     // The Matches filter just changed (M22-03): the next read sends no order,
     // so the command uses that view's own, and the Order box then shows it.
@@ -5491,6 +5492,123 @@
     list.hidden = !got.lines || got.lines.length === 0;
   }
 
+  // A crew player's whispers, group invites and Trade-channel lines
+  // (M22-12), from `crew show --json`'s `messages`, newest first. Every text
+  // is another player's (or your own) and is drawn only as text, with its
+  // control and format characters shown as codes (`make`, `visible`).
+  const MESSAGES_SHOWN = 20;
+  // At most this many Trade lines are drawn, as `crew prices` sends.
+  const PRICES_SHOWN = 500;
+  function crewWhen(seconds) {
+    const day = crewDay(seconds);
+    if (!day) return NOT_RECORDED;
+    const time = new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return day + " " + time;
+  }
+
+  function crewMoney(copper) {
+    const c = hubNum(copper);
+    if (c === null || c <= 0) return null;
+    const gold = Math.floor(c / 10000);
+    const silver = Math.floor((c % 10000) / 100);
+    const rest = c % 100;
+    const parts = [];
+    if (gold) parts.push(gold.toLocaleString() + "g");
+    if (silver) parts.push(silver + "s");
+    if (rest || !parts.length) parts.push(rest + "c");
+    return parts.join(" ");
+  }
+
+  function crewAsked(asked) {
+    const parts = (Array.isArray(asked) ? asked : [])
+      .filter((a) => a && hubStr(a.item_name) && crewMoney(a.copper))
+      .map((a) => visible(a.item_name) + " " + crewMoney(a.copper));
+    return parts.length ? "asks " + parts.join(", ") : "names no price";
+  }
+
+  function drawCrewMessages(messages) {
+    const m = messages && typeof messages === "object" ? messages : {};
+    const whispers = Array.isArray(m.whispers) ? m.whispers.filter((w) => w && typeof w.text === "string") : [];
+    const invites = Array.isArray(m.invites) ? m.invites.filter((i) => i && typeof i === "object") : [];
+    const trades = Array.isArray(m.trades) ? m.trades.filter((t) => t && typeof t.text === "string") : [];
+    const items = [];
+    for (const w of whispers.slice(0, MESSAGES_SHOWN)) {
+      const who = w.dir === "out" ? "You wrote" : "They wrote";
+      items.push(make("li", crewWhen(w.at) + ", whisper. " + who + ": " + visible(w.text)));
+    }
+    for (const i of invites.slice(0, MESSAGES_SHOWN)) {
+      items.push(make("li", crewWhen(i.at) + ", they invited you to a group."));
+    }
+    for (const t of trades.slice(0, MESSAGES_SHOWN)) {
+      const times = hubNum(t.times);
+      const again = times !== null && times > 1 ? " (said " + times + " times)" : "";
+      items.push(make("li", crewWhen(t.last_at) + ", Trade channel" + again + ": " + visible(t.text) + " (" + crewAsked(t.asked) + ")"));
+    }
+    const counts = [
+      pluralWord(hubNum(m.whispers_total) || 0, " whisper"),
+      pluralWord(hubNum(m.invites_total) || 0, " group invite"),
+      pluralWord(hubNum(m.trades_total) || 0, " Trade-channel line"),
+    ];
+    byId("crew-messages-words").textContent = items.length
+      ? "wowlab keeps " + counts.join(", ") + " of theirs, newest first."
+      : "No whispers, group invites or Trade-channel lines of theirs are kept. The crew book keeps them only while their switches were on in the game (/wowlab crew whispers on, invites on, trade on).";
+    byId("crew-messages-lines").replaceChildren(...items);
+    byId("crew-messages").hidden = false;
+  }
+
+  function clearCrewMessages() {
+    byId("crew-messages").hidden = true;
+    byId("crew-messages-words").textContent = "";
+    byId("crew-messages-lines").replaceChildren();
+  }
+
+  // `crew prices` (M22-12): the prices Trade-channel lines asked for the
+  // items they linked, newest first, one line per item; an item's name or
+  // number narrows it. The lines are other players' text, drawn as text.
+  async function showCrewPrices() {
+    const seq = ++crew.pricesSeq;
+    const box = byId("crew-prices");
+    box.hidden = false;
+    const words = byId("crew-prices-words");
+    const list = byId("crew-prices-lines");
+    words.textContent = "Reading the Trade-channel prices…";
+    list.replaceChildren();
+    const item = byId("crew-prices-item").value.trim();
+    const reply = await runJson(["crew", "prices"], crewParams(item ? { item: item } : {}));
+    if (seq !== crew.pricesSeq) return;
+    const report = reply.data;
+    if (!report || !Array.isArray(report.rows) || !Array.isArray(report.lines)) {
+      words.textContent = reply.error ? shown(reply.error) : "The prices came back in a shape this page does not know.";
+      return;
+    }
+    // One entry per Trade line (its text once), each naming the price of
+    // each of its items; at most PRICES_SHOWN, as the command sends.
+    const lines = report.lines.slice(0, PRICES_SHOWN).filter((l) => l && typeof l.text === "string");
+    const rows = report.rows.filter((r) => r && hubStr(r.item_name) && hubNum(r.line) !== null);
+    const priced = rows.filter((r) => crewMoney(r.copper));
+    const kept = hubNum(report.lines_kept) || 0;
+    const matched = hubNum(report.lines_matched) || 0;
+    const newest = matched > lines.length ? " The newest " + pluralWord(lines.length, " line") + " of " + grouped(matched) + " are shown." : "";
+    const caveat = hubStr(report.caveat) ? " " + visible(report.caveat) : "";
+    words.textContent = pluralWord(priced.length, " price") + " in " + pluralWord(kept, " Trade-channel line") +
+      " wowlab keeps, newest first." + newest + caveat + (kept ? "" : " The crew book keeps Trade lines only while its Trade switch is on in the game (/wowlab crew trade on).");
+    const side = { sell: "asked", buy: "offered" };
+    list.replaceChildren(...lines.map((l, n) => {
+      const parts = rows.filter((r) => r.line === n).map((r) => {
+        const how = Object.prototype.hasOwnProperty.call(side, l.side) ? side[l.side] : "asked";
+        const id = hubNum(r.item_id);
+        const price = crewMoney(r.copper);
+        return visible(r.item_name) + " (item " + (id === null ? "?" : id) + "): " + (price ? price + " " + how : "no price");
+      });
+      const times = hubNum(l.times);
+      const again = times !== null && times > 1 ? " (said " + times + " times)" : "";
+      return make("li", parts.join("; ") + ". " + visible(hubStr(l.who) || "") + ", " + crewWhen(l.last_at) + again + ": " + visible(l.text));
+    }));
+    byId("crew-prices-title").focus();
+  }
+  byId("crew-prices-show").addEventListener("click", () => showCrewPrices());
+  byId("crew-prices-item").addEventListener("change", () => showCrewPrices());
+
   byId("crew-matches-show").addEventListener("click", () => showCrewMatches(true, false));
   byId("crew-world-show").addEventListener("click", () => showCrewMatches(true, true));
 
@@ -5586,6 +5704,7 @@
     byId("crew-player-lines").replaceChildren();
     clearPlayerProfiles("crew");
     clearPlayerMatches();
+    clearCrewMessages();
     clearBnet("crew");
   }
 
@@ -5608,6 +5727,7 @@
     byId("crew-actions").hidden = true;
     byId("crew-note-codes").hidden = true;
     clearPlayerMatches();
+    clearCrewMessages();
     clearPlayerProfiles("crew");
     byId("crew-player-title").textContent = visible(key);
     // The armory profile panel (M22-11): remembered, run only on a click.
@@ -5626,6 +5746,7 @@
     lines.replaceChildren(...said.map((line) => make("li", visible(line.trim()))));
     const player = report.player && typeof report.player === "object" ? report.player : null;
     if (player) drawPlayerProfiles("crew", player.links);
+    if (player) drawCrewMessages(report.messages);
     if (player) {
       byId("crew-rate-value").value = hubStr(player.rating) || "none";
       // The note as it is shown: a control character in it is shown as its

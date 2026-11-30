@@ -50,9 +50,30 @@ def test_the_sentence_names_wowlabs_own_database() -> None:
     assert "in wowlab's own crew database on this computer" in _flat(cli.CREW_BOOK_SENTENCE)
 
 
+def test_the_sentence_names_the_chat_switches() -> None:
+    # M22-12 fix round 1: the chat the book keeps, each switch off until turned on.
+    assert (
+        "With its chat switches on in game, each off until you turn it on (/wowlab crew "
+        "whispers on, invites on, trade on), it also keeps the whispers you get and send, the "
+        "group invites you get and the Trade-channel lines that link an item, each with the "
+        "time, the other player's name and the game's ID for the character, and what was said."
+    ) in _flat(cli.CREW_BOOK_SENTENCE)
+
+
 def test_the_sentence_names_what_is_kept_of_spys_data() -> None:
     # M22-02: the crew database also keeps what the Spy addon saved, while the book is on.
     assert (
         "While the book is on, that database also keeps what the Spy addon saved for your "
         "characters" in _flat(cli.CREW_BOOK_SENTENCE)
     )
+
+
+def test_the_sentence_names_the_backup_sync_not_nothing_sent() -> None:
+    # M22-12 fix round 2 (domain review): as the chat notices say it; the
+    # CurseForge app's sync may copy the file, so "nothing is sent" is not said.
+    flat = _flat(cli.CREW_BOOK_SENTENCE)
+    assert (
+        "WowLab and wowlab send nothing; an app that backs up SavedVariables (the CurseForge "
+        "app's addon sync, if it is on) copies this file with the rest."
+    ) in flat
+    assert "Nothing is sent anywhere" not in flat

@@ -72,6 +72,8 @@ SERIAL_FILES: frozenset[str] = frozenset(
         "lab/core/tests/parser/test_blp_peak_rss_constructed.py",
         # A CPU clock read by a helper of the scan-time probe (M22-08).
         "lab/core/tests/review/test_review_m22_08_drop_corrections_scan_quadratic_time_target.py",
+        # CPU time of a forget's chat scan at the database's limits (M22-12).
+        "lab/core/tests/review/test_review_m22_12_forget_chat_scan_time_at_the_limits.py",
     }
 )
 
@@ -80,6 +82,9 @@ SERIAL_FILES: frozenset[str] = frozenset(
 SERIAL_TESTS: frozenset[str] = frozenset(
     {
         # CPU-time budgets (tests/parser/_cpu_clock.py, or process_time directly).
+        # M22-12: the capture tool's chat key scan on crafted files.
+        "tests/scripts/test_lab_capture_crew.py"
+        "::test_constructed_a_crafted_long_bracket_run_is_scanned_in_time",
         "lab/core/tests/parser/test_combatlog_constructed.py"
         "::test_an_unclosed_quote_over_a_megabyte_is_refused_in_linear_time_constructed",
         "lab/core/tests/parser/test_db2lake_constructed.py"

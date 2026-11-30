@@ -502,6 +502,10 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["crew", "scan-log"],
         ["crew", "list", "--world"],
         ["crew", "matches", "--world", "--notes"],
+        # M22-12: likewise; test_crew_chat.py runs it on constructed books
+        # and lints that text too.
+        ["crew", "prices"],
+        ["crew", "prices", "--notes"],
         # M22-08: the sandbox holds no QuestieDB and no item table, so both
         # say there is nothing to search; test_cli_lookup.py runs it on a
         # constructed QuestieDB slice and lints that text too.

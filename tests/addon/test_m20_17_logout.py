@@ -303,9 +303,10 @@ def test_m20_17_the_crew_home_realm_is_one_rule_for_every_key() -> None:
     assert "UnitFullName" not in text
     assert text.count('string . gsub ( normalized , "[%s%-]" , "" )') == 1
     # The definition and four uses (fix round 1 of M21-11: `/wowlab crew`
-    # no longer asks it; its line counts the members skipped instead).
-    assert text.count("homeRealm ( )") == 5
-    assert text.count("local home = homeRealm ( )") == 3
+    # no longer asks it; its line counts the members skipped instead), and
+    # M22-12's fifth: a chat line's name with no "-" (chatKey).
+    assert text.count("homeRealm ( )") == 6
+    assert text.count("local home = homeRealm ( )") == 4
     assert "local home , hidden = homeRealm ( )" in text
     # Kept only once found: the cache is set only to a non-empty bare text.
     assert text.count("homeFound = bare") == 1

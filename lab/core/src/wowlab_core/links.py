@@ -26,6 +26,11 @@ are `[talents]` of the same file, and a template may mark a placeholder
 `optional` (the race), whose query pair is then left out when its value is
 not known. The code itself is `talentlink`'s.
 
+M22-28 moves the twink panel's "Plan on ForeverTwinking" address (M22-06)
+here as the `twink_planner` template: its class and race words are
+`twink.toml`'s, given as names and checked by a slug rule like any name,
+and `{level}` is the bracket's top level, so `twink` formats no address.
+
 Every builder is a pure function: no network, no file but the shipped one.
 It fails closed: a name holding anything the site's rule does not allow, a
 region the site has no pages for, a client with no room, or an id out of
@@ -89,6 +94,7 @@ __all__ = [
     "raiderio",
     "room_of",
     "talents",
+    "twink_planner",
     "wowhead_item",
     "wowhead_spell",
     "wowsims_sim",
@@ -115,8 +121,9 @@ _PETS = re.compile(r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}")
 _MAX_PASTED = 512
 # Placeholders the builder fills itself, never from a slug rule: `class`
 # and `race` from `[talents]`'s ids (M21-07), `ranks` a talent code checked
-# against `[talents] ranks`.
-_FIXED = ("region", "locale", "ruleset", "id", "class", "race", "ranks")
+# against `[talents] ranks`; `level` a level from 1 to `[limits] level`
+# (M22-28, the twink planner's bracket).
+_FIXED = ("region", "locale", "ruleset", "id", "level", "class", "race", "ranks")
 _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _GAME_ID = re.compile(r"[1-9][0-9]{0,8}")
 # What a talent code may hold whatever `[talents] ranks` allows: digits and
@@ -220,7 +227,7 @@ class SlugRule(_Model):
 class Template(_Model):
     site: str
     label: str = Field(min_length=1, max_length=64)
-    kind: Literal["profile", "guild", "item", "spell", "talents"]
+    kind: Literal["profile", "guild", "item", "spell", "talents", "planner"]
     regions: list[str] | None = None
     fields: dict[str, str] = {}
     rooms: dict[str, str]
@@ -272,6 +279,7 @@ class Example(_Model):
 
 class Limits(_Model):
     id: int = Field(ge=1)
+    level: int = Field(ge=1, le=100_000)
 
 
 class LookExample(_Model):
@@ -583,6 +591,8 @@ _WORDS = {
     "first": "first name",
     "second": "second name",
     "guild": "guild name",
+    "class_word": "planner's word for the class",
+    "race_word": "planner's word for the race",
 }
 
 
@@ -616,6 +626,7 @@ def build(
     region: str | None = None,
     ruleset: str | None = None,
     id: int | None = None,
+    level: int | None = None,
     names: Mapping[str, str | None] | None = None,
     class_id: int | None = None,
     race_id: int | None = None,
@@ -624,11 +635,12 @@ def build(
 ) -> Link | NoLink:
     """The address of one link kind (a key of `[links]`), or why there is
     none. Never raises. `version` is the client's (it picks the room);
-    `names` holds the template's name fields (`first`, `second`,
-    `guild`); `class_id` and `race_id` are the game's ids, written as
-    `[talents]` names them, and `ranks` a talent code `[talents] ranks`
-    accepts (M21-07). `sites` is the shipped file unless a test gives
-    another."""
+    `names` holds the template's name fields (`first`, `second`, `guild`,
+    `class_word`, `race_word`); `level` a level from 1 to
+    `[limits] level` (M22-28); `class_id` and `race_id` are the game's ids,
+    written as `[talents]` names them, and `ranks` a talent code
+    `[talents] ranks` accepts (M21-07). `sites` is the shipped file unless a
+    test gives another."""
     if sites is None:
         try:
             sites = load_link_sites()
@@ -672,6 +684,10 @@ def build(
             if type(id) is not int or not 1 <= id <= sites.limits.id:
                 raise _RefusedError("the id is not one the game uses")
             values["id"] = str(id)
+        if "{level}" in path:
+            if type(level) is not int or not 1 <= level <= sites.limits.level:
+                raise _RefusedError("the level is not one the game has")
+            values["level"] = str(level)
         path = _talent_values(path, t, sites, values, class_id, race_id, ranks, site.name)
         given = names or {}
         for name, rule in t.fields.items():
@@ -811,6 +827,21 @@ def talents(
     name is left out of the address; a class it does not name gives no
     link."""
     return build("talents", version=version, class_id=class_id, race_id=race_id, ranks=ranks)
+
+
+def twink_planner(
+    class_word: str | None, race_word: str | None, bracket: int | None, *, version: str | None
+) -> Link | NoLink:
+    """ForeverTwinking's twink planner for a class, a race and a level
+    bracket (M22-06, M22-28): the class and race words are `twink.toml`'s
+    `[planner]` tables', checked as names; `bracket` the bracket's top
+    level."""
+    return build(
+        "twink_planner",
+        version=version,
+        level=bracket,
+        names={"class_word": class_word, "race_word": race_word},
+    )
 
 
 def profiles(

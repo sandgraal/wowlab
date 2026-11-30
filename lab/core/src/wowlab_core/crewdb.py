@@ -66,6 +66,7 @@ from wowlab_core import (
     charname,
     combatlog,
     crewbook,
+    crewchat,
     crewedit,
     guard,
     layout,
@@ -80,7 +81,7 @@ from wowlab_core.region import Region, region_of
 
 # ─── constants ───────────────────────────────────────────────────────────────
 
-SCHEMA = 9
+SCHEMA = 10
 """The database's own schema (`PRAGMA user_version`)."""
 APPLICATION_ID = 0x574C4342  # "WLCB": wowlab crew book
 """`PRAGMA application_id` of every crew database; `_SQL_SET_APP_ID` holds
@@ -165,6 +166,7 @@ _SQL_SET_VERSION: dict[int, str] = {
     7: "PRAGMA user_version = 7",
     8: "PRAGMA user_version = 8",
     9: "PRAGMA user_version = 9",
+    10: "PRAGMA user_version = 10",
 }
 _SQL_BEGIN = "BEGIN IMMEDIATE"
 _SQL_COMMIT = "COMMIT"
@@ -351,6 +353,35 @@ _SQL_CREATE: tuple[str, ...] = (
     " owner_guid TEXT NOT NULL,"
     " at INTEGER NOT NULL"
     ") STRICT",
+    "CREATE TABLE chat_whispers ("
+    " whisper_id INTEGER PRIMARY KEY,"
+    " at INTEGER NOT NULL,"
+    " dir TEXT NOT NULL CHECK (dir IN ('in', 'out')),"
+    " player_key TEXT NOT NULL,"
+    " guid TEXT,"
+    " text TEXT NOT NULL"
+    ") STRICT",
+    "CREATE UNIQUE INDEX chat_whispers_one ON chat_whispers (at, dir, player_key, text)",
+    "CREATE INDEX chat_whispers_key ON chat_whispers (player_key)",
+    "CREATE TABLE chat_invites ("
+    " at INTEGER NOT NULL,"
+    " player_key TEXT NOT NULL,"
+    " guid TEXT,"
+    " PRIMARY KEY (at, player_key)"
+    ") STRICT",
+    "CREATE INDEX chat_invites_key ON chat_invites (player_key)",
+    "CREATE TABLE chat_trades ("
+    " trade_id INTEGER PRIMARY KEY,"
+    " player_key TEXT NOT NULL,"
+    " guid TEXT,"
+    " first_at INTEGER NOT NULL,"
+    " last_at INTEGER NOT NULL,"
+    " times INTEGER NOT NULL,"
+    " text TEXT NOT NULL,"
+    " items TEXT NOT NULL"
+    ") STRICT",
+    "CREATE UNIQUE INDEX chat_trades_one ON chat_trades (player_key, text)",
+    "CREATE INDEX chat_trades_last ON chat_trades (last_at)",
 )
 
 # Statements that move the database from schema n to n + 1, after a copy of
@@ -443,6 +474,19 @@ _SQL_CREATE: tuple[str, ...] = (
 # time, so a match synced later still takes it. The table starts empty; a
 # log read before is not read again, so only what later reads find is
 # kept. The statements are `_SQL_CREATE`'s own, which a test checks.
+#
+# 9 -> 10 (M22-12): the chat the crew book keeps from its schema 4, each
+# kind behind its own in-game switch: `chat_whispers` (each whisper in or
+# out: its time, direction, the other player and the text, unique by all
+# four, so a sync that reads it again adds nothing), `chat_invites` (each
+# group invite: its time and the inviter) and `chat_trades` (each
+# Trade-channel line that named an item link, one row per player and text:
+# the first and last time it was said, how often, and its items as JSON
+# text, `[[id, name], ...]`). Each value was checked against the addon's
+# bounds when the book was read (`crewchat`). The tables start empty; the
+# next sync fills them. Each keeps at most its `MAX_CHAT_*`, the oldest
+# dropped first. The statements are `_SQL_CREATE`'s own, which a test
+# checks.
 #
 # Keyed by (schema it starts from, order within the step); each value one
 # constant statement, so the static check reads every one.
@@ -580,6 +624,35 @@ _MIGRATIONS: dict[tuple[int, int], str] = {
     " owner_guid TEXT NOT NULL,"
     " at INTEGER NOT NULL"
     ") STRICT",
+    (9, 1): "CREATE TABLE chat_whispers ("
+    " whisper_id INTEGER PRIMARY KEY,"
+    " at INTEGER NOT NULL,"
+    " dir TEXT NOT NULL CHECK (dir IN ('in', 'out')),"
+    " player_key TEXT NOT NULL,"
+    " guid TEXT,"
+    " text TEXT NOT NULL"
+    ") STRICT",
+    (9, 2): "CREATE UNIQUE INDEX chat_whispers_one ON chat_whispers (at, dir, player_key, text)",
+    (9, 3): "CREATE INDEX chat_whispers_key ON chat_whispers (player_key)",
+    (9, 4): "CREATE TABLE chat_invites ("
+    " at INTEGER NOT NULL,"
+    " player_key TEXT NOT NULL,"
+    " guid TEXT,"
+    " PRIMARY KEY (at, player_key)"
+    ") STRICT",
+    (9, 5): "CREATE INDEX chat_invites_key ON chat_invites (player_key)",
+    (9, 6): "CREATE TABLE chat_trades ("
+    " trade_id INTEGER PRIMARY KEY,"
+    " player_key TEXT NOT NULL,"
+    " guid TEXT,"
+    " first_at INTEGER NOT NULL,"
+    " last_at INTEGER NOT NULL,"
+    " times INTEGER NOT NULL,"
+    " text TEXT NOT NULL,"
+    " items TEXT NOT NULL"
+    ") STRICT",
+    (9, 7): "CREATE UNIQUE INDEX chat_trades_one ON chat_trades (player_key, text)",
+    (9, 8): "CREATE INDEX chat_trades_last ON chat_trades (last_at)",
 }
 
 _SQL_META_ALL = "SELECT name, value FROM meta"
@@ -916,6 +989,8 @@ class SyncPlan(_Model):
     notes_removed: int = 0
     ratings_kept: int = 0
     notes_kept: int = 0
+    # M22-12: whispers, invites and Trade lines new to the database.
+    messages_added: int = 0
 
 
 class SyncOutcome(_Model):
@@ -2449,6 +2524,14 @@ def _matches_words(n: int) -> str:
     return f", {n} {'match' if n == 1 else 'matches'} added"
 
 
+def _messages_words(n: int) -> str:
+    """The sync sentence's count of chat lines added (M22-12; with a
+    leading comma; empty when none was)."""
+    if not n:
+        return ""
+    return f", {n} {'message' if n == 1 else 'messages'} added"
+
+
 def _same(a: _Row, b: _Row) -> bool:
     """Equal but for the agreement time, which every sync moves."""
     return dataclasses.replace(a, marks_agreed=0) == dataclasses.replace(b, marks_agreed=0)
@@ -2815,12 +2898,14 @@ def _sync_open(
         games = _new_matches(conn, book)
         plan = plan.model_copy(update={"matches_added": len(games)})
         _write(conn, added, updated, _meta_rows(target, book, data, newest, meta), games)
+        plan = plan.model_copy(update={"messages_added": _write_chat(conn, book.chat)})
     total = len(rows) + len(added)
     return SyncOutcome(
         state="synced",
         words=(
             f"Synced the crew book into wowlab's crew database: {plan.players_added} added, "
-            f"{plan.players_updated} updated{_matches_words(plan.matches_added)}; it keeps "
+            f"{plan.players_updated} updated{_matches_words(plan.matches_added)}"
+            f"{_messages_words(plan.messages_added)}; it keeps "
             f"{total:,} {'player' if total == 1 else 'players'}.{kept_words(plan)}"
         ),
         held=reasons,
@@ -3215,6 +3300,8 @@ def _forget_rows(conn: sqlite3.Connection, keys: Sequence[str]) -> None:
     names = _has_log_names(conn)
     spied = _has_spy(conn)
     fought = _has_bg(conn)
+    if _has_chat(conn):  # M22-12: their whispers, invites and Trade lines
+        _forget_chat(conn, keys)
     for key in keys:
         conn.execute(_SQL_FORGET_PLAYER, (key,))
         if fought:  # M22-15: their battleground killing blows and deaths
@@ -3347,6 +3434,8 @@ def holds(flavor_folder: str, account: str) -> list[str]:
             held += [str(r[0]) for r in conn.execute(_SQL_SPY_KEYS)]
         if _has_bg(conn):  # M22-15
             held += [str(r[0]) for r in conn.execute(_SQL_BG_KEYS)]
+        if _has_chat(conn):  # M22-12
+            held += [str(r[0]) for r in conn.execute(_SQL_CHAT_KEYS)]
         if _has_world(conn):
             held += [str(r[0]) for r in conn.execute(_SQL_WORLD_KEYS)]
             for _, text in conn.execute(_SQL_WORLD_LOG_STATES).fetchall():
@@ -5945,6 +6034,343 @@ def fights(flavor_folder: str, account: str, key: str | None = None) -> list[nem
     return got if isinstance(got, list) else []
 
 
+# ─── chat: whispers, invites and Trade lines (M22-12, schema 10) ────────────
+
+# At most this many of each the database keeps, the oldest dropped first
+# (the book keeps far fewer: `crewchat.MAX_*`).
+MAX_CHAT_WHISPERS = 100_000
+MAX_CHAT_INVITES = 20_000
+MAX_CHAT_TRADES = 50_000
+
+_SQL_HAS_CHAT = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'chat_whispers'"
+_SQL_CHAT_WHISPER_INSERT = (
+    "INSERT OR IGNORE INTO chat_whispers (at, dir, player_key, guid, text) VALUES (?, ?, ?, ?, ?)"
+)
+_SQL_CHAT_INVITE_INSERT = (
+    "INSERT OR IGNORE INTO chat_invites (at, player_key, guid) VALUES (?, ?, ?)"
+)
+_SQL_CHAT_TRADE_HELD = "SELECT count(*) FROM chat_trades WHERE player_key = ? AND text = ?"
+_SQL_CHAT_TRADE_SET = (
+    "INSERT INTO chat_trades (player_key, guid, first_at, last_at, times, text, items)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?)"
+    " ON CONFLICT (player_key, text) DO UPDATE SET"
+    " first_at = min(first_at, excluded.first_at),"
+    " last_at = max(last_at, excluded.last_at),"
+    " times = max(times, excluded.times),"
+    " guid = coalesce(excluded.guid, guid),"
+    " items = excluded.items"
+)
+_SQL_CHAT_WHISPERS_TRIM = (
+    "DELETE FROM chat_whispers WHERE whisper_id IN (SELECT whisper_id FROM chat_whispers"
+    " ORDER BY at DESC, whisper_id DESC LIMIT -1 OFFSET ?)"
+)
+_SQL_CHAT_INVITES_TRIM = (
+    "DELETE FROM chat_invites WHERE rowid IN (SELECT rowid FROM chat_invites"
+    " ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET ?)"
+)
+_SQL_CHAT_TRADES_TRIM = (
+    "DELETE FROM chat_trades WHERE trade_id IN (SELECT trade_id FROM chat_trades"
+    " ORDER BY last_at DESC, trade_id DESC LIMIT -1 OFFSET ?)"
+)
+_SQL_CHAT_WHISPERS_OF = (
+    "SELECT at, dir, player_key, guid, text FROM chat_whispers WHERE player_key = ?"
+    " ORDER BY at DESC, whisper_id DESC LIMIT ?"
+)
+_SQL_CHAT_WHISPERS_COUNT = "SELECT count(*) FROM chat_whispers WHERE player_key = ?"
+_SQL_CHAT_INVITES_OF = (
+    "SELECT at, player_key, guid FROM chat_invites WHERE player_key = ? ORDER BY at DESC LIMIT ?"
+)
+_SQL_CHAT_INVITES_COUNT = "SELECT count(*) FROM chat_invites WHERE player_key = ?"
+_SQL_CHAT_TRADES_OF = (
+    "SELECT player_key, guid, first_at, last_at, times, text, items FROM chat_trades"
+    " WHERE player_key = ? ORDER BY last_at DESC, trade_id DESC LIMIT ?"
+)
+_SQL_CHAT_TRADES_COUNT = "SELECT count(*) FROM chat_trades WHERE player_key = ?"
+_SQL_CHAT_TRADES_ALL = (
+    "SELECT player_key, guid, first_at, last_at, times, text, items FROM chat_trades"
+    " ORDER BY last_at DESC, trade_id DESC"
+)
+_SQL_CHAT_KEYS = (
+    "SELECT player_key FROM chat_whispers UNION SELECT player_key FROM chat_invites"
+    " UNION SELECT player_key FROM chat_trades"
+)
+_SQL_FORGET_IN_CHAT = (
+    "DELETE FROM chat_whispers WHERE player_key = ?",
+    "DELETE FROM chat_invites WHERE player_key = ?",
+    "DELETE FROM chat_trades WHERE player_key = ?",
+)
+_SQL_CHAT_TEXTS = (
+    "SELECT 'w', whisper_id, text FROM chat_whispers"
+    " UNION ALL SELECT 't', trade_id, text FROM chat_trades"
+)
+_SQL_DROP_WHISPER = "DELETE FROM chat_whispers WHERE whisper_id = ?"
+_SQL_DROP_TRADE = "DELETE FROM chat_trades WHERE trade_id = ?"
+
+
+def _has_chat(conn: sqlite3.Connection) -> bool:
+    """Whether this file has the chat tables (a copy kept before schema 10
+    does not)."""
+    return bool(conn.execute(_SQL_HAS_CHAT).fetchone()[0])
+
+
+def _items_text(items: Sequence[crewchat.CrewTradeItem]) -> str:
+    return json.dumps([[i.id, i.name] for i in items], ensure_ascii=False)
+
+
+# The longest `items` text read (8 items of 255-byte names, as JSON, fit in
+# far less); a longer one is left out unread.
+ITEMS_TEXT_MAX = 4096
+
+
+def _items_of(text: object) -> list[crewchat.CrewTradeItem]:
+    """A row's items as kept (JSON `[[id, name], ...]`); an entry out of the
+    addon's bounds is left out, and so is a text over ITEMS_TEXT_MAX or one
+    nested too deep to read."""
+    if not isinstance(text, str) or len(text) > ITEMS_TEXT_MAX:
+        return []
+    try:
+        loaded = json.loads(text)
+    except (ValueError, RecursionError):
+        return []
+    out: list[crewchat.CrewTradeItem] = []
+    for entry in loaded if isinstance(loaded, list) else []:
+        if (
+            isinstance(entry, list)
+            and len(entry) == 2
+            and isinstance(entry[0], int)
+            and not isinstance(entry[0], bool)
+            and 1 <= entry[0] <= crewchat.ITEM_ID_MAX
+            and crewchat.text_ok(entry[1])
+            and entry[1]
+        ):
+            out.append(crewchat.CrewTradeItem(id=entry[0], name=entry[1]))
+    return out[: crewchat.TRADE_MAX_ITEMS]
+
+
+def _write_chat(conn: sqlite3.Connection, chat: crewchat.CrewChat | None) -> int:
+    """The book's chat into the chat tables (inside the sync's transaction):
+    a whisper or an invite once (by every value), a Trade line once per
+    player and text, its times and last time raised. Each table then keeps
+    at most its `MAX_CHAT_*`, the oldest dropped. How many entries were new."""
+    if chat is None or not _has_chat(conn):
+        return 0
+    before = conn.total_changes
+    for w in chat.whispers:
+        if key_ok(w.who):
+            conn.execute(_SQL_CHAT_WHISPER_INSERT, (w.at, w.dir, w.who, w.guid, w.text))
+    for i in chat.invites:
+        if key_ok(i.who):
+            conn.execute(_SQL_CHAT_INVITE_INSERT, (i.at, i.who, i.guid))
+    added = conn.total_changes - before
+    for t in chat.trades:
+        if not key_ok(t.who):
+            continue
+        held = conn.execute(_SQL_CHAT_TRADE_HELD, (t.who, t.text)).fetchone()[0]
+        first = t.first if t.first is not None and t.first <= t.at else t.at
+        conn.execute(
+            _SQL_CHAT_TRADE_SET,
+            (t.who, t.guid, first, t.at, t.times, t.text, _items_text(t.items)),
+        )
+        added += 0 if held else 1
+    conn.execute(_SQL_CHAT_WHISPERS_TRIM, (MAX_CHAT_WHISPERS,))
+    conn.execute(_SQL_CHAT_INVITES_TRIM, (MAX_CHAT_INVITES,))
+    conn.execute(_SQL_CHAT_TRADES_TRIM, (MAX_CHAT_TRADES,))
+    return added
+
+
+def _forget_chat(conn: sqlite3.Connection, keys: Sequence[str]) -> None:
+    """A player's whispers, invites and Trade lines, and every other kept
+    whisper or Trade line whose text names one of `keys` (as a forget looks
+    for a name), so no copy of the name stays in another player's chat."""
+    for key in keys:
+        for statement in _SQL_FORGET_IN_CHAT:
+            conn.execute(statement, (key,))
+    folded = [f for f in (crewchat.name_fold(k) for k in keys) if f]
+    for kind, row_id, text in conn.execute(_SQL_CHAT_TEXTS).fetchall():
+        if not isinstance(text, str):
+            continue
+        # The cheap test first (code review): most texts hold no form of a name.
+        plain = crewchat.name_fold(text)
+        if not any(f in plain for f in folded) or not crewchat.names(text, keys):
+            continue
+        if kind == "w":
+            conn.execute(_SQL_DROP_WHISPER, (row_id,))
+        else:
+            conn.execute(_SQL_DROP_TRADE, (row_id,))
+
+
+class ChatTradeRow(_Model):
+    """One Trade-channel line the database keeps: who wrote it, when first
+    and last, how often, its text (each link as `[name]`), its items, what
+    it asks for each (`crewchat.asked`), and whether it sells or buys."""
+
+    who: str
+    guid: str | None = None
+    first_at: int
+    last_at: int
+    times: int
+    text: str
+    items: list[crewchat.CrewTradeItem] = Field(default_factory=list)
+    asked: list[crewchat.Asked] = Field(default_factory=list)
+    side: crewchat.Side | None = None
+
+
+class CrewChatRows(_Model):
+    """A player's chat as wowlab's crew database keeps it, newest first, at
+    most `limit` of each list; the `*_total` fields count all it keeps."""
+
+    whispers: list[crewchat.CrewWhisper] = Field(default_factory=list)
+    invites: list[crewchat.CrewInvite] = Field(default_factory=list)
+    trades: list[ChatTradeRow] = Field(default_factory=list)
+    whispers_total: int = 0
+    invites_total: int = 0
+    trades_total: int = 0
+
+
+def _chat_time(value: object) -> int | None:
+    return crewchat.whole(value, 0, crewchat.TIME_MAX)
+
+
+def _trade_row(row: Sequence[object], *, priced: bool = True) -> ChatTradeRow | None:
+    """A `chat_trades` row as read, held to the book's bounds again (a
+    database edited by hand): None when its key, text or a time is out of
+    them; a GUID out of the client's shape is left out. `priced`: with what
+    it asks (`crewchat.asked`), which costs a read of the text."""
+    who, guid, first_at, last_at, times, text, items_text = row
+    first, last = _chat_time(first_at), _chat_time(last_at)
+    count = crewchat.whole(times, 1, crewchat.TIMES_MAX)
+    if not crewchat.key_ok(who) or not crewchat.text_ok(text):
+        return None
+    if first is None or last is None or count is None:
+        return None
+    assert isinstance(who, str) and isinstance(text, str)
+    items = _items_of(items_text)
+    return ChatTradeRow(
+        who=who,
+        guid=crewchat.guid_of(guid),
+        first_at=first,
+        last_at=last,
+        times=count,
+        text=text,
+        items=items,
+        asked=crewchat.asked(text, items) if priced else [],
+        side=crewchat.side(text),
+    )
+
+
+def _whisper_row(row: Sequence[object]) -> crewchat.CrewWhisper | None:
+    at, direction, who, guid, text = row
+    when = _chat_time(at)
+    if when is None or direction not in ("in", "out"):
+        return None
+    if not crewchat.key_ok(who) or not crewchat.text_ok(text):
+        return None
+    assert isinstance(who, str) and isinstance(text, str)
+    return crewchat.CrewWhisper(
+        at=when,
+        dir="out" if direction == "out" else "in",
+        who=who,
+        guid=crewchat.guid_of(guid),
+        text=text,
+    )
+
+
+def _invite_row(row: Sequence[object]) -> crewchat.CrewInvite | None:
+    at, who, guid = row
+    when = _chat_time(at)
+    if when is None or not crewchat.key_ok(who):
+        return None
+    assert isinstance(who, str)
+    return crewchat.CrewInvite(at=when, who=who, guid=crewchat.guid_of(guid))
+
+
+def chat_of(flavor_folder: str, account: str, key: str, limit: int = 200) -> CrewChatRows:
+    """The whispers, invites and Trade lines wowlab's crew database keeps
+    for the player `key` (stored key), newest first, at most `limit` of
+    each. Empty when there is no database or it keeps none."""
+
+    def use(conn: sqlite3.Connection) -> CrewChatRows:
+        if not _has_chat(conn):
+            return CrewChatRows()
+        whispers = [
+            w
+            for w in (
+                _whisper_row(row)
+                for row in conn.execute(_SQL_CHAT_WHISPERS_OF, (key, limit)).fetchall()
+            )
+            if w is not None
+        ]
+        invites = [
+            i
+            for i in (
+                _invite_row(row)
+                for row in conn.execute(_SQL_CHAT_INVITES_OF, (key, limit)).fetchall()
+            )
+            if i is not None
+        ]
+        trades = [
+            r
+            for r in (
+                _trade_row(row)
+                for row in conn.execute(_SQL_CHAT_TRADES_OF, (key, limit)).fetchall()
+            )
+            if r is not None
+        ]
+        return CrewChatRows(
+            whispers=whispers,
+            invites=invites,
+            trades=trades,
+            whispers_total=int(conn.execute(_SQL_CHAT_WHISPERS_COUNT, (key,)).fetchone()[0]),
+            invites_total=int(conn.execute(_SQL_CHAT_INVITES_COUNT, (key,)).fetchone()[0]),
+            trades_total=int(conn.execute(_SQL_CHAT_TRADES_COUNT, (key,)).fetchone()[0]),
+        )
+
+    got = _read_with(flavor_folder, account, use)
+    return got if isinstance(got, CrewChatRows) else CrewChatRows()
+
+
+class TradeLines(_Model):
+    """`trade_lines`' answer: the newest lines (at most the limit asked),
+    how many match, and how many the database keeps in all."""
+
+    lines: list[ChatTradeRow] = Field(default_factory=list)
+    matched: int = 0
+    kept: int = 0
+
+
+def trade_lines(
+    flavor_folder: str,
+    account: str,
+    limit: int,
+    keep: Callable[[ChatTradeRow], bool] | None = None,
+) -> TradeLines:
+    """The Trade-channel lines wowlab's crew database keeps, newest first:
+    at most `limit` of those `keep` takes (every one without it), each with
+    what it asks; `matched` counts every line `keep` takes, `kept` every
+    line read. Empty when there is none."""
+
+    def use(conn: sqlite3.Connection) -> TradeLines:
+        if not _has_chat(conn):
+            return TradeLines()
+        shown: list[ChatTradeRow] = []
+        matched = kept = 0
+        for row in conn.execute(_SQL_CHAT_TRADES_ALL).fetchall():
+            line = _trade_row(row, priced=False)
+            if line is None:
+                continue
+            kept += 1
+            if keep is not None and not keep(line):
+                continue
+            matched += 1
+            if len(shown) < limit:
+                asked = crewchat.asked(line.text, line.items)
+                shown.append(line.model_copy(update={"asked": asked}))
+        return TradeLines(lines=shown, matched=matched, kept=kept)
+
+    got = _read_with(flavor_folder, account, use)
+    return got if isinstance(got, TradeLines) else TradeLines()
+
+
 __all__ = [
     "APPLICATION_ID",
     "BG_MATCH_SECONDS",
@@ -5978,11 +6404,13 @@ __all__ = [
     "SyncOutcome",
     "SyncPlan",
     "Target",
+    "TradeLines",
     "WorldOutcome",
     "WorldRecheck",
     "WorldResume",
     "adopt",
     "battleground_kills",
+    "chat_of",
     "check_book",
     "copies",
     "crew_root",
@@ -6006,6 +6434,7 @@ __all__ = [
     "summaries",
     "sync",
     "sync_spy",
+    "trade_lines",
     "world_encounters",
     "world_maps",
     "world_resume",

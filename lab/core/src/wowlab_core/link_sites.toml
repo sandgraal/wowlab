@@ -8,8 +8,9 @@
 # same as without this file. A link may carry a character's first and
 # second name, region and guild name, and game ids (item, spell; a look's
 # race, body type, class and barber-shop option and choice ids; a sim
-# link's class, talent string and item, enchant and random suffix ids); never
-# a path, the session key, an account folder name, an e-mail or a BattleTag.
+# link's class, talent string and item, enchant and random suffix ids; the
+# twink planner's class and race words and level bracket); never a path,
+# the session key, an account folder name, an e-mail or a BattleTag.
 #
 # [sites] is also the page's allowlist of origins: the server sends every
 # site's key and origin to the page with its list of commands, and the page
@@ -29,6 +30,7 @@
 
 [limits]
 id = 2147483647  # item and spell ids are 32-bit in the client
+level = 1000  # a level bracket's top level: twink.toml's highest allowed
 
 # ─── the sites: key, name shown to the player, origin ───────────────────────
 
@@ -76,10 +78,13 @@ origin = "https://purist.pages.dev"
 name = "WoWSims"
 origin = "https://www.wowsims.com"
 
-# ForeverTwinking: linked to only with an address the player pasted for one
-# of their own characters (its addresses carry the site's own character
-# number and server-made build codes, so none can be built; owner,
-# 2026-11-23). wowlab never opens it.
+# ForeverTwinking: a character or build is linked to only by the address the
+# player pasted for one of their own characters (those addresses carry the
+# site's own character number and server-made build codes, so none can be
+# built; owner, 2026-11-23). The one address wowlab builds is its twink
+# planner's (`twink_planner`, M22-06 and M22-28), which names a class, a
+# race and a bracket, never a character. wowlab never opens the site: its
+# terms bar automated agents.
 [sites.forevertwinking]
 name = "ForeverTwinking"
 origin = "https://forevertwinking.com"
@@ -187,14 +192,27 @@ hyphens = "refuse"
 accents = "percent"
 max_length = 49
 
+# The twink planner's class and race words (M22-28): `twink.toml`'s
+# [planner.classes] and [planner.races], which a player's own twink.toml may
+# change, so each is checked here as a name is: letters (ASCII only) and
+# hyphens, so a word cannot put `&`, `=`, `/`, `#` or `%` into the address.
+[slugs.planner_word]
+case = "keep"
+spaces = "refuse"
+apostrophes = "refuse"
+hyphens = "-"
+accents = "refuse"
+max_length = 32
+
 # ─── the links wowlab builds ────────────────────────────────────────────────
 #
 # Each: the site, the words the page shows (`label`), the kind (`profile`,
-# `guild`, `item`, `spell`, `talents`), the regions it has pages for
-# (absent: the link takes no region), the slug rule of each name it takes,
-# and its address after the origin per room. Placeholders: `{region}`,
-# `{locale}` (from [locales]), `{ruleset}` (from [rulesets]), `{id}`, and
-# the names in `fields`.
+# `guild`, `item`, `spell`, `talents`, `planner`), the regions
+# it has pages for (absent: the link takes no region), the slug rule of each
+# name it takes, and its address after the origin per room. Placeholders:
+# `{region}`, `{locale}` (from [locales]), `{ruleset}` (from [rulesets]),
+# `{id}`, `{level}` (a level from 1 to [limits] level), and the names in
+# `fields`.
 
 [links.armory_character]
 site = "blizzard"
@@ -250,6 +268,19 @@ label = "Open my talents"
 kind = "talents"
 optional = ["race"]
 rooms = { forever = "/talents/{class}?b={ranks}&race={race}" }
+
+# ForeverTwinking's twink planner for a class, a race and a level bracket
+# (M22-06; built here since M22-28): the "Plan on ForeverTwinking" link of
+# `wowlab char twink` and the Twink panel. The address's shape is from the
+# owner's browser history (`?class=warlock&race=undead&bracket=l29`); the
+# class and race words are twink.toml's [planner] tables, `{level}` the
+# bracket's top level.
+[links.twink_planner]
+site = "forevertwinking"
+label = "Plan on ForeverTwinking"
+kind = "planner"
+fields = { class_word = "planner_word", race_word = "planner_word" }
+rooms = { forever = "/planner?class={class_word}&race={race_word}&bracket=l{level}" }
 
 # ─── a character's look on Purist (M21-06) ─────────────────────────────────
 #
@@ -522,6 +553,12 @@ link = "talents"
 recorded = "[verify]: as above, with a race the site does not name (the pair is left out)"
 given = { class_id = 9, race_id = 9, ranks = "022", version = "1.60.1.70888" }
 address = "https://wowforeverbuilds.com/talents/warlock?b=022"
+
+[[example]]
+link = "twink_planner"
+recorded = "[verify]: the address of the owner's browser history (M22-06's ticket: ?class=warlock&race=undead&bracket=l29 on the planner); not one of the owner's two M21-O1 addresses, and never opened by wowlab (the site's terms bar automated agents)"
+given = { class_word = "warlock", race_word = "undead", level = 29, version = "1.60.1.70888" }
+address = "https://forevertwinking.com/planner?class=warlock&race=undead&bracket=l29"
 
 [[example]]
 pasted = "forevertwinking_profile"

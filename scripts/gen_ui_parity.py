@@ -203,6 +203,13 @@ CONTROLS: tuple[Control, ...] = (
     Control("Characters > Crew", "A player's page", "crew-player", "the crew book", ("crew show",)),
     Control(
         "Characters > Crew",
+        "Trade-channel prices",
+        "crew-prices",
+        "the crew book",
+        ("crew prices",),
+    ),
+    Control(
+        "Characters > Crew",
         "Rate, note, forget",
         "crew-actions",
         ("the crew book", "the record on the in-game tooltip"),

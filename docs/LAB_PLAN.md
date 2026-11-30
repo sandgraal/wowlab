@@ -4705,6 +4705,16 @@ bodies and item names are player text and are never interpreted as markup.
 
 *Amended 2026-11-29 (M22-10, pictures; ADR-0040 (1)):* the UI's CSP `img-src` is `'self' https://wow.zamimg.com https://render.worldofwarcraft.com`; every other directive is unchanged. `wowlab_core.pictures` builds every picture address: an item or spell icon as `https://wow.zamimg.com/images/wow/icons/medium/<icon>.jpg`, the icon read from the game tables cached for the client's version (`Item.IconFileDataID`, else the appearance's `ItemAppearance.DefaultIconFileDataID`; `SpellMisc.SpellIconFileDataID`; each named by `ManifestInterfaceData`, `docs/LAB_FORMATS.md` §9), lower-cased with `.blp` dropped and a single inner space as `-`, and only `[a-z0-9_-]` admitted; a portrait only as the render-host address a saved Blizzard profile holds (`bnet`, M22-11), its `avatar` first. Each is checked as `links` checks a link (https, the origin exactly, no user, password, port, query or fragment, no `.` or `..` segment, a URL parser writes it back unchanged); anything else is None. `char gear --json` gains `item_icons` (slot, url) and `icons_absent`, read from the cache only; `char twink` downloads the item icon tables (`pictures.ITEM_ICON_TABLES`) once with its own and gives each worn and candidate item an `icon`; a crew row of `crew list` (with or without `--no-links`) and `crew show` gains `portrait`, set only where a saved profile of that player holds one (`crew matches` looks none up). `char twink --json` gains `icons_absent`; its icon tables get one attempt each with a short deadline (`GameData.single_attempt`), and a failure is said on stderr and leaves the panel whole without icons. The server sends `image_origins` with the command list; the page shows a picture only for an address that passes the same check against those origins, in a box of fixed size drawn whether or not it loads (no network, a refused address, no icon), the picture hidden in its box when it fails; `img` gets an empty `alt`, `referrerPolicy = "no-referrer"` and lazy loading. The page names neither host. Spell icons are built by the library and shown nowhere yet.
 
+*Amended 2026-11-30 (M22-28, the planner link through the one link builder; amends the M22-06 amendment above):*
+- The "Plan on ForeverTwinking" address comes from `link_sites.toml`'s `twink_planner` template (site `forevertwinking`, room `forever`, `/planner?class={class_word}&race={race_word}&bracket=l{level}`) and is built by `links.build`, so it gets the same final check as every outside link. `twink.py` formats no address.
+- `{level}` is the bracket's top level, from 1 to `[limits] level` (1000).
+- The template's one example, `https://forevertwinking.com/planner?class=warlock&race=undead&bracket=l29`, is **[verify]**. Its shape is from the owner's browser history, not one of the owner's two M21-O1 addresses, and wowlab never opens the site: its terms bar automated agents.
+- `twink.toml`'s `[planner]` holds only the class and race words, as `[planner.classes]` and `[planner.races]`. At load, `parse_config` takes what v0.4.0 took: 1 to 32 lowercase letters, digits and hyphens, so an older `twink.toml` keeps loading (owner ruling, 2026-11-30). Any other word is refused. `link_sites.toml`'s `planner_word` slug rule is stricter: letters and hyphens only. A word it refuses, such as one with a digit, loads but gets no link, with the builder's reason ("the planner's word for the class holds a character a name never has").
+- A player's own `twink.toml` that still sets `[planner] origin` or `path`, as older releases' shipped copy did, is not refused (owner ruling, 2026-11-30). Those keys are ignored. One panel note, in the text's notes and in `--json`, names both keys and says the address is now wowlab's own (`link_sites.toml`).
+- The sentence above about a planner origin that is not ForeverTwinking's no longer applies.
+- A client with no `forever` room gets no planner link ("ForeverTwinking has no pages wowlab knows for this game version").
+- The page's checks (`outsideAddress` against the `forevertwinking` origin, the one URL sink) and the link's text are unchanged.
+
 ### 16.4 What is known, and what is [verify]
 
 - **Item links.** `docs/LAB_FORMATS.md` §4.2 and its amendments: the
@@ -6671,7 +6681,7 @@ wowlab's own crew database on this computer, which keeps them after the
 game's list drops them. While the book is on, that database also keeps
 what the Spy addon saved for your characters: each player Spy saw, when
 and where, its kill-on-sight list, its counts and its list of fights.
-Nothing is sent anywhere. The book knows names, not people: a player who
+With its chat switches on in game, each off until you turn it on (/wowlab crew whispers on, invites on, trade on), it also keeps the whispers you get and send, the group invites you get and the Trade-channel lines that link an item, each with the time, the other player's name and the game's ID for the character, and what was said. WowLab and wowlab send nothing; an app that backs up SavedVariables (the CurseForge app's addon sync, if it is on) copies this file with the rest. The book knows names, not people: a player who
 renames or moves realm appears as a new entry, and someone else may later
 take a name you rated."
 
@@ -6691,6 +6701,13 @@ sentence names both teams and what the game shows of each player.)
 (Changed 2026-11-24, M22-02 fix round 1: the sentence names what the
 crew database keeps of the Spy addon's saved data, which it takes only
 while the book is on.)
+
+(Changed 2026-11-30, M22-12 fix round 1: the sentence names the chat the
+book keeps behind its three switches, each off until turned on.)
+
+(Changed 2026-11-30, M22-12 fix round 2: "Nothing is sent anywhere" became
+the chat notices' words, since the CurseForge app's addon sync, when on,
+copies the file.)
 
 `sv dump`, `snap diff`, the plans of `undo`, `snap restore` and `sv
 merge`, `--json` output and `wowlab ui` showing these records locally is
@@ -7986,6 +8003,61 @@ on in a battleground and not to type `/combatlog` then. Not yet confirmed:
 which field the launch client's killing `LANDED` sets, `DAMAGE_SHIELD`
 (not read), whether a hunter's Feign Death writes `UNIT_DIED`, and whether
 the arena-named map 2999 makes `IsInInstance` answer `arena`.
+
+*As built (2026-11-29, M22-12, ADR-0040 (3)): chat the book keeps.* The
+lab-addon's book is schema 4 (`docs/LAB_FORMATS.md`, amendment of
+2026-11-29; `lab/addon/README.md`, "Chat the crew book keeps"): with the
+book on, each of three switches, off until the owner turns it on in game
+(`/wowlab crew whispers on`, `invites on`, `trade on`; term 2 holds for
+each), keeps a list with a limit: whispers in and out (1,000), group
+invites received (200), and Trade-channel lines that link an item (1,000;
+each link kept as its item number and name). A fourth switch,
+`/wowlab crew combat on`, is kept and shown and reads nothing until the
+owner's batched check (M22-O1) says which reads in combat touch no secret
+value. Each event value goes to `secret` before anything else, a secret one
+skips the line; nothing is read in combat; the text is held to 255 bytes
+with control characters, `|` and bidirectional controls removed. The desk
+reads the lists (`crewchat`, which counts and never quotes an entry out of
+those bounds) into database schema 10, after the `.before-schema-9` copy:
+`chat_whispers` (one row per whisper, unique by time, direction, player and
+text), `chat_invites` (by time and player) and `chat_trades` (one row per
+player and text, with first and last time and count, the items as JSON
+text), each kept to 100,000, 20,000 and 50,000 rows, the oldest dropped.
+`crew show` (`CrewShowReport.messages`) and the Crew tab's "Messages" panel
+show a player's; `crew prices` (`CrewPricesReport`) and "Show the
+Trade-channel prices" list what each line asked for each item: the first
+amount of money written after the item's `[name]` and before the next
+item's (`50g`, `1.5k`, `5g 50s`), else, for a line of one item, the one
+amount before it; whether a line sells or buys is read from WTS/WTB words.
+The page draws chat only as text (`make`, `visible`). `crew forget` takes a
+player's chat out of the book (and its backup), the database and every
+copy, and with it every kept whisper or Trade line whose text names them
+(as `names_left` looks for a name), so the name is left nowhere; `--all`
+empties the three lists and keeps the switches. Not yet confirmed: that the
+Forever client hands addons the four events with the values at their
+documented positions, whether a chat sender's name carries a realm or a
+second name there, the Trade channel's number, and whether any of these
+values is secret.
+
+*Fix round 1 (2026-11-30, M22-12 code, security and domain reviews).*
+- `scripts/lab_capture.py` refuses a file whose book holds whispers or
+  Trade lines unless `--sv` and `--confirm-free-text` name it.
+- A sender name gives a key only with exactly one `-` (`Name-Realm`, or
+  `<First>-<Second>` on Forever) or, with no `-` and no space, with the home
+  realm; any other is counted with its shape, never the name
+  (`chat_names`), and said by `/wowlab crew`, `crew list` and `crew show`
+  (`chat_not_kept`); a secret value is counted in `chat_skipped`.
+- Trade is the channel number 2 (`ChatChannels` at 71037,
+  `docs/DATA_SOURCES.md`), the base name only when the event gives no
+  number.
+- `crew prices` shows the newest 500 lines, each line's text once
+  (`lines`, with `rows` naming their line), says in every answer that these
+  are typed asks and not a market price, and words a buying line's amount
+  as offered.
+- A forget folds format characters away, takes compatibility forms and
+  every dash as `-` when it looks for a name, and prefilters with that fold.
+- The database rows are held to the book's bounds again when read.
+- The term-2 sentence names the chat switches.
 
 ### 21.4 The terms of ADR-0036, for the new store
 

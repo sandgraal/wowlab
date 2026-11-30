@@ -42,6 +42,12 @@ player the client gave no name, when it was last asked
 (`resolve_tried_at`). Each is left out until the lab-addon wrote it. At
 schema 1 and 2 they are keys this reader does not know.
 
+Schema 4 (M22-12) is schema 3 with the chat the book keeps, each kind
+behind its own switch (`reads`): whispers, group invites and Trade-channel
+lines that name an item link (`crewchat`, `CrewBook.chat`). An entry that
+does not hold to its bounds is counted, never quoted, and never refuses
+the book. At schema 1 to 3 these are keys this reader does not know.
+
 Everything read from the file other than numbers is other people's text
 (names, realms, guilds, instance names) or the player's own (notes). Nothing
 here prints it; the CLI shows it only through its control-character
@@ -60,7 +66,7 @@ from typing import Any, Final, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from wowlab_core import labaddon, luadata
+from wowlab_core import crewchat, labaddon, luadata
 from wowlab_core.errors import WowlabError
 
 CREW_VARIABLE = "WowLabCrewDB"
@@ -69,7 +75,8 @@ CREW_VARIABLE = "WowLabCrewDB"
 # per-player match counters, `matches`, `matched`, `warned` and the
 # scoreboard probe's `probe.pvp`; a schema 1 book is read exactly as before.
 # Schema 3 (M21-12) adds the book's region and each player's name by GUID.
-KNOWN_SCHEMAS: tuple[int, ...] = (1, 2, 3)
+# Schema 4 (M22-12) adds the chat lists and their switches (`crewchat`).
+KNOWN_SCHEMAS: tuple[int, ...] = (1, 2, 3, 4)
 # The largest time this reader accepts: the last second of the year 9999, so
 # a date can always be formatted.
 TIME_MAX = 253_402_300_799
@@ -296,6 +303,9 @@ class CrewBook(_Model):
     # holds none.
     region: str | None = None
     region_at: int | None = None
+    # Schema 4 (M22-12): the whispers, invites and Trade lines the book
+    # keeps, each behind its own switch (`crewchat`); None before schema 4.
+    chat: crewchat.CrewChat | None = None
 
     def match_keys(self) -> list[str]:
         """Every key the read matches name in `team` or `foes`, once each, in
@@ -618,6 +628,8 @@ def load_book(value: object) -> CrewBook:
     if schema >= 3:
         more["region"] = _region(value)
         more["region_at"] = _top_number(value, "region_at", TIME_MAX)
+    if schema >= 4:
+        more["chat"] = crewchat.read_chat(value)
     return CrewBook(
         state="on" if on is True else "off",
         schema_number=schema,
