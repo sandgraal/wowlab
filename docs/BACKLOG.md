@@ -3992,7 +3992,7 @@ In `lab/addon/WowLab`: (1) macro slots: read `Constants.MacroConsts.MAX_ACCOUNT_
 
 ---
 
-## [ ] M21-12 — Full names and region for every player met
+## [x] M21-12 — Full names and region for every player met
 **Size:** M · **Depends on:** M21-02, M21-11 (both change `Crew.lua`) · **Sources:** the owner's in-game check of 2026-11-23 (M21-02's note)
 
 The lab-addon (crew book schema bump, with migration) records the region once per book from `GetCurrentRegionName()`, and, out of combat only (ADR-0026), resolves the GUIDs of players the book met but holds no full name for, with `GetPlayerInfoByGUID` (sixth value: `"First Second"`; seventh: realm, empty on Forever; eighth: [verify], 22 for a level-22 character). The desk fills a crew row's first and second name and region from those, and a player known only from `crew scan-log` (the combat log) borrows them from the book row with the same GUID (`crewdb`'s GUID aliases). Each value says where it came from.
@@ -4047,7 +4047,7 @@ Reviewed by `code-reviewer` and `domain-reviewer`. User-facing: yes.
 
 ---
 
-## [ ] M22-02 — Spy feeds the PvP book
+## [x] M22-02 — Spy feeds the PvP book
 **Size:** M · **Depends on:** M22-01 · **Sources:** ADR-0039, `crewdb`
 
 `crew sync` also takes Spy's rows into the crew database as **sightings**: when, where (zone, subzone, map and coordinates), level, guild, and enemy or not. It also takes Spy's kill-on-sight flag and any wins and losses Spy recorded.
@@ -4088,7 +4088,7 @@ The Crew tab gains:
 
 ---
 
-## [ ] M22-04 — The record on the in-game tooltip
+## [x] M22-04 — The record on the in-game tooltip
 **Size:** M · **Depends on:** M22-03, M21-11 (both change addon files)
 
 Hovering a player in game adds one line: "Fought 4× · 1-3 · Nemesis" (and "KOS" when Spy flags them). The line has two sources:
@@ -4201,7 +4201,7 @@ Changes:
 
 ---
 
-## [ ] M22-11 — Public profiles from Blizzard's API
+## [x] M22-11 — Public profiles from Blizzard's API
 **Size:** M · **Depends on:** M22-09 · **Sources:** ADR-0040 (2)
 
 `wowlab_core.bnet`:
@@ -4251,6 +4251,8 @@ The panel works like this:
 
 **Acceptance:** tests with a stub engine; the packet is shown before the send; a malformed reply plans nothing; the child process gets no inherited secrets beyond its own config. Reviewed by `code-reviewer` and `security-reviewer`. User-facing: yes.
 
+*Amended 2026-11-29 (owner):* not in this wave. M22-14 does not wait for it; it is carried to a later wave.
+
 ---
 
 ## [ ] M22-O1 — Owner: the batched in-game check
@@ -4264,6 +4266,14 @@ One session, from a checklist the conductor writes. It covers:
 - QuestieDB data form (M22-08);
 - in-combat reads (M22-12);
 - the crew-book cold-start check (M21-09's README order); `/dump UnitFullName("player")` and `/dump GetNormalizedRealmName()` (M21-11 item 6); and `/dump C_PvP.GetScoreInfo(1)` on a battleground scoreboard (is the name `First Second`, `First-Second`, or with a realm?); in a group, `/dump UnitName("party1")` (does a group member's second name come back as for a target? M21-11's domain review); and `/dump C_GameRules and C_GameRules.GetActiveGameMode and C_GameRules.GetActiveGameMode()` if present (the ruleset for M21-03's Raider.IO link) [verify].
+
+*Amended 2026-11-29 (conductor):* the list also covers, from the tickets built since:
+- the tooltip record (M22-04): `wowlab addon install lab`, then `wowlab crew send`, log in, hover a player you fought, log out, and check that `WowLabDeskDB` is still in `WowLab.lua`; and, with an older lab-addon's TOC, whether the game drops the table at logout;
+- one battleground with logging on (M22-15): the switch's chat line, then a capture of that log through `scripts/lab_capture.py` for the strict-xfail grader;
+- open-world melee from a player on you: is it written one-sided as `SWING_DAMAGE_LANDED`? And is your own spell damage on enemies written at all (M22-15's amendment)?
+- the talent link (M21-07: `b=022` and the TraitNode tables);
+- the WoWSims oracle (M22-17): build the character in the sim through its Addon import, export a Gear+Talents link, paste it;
+- one real share string from each addon you use, through `scripts/lab_capture.py --file` with a provenance row (M22-19; owner decision 2026-11-29: merged on constructed strings, the gap recorded).
 
 ---
 
@@ -4285,6 +4295,8 @@ Build the sim's share link from the record: the page `https://wowsims.com/foreve
 
 **Acceptance:** the oracle rebuilt byte for byte or decoded identically; the allowlist gains the origin. Reviewed by `code-reviewer` and `domain-reviewer`. User-facing: yes.
 
+*Amended 2026-11-29 (conductor, from the reviews):* the sim's canonical origin is `https://www.wowsims.com` (the bare host answers 301 to it; `tools/vite/spec_pages.mts` `SITE_ORIGIN`). The link carries only what the export has (`?i=g`, `?i=t` or `?i=gt`; no link with neither) and leaves the race out (the sim applies a link's race only with Miscellaneous, which also resets the spec options). Built and merged (#733) on a constructed round trip; the oracle is still owed, so the box stays open until it is recorded as `lab/core/tests/fixtures/wowsims/sim-link-oracle.toml` (owner decision, 2026-11-29: merge now, oracle later). It is on M22-O1's list.
+
 ---
 
 ## [x] M22-18 — Slash commands, binding commands and the talent string from Blizzard's UI source
@@ -4305,7 +4317,7 @@ A reader for pasted share strings, read only, nothing executed: `!E2!` (ElvUI pr
 
 ---
 
-## [ ] M22-20 — Combat-log traps as graders, and a dummy-session summary
+## [x] M22-20 — Combat-log traps as graders, and a dummy-session summary
 **Size:** M · **Sources:** Sparxx947/gse-makrowerkstatt (MIT) `puppe-messen.py`, `log-casts.py`, `log-sequenz.py` headers
 
 Turn its recorded combat-log traps into grader cases for wowlab's log reader: `SWING_DAMAGE` puts the amount at a different index than `SPELL_DAMAGE`; pets need both `SPELL_SUMMON` and the owner GUID; on `SPELL_DAMAGE` the advanced fields describe the target; other players' damage on the same target must be filtered. Check each against a real Forever log slice (the `macos-71037` fixture or a new one). Then add a "practice session" summary for one log segment the player picks: casts per spell, GCD use, cooldown use and buff uptime, shown in the UI (feeds keybind-coach and the coach's combat-log route).
@@ -4350,7 +4362,7 @@ Turn off the Windows workflows (`windows.yml` nightly, `windows-app.yml`) and th
 
 ---
 
-## [ ] M22-25 — CurseForge app records, and a single-file mode for the capture tool
+## [x] M22-25 — CurseForge app records, and a single-file mode for the capture tool
 **Size:** M · **Depends on:** M22-16 · **Sources:** owner request 2026-11-23 ("add curseforge app records too"); M22-16's code review (fixture route)
 
 1. **Capture tool, single-file mode.** Give `scripts/lab_capture.py` a mode for one file from outside an install, such as an addon manager's records. It runs the same identifier detectors with the same refusal on a leftover, does byte-level targeted replacements only (never parse and re-serialize), and owns the blanking of per-user link tokens like WowUp's `?link=`. Its provenance row says it came from outside an install. Graded like the rest of `lab_capture` (`security-reviewer`).
@@ -4361,7 +4373,7 @@ Turn off the Windows workflows (`windows.yml` nightly, `windows-app.yml`) and th
 
 ---
 
-## [ ] M22-26 — The file map names CurseForge's SavedVariables sync
+## [x] M22-26 — The file map names CurseForge's SavedVariables sync
 **Size:** S · **Depends on:** M22-25 · **Sources:** M22-25's domain review; LAB_FORMATS §16
 
 The CurseForge app's capture has SavedVariables sync and backup switched on. If the app restores SavedVariables from its cloud copy, it is another writer of `WTF/Account/**/SavedVariables/*.lua`. Name it in LAB_FILE_MAP's SavedVariables rows as a possible writer ([verify] what it writes and when), and say so wherever the file map calls those files safe to edit. User-facing: `wowlab explain` and the Explorer's notes.
@@ -4370,8 +4382,29 @@ The CurseForge app's capture has SavedVariables sync and backup switched on. If 
 
 ---
 
+## [x] M22-H1 — Hotfix: wago.tools' bare `filename=` token
+**Size:** XS · **Sources:** the conductor's check of 2026-11-29 (`curl -sI` on a wago.tools table URL)
+
+wago.tools began sending `Content-Disposition: attachment; filename=<Table>.<build>.csv` as a bare token. `gamedata` matched only the quoted form, so every table download was refused, in the released v0.4.0 too (`db2 fetch`, `names fetch`, `lookup --fetch`, `char model`, `char twink`, the UI's Download names). A strict RFC 6266 reading now takes either form, exactly one `filename`, and keeps the exact-name check. Merged as #732 (d68bcf27). Owner decision, 2026-11-29: no v0.4.1; the fix ships in v0.5.
+
+**Acceptance:** constructed header tests (both forms; duplicated, hidden and `filename*=`-only parameters refused); a by-hand live fetch into a scratch cache. Reviewed by `code-reviewer`.
+
+---
+
+## [ ] M22-27 — Four small text and hint fixes from the v0.4.0 record and the M22 reviews
+**Size:** S · **Sources:** `docs/handoffs/v0.4.0-release.md` follow-ups; M22-26's domain review (finding 6); the v0.4.0 wiki pass
+
+1. **`snap restore --paths` hint.** On a file whose Edit cell is `gate (CurseForge sync may restore)`, the hint carries the same caveat the `edit:` line does. Add `Verdict.sync_may_restore: bool` beside `server_may_replace`, set from the Edit cell (an additive `--json` field), and append the clause to the hint as the server one is.
+2. **`wowlab ui --help`** says the page's scan-log "reads only the newest combat log"; `crew scan-log` reads every log it has not read before. Make the help say what the command does.
+3. **The generated network block** (`scripts/gen_network_block.py`, `disclosure.py`) names the downloads it leaves out: `char twink`'s item tables, the talent tables (`TraitNodeEntry` and the rest) and the map table, with what each request sends (a build string). Regenerate `docs/INSTALL.md`; the README block follows at the next release.
+4. **README platform table** still says CI runs the test suite on Windows; the Windows suite is paused (M22-24). Say so, and change `tests/scripts/test_readme.py`'s platform check to match the paused state.
+
+**Acceptance:** tests for each; `gen_network_block.py --check` green; the README test passes on the new wording. Reviewed by `code-reviewer`. User-facing: yes (the restore hint, `ui --help`, `INSTALL.md`, the README platform row).
+
+---
+
 ## [ ] M22-14 — Wave review
-**Size:** S · **Depends on:** M22-01 to M22-13, M22-15 to M22-26, M22-O1
+**Size:** S · **Depends on:** M22-01 to M22-12, M22-15 to M22-27, M22-H1, M22-O1 (Coach is carried to a later wave, owner 2026-11-29)
 
 `docs/handoffs/M22-review.md`; dispatch stops until the owner's next pick.
 
