@@ -582,7 +582,7 @@ def test_the_lines_not_kept_are_said_by_shape_constructed(make: Any) -> None:
         out = env.run(*args).stdout
         assert (
             "3 chat lines were not kept: the sender's name gave no key the crew book can match "
-            "yet (a name with no realm 1, a name with more than one - 2)."
+            "yet (a name with no realm or second name 1, a name with more than one - 2)."
         ) in out, args
         assert "1 chat line was not kept: the game marked a value secret." in out
     report = json.loads(env.run("crew", "list", "--json").stdout)

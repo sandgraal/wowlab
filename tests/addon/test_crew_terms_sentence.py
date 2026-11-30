@@ -66,3 +66,14 @@ def test_the_sentence_names_what_is_kept_of_spys_data() -> None:
         "While the book is on, that database also keeps what the Spy addon saved for your "
         "characters" in _flat(cli.CREW_BOOK_SENTENCE)
     )
+
+
+def test_the_sentence_names_the_backup_sync_not_nothing_sent() -> None:
+    # M22-12 fix round 2 (domain review): as the chat notices say it; the
+    # CurseForge app's sync may copy the file, so "nothing is sent" is not said.
+    flat = _flat(cli.CREW_BOOK_SENTENCE)
+    assert (
+        "WowLab and wowlab send nothing; an app that backs up SavedVariables (the CurseForge "
+        "app's addon sync, if it is on) copies this file with the rest."
+    ) in flat
+    assert "Nothing is sent anywhere" not in flat

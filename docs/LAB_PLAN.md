@@ -6671,7 +6671,7 @@ wowlab's own crew database on this computer, which keeps them after the
 game's list drops them. While the book is on, that database also keeps
 what the Spy addon saved for your characters: each player Spy saw, when
 and where, its kill-on-sight list, its counts and its list of fights.
-With its chat switches on in game, each off until you turn it on (/wowlab crew whispers on, invites on, trade on), it also keeps the whispers you get and send, the group invites you get and the Trade-channel lines that link an item, each with the time, the other player's name and the game's ID for the character, and what was said. Nothing is sent anywhere. The book knows names, not people: a player who
+With its chat switches on in game, each off until you turn it on (/wowlab crew whispers on, invites on, trade on), it also keeps the whispers you get and send, the group invites you get and the Trade-channel lines that link an item, each with the time, the other player's name and the game's ID for the character, and what was said. WowLab and wowlab send nothing; an app that backs up SavedVariables (the CurseForge app's addon sync, if it is on) copies this file with the rest. The book knows names, not people: a player who
 renames or moves realm appears as a new entry, and someone else may later
 take a name you rated."
 
@@ -6694,6 +6694,10 @@ while the book is on.)
 
 (Changed 2026-11-30, M22-12 fix round 1: the sentence names the chat the
 book keeps behind its three switches, each off until turned on.)
+
+(Changed 2026-11-30, M22-12 fix round 2: "Nothing is sent anywhere" became
+the chat notices' words, since the CurseForge app's addon sync, when on,
+copies the file.)
 
 `sv dump`, `snap diff`, the plans of `undo`, `snap restore` and `sv
 merge`, `--json` output and `wowlab ui` showing these records locally is

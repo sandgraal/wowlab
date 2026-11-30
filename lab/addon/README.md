@@ -818,8 +818,7 @@ records nothing.
   crew database on this computer, which keeps them after the game's list
   drops them. While the book is on, that database also keeps what the Spy
   addon saved for your characters: each player Spy saw, when and where, its
-  kill-on-sight list, its counts and its list of fights. With its chat switches on in game, each off until you turn it on (/wowlab crew whispers on, invites on, trade on), it also keeps the whispers you get and send, the group invites you get and the Trade-channel lines that link an item, each with the time, the other player's name and the game's ID for the character, and what was said. Nothing is sent
-  anywhere. The book knows names, not people: a player who renames or moves
+  kill-on-sight list, its counts and its list of fights. With its chat switches on in game, each off until you turn it on (/wowlab crew whispers on, invites on, trade on), it also keeps the whispers you get and send, the group invites you get and the Trade-channel lines that link an item, each with the time, the other player's name and the game's ID for the character, and what was said. WowLab and wowlab send nothing; an app that backs up SavedVariables (the CurseForge app's addon sync, if it is on) copies this file with the rest. The book knows names, not people: a player who renames or moves
   realm appears as a new entry, and someone else may later take a name you
   rated."
 - `/wowlab crew off` stops recording and keeps what is stored. `/wowlab

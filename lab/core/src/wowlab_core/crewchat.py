@@ -370,7 +370,7 @@ def not_kept_lines(chat: CrewChat | None) -> list[str]:
     out: list[str] = []
     if chat.unkeyed:
         words = {
-            "bare": "a name with no realm",
+            "bare": "a name with no realm or second name",
             "space": "a name with a space",
             "dashes": "a name with more than one -",
             "long": "a name too long",
@@ -411,7 +411,12 @@ def _fold_char(c: str) -> str:
 
 
 def name_fold(text: str) -> str:
-    """`text` as a forget compares a name in it (`names`)."""
+    """`text` as a forget compares a name in it (`names`). Plain ASCII text
+    has no format character, no compatibility form and no dash but `-`, so
+    it is only case-folded without its spaces and apostrophes, at C speed
+    (fix round 2: the per-character loop cost a forget 8 s at the limits)."""
+    if text.isascii():
+        return text.casefold().replace(" ", "").replace("'", "")
     return "".join(_fold_char(c) for c in unicodedata.normalize("NFC", text))
 
 

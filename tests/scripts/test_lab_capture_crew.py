@@ -299,3 +299,46 @@ def test_constructed_the_automatic_selection_passes_a_book_with_chat_over(
 )
 def test_constructed_a_book_without_chat_words_is_not_refused_for_them(data: bytes) -> None:
     assert lab_capture.crew_chat_problems(data, "WowLab.lua") == []
+
+
+# M22-12 fix round 2 (security review): chat in a spelling the byte check
+# does not see, and a BOM before the book. CONSTRUCTED INPUT.
+_WHISPER_ENTRY = (
+    "{",
+    '["at"] = 1795650000,',
+    '["dir"] = "in",',
+    f'["who"] = "{KEY_A}",',
+    f'["text"] = "{CHAT_WORDS}",',
+    "}, -- [1]",
+)
+
+
+def _spelled(key: str, bom: bool = False) -> bytes:
+    data = _lua("WowLabCrewDB = {", '["schema"] = 4,', f"{key} = {{", *_WHISPER_ENTRY, "},", "}")
+    return (b"\xef\xbb\xbf" + data) if bom else data
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        _spelled("['whispers']"),
+        _spelled('["whisp\\101rs"]'),
+        _spelled("whispers"),
+        _spelled('["whispers"]', bom=True),
+        _spelled("trades"),
+    ],
+    ids=["single-quoted", "escaped", "bare", "bom", "bare-trades"],
+)
+def test_constructed_chat_in_another_spelling_is_refused(data: bytes) -> None:
+    assert lab_capture.crew_chat_problems(data, "WowLab.lua") == [lab_capture.CREW_CHAT_LABEL]
+    assert lab_capture.crew_chat_problems(data, "WowLab.lua", ["WowLab.lua"]) == []
+
+
+def test_constructed_a_book_that_does_not_parse_is_refused() -> None:
+    data = _lua("WowLabCrewDB = {", '["schema"] = 4,', "whispers = function() end,", "}")
+    assert lab_capture.crew_chat_problems(data, "WowLab.lua") == [lab_capture.CREW_CHAT_LABEL]
+
+
+def test_constructed_a_book_spelled_by_hand_with_no_chat_is_not_refused() -> None:
+    data = _lua("WowLabCrewDB = {", "['schema'] = 4,", "whispers = {", "},", "}")
+    assert lab_capture.crew_chat_problems(b"\xef\xbb\xbf" + data, "WowLab.lua") == []

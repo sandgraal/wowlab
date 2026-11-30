@@ -2906,15 +2906,47 @@ CREW_CHAT_LABEL = (
     "scrub finds; read them, then pass --sv and --confirm-free-text with this file's name "
     "to capture it"
 )
-_CREW_BOOK_RE = re.compile(rb"(?m)^\s*WowLabCrewDB\s*=")
+_CREW_BOOK_RE = re.compile(rb"(?m)^(?:\xef\xbb\xbf)?\s*WowLabCrewDB\s*=")
 _CREW_CHAT_LIST_RE = re.compile(rb'\[\s*"(?:whispers|trades)"\s*\]\s*=\s*\{(?!\s*\})')
+_CHAT_LISTS = ("whispers", "trades")
+
+
+def _book_holds_chat(data: bytes) -> bool:
+    """Whether the crew book in `data`, read as data (`luadata`, which runs
+    nothing, L3), holds a whisper or a Trade line: a `whispers` or `trades`
+    list that is not empty, whatever its spelling (a hand-written
+    `['whispers']`, an escaped `"whisp\\101rs"`, a bare `whispers = {`), or
+    entries `crewchat` reads. True too when the file cannot be read so, or
+    the package is not installed: wowlab would rather refuse than miss chat
+    (fix round 2, security review). Only the decision is taken from the
+    parse; the bytes written are never re-serialized."""
+    try:
+        from wowlab_core import crewchat, luadata
+    except ImportError:
+        return True
+    try:
+        values = luadata.parse(data.removeprefix(b"\xef\xbb\xbf")).to_python()
+    except Exception:
+        return True
+    book = values.get("WowLabCrewDB")
+    if book is None:
+        return False
+    if not isinstance(book, dict):
+        return True
+    if any(book.get(name) for name in _CHAT_LISTS):
+        return True
+    chat = crewchat.read_chat(book)
+    return bool(chat.whispers or chat.trades)
 
 
 def crew_chat_problems(data: bytes, name: str, confirmed: Collection[str] = ()) -> list[str]:
     """Why `data` (a file named `name`) may not be captured for the crew
     book's chat; empty when it holds none, or when `confirmed` (the run's
-    `--confirm-free-text` names) names the file."""
-    if not _CREW_BOOK_RE.search(data) or not _CREW_CHAT_LIST_RE.search(data):
+    `--confirm-free-text` names) names the file. The byte check, then, for
+    any file that assigns `WowLabCrewDB`, the book read as data."""
+    if not _CREW_BOOK_RE.search(data) and b"WowLabCrewDB" not in data:
+        return []
+    if not _CREW_CHAT_LIST_RE.search(data) and not _book_holds_chat(data):
         return []
     if _nfc(name).casefold() in {_nfc(n).casefold() for n in confirmed}:
         return []

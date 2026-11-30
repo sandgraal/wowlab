@@ -485,8 +485,9 @@ CREW_BOOK_SENTENCE = (
     "on in game, each off until you turn it on (/wowlab crew whispers on, invites on, trade "
     "on), it also keeps the whispers you get and send, the group invites you get and the "
     "Trade-channel lines that link an item, each with the time, the other player's name and "
-    "the game's ID for the character, and what was said. Nothing is sent "
-    "anywhere. The book knows names, not people: a player who renames "
+    "the game's ID for the character, and what was said. WowLab and wowlab send nothing; "
+    "an app that backs up SavedVariables (the CurseForge app's addon sync, if it is on) "
+    "copies this file with the rest. The book knows names, not people: a player who renames "
     "or moves realm appears as a new entry, and someone else may later take a name you rated."
 )
 crew_app = typer.Typer(
