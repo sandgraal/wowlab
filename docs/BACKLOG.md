@@ -4482,9 +4482,9 @@ ADR-0041 (accepted) and `docs/handoffs/M23-art-proposal.md`, and this section.
 
 - Create a key at steamgriddb.com/profile/preferences and add `SGDB_API_KEY=…` to `.env`. Once M23-06 has merged, store it with `wowlab art key set`.
 - Review the drafted `art_picks.toml` (M23-08) and swap any pick.
+- Settle the defaults in the plan's "Defaults to settle" if any should change.
 
 *Amendment 2026-11-30 (conductor):* agents cannot read `.env` (a deny rule protects it), so M23-08 shipped `art_picks.toml` with its schema and no picks. Once M23-06 has merged and the owner has run `wowlab art key set`, a follow-up ticket drafts the picks through wowlab's own key store and records the SteamGridDB fixtures. The owner then reviews the picks.
-- Settle the defaults in the plan's "Defaults to settle" if any should change.
 
 ---
 
@@ -4588,6 +4588,8 @@ Reviewed by `security-reviewer`. User-facing: no.
 - The key is never sent to the CDN and never logged.
 - An `@live` test runs by hand.
 - `art key set` and `art key remove` are added to the UI's refusal list, with the parity test updated.
+
+*Amendment 2026-11-30 (conductor, from the M23-08 review):*
 - The store's `asset_id` for a SteamGridDB image is `<asset_type>-<id>`, built by `art.sgdb_asset_id` (M23-08), because ids in different lists can collide.
 - The client plugs into `_cmd_art`'s `_art_game_source()` and `_art_fillers()` through `art.GameArtSource` and `art.Filler`.
 
