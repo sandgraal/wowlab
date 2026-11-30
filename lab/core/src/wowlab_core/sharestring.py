@@ -22,10 +22,16 @@ is matched exactly, longest first:
   narrow reader of its own.
 - `!GSE3!+`: a GSE sequence sealed by gse.tools. It is shown as protected
   content and never decoded: nothing here reads past its prefix. A plain
-  `!GSE3!` sequence whose `MetaData.noExport` is set (GSE's own mark for
-  protected content) is shown as protected too, with no value of it.
-- `!WA:2!` (WeakAuras), `!E1!` (ElvUI's earlier format) and `!FRG1!` (a
-  GRIP forge export) are recognised and named, and not read.
+  `!GSE3!` export is GSE's `{type = "COLLECTION", payload = {Sequences,
+  Variables, Macros, ElementCount}}` envelope (or, from older code, a bare
+  sequence): when any element is protected by GSE's own rules (a
+  sequence's `MetaData.noExport`, a variable's `noExport`, a macro's
+  `GSEProtected`, or a sealed blob), the whole string is shown as
+  protected, with no value of it.
+- `!WA:2!` (WeakAuras), `!E1!` (ElvUI's earlier format), `!FRG1!` (a GRIP
+  forge export) and `!EUICDM_` (EllesmereUI's retired cooldown bar
+  layout, which its own importer refuses) are recognised and named, and
+  not read.
 
 Every string is read within caps, each refused with what it passed and
 never cut short: `MAX_TEXT_CHARS` of text; the game's own
@@ -41,6 +47,13 @@ reader's subset (`questiedb.decode_cbor`) and an unknown EllesmereUI tag
 are refused with where they were found, and nothing of the string is
 quoted in the error.
 
+Memory stays near the inflated data: the inflated bytearray is never
+copied whole (ElvUI's trailer is cut off it in place, and the readers copy
+each value out of it), a value's place is a chain of its keys' segments
+whose text is built only for a listed row, a listed value's text is at
+most `MAX_VALUE_CHARS` (bytes read as UTF-8 a chunk at a time), and
+`compare` holds a SHA-256 of each text value, never its text.
+
 `save` writes the string, as given with its whitespace taken out, to
 `<user data>/shares/<date>-<kind>-<hash>.txt`, a folder it refuses, before
 and after making it, when it is inside an install; a string saved before is
@@ -51,6 +64,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import codecs
 import hashlib
 import json
 import math
@@ -59,7 +73,7 @@ import re
 import stat
 import uuid
 import zlib
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -129,7 +143,6 @@ State = Literal["decoded", "protected", "recognised", "unknown"]
 Codec = Literal["cbor", "elvui", "print", "protected", "recognised"]
 RowType = Literal["text", "integer", "number", "boolean", "nil", "bytes", "table"]
 _Change = Literal["added", "removed", "changed"]
-_Value = tuple[RowType, str]
 
 
 class ShareError(WowlabError):
@@ -167,6 +180,13 @@ FORMATS: tuple[ShareFormat, ...] = (
     _format("grip-cvar", "GRIP-EMS", "!GEMSCP1!", "a GRIP-EMS CVar profile", "cbor"),
     _format("grip-forge", "GRIP-EMS", "!FRG1!", "a GRIP forge export", "recognised"),
     _format("ellesmereui", "EllesmereUI", "!EUI_", "an EllesmereUI profile export", "print"),
+    _format(
+        "ellesmereui-cdm",
+        "EllesmereUI",
+        "!EUICDM_",
+        "an EllesmereUI cooldown bar layout in its retired format, which EllesmereUI no longer imports",
+        "recognised",
+    ),
     _format("weakauras", "WeakAuras", "!WA:2!", "a WeakAuras export", "recognised"),
 )
 """Every prefix this module knows, matched exactly and longest first."""
@@ -401,9 +421,10 @@ def _print_decode(payload: str, what: str) -> bytes:
     return raw.translate(_REVERSED_BYTES)
 
 
-def _inflate(data: bytes, cap: int, what: str) -> bytes:
+def _inflate(data: bytes, cap: int, what: str) -> bytearray:
     """Raw Deflate, read in chunks of at most `_INFLATE_CHUNK` bytes and
-    stopped one byte past `cap`, so a bomb never inflates further."""
+    stopped one byte past `cap`, so a bomb never inflates further. The
+    bytearray it filled is returned as it is, never copied."""
     inflater = zlib.decompressobj(-15)
     out = bytearray()
     pending = data
@@ -424,7 +445,7 @@ def _inflate(data: bytes, cap: int, what: str) -> bytes:
         raise ShareError(f"{what} is not Deflate data ({exc})") from None
     if inflater.unused_data:
         raise ShareError(f"{what} has bytes after its compressed data")
-    return bytes(out)
+    return out
 
 
 class _LuaNumber(str):
@@ -445,7 +466,7 @@ class _Eui:
 
     __slots__ = ("budget", "data", "max_depth", "pos")
 
-    def __init__(self, data: bytes, max_depth: int, max_values: int) -> None:
+    def __init__(self, data: bytes | bytearray, max_depth: int, max_values: int) -> None:
         self.data = data
         self.pos = 0
         self.max_depth = max_depth
@@ -474,12 +495,12 @@ class _Eui:
             if end > len(self.data):
                 raise self._fail(at, "a string longer than the bytes left")
             self.pos = end
-            return self.data[colon + 1 : end]
+            return bytes(memoryview(self.data)[colon + 1 : end])
         if tag == 0x6E:  # n
             semi = self.data.find(b";", self.pos, self.pos + 65)
             if semi == -1:
                 raise self._fail(at, "a number with no end")
-            text = self.data[self.pos : semi]
+            text = bytes(self.data[self.pos : semi])
             self.pos = semi + 1
             if _INTEGER.fullmatch(text):
                 return int(text)
@@ -529,7 +550,7 @@ class _Eui:
         return out
 
 
-def _eui(data: bytes, lim: Limits) -> object:
+def _eui(data: bytes | bytearray, lim: Limits) -> object:
     reader = _Eui(data, lim.depth, lim.values)
     out = reader.value(0)
     if reader.pos != len(data):
@@ -540,11 +561,12 @@ def _eui(data: bytes, lim: Limits) -> object:
 _ELVUI_KINDS = (b"profile", b"private", b"global", b"filters")
 
 
-def _elvui_trailer(raw: bytes, what: str) -> tuple[bytes, str, str | None]:
+def _elvui_trailer(raw: bytearray, what: str) -> tuple[str, str | None]:
     """ElvUI's own split of its inflated data, as its `GetExportInfo` does:
     `<data>::<type>::<profile>` with the rightmost `::` that fits, else
     `<data>::<type>`; the type one of ElvUI's four. Looked for in the last
-    `_MAX_TRAILER` bytes only."""
+    `_MAX_TRAILER` bytes only. The trailer is cut off `raw` in place (no
+    copy of the data), and its type and profile name returned."""
     floor = max(1, len(raw) - _MAX_TRAILER)
     end = len(raw)
     while True:
@@ -553,14 +575,18 @@ def _elvui_trailer(raw: bytes, what: str) -> tuple[bytes, str, str | None]:
             break
         j = raw.find(b":", i + 2)
         if j != -1 and raw[j + 1 : j + 2] == b":":
-            if raw[i + 2 : j] in _ELVUI_KINDS:
+            if bytes(raw[i + 2 : j]) in _ELVUI_KINDS:
+                kind = raw[i + 2 : j].decode("ascii")
                 key = raw[j + 2 :].decode("utf-8", "replace")
-                return raw[:i], raw[i + 2 : j].decode("ascii"), key
+                del raw[i:]
+                return kind, key
             break
         end = i + 1
     i = raw.rfind(b"::", floor)
-    if i != -1 and b":" not in raw[i + 2 :] and raw[i + 2 :] in _ELVUI_KINDS:
-        return raw[:i], raw[i + 2 :].decode("ascii"), None
+    if i != -1 and b":" not in raw[i + 2 :] and bytes(raw[i + 2 :]) in _ELVUI_KINDS:
+        kind = raw[i + 2 :].decode("ascii")
+        del raw[i:]
+        return kind, None
     raise ShareError(
         f"{what} does not end by naming what it holds (profile, private, global or filters)"
     )
@@ -604,7 +630,14 @@ def _when(value: object) -> str | None:
     return datetime.fromtimestamp(value, UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def _gse_protected(value: object) -> bool:
+def _truthy(value: object) -> bool:
+    """Lua's truth: anything but nil and false."""
+    return value is not None and value is not False
+
+
+def _gse_content(value: object) -> bool:
+    """GSE's `IsProtectedContent`: `MetaData.noExport` on the object, or on
+    the second item of the `{name, object}` pair a sequence is stored as."""
     meta = _key(value, "MetaData")
     if not isinstance(meta, dict):
         second: object = None
@@ -613,8 +646,42 @@ def _gse_protected(value: object) -> bool:
         elif isinstance(value, dict):
             second = value.get(2)
         meta = _key(second, "MetaData")
-    flag = _key(meta, "noExport")
-    return flag is not None and flag is not False
+    return _truthy(_key(meta, "noExport"))
+
+
+_GSE_SEALED = b"!GSE3!+"
+_GSE_GROUPS = ("Sequences", "Variables", "Macros")
+
+
+def _gse_element(group: str, entry: object) -> bool:
+    """One element of a COLLECTION, by GSE's rules for its kind
+    (`Serialisation.lua`'s `shareableVariable` and `shareableMacro`): a
+    sealed blob, protected content, a variable's own `noExport`, or a
+    macro whose `GSEProtected` is a string. A blob is never decoded."""
+    if isinstance(entry, (bytes, str)):
+        head = entry[: len(_GSE_SEALED)]
+        return (head.encode("latin-1", "replace") if isinstance(head, str) else head) == _GSE_SEALED
+    if _gse_content(entry):
+        return True
+    if group == "Variables" and _truthy(_key(entry, "noExport")):
+        return True
+    return group == "Macros" and isinstance(_key(entry, "GSEProtected"), (bytes, str))
+
+
+def _gse_protected(value: object) -> bool:
+    """Whether a decoded `!GSE3!` holds protected content anywhere GSE looks:
+    the bare object, or any sequence, variable or macro of the
+    `{type = "COLLECTION", payload = {Sequences, Variables, Macros}}`
+    envelope GSE's export dialog writes."""
+    if _gse_content(value):
+        return True
+    payload = _key(value, "payload")
+    for group in _GSE_GROUPS:
+        found = _key(payload, group)
+        entries = list(found.values()) if isinstance(found, dict) else found
+        if isinstance(entries, list) and any(_gse_element(group, e) for e in entries):
+            return True
+    return False
 
 
 def _facts(fmt: ShareFormat, value: object) -> list[tuple[str, str]]:
@@ -661,7 +728,7 @@ def _decode(text: str, lim: Limits) -> _Read:
     raw = _inflate(packed, lim.inflated_bytes, what)
     facts: list[tuple[str, str]] = []
     if fmt.codec == "elvui":
-        raw, kind, profile = _elvui_trailer(raw, what)
+        kind, profile = _elvui_trailer(raw, what)
         facts.append(("holds", kind))
         if profile is not None:
             facts.append(("profile", profile[:200]))
@@ -723,42 +790,37 @@ def _number_text(value: float) -> str:
     return repr(value)
 
 
-def _scalar(value: object) -> tuple[RowType, str]:
-    if value is None:
-        return "nil", "nil"
-    if value is True or value is False:
-        return "boolean", "true" if value else "false"
-    if isinstance(value, _LuaNumber):
-        return "number", str(value)
-    if type(value) is int:
-        return "integer", str(value)
-    if isinstance(value, float):
-        return "number", _number_text(value)
-    if isinstance(value, bytes):
-        try:
-            return "text", value.decode("utf-8")
-        except UnicodeDecodeError:
-            return "bytes", "0x" + value.hex()
-    if isinstance(value, str):
-        return "text", value
-    if isinstance(value, (list, dict)) and not value:
-        return "table", "{}"
-    raise TypeError(type(value))  # pragma: no cover - the readers return no other
-
-
+_Place = tuple["_Place | None", str]
+"""A value's place: its table's place and its own key segment. The path
+text is built from it only for a row that is listed."""
 _TOO_LONG = f"a value in it sits under keys longer than {MAX_PATH_CHARS} characters in all"
+_UTF8_CHUNK = 1024 * 1024
 
 
-def _walk(value: object) -> Iterator[tuple[str, RowType, str]]:
-    """Every value as (path, type, text), depth first, in the string's order."""
-    stack: list[tuple[str, object]] = [("", value)]
+def _path(place: _Place | None) -> str:
+    segments: list[str] = []
+    while place is not None:
+        place, segment = place
+        segments.append(segment)
+    path = ""
+    for segment in reversed(segments):
+        path = _join(path, segment)
+    return path
+
+
+def _walk(value: object) -> Iterator[tuple[_Place | None, object]]:
+    """Every value that is not a table with values, as (place, value), depth
+    first, in the string's order. No text is built for it here: only each
+    key's segment, and the path's length, which is kept to
+    `MAX_PATH_CHARS`."""
+    stack: list[tuple[_Place | None, int, object]] = [(None, 0, value)]
     while stack:
-        path, node = stack.pop()
+        place, length, node = stack.pop()
         if isinstance(node, (list, dict)) and node:
-            pairs: Sequence[tuple[object, object]]
-            pairs = list(enumerate(node, 1)) if isinstance(node, list) else list(node.items())
+            pairs: Iterator[tuple[object, object]]
+            pairs = enumerate(node, 1) if isinstance(node, list) else iter(node.items())
             seen: set[str] = set()
-            children: list[tuple[str, object]] = []
+            children: list[tuple[_Place | None, int, object]] = []
             for key, child in pairs:
                 if isinstance(key, (bytes, str)) and len(key) > MAX_PATH_CHARS:
                     raise ShareError(_TOO_LONG)
@@ -766,25 +828,95 @@ def _walk(value: object) -> Iterator[tuple[str, RowType, str]]:
                 if segment in seen:
                     raise ShareError("two keys of one of its tables read the same")
                 seen.add(segment)
-                place = _join(path, segment)
-                if len(place) > MAX_PATH_CHARS:
+                joined = 0 if place is None or segment.startswith("[") else 1
+                size = length + joined + len(segment)
+                if size > MAX_PATH_CHARS:
                     raise ShareError(_TOO_LONG)
-                children.append((place, child))
+                children.append(((place, segment), size, child))
             stack.extend(reversed(children))
             continue
-        kind, text = _scalar(node)
-        yield path, kind, text
+        yield place, node
 
 
-def _cut(text: str) -> tuple[str, bool]:
-    if len(text) <= MAX_VALUE_CHARS:
-        return text, False
-    return text[:MAX_VALUE_CHARS], True
+def _utf8(value: bytes) -> tuple[str, int] | None:
+    """`value` read as UTF-8 a chunk at a time, never whole: its first
+    `MAX_VALUE_CHARS` characters and how many it has, or None when it is not
+    UTF-8."""
+    reader = codecs.getincrementaldecoder("utf-8")()
+    kept: list[str] = []
+    have = chars = 0
+    for at in range(0, len(value), _UTF8_CHUNK):
+        try:
+            piece = reader.decode(value[at : at + _UTF8_CHUNK], final=False)
+        except UnicodeDecodeError:
+            return None
+        chars += len(piece)
+        if have < MAX_VALUE_CHARS:
+            kept.append(piece[: MAX_VALUE_CHARS - have])
+            have += len(kept[-1])
+    try:
+        reader.decode(b"", final=True)
+    except UnicodeDecodeError:
+        return None
+    return "".join(kept), chars
 
 
-def _row(path: str, kind: RowType, text: str) -> ShareRow:
-    shown, cut = _cut(text)
-    return ShareRow(path=path, type=kind, value=shown, cut=cut, length=len(text))
+def _shown(value: object) -> tuple[RowType, str, bool, int]:
+    """A value as a row shows it: its type, its text (at most
+    `MAX_VALUE_CHARS` characters; bytes that are not UTF-8 as the hex of
+    their first `MAX_VALUE_CHARS // 2`), whether that is cut, and the whole
+    value's length (characters of text, bytes of bytes)."""
+    if value is None:
+        return "nil", "nil", False, 3
+    if value is True or value is False:
+        text = "true" if value else "false"
+        return "boolean", text, False, len(text)
+    if isinstance(value, _LuaNumber):
+        return "number", str(value), False, len(value)
+    if type(value) is int:
+        text = str(value)
+        return "integer", text, False, len(text)
+    if isinstance(value, float):
+        text = _number_text(value)
+        return "number", text, False, len(text)
+    if isinstance(value, bytes):
+        read = _utf8(value)
+        if read is not None:
+            text, chars = read
+            return "text", text, chars > len(text), chars
+        half = MAX_VALUE_CHARS // 2
+        return "bytes", "0x" + value[:half].hex(), len(value) > half, len(value)
+    if isinstance(value, str):
+        return "text", value[:MAX_VALUE_CHARS], len(value) > MAX_VALUE_CHARS, len(value)
+    if isinstance(value, (list, dict)) and not value:
+        return "table", "{}", False, 2
+    raise TypeError(type(value))  # pragma: no cover - the readers return no other
+
+
+def _fingerprint(value: object) -> tuple[object, ...]:
+    """What `compare` holds of a value: its kind and, for text and bytes,
+    a SHA-256 of it and its length, never the text."""
+    if value is None:
+        return ("nil",)
+    if value is True or value is False:
+        return ("boolean", value)
+    if isinstance(value, _LuaNumber):
+        return ("number", str(value))
+    if type(value) is int:
+        return ("integer", value)
+    if isinstance(value, float):
+        return ("number", _number_text(value))
+    if isinstance(value, bytes):
+        return ("text", hashlib.sha256(value).digest(), len(value))
+    if isinstance(value, str):
+        raw = value.encode("utf-8", "surrogatepass")
+        return ("text", hashlib.sha256(raw).digest(), len(raw))
+    return ("table",)
+
+
+def _row(place: _Place | None, value: object) -> ShareRow:
+    kind, text, cut, length = _shown(value)
+    return ShareRow(path=_path(place), type=kind, value=text, cut=cut, length=length)
 
 
 def _what(r: _Read) -> str:
@@ -817,10 +949,10 @@ def read(text: str, *, max_rows: int = MAX_ROWS, caps: Limits | None = None) -> 
     rows: list[ShareRow] = []
     total = 0
     if r.state == "decoded":
-        for path, kind, value in _walk(r.value):
+        for place, value in _walk(r.value):
             total += 1
             if len(rows) < max_rows:
-                rows.append(_row(path, kind, value))
+                rows.append(_row(place, value))
     side = _side(r)
     return ShareString(
         **side.model_dump(),
@@ -854,28 +986,35 @@ def compare(
     changes: list[ShareChange] = []
     total = 0
     if why is None:
-        before = {path: (kind, text) for path, kind, text in _walk(ra.value)}
-        after = {path: (kind, text) for path, kind, text in _walk(rb.value)}
-        found: list[tuple[str, _Change, _Value | None, _Value | None]] = []
-        for path, was in before.items():
-            now = after.get(path)
+        # Keyed by place (a chain of key segments, equal across the two
+        # strings for the same path), each value held as its fingerprint.
+        before = {place: (_fingerprint(v), v) for place, v in _walk(ra.value)}
+        after = {place: (_fingerprint(v), v) for place, v in _walk(rb.value)}
+        found: list[tuple[_Place | None, _Change, object, object]] = []
+        missing = object()
+        for place, (mark, was) in before.items():
+            now = after.get(place)
             if now is None:
-                found.append((path, "removed", was, None))
-            elif now != was:
-                found.append((path, "changed", was, now))
+                found.append((place, "removed", was, missing))
+            elif now[0] != mark:
+                found.append((place, "changed", was, now[1]))
         found.extend(
-            (path, "added", None, now) for path, now in after.items() if path not in before
+            (place, "added", missing, now)
+            for place, (_, now) in after.items()
+            if place not in before
         )
         total = len(found)
-        for path, change, old, new in found[:max_changes]:
+        for place, change, old, new in found[:max_changes]:
+            was_shown = _shown(old) if old is not missing else None
+            now_shown = _shown(new) if new is not missing else None
             changes.append(
                 ShareChange(
-                    path=path,
+                    path=_path(place),
                     change=change,
-                    before_type=old[0] if old else None,
-                    before=_cut(old[1])[0] if old else None,
-                    after_type=new[0] if new else None,
-                    after=_cut(new[1])[0] if new else None,
+                    before_type=was_shown[0] if was_shown else None,
+                    before=was_shown[1] if was_shown else None,
+                    after_type=now_shown[0] if now_shown else None,
+                    after=now_shown[1] if now_shown else None,
                 )
             )
     return ShareComparison(
@@ -913,14 +1052,16 @@ def compare_config(
         raise ShareError("this GRIP-EMS CVar profile holds no CVars")
     cvars: list[ConfigCVar] = []
     for key, value in overrides.items():
-        name = _scalar(key)[1] if isinstance(key, (bytes, str, int)) else str(key)
-        if len(name) > MAX_PATH_CHARS:
+        name = _shown(key)[1]
+        if len(name) > MAX_PATH_CHARS or (
+            isinstance(key, (bytes, str)) and len(key) > MAX_PATH_CHARS
+        ):
             raise ShareError(
                 f"a CVar name in this profile is longer than {MAX_PATH_CHARS} characters"
             )
         if isinstance(value, (list, dict)):
             raise ShareError("a CVar of this profile is not a single value")
-        shown = _cut(_scalar(value)[1])[0]
+        shown = _shown(value)[1]
         found = doc.get(name) if doc is not None else None
         if found is None:
             cvars.append(

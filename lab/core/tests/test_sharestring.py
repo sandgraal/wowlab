@@ -15,12 +15,13 @@ import ast
 import os
 import stat
 import sys
+import tracemalloc
 import zlib
 from datetime import datetime
 from pathlib import Path
 
 import pytest
-from _questie_build import cbor
+from _questie_build import _head, cbor
 from _share_build import (
     b64,
     cbor_string,
@@ -29,6 +30,7 @@ from _share_build import (
     eui,
     eui_raw,
     grip_cvar,
+    gse,
     print_encode,
 )
 
@@ -99,11 +101,25 @@ def test_elvui_split_follows_elvuis_own_rule_constructed() -> None:
         sharestring.read("!E2!" + b64(deflate(cbor({"a": 1}))))
 
 
-def test_gse_sequence_constructed() -> None:
+def test_gse_export_constructed() -> None:
+    # The COLLECTION envelope GSE's export dialog writes.
     sequence = {"MetaData": {"Name": "Affli", "ClassID": 9}, "Macros": [{"Actions": ["/cast X"]}]}
-    report = sharestring.read(cbor_string("!GSE3!", sequence))
+    text = gse(
+        {"Affli": sequence},
+        variables={"Pots": {"funct": "x", "Help": "h"}},
+        macros={"Burst": {"value": "/cast Y", "Label": "b"}},
+    )
+    report = sharestring.read(text)
     assert (report.kind, report.state) == ("gse", "decoded")
-    assert _rows(cbor_string("!GSE3!", sequence))["Macros[1].Actions[1]"] == ("text", "/cast X")
+    rows = _rows(text)
+    assert rows["type"] == ("text", "COLLECTION")
+    assert rows["payload.Sequences.Affli.Macros[1].Actions[1]"] == ("text", "/cast X")
+    assert rows["payload.Variables.Pots.Help"] == ("text", "h")
+    assert rows["payload.Macros.Burst.value"] == ("text", "/cast Y")
+    assert rows["payload.ElementCount"] == ("integer", "3")
+    # A bare sequence, as older code sent one, still reads.
+    bare = cbor_string("!GSE3!", sequence)
+    assert _rows(bare)["Macros[1].Actions[1]"] == ("text", "/cast X")
 
 
 def test_sealed_gse_is_protected_and_never_decoded_constructed(
@@ -135,6 +151,53 @@ def test_gse_marked_not_for_export_shows_nothing_constructed() -> None:
         report = sharestring.read(cbor_string("!GSE3!", body))
         assert (report.state, report.protected_why) == ("protected", "marked")
         assert report.rows == [] and report.values == 0
+
+
+SECRET = "/cast SecretOpener"
+OPEN_SEQUENCE = {"MetaData": {"Name": "Free"}, "Macros": [{"Actions": ["/cast Free"]}]}
+
+
+@pytest.mark.parametrize(
+    ("group", "element"),
+    [
+        # GSE's three rules (`Serialisation.lua` `IsProtectedContent`,
+        # `shareableVariable`, `shareableMacro`) and a sealed blob.
+        ("sequences", {"MetaData": {"noExport": True}, "Macros": [{"Actions": [SECRET]}]}),
+        ("sequences", ["Paid", {"MetaData": {"noExport": True}, "Macros": [SECRET]}]),
+        ("variables", {"funct": SECRET, "noExport": True}),
+        ("variables", {"funct": SECRET, "MetaData": {"noExport": 1}}),
+        ("macros", {"value": SECRET, "GSEProtected": "gse.tools"}),
+        ("macros", {"value": SECRET, "MetaData": {"noExport": True}}),
+        ("sequences", "!GSE3!+" + SECRET),
+        ("macros", b"!GSE3!+" + SECRET.encode()),
+    ],
+)
+def test_a_protected_element_of_a_gse_collection_hides_it_all_constructed(
+    group: str, element: object
+) -> None:
+    kw = {group: {"Paid": element}}
+    sequences = kw.pop("sequences", {})
+    text = gse({"Free": OPEN_SEQUENCE, **sequences}, **kw)  # type: ignore[arg-type]
+    report = sharestring.read(text)
+    assert (report.state, report.protected_why) == ("protected", "marked")
+    assert report.rows == [] and report.values == 0
+    assert SECRET not in report.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    "element",
+    [
+        {"funct": "x", "noExport": False},
+        {"value": "/cast Y", "GSEProtected": True},  # not a string: GSE shares it
+        "!GSE3!" + "QUJD",  # a plain blob, not sealed
+    ],
+)
+def test_what_gse_does_not_protect_is_shown_constructed(element: object) -> None:
+    group = "variables" if isinstance(element, dict) and "funct" in element else "macros"
+    text = gse({"Free": OPEN_SEQUENCE}, **{group: {"Mine": element}})  # type: ignore[arg-type]
+    report = sharestring.read(text)
+    assert report.state == "decoded"
+    assert any(r.path.startswith("payload.Sequences.Free.") for r in report.rows)
 
 
 @pytest.mark.parametrize("prefix", ["!EMS1!", "!GRIP1!"])
@@ -221,6 +284,7 @@ def test_print_alphabet_matches_libdeflates_loop_constructed() -> None:
         ("!WA:2!" + "a" * 40, "weakauras", "WeakAuras"),
         ("!E1!" + "b" * 40, "elvui-earlier", "ElvUI"),
         ("!FRG1!" + "QUJD", "grip-forge", "GRIP-EMS"),
+        ("!EUICDM_" + "abcd", "ellesmereui-cdm", "EllesmereUI"),
     ],
 )
 def test_recognised_prefixes_are_named_and_not_read_constructed(
@@ -447,6 +511,80 @@ def test_long_keys_are_refused_before_their_paths_are_built_constructed() -> Non
         sharestring.read(cbor_string("!GSE3!", deep))
 
 
+def _peak(run: object) -> int:
+    """The most memory Python held while `run()` ran, past what it held before."""
+    tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        base = tracemalloc.get_traced_memory()[0]
+        run()  # type: ignore[operator]
+        return tracemalloc.get_traced_memory()[1] - base
+    finally:
+        tracemalloc.stop()
+
+
+BIG = 16 * 1024 * 1024
+
+
+def test_a_big_value_costs_little_more_than_its_bytes_constructed() -> None:
+    # 16 MiB of bytes that are not UTF-8, in a 22 KB paste: the inflated
+    # data and the value itself are held, and nothing else of that size (no
+    # second copy of the data, no hex of the whole value).
+    text = "!GSE3!" + b64(deflate(b"\x5a" + BIG.to_bytes(4, "big") + b"\xff" * BIG))
+    assert len(text) < 32_000
+    held: list[object] = []
+    peak = _peak(lambda: held.append(sharestring.read(text)))
+    assert peak < 2.6 * BIG, peak / BIG
+    (row,) = held[0].rows  # type: ignore[attr-defined]
+    assert (row.type, row.length, row.cut) == ("bytes", BIG, True)
+    assert len(row.value) == 2 + sharestring.MAX_VALUE_CHARS
+
+
+def test_a_big_text_value_is_read_a_chunk_at_a_time_constructed() -> None:
+    text = "!GSE3!" + b64(deflate(b"\x5a" + BIG.to_bytes(4, "big") + "é".encode() * (BIG // 2)))
+    held: list[object] = []
+    peak = _peak(lambda: held.append(sharestring.read(text)))
+    assert peak < 2.6 * BIG, peak / BIG
+    (row,) = held[0].rows  # type: ignore[attr-defined]
+    assert (row.type, row.length, row.cut) == ("text", BIG // 2, True)
+    assert row.value == "é" * sharestring.MAX_VALUE_CHARS
+
+
+def _deep_wide(depth: int, count: int) -> str:
+    """`count` values under `depth` seven-letter keys: paths near the cap,
+    in a paste of a few hundred bytes."""
+    raw = b"".join(b"\xa1" + _head(2, 7) + b"abcdefg" for _ in range(depth))
+    return "!GSE3!" + b64(deflate(raw + _head(4, count) + b"\x00" * count))
+
+
+def test_long_paths_are_not_built_for_every_value_constructed() -> None:
+    # 100,000 values whose paths are 482 characters: about 48 million
+    # characters of path text if each were built, and none is but the rows'.
+    text = _deep_wide(60, 100_000)
+    assert len(text) < 1000
+    held: list[object] = []
+    peak = _peak(lambda: held.append(sharestring.read(text, max_rows=10)))
+    report = held[0]
+    assert report.values == 100_000 and len(report.rows) == 10  # type: ignore[attr-defined]
+    assert len(report.rows[0].path) == 482  # type: ignore[attr-defined]
+    assert peak < 40 * 1024 * 1024, peak / 2**20
+    same = _peak(lambda: held.append(sharestring.compare(text, text)))
+    assert held[-1].changes == []  # type: ignore[attr-defined]
+    assert same < 80 * 1024 * 1024, same / 2**20
+
+
+def test_compare_holds_a_hash_of_each_text_not_the_text_constructed() -> None:
+    first = cbor_string("!GSE3!", {"v": "a" * BIG})
+    second = cbor_string("!GSE3!", {"v": "a" * (BIG - 1) + "b"})
+    held: list[object] = []
+    peak = _peak(lambda: held.append(sharestring.compare(first, second)))
+    (change,) = held[0].changes  # type: ignore[attr-defined]
+    assert (change.path, change.change) == ("v", "changed")
+    assert len(change.before) == len(change.after) == sharestring.MAX_VALUE_CHARS
+    # Both strings' values (one each) and one string's inflated data at a time.
+    assert peak < 3.6 * BIG, peak / BIG
+
+
 def test_two_keys_that_read_the_same_are_refused_constructed() -> None:
     # A byte-string key and a text-string key with the same text.
     raw = b"\xa2\x41a\x01\x61a\x02"
@@ -609,6 +747,7 @@ def test_the_reader_imports_no_interpreter_and_no_cipher() -> None:
         "__future__",
         "base64",
         "binascii",
+        "codecs",
         "collections",
         "dataclasses",
         "datetime",

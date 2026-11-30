@@ -9,7 +9,8 @@ table (every string a byte string, through `_questie_build.cbor`), raw
 Deflate as `CompressString(…, Deflate)` and LibDeflate's `CompressDeflate`
 write it, standard base64, LibDeflate's print alphabet as its
 `EncodeForPrint` loop does it (three bytes to four characters, low bits
-first), and EllesmereUI's tagged text serializer.
+first), and EllesmereUI's tagged text serializer. A GSE export is built in
+the `COLLECTION` envelope its export dialog writes (`gse`).
 """
 
 from __future__ import annotations
@@ -34,6 +35,24 @@ def b64(raw: bytes) -> str:
 def cbor_string(prefix: str, value: object) -> str:
     """`prefix` + base64(raw Deflate(CBOR(value))): GSE, GRIP-EMS."""
     return prefix + b64(deflate(cbor(value)))
+
+
+def gse(
+    sequences: Mapping[str, object],
+    variables: Mapping[str, object] | None = None,
+    macros: Mapping[str, object] | None = None,
+) -> str:
+    """A GSE `!GSE3!` export as its export dialog writes one (`GSE_GUI/
+    Export.lua`, `compileExport`): `{type = "COLLECTION", payload =
+    {Sequences, Variables, Macros, ElementCount}}`, each group by name."""
+    groups = {
+        "Sequences": dict(sequences),
+        "Variables": dict(variables or {}),
+        "Macros": dict(macros or {}),
+    }
+    count = sum(len(g) for g in groups.values())
+    payload: dict[str, object] = {**groups, "ElementCount": count}
+    return cbor_string("!GSE3!", {"type": "COLLECTION", "payload": payload})
 
 
 def elvui(value: object, kind: str = "profile", profile: str | None = "Default") -> str:

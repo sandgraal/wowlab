@@ -1186,10 +1186,15 @@ A share string is one line an addon prints for the player to copy, and
 reads back when one is pasted into its import box: a profile, a set of
 sequences, a CVar profile. `wowlab share` (`wowlab_core.sharestring`)
 reads one as data: nothing in it is run (L3), and nothing is written
-anywhere but wowlab's own data folder. No real string is committed: the
-tests run on strings built by `lab/core/tests/_share_build.py` the way
-each addon builds its own, from the sources below, read 2026-11-29 for
-the format only (no code is copied).
+anywhere but wowlab's own data folder.
+
+**This section is an open L8 gap.** It is written from the addons' own
+sources below, read 2026-11-29 for the format only (no code is copied),
+and not yet from a real capture: until the owner exports one string per
+addon in game and commits it through `scripts/lab_capture.py --file`
+with a provenance row, the reader is graded only on strings built by
+`lab/core/tests/_share_build.py` the way each addon builds its own
+(constructed, labelled), and every **[verify]** below stays open.
 
 - ElvUI `Game/Shared/General/Distributor.lua` (tukui-org/ElvUI at
   `318769c1`, all rights reserved).
@@ -1216,6 +1221,7 @@ out (a pasted string may be wrapped):
 | `!FRG1!` | GRIP-EMS | a forge export | not read |
 | `!EUI_` | EllesmereUI | a profile | LibDeflate print |
 | `!EUI<tag>_` | EllesmereUI | one feature's own string (Talent Reminders, for one) | LibDeflate print |
+| `!EUICDM_` | EllesmereUI | a cooldown bar layout in its retired format (EllesmereUI 5.1.2 dropped it; its own importer refuses it) | not read |
 | `!WA:2!` | WeakAuras | an aura export | not read |
 
 The ticket wrote `GEMSCP1` for the CVar profile; lazygrip-gg's decoder,
@@ -1259,10 +1265,23 @@ Deflate))`.
   or as numbers when both are; a value's Lua text (`tostring`) for a float
   is not known **[verify]**, so `0.5` against `"0.50000"` counts as the same
   and `0.5` against `"0.45000001788139"` as different.
-- GSE: a decoded sequence whose `MetaData.noExport` is set (on the object,
-  or on the second item of the `{name, object}` pair sequences are stored
-  as) is protected content by GSE's own `IsProtectedContent`, and is shown
-  as such, with none of its values.
+- GSE: its export dialog (`GSE_GUI/Export.lua` `compileExport`, at
+  `d6d699a4`) always writes the envelope `{type = "COLLECTION", payload =
+  {Sequences = {[name] = sequence}, Variables = {[name] = variable},
+  Macros = {[name] = macro}, ElementCount = n}}` (with `Collections`, the
+  package's element names, when it has a name and two or more elements); a
+  bare sequence is what older code sent, and is read too. A string holds
+  protected content when the bare object or any element of the envelope
+  matches one of GSE's rules (`GSE/API/Serialisation.lua`): a sequence's
+  `MetaData.noExport` (on the object, or on the second item of the
+  `{name, object}` pair it is stored as; `IsProtectedContent`); a
+  variable's own `noExport`, or protected content (`shareableVariable`);
+  a macro whose `GSEProtected` is a string, or protected content
+  (`shareableMacro`); or an element that is itself a sealed `!GSE3!+`
+  blob, which is never decoded. Such a string is shown as protected
+  content, with none of its values. The dialog's "human readable" form
+  wraps the string in a Markdown header and fence; wowlab reads only the
+  string itself, pasted alone **[verify]**.
 
 **LibDeflate print** (`!EUI_`, `!EUI<tag>_`): `EncodeForPrint` of
 `CompressDeflate` (raw Deflate) of EllesmereUI's own serializer.
@@ -1291,7 +1310,13 @@ so a bomb stops one byte past the cap; `EncodingDeserializeSizeLimit`
 (104,857,600) bytes of serialized data; nesting no deeper than
 `EncodingStackSizeLimit` (100), for CBOR and for EllesmereUI's serializer
 alike; 200,000 values in one string; and 512 characters of keys above any
-one value (its path). The three client limits are read
+one value (its path). Memory stays near the inflated data: it is never
+copied whole (ElvUI's trailer is cut off in place, each value is copied
+out of it once), a value's path text is built only for a listed row, a
+listed value's text is at most 2,000 characters (bytes are read as UTF-8
+a megabyte at a time, and only the first 1,000 bytes of other bytes are
+written as hex), and a comparison holds a SHA-256 of each text value,
+never its text. The three client limits are read
 from `client_lists/encoding-limit.txt` (§13, M22-18), not written here.
 
 ## Amendments

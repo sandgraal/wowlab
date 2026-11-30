@@ -144,10 +144,13 @@ class CborError(QuestieDBError):
 
 
 class _Cbor:
-    __slots__ = ("budget", "data", "max_depth", "pos")
+    __slots__ = ("budget", "data", "max_depth", "pos", "view")
 
-    def __init__(self, data: bytes, max_depth: int, max_items: int | None) -> None:
+    def __init__(self, data: bytes | bytearray, max_depth: int, max_items: int | None) -> None:
         self.data = data
+        # A bytearray (the share-string reader's, never copied whole) is
+        # sliced through a view, so each piece is one copy, its own bytes.
+        self.view = None if type(data) is bytes else memoryview(data)
         self.pos = 0
         self.max_depth = max_depth
         self.budget = max_items
@@ -156,9 +159,11 @@ class _Cbor:
         end = self.pos + n
         if end > len(self.data):
             raise CborError(self.pos, f"needs {n} bytes, {len(self.data) - self.pos} left")
-        out = self.data[self.pos : end]
-        self.pos = end
-        return out
+        start, self.pos = self.pos, end
+        if self.view is not None:
+            return bytes(self.view[start:end])
+        out = self.data[start:end]
+        return out if isinstance(out, bytes) else bytes(out)
 
     def _argument(self, info: int, at: int) -> int:
         if info < 24:
@@ -241,7 +246,7 @@ class _Cbor:
 
 
 def decode_cbor(
-    data: bytes, *, max_depth: int = MAX_CBOR_DEPTH, max_items: int | None = None
+    data: bytes | bytearray, *, max_depth: int = MAX_CBOR_DEPTH, max_items: int | None = None
 ) -> object:
     """One CBOR value, the whole of `data`: `int`, `float`, `bytes`, `str`,
     `list`, `dict`, `bool` or None. Raises `CborError` outside the subset
