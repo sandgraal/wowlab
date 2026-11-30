@@ -3,7 +3,8 @@
 ADR-0041 (1). A pure resolver: given a character's facts, the art store's
 index and pins, the packaged picks and what the two art sources say, it
 orders the candidates for each slot (background, hero, logo, crest, class
-icon, spec icon) and names the first one whose image is in the store:
+icon, spec icon, race icon) and names the first one whose image is in the
+store:
 
 1. the player's pins: the character's own, then its faction's;
 2. the player's install (decoded into the store by the install-art reader);
@@ -11,6 +12,13 @@ icon, spec icon) and names the first one whose image is in the store:
    class, race, faction or game, most specific first;
 4. the game's top-scored SteamGridDB asset for the slot;
 5. a gradient for the character's faction, always there.
+
+A slot gets only the sources it has. `hero` has no install art (the
+install-art reader has no hero slot), so it starts at the picks after its
+pins. `race_icon` is the install's only (`INSTALL_SLOTS`; not an
+`artstore.Slot`, so it cannot be pinned, and SteamGridDB has no race
+pictures): its candidates are the install's icon and then the gradient,
+which for an icon means the page draws a plain tile in the side's colours.
 
 Nothing here reads a file but the packaged picks (`load_picks`), and nothing
 fetches, decodes or writes: the caller hands over the store's `IndexFile`
@@ -45,12 +53,15 @@ from wowlab_core.artstore import ArtFile, ArtLevel, ImageEntry, ImageKind, Index
 from wowlab_core.errors import WowlabError
 
 __all__ = [
+    "ART_SLOTS",
     "FACTIONS",
+    "INSTALL_SLOTS",
     "MAX_PICKS",
     "PICKS_FILE",
     "SLOTS",
     "SLOT_ASSET_TYPES",
     "ArtError",
+    "ArtSlot",
     "AssetType",
     "Candidate",
     "CandidateSource",
@@ -82,6 +93,7 @@ __all__ = [
     "resolve",
     "resolve_all",
     "sgdb_asset_id",
+    "store_slot_of",
 ]
 
 PICKS_FILE = "art_picks.toml"
@@ -91,7 +103,17 @@ AssetType = Literal["hero", "grid", "logo", "icon"]
 CandidateSource = Literal["pin", "install", "pick", "game", "gradient"]
 CandidateState = Literal["ready", "missing", "stale", "off"]
 
+ArtSlot = Literal["background", "hero", "logo", "crest", "class_icon", "spec_icon", "race_icon"]
+"""Every slot the resolver answers: the store's (`artstore.Slot`) and
+`race_icon`, which only the install has."""
+
 SLOTS: tuple[Slot, ...] = get_args(Slot)
+ART_SLOTS: tuple[ArtSlot, ...] = get_args(ArtSlot)
+INSTALL_SLOTS: frozenset[ArtSlot] = frozenset(
+    {"background", "logo", "crest", "class_icon", "spec_icon", "race_icon"}
+)
+"""The slots the install has art for (the install-art reader's); `hero`
+is not one: its picture is SteamGridDB's or a pin."""
 FACTIONS: tuple[Faction, ...] = get_args(Faction)
 
 SLOT_ASSET_TYPES: Mapping[Slot, frozenset[AssetType]] = {
@@ -289,7 +311,7 @@ class GameAsset(_Model):
 class InstallArtSource(Protocol):
     """What the install-art reader has put in the store for a slot."""
 
-    def find(self, slot: Slot, facts: CharacterFacts) -> str | None:
+    def find(self, slot: ArtSlot, facts: CharacterFacts) -> str | None:
         """The SHA-256 of the stored install image for the slot, or None."""
         ...
 
@@ -313,7 +335,7 @@ class GameArtSource(Protocol):
 class NoInstallArt:
     """The install-art source until the install-art reader is built."""
 
-    def find(self, slot: Slot, facts: CharacterFacts) -> str | None:
+    def find(self, slot: ArtSlot, facts: CharacterFacts) -> str | None:
         return None
 
 
@@ -359,7 +381,7 @@ class Candidate(_Model):
 class SlotArt(_Model):
     """A slot's candidates in order, and the first that is ``ready``."""
 
-    slot: Slot
+    slot: ArtSlot
     chosen: Candidate
     candidates: list[Candidate]
 
@@ -423,8 +445,17 @@ def _sgdb_candidate(
     return Candidate.model_validate({"source": source, "state": state, **named})
 
 
+def store_slot_of(slot: ArtSlot) -> Slot | None:
+    """``slot`` as the store's slot (one that can be pinned and picked),
+    or None for `race_icon`."""
+    for kept in SLOTS:
+        if kept == slot:
+            return kept
+    return None
+
+
 def resolve(
-    slot: Slot,
+    slot: ArtSlot,
     facts: CharacterFacts,
     *,
     art: ArtFile,
@@ -440,7 +471,7 @@ def resolve(
 
 
 def _resolve(
-    slot: Slot,
+    slot: ArtSlot,
     facts: CharacterFacts,
     art: ArtFile,
     found: _Lookup,
@@ -451,9 +482,11 @@ def _resolve(
 ) -> SlotArt:
     level = art.level
     out: list[Candidate] = []
+    # The store's slot (pins, picks, SteamGridDB); None for `race_icon`.
+    store_slot = store_slot_of(slot)
 
     # 1. Pins: the character's, then the faction's.
-    for scope in pin_scopes(facts):
+    for scope in pin_scopes(facts) if store_slot is not None else ():
         for pin in art.pins:
             if pin.scope != scope or pin.slot != slot:
                 continue
@@ -463,17 +496,18 @@ def _resolve(
             else:
                 out.append(_stored("pin", entry, _allowed(level, entry.source), key=scope))
 
-    # 2. The install.
-    sha = install.find(slot, facts)
-    entry = found.by_sha.get(sha) if sha is not None else None
-    if entry is not None:
-        out.append(_stored("install", entry, _allowed(level, "install")))
-    else:
-        state: CandidateState = "missing" if _allowed(level, "install") else "off"
-        out.append(Candidate(source="install", state=state, sha256=sha))
+    # 2. The install, for a slot it has art for (`hero` has none).
+    if slot in INSTALL_SLOTS:
+        sha = install.find(slot, facts)
+        entry = found.by_sha.get(sha) if sha is not None else None
+        if entry is not None:
+            out.append(_stored("install", entry, _allowed(level, "install")))
+        else:
+            state: CandidateState = "missing" if _allowed(level, "install") else "off"
+            out.append(Candidate(source="install", state=state, sha256=sha))
 
     # 3. The picks, most specific first.
-    for key in pick_keys(facts):
+    for key in pick_keys(facts) if store_slot is not None else ():
         for pick in picks.pick:
             if pick.for_ == key and pick.slot == slot:
                 out.append(
@@ -490,10 +524,10 @@ def _resolve(
                 )
 
     # 4. The game's top asset.
-    top = game.top(slot, facts)
+    top = game.top(store_slot, facts) if store_slot is not None else None
     if top is not None:
         out.append(_sgdb_candidate("game", top.asset_type, top.asset_id, level, found, gone))
-    else:
+    elif store_slot is not None:
         state = "missing" if _allowed(level, "steamgriddb") else "off"
         out.append(Candidate(source="game", state=state))
 
@@ -512,7 +546,7 @@ def resolve_all(
     picks: Picks,
     install: InstallArtSource | None = None,
     game: GameArtSource | None = None,
-    slots: Sequence[Slot] = SLOTS,
+    slots: Sequence[ArtSlot] = ART_SLOTS,
 ) -> list[SlotArt]:
     """Every slot of ``slots``, resolved, in that order."""
     install = install if install is not None else NoInstallArt()
@@ -542,7 +576,7 @@ class FillOutcome(_Model):
     failed, ``detail`` says how)."""
 
     source: Literal["install", "steamgriddb"]
-    slot: Slot
+    slot: ArtSlot
     state: Literal["filled", "nothing", "not_available", "failed"]
     detail: str | None = None
     added: list[str] = []
@@ -554,7 +588,9 @@ class Filler(Protocol):
     @property
     def source(self) -> Literal["install", "steamgriddb"]: ...
 
-    def fill(self, slot: Slot, facts: CharacterFacts, wanted: Sequence[Candidate]) -> FillOutcome:
+    def fill(
+        self, slot: ArtSlot, facts: CharacterFacts, wanted: Sequence[Candidate]
+    ) -> FillOutcome:
         """Put what it can of ``wanted`` (the slot's ``missing`` candidates
         it serves) into the art store."""
         ...
@@ -571,7 +607,9 @@ class NotBuiltFiller:
     def source(self) -> Literal["install", "steamgriddb"]:
         return self._source
 
-    def fill(self, slot: Slot, facts: CharacterFacts, wanted: Sequence[Candidate]) -> FillOutcome:
+    def fill(
+        self, slot: ArtSlot, facts: CharacterFacts, wanted: Sequence[Candidate]
+    ) -> FillOutcome:
         return FillOutcome(
             source=self._source, slot=slot, state="not_available", detail=self._detail
         )

@@ -180,7 +180,7 @@ def _entry(
     )
 
 
-def _pick(for_: str, asset_id: int, slot: Slot = "hero", asset_type: str = "hero") -> Pick:
+def _pick(for_: str, asset_id: int, slot: Slot = "background", asset_type: str = "hero") -> Pick:
     return Pick.model_validate(
         {
             "for": for_,
@@ -193,10 +193,12 @@ def _pick(for_: str, asset_id: int, slot: Slot = "hero", asset_type: str = "hero
 
 
 class Install:
-    def __init__(self, found: dict[Slot, str] | None = None) -> None:
+    def __init__(self, found: dict[art.ArtSlot, str] | None = None) -> None:
         self.found = found or {}
+        self.asked: list[art.ArtSlot] = []
 
-    def find(self, slot: Slot, facts: CharacterFacts) -> str | None:
+    def find(self, slot: art.ArtSlot, facts: CharacterFacts) -> str | None:
+        self.asked.append(slot)
         return self.found.get(slot)
 
 
@@ -243,9 +245,9 @@ FULL_INDEX = IndexFile(
     ],
 )
 PINS = [
-    Pin(scope=f"character:{CHARACTER}", slot="hero", sha256=_sha("pin-character")),
-    Pin(scope="faction:alliance", slot="hero", sha256=_sha("pin-faction")),
-    Pin(scope="faction:horde", slot="hero", sha256=_sha("pin-faction")),
+    Pin(scope=f"character:{CHARACTER}", slot="background", sha256=_sha("pin-character")),
+    Pin(scope="faction:alliance", slot="background", sha256=_sha("pin-faction")),
+    Pin(scope="faction:horde", slot="background", sha256=_sha("pin-faction")),
     Pin(scope=f"character:{CHARACTER}", slot="logo", sha256=_sha("pin-character")),
 ]
 
@@ -256,17 +258,17 @@ def _resolve(
     index: IndexFile = FULL_INDEX,
     picks: Picks = PICKS,
     level: artstore.ArtLevel = "full",
-    install: dict[Slot, str] | None = None,
+    install: dict[art.ArtSlot, str] | None = None,
     game: Game | None = None,
     facts: CharacterFacts = FACTS,
 ) -> art.SlotArt:
     return art.resolve(
-        "hero",
+        "background",
         facts,
         art=ArtFile(level=level, pins=list(pins)),
         index=index,
         picks=picks,
-        install=Install({"hero": _sha("install")} if install is None else install),
+        install=Install({"background": _sha("install")} if install is None else install),
         game=game if game is not None else Game(TOP),
     )
 
@@ -371,7 +373,7 @@ def test_the_level_turns_sources_off_constructed() -> None:
 
 
 def test_a_pinned_install_image_shows_at_level_install_constructed() -> None:
-    pins = [Pin(scope="faction:alliance", slot="hero", sha256=_sha("install"))]
+    pins = [Pin(scope="faction:alliance", slot="background", sha256=_sha("install"))]
     got = _resolve(pins=pins, level="install")
     assert got.chosen.source == "pin" and got.chosen.sha256 == _sha("install")
 
@@ -399,11 +401,66 @@ def test_a_character_with_no_facts_gets_the_neutral_gradient_constructed() -> No
 
 def test_resolve_all_covers_every_slot_in_order_constructed() -> None:
     got = art.resolve_all(FACTS, art=ArtFile(pins=PINS), index=FULL_INDEX, picks=PICKS)
-    assert [s.slot for s in got] == list(art.SLOTS)
+    assert [s.slot for s in got] == list(art.ART_SLOTS)
     assert list(art.SLOTS) == ["background", "hero", "logo", "crest", "class_icon", "spec_icon"]
+    assert list(art.ART_SLOTS) == [*art.SLOTS, "race_icon"]
     by_slot = {s.slot: s for s in got}
     assert by_slot["logo"].chosen.source == "pin"
-    assert by_slot["background"].chosen.source == "gradient"
+    assert by_slot["background"].chosen.source == "pin"
+    assert by_slot["crest"].chosen.source == "gradient"
+
+
+def test_the_hero_banner_has_no_install_candidate_constructed() -> None:
+    """The install has no hero art: the resolver never asks it for one,
+    and the hero goes from its pins straight to the picks."""
+    install = Install({"hero": _sha("install")})
+    hero_picks = Picks(pick=[_pick("faction:alliance", 40, slot="hero")])
+    got = art.resolve(
+        "hero", FACTS, art=ArtFile(), index=FULL_INDEX, picks=hero_picks, install=install
+    )
+    assert [c.source for c in got.candidates] == ["pick", "game", "gradient"]
+    assert install.asked == []
+    assert got.chosen.asset_id == 40
+
+
+def test_the_race_icon_comes_from_the_install_only_constructed() -> None:
+    """`race_icon` is the install's alone: no pin (the store has no such
+    slot), no pick and no SteamGridDB picture; the install's icon, else
+    the side's gradient tile."""
+    pins = [*PINS, Pin(scope="faction:alliance", slot="crest", sha256=_sha("pin-faction"))]
+    every_slot = Picks(pick=[_pick("faction:alliance", 40, slot="crest", asset_type="icon")])
+    install = Install({"race_icon": _sha("install")})
+    got = art.resolve(
+        "race_icon",
+        FACTS,
+        art=ArtFile(pins=pins),
+        index=FULL_INDEX,
+        picks=every_slot,
+        install=install,
+        game=Game(TOP),
+    )
+    assert [c.source for c in got.candidates] == ["install", "gradient"]
+    assert got.chosen.source == "install" and got.chosen.sha256 == _sha("install")
+    assert install.asked == ["race_icon"]
+    missing = art.resolve(
+        "race_icon", FACTS, art=ArtFile(), index=IndexFile(), picks=every_slot, game=Game(TOP)
+    )
+    assert [(c.source, c.state) for c in missing.candidates] == [
+        ("install", "missing"),
+        ("gradient", "ready"),
+    ]
+    assert art.needs_fill(missing)
+    assert art.store_slot_of("race_icon") is None
+    assert art.store_slot_of("crest") == "crest"
+    off = art.resolve(
+        "race_icon",
+        FACTS,
+        art=ArtFile(level="off"),
+        index=FULL_INDEX,
+        picks=every_slot,
+        install=install,
+    )
+    assert off.chosen.source == "gradient" and off.candidates[0].state == "off"
 
 
 def test_pick_keys_and_pin_scopes_most_specific_first() -> None:

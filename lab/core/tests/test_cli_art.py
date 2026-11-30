@@ -79,7 +79,7 @@ def test_show_without_the_race_table_is_neutral_and_says_why(
     assert row["character"] == MAGE
     assert row["facts"]["faction"] == "neutral"
     assert "names fetch" in row["faction_absent"]
-    assert [s["slot"] for s in row["slots"]] == list(art.SLOTS)
+    assert [s["slot"] for s in row["slots"]] == list(art.ART_SLOTS)
     assert all(s["chosen"]["source"] == "gradient" for s in row["slots"])
     # Read only: no art folder was made.
     assert not (data_dir / "art").exists()
@@ -117,7 +117,7 @@ def test_show_all_lists_every_character(tables: str) -> None:
 def test_show_text_names_each_slot(tables: str) -> None:
     out = _run("show", *_char_args()).stdout
     assert f"{MAGE} (Horde)" in out
-    for slot in art.SLOTS:
+    for slot in art.ART_SLOTS:
         assert f"  {slot}: the horde gradient" in out
 
 
@@ -233,7 +233,7 @@ class Recording:
 
 
 def test_fill_with_the_stand_ins_asks_and_says_they_are_not_built(tables: str) -> None:
-    report = cli.ArtFillReport.model_validate(_json("fill", *_char_args(), "--slot", "hero"))
+    report = cli.ArtFillReport.model_validate(_json("fill", *_char_args(), "--slot", "crest"))
     assert [(o.source, o.state) for o in report.asked] == [
         ("install", "not_available"),
         ("steamgriddb", "not_available"),
@@ -249,7 +249,9 @@ def test_fill_asks_each_source_for_what_it_serves_by_level(
     install, sgdb = Recording("install"), Recording("steamgriddb")
     monkeypatch.setattr(_cmd_art, "_art_fillers", lambda: [install, sgdb])
     _json("fill", *_char_args())
-    assert install.asked == [(s, ["install"]) for s in art.SLOTS]
+    # The hero banner has no install art; the race icon has nothing else.
+    assert install.asked == [(s, ["install"]) for s in art.ART_SLOTS if s in art.INSTALL_SLOTS]
+    assert "hero" not in art.INSTALL_SLOTS and "race_icon" in art.INSTALL_SLOTS
     assert sgdb.asked == [(s, ["game"]) for s in art.SLOTS]
 
     install.asked.clear(), sgdb.asked.clear()
@@ -273,4 +275,4 @@ def test_fill_skips_a_slot_that_already_shows_a_picture(
     _json("pin", _sha(data), "--slot", "hero", "--faction", "horde")
     _json("fill", *_char_args())
     assert "hero" not in {slot for slot, _ in install.asked + sgdb.asked}
-    assert len(install.asked) == len(art.SLOTS) - 1
+    assert [s for s, _ in sgdb.asked] == [s for s in art.SLOTS if s != "hero"]

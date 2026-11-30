@@ -76,11 +76,16 @@ def _art_fillers() -> list[art.Filler]:
 # ─── options ─────────────────────────────────────────────────────────────────
 
 _SLOT_WORDS = ", ".join(art.SLOTS)
+_ART_SLOT_WORDS = ", ".join(art.ART_SLOTS)
 _FACTION_WORDS = ", ".join(art.FACTIONS)
 
 ArtSlotOpt = Annotated[
     str | None,
     typer.Option("--slot", help=f"One of {_SLOT_WORDS}. Default: every slot."),
+]
+ArtFillSlotOpt = Annotated[
+    str | None,
+    typer.Option("--slot", help=f"One of {_ART_SLOT_WORDS}. Default: every slot."),
 ]
 ArtSlotRequiredOpt = Annotated[str, typer.Option("--slot", help=f"One of {_SLOT_WORDS}.")]
 ArtFactionOpt = Annotated[
@@ -107,6 +112,17 @@ def _slot(value: str) -> Slot:
 
 def _slots(value: str | None) -> list[Slot]:
     return list(art.SLOTS) if value is None else [_slot(value)]
+
+
+def _art_slots(value: str | None) -> list[art.ArtSlot]:
+    """Every slot the resolver answers, or the one `--slot` names (the
+    race icon too, which only the install has)."""
+    if value is None:
+        return list(art.ART_SLOTS)
+    for slot in art.ART_SLOTS:
+        if value == slot:
+            return [slot]
+    raise CliError(f"{value!r} is not an art slot ({_ART_SLOT_WORDS})", EXIT_USAGE)
 
 
 def _art_faction(value: str) -> art.Faction:
@@ -279,7 +295,7 @@ def _facts(
 def _resolved(
     facts: art.CharacterFacts,
     store: artstore.ArtStore,
-    slots: Sequence[Slot] = art.SLOTS,
+    slots: Sequence[art.ArtSlot] = art.ART_SLOTS,
 ) -> list[art.SlotArt]:
     return art.resolve_all(
         facts,
@@ -426,11 +442,12 @@ def art_show(
     flavor: FlavorOpt = None,
     json_out: JsonOpt = False,
 ) -> None:
-    """The picture each slot (background, hero banner, logo, crest, class
-    and spec icon) of a character shows in wowlab ui, and what it would
-    try before it: your pins, art from your game folder, wowlab's picks
-    from SteamGridDB, SteamGridDB's top picture, then a gradient in the
-    colours of the character's side. Reads wowlab's art folder only:
+    """The picture each slot (background, hero banner, logo, crest, class,
+    spec and race icon) of a character shows in wowlab ui, and what it
+    would try before it: your pins, art from your game folder, wowlab's
+    picks from SteamGridDB, SteamGridDB's top picture, then a gradient in
+    the colours of the character's side. The race icon comes only from
+    your game folder, and the hero banner never does. Reads wowlab's art folder only:
     nothing is downloaded and nothing changes. Without --character, the
     character whose lab-addon record was written last; --all shows every
     one.
@@ -485,7 +502,7 @@ def _fill_wanted(resolved: art.SlotArt, filler: art.Filler) -> list[art.Candidat
 @_handled
 def art_fill(
     character: CharacterOpt = None,
-    slot: ArtSlotOpt = None,
+    slot: ArtFillSlotOpt = None,
     account: AccountOpt = None,
     root: RootOpt = None,
     flavor: FlavorOpt = None,
@@ -500,7 +517,7 @@ def art_fill(
 
     \f
     JSON: ArtFillReport."""
-    wanted = _slots(slot)
+    wanted = _art_slots(slot)
     store = _art_store()
     version, folder, acc, name, record, error = _one_character(root, flavor, account, character)
     facts, _ = _facts(record, name, version)
