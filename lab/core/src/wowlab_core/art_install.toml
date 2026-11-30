@@ -1,6 +1,17 @@
 # Where the install keeps the art of a faction, race, class and spec, for
-# `wowlab ui` (ADR-0041 (1); drafted in M23-02, read by `artinstall`, M23-07,
-# not yet built). DRAFT: the schema is M23-07's to settle.
+# `wowlab ui` (ADR-0041 (1); drafted in M23-02, read by `artinstall`, M23-07).
+#
+# The schema, settled in M23-07 and checked by `artinstall.load_config` (a key
+# it does not know is refused): each `[[range]]` has `label`, `from`, `below`
+# and `evidence` (the repository path of its provenance), and may have
+# `class_icon` (a `ChrClasses` column), `spec_icon` (a `ChrSpecialization`
+# column), `spec_skip_class_ids`, `background_column` (a `LoadingScreens`
+# column), `logo` (a list), `[range.race_icon]` (client string to an atlas
+# member name holding `{sex}` once) and `[range.faction.<alliance|horde|
+# neutral>]` with `crest` (a list) and `background` (a `LoadingScreens.ID`).
+# A list entry is an atlas member name, `file:<id>`, or `table:<Table>.<Column>`
+# of the slot's own row (only a crest has one: its `FactionGroup` row). Ranges
+# may not overlap.
 #
 # Data, not code (L6): what the game tables already say is not repeated here.
 # A slot whose file the tables name gives the table and column (`table.column`)
