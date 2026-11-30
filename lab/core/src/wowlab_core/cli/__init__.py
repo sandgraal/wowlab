@@ -1331,6 +1331,9 @@ if TYPE_CHECKING:
         db2_head as db2_head,
     )
     from wowlab_core.cli._cmd_doctor import (
+        _ART_KEY_AGAIN as _ART_KEY_AGAIN,
+    )
+    from wowlab_core.cli._cmd_doctor import (
         _CHECKOUT_NAMES as _CHECKOUT_NAMES,
     )
     from wowlab_core.cli._cmd_doctor import (
@@ -1415,6 +1418,12 @@ if TYPE_CHECKING:
         _THE_GAME as _THE_GAME,
     )
     from wowlab_core.cli._cmd_doctor import (
+        ArtKeyState as ArtKeyState,
+    )
+    from wowlab_core.cli._cmd_doctor import (
+        ArtReport as ArtReport,
+    )
+    from wowlab_core.cli._cmd_doctor import (
         CannotWorkOut as CannotWorkOut,
     )
     from wowlab_core.cli._cmd_doctor import (
@@ -1476,6 +1485,24 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_doctor import (
         WowlabInstall as WowlabInstall,
+    )
+    from wowlab_core.cli._cmd_doctor import (
+        _art_key_line as _art_key_line,
+    )
+    from wowlab_core.cli._cmd_doctor import (
+        _art_key_safe as _art_key_safe,
+    )
+    from wowlab_core.cli._cmd_doctor import (
+        _art_key_state as _art_key_state,
+    )
+    from wowlab_core.cli._cmd_doctor import (
+        _art_problem as _art_problem,
+    )
+    from wowlab_core.cli._cmd_doctor import (
+        _art_report as _art_report,
+    )
+    from wowlab_core.cli._cmd_doctor import (
+        _art_store_line as _art_store_line,
     )
     from wowlab_core.cli._cmd_doctor import (
         _ask as _ask,

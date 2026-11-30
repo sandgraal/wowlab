@@ -387,6 +387,8 @@ The decision itself is unchanged. This amendment only stages it, so that the fir
 
 **Amended by (2026-11-12; Accepted with ADR-0038 the same day):** ADR-0038 admits PyInstaller as a build-time toolchain only, in the release workflow and under `packaging/`, for the macOS app and the Windows binary that ADR-0031's amendment of 2026-11-12 allows. It is never a runtime dependency.
 
+**Amended by (2026-11-30; Accepted with ADR-0042 the same day):** ADR-0042 admits Node's Playwright and a Chromium headless shell as a CI-only test tool for the browser UI tests, pinned under `.github/playwright`. It is never shipped, never a runtime dependency, and not needed for `make test`.
+
 ---
 
 ## ADR-0031 — wowlab may be installed by other players; the trust model is the product
@@ -797,3 +799,33 @@ The forces:
 - Per-character theming becomes a data change, not a code change: the owner can improve `art_picks.toml` without a release of new code paths, and stale ids fall through to the next candidate.
 - `security-reviewer` reviews the fetcher, the sniffer, the store and the route; `domain-reviewer` reviews the install-art sources.
 - Tickets: M23-01 to M23-15 (`docs/handoffs/M23-art-proposal.md`), dispatched when the owner picks M23 at the end of M22 (ADR-0024).
+
+## ADR-0042 — Playwright and a Chromium headless shell in CI, for the browser UI tests only
+
+**Status:** Accepted (2026-11-30). This is the owner's decision in session: the owner chose "Yes, accept it" when the conductor asked whether to admit Playwright as a CI-only test tool. The conductor made the status edit on the owner's explicit instruction.
+
+**Context:** Three tests drive the real page in a browser:
+- the 320 px reflow test (`test_ui_contrast.py`, WCAG 1.4.10);
+- the shell's no-refused-request test (`test_ui_icon.py`);
+- the link, reload and second-tab test (`test_ui_local_exposure.py`).
+
+They skip when Playwright is missing, and CI had none. So they had never run in CI, and nothing graded the reflow of the M23-10 and M23-11 faction views. ADR-0030 requires an ADR for any new language, runtime or build toolchain, npm included. `docs/handoffs/outside-evaluation-2026-10.md` §5 row 8 says "A browser in CI is a new ADR with a measured benefit". With Playwright installed locally (M23-14), all three tests ran and passed. That is the measured benefit: the UI's layout and loading are graded on every PR instead of never.
+
+**Decision:**
+1. **Scope.** CI's test job may install Node's Playwright (pinned in `.github/playwright/package.json` and its lockfile, with sha512 integrity) and its Chromium headless shell. They run under `$RUNNER_TEMP`, outside the checkout. They are a CI test tool only:
+   - They are never a runtime dependency.
+   - They are never shipped in the package, the wheel or the desktop builds.
+   - They are never needed for `make test` on a player's or developer's machine, where the browser tests skip as before.
+2. **Install rules.**
+   - `npm ci --ignore-scripts`, with no install scripts.
+   - The runner's own Node; no new third-party action.
+   - The browser revision is the one the pinned `playwright-core` names, downloaded from Playwright's CDN. We do not hash-check that archive ourselves, and we accept that.
+   - No Actions cache: the repository's no-cache rule (M13-42) stands, so the browser is downloaded on every run.
+3. **Failing loudly.** A CI step launches Chromium through Playwright and fails the job if it cannot. CI also sets `WOWLAB_REQUIRE_BROWSER=1`, under which the browser tests fail instead of skipping, so they cannot skip quietly in CI.
+4. **Updates.** Dependabot gains the npm ecosystem for `.github/playwright` only.
+
+**Consequences:**
+- About a minute is added to the test job. The UI's browser behaviour is graded in CI.
+- One more supply-chain input. The npm packages are pinned with sha512. The browser archive is pinned by revision but not hash-checked by us. `security-reviewer` reviews every change to it.
+- ADR-0030 gains an "Amended by" line, and AGENTS.md's list of admitted languages and toolchains gains this entry. Any other use of Node or npm still needs its own ADR.
+- Ticket: M23-14.
