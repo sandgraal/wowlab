@@ -102,14 +102,14 @@ it), *refused* (with the reason), or *not offered*.
 | `blizzard logout` | `--json` | Command line only: removing the API client is offered on the command line only |
 | `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
 | `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
-| `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
-| `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
-| `art choices` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
-| `art pin` | `IMAGE`, `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
-| `art unpin` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
-| `art level` | `LEVEL`, `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
-| `art list` | `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
-| `art clear` | `--pins` (refused: dropping every pin is offered on the command line only), `--json` (always given) | Commands form only: the page does not show art yet; the art store and its pins are reached from the form |
+| `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Art on each card (class and spec icons); Characters > Character > Hero banner, crest, logo, icons and background |
+| `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Hero banner, crest, logo, icons and background |
+| `art choices` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
+| `art pin` | `IMAGE`, `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
+| `art unpin` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
+| `art level` | `LEVEL`, `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
+| `art list` | `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
+| `art clear` | `--pins` (refused: dropping every pin is offered on the command line only), `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
 | `art key set` | `--json` | Command line only: the SteamGridDB key is typed in a terminal, not into a page |
 | `art key remove` | `--json` | Command line only: removing the SteamGridDB key is offered on the command line only |
 | `share show` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--rows`, `--json` (always given), `--notes` | Addons > Share strings: What is this? |
@@ -128,11 +128,13 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > All characters | Character table | `hub-table` | `char list` |
 | Characters > All characters | Download names | `names-fetch` | `names fetch` |
 | Characters > All characters | Gains on each card | `card-gain` | `char history` |
+| Characters > All characters | Art on each card (class and spec icons) | `art-icon` | `art show` |
 | Characters > All characters | Install the wowlab addon (opens its form) | `Install the wowlab addon` | `addon install` |
 | Characters > All characters | Back up now (backup card) | `home-backup-now` | `snap create`, `snap diff` |
 | Characters > All characters | Restore (backup card, opens its form) | `home-restore` | `snap restore` |
 | Characters > Character | Character picker | `char-picker` | `char list` |
 | Characters > Character | Gear | `char-gear-panel` | `char gear` |
+| Characters > Character | Hero banner, crest, logo, icons and background | `char-art` | `art show`, `art fill` |
 | Characters > Character | A character kept only in a backup | `char-kept` | `char kept` |
 | Characters > Character | Saved addresses: save, forget | `char-saved-address` | `char link set`, `char link forget` |
 | Characters > Character | Copy for WoWSims, Open in WoWSims | `char-sim-button` | `char sim-export` |

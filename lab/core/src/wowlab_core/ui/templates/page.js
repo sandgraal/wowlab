@@ -1549,11 +1549,13 @@
     byId("char-twink-show").disabled = false;
     // The armory profile panel (M22-11): remembered, run only on a click.
     bnetFor("char", entry.label, flavor ? { flavor: flavor } : {});
+    artPaint();
     for (const load of [loadGear, loadKeys, loadMacros, loadHistory]) {
       await load(entry, params, seq);
       if (seq !== character.seq) return;
     }
     charNote();
+    artPick();
   }
 
   // Every box a pick draws into, emptied, and what was read for the last one.
@@ -2202,6 +2204,275 @@
       }
     }
     return bySlot;
+  }
+
+  // ─── art (M23-11; ADR-0041) ───
+  // `art show --json` says which picture each slot of a character shows.
+  // One `art show --all` covers the cards; the character page reads its
+  // own character when the list did not hold it. A picture comes only from
+  // the server's own `/api/art/<sha256>.<ext>`, built here from a checked
+  // hash and kind, never from an address a reply gives. Until a picture
+  // is ready its box shows the side's gradient, the same size either way.
+  // `art fill` runs only for the character whose page is shown, once a
+  // page session, when a slot is still on its gradient and art is not off:
+  // never at the start, on a timer or for a character not on screen.
+  const ART_EXT = { png: "png", jpeg: "jpg", webp: "webp" };
+  const ART_SIDES = ["alliance", "horde", "neutral"];
+  const ART_PAGE = ["crest", "logo", "race_icon", "class_icon", "spec_icon"];
+  const art = {
+    asked: null, // the one `art show --all`
+    chars: [], // each character's art: {account, character, flavor, level, faction, slots}
+    none: new Set(), // characters whose `art show` failed: their gradients
+    tried: new Set(), // characters the page read on their own
+    filled: new Set(), // characters `art fill` ran for this page session
+    filling: false, // one fill at a time; artPaint after it looks again
+    cards: [], // [row, class box, spec box] of every card drawn
+    boxes: null, // the character page's boxes, by slot
+    pics: new WeakMap(), // a box: its picture and that picture's address
+    ground: "", // the background's address, "" for the gradient
+    groundSeq: 0,
+  };
+  const artKey = (account, name, flavor) => [flavor || "", account, name].join("\u0000");
+
+  // The server's address for one stored picture, or null: a hash of 64
+  // lower-case hex digits and a kind the store records, and, when the
+  // reply gives an address too, that same address.
+  function artAddress(c) {
+    if (!c || typeof c !== "object" || c.state !== "ready") return null;
+    const sha = c.sha256;
+    if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha)) return null;
+    if (typeof c.kind !== "string" || !Object.prototype.hasOwnProperty.call(ART_EXT, c.kind)) return null;
+    const address = "/api/art/" + sha + "." + ART_EXT[c.kind];
+    if (c.url !== undefined && c.url !== null && c.url !== address) return null;
+    return address;
+  }
+
+  // The page's one art sink, given an address `artAddress` built.
+  function pointArt(img, address) {
+    img.src = address;
+  }
+
+  // The character `art` holds for this account, character folder and
+  // flavor; null when its read failed; undefined when not read.
+  function artOf(account, name, flavor) {
+    const found = art.chars.find((c) => c.account === account && c.character === name &&
+      (!flavor || !c.flavor || c.flavor === flavor));
+    if (found) return found;
+    return art.none.has(artKey(account, name, flavor)) ? null : undefined;
+  }
+
+  // Takes an ArtShowReport (or an ArtFillReport's `character`): what does
+  // not have the shape adds nothing.
+  function artTake(report) {
+    if (!report || typeof report !== "object" || !Array.isArray(report.characters)) return false;
+    const level = ["full", "install", "off"].includes(report.level) ? report.level : "off";
+    const flavor = hubStr(report.flavor_folder) || "";
+    for (const c of objects(report.characters)) {
+      if (typeof c.account !== "string" || typeof c.character !== "string") continue;
+      const slots = new Map();
+      for (const s of objects(c.slots)) {
+        if (typeof s.slot === "string" && s.chosen && typeof s.chosen === "object") slots.set(s.slot, s.chosen);
+      }
+      const facts = c.facts && typeof c.facts === "object" ? c.facts : {};
+      const row = { account: c.account, character: c.character, flavor: flavor, level: level, slots: slots,
+        faction: ART_SIDES.includes(facts.faction) ? facts.faction : null };
+      art.chars = art.chars.filter((o) => !(o.account === row.account && o.character === row.character &&
+        o.flavor === row.flavor));
+      art.chars.push(row);
+      art.none.delete(artKey(row.account, row.character, flavor));
+    }
+    return true;
+  }
+
+  function artOffered() {
+    return offeredCommands.some((c) => c && samePath(c.path, ["art", "show"]) && !c.excluded);
+  }
+
+  // `box` shows `c`'s picture, or, when it has none, its gradient. A
+  // picture that does not load is hidden; the box keeps its size.
+  function artInto(box, c) {
+    const address = artAddress(c);
+    const had = art.pics.get(box);
+    if (had && had.address === address) return;
+    if (had) had.img.remove();
+    art.pics.delete(box);
+    if (!address) return;
+    const img = make("img");
+    img.alt = "";
+    img.decoding = "async";
+    img.addEventListener("error", () => {
+      img.hidden = true;
+    });
+    pointArt(img, address);
+    box.prepend(img);
+    art.pics.set(box, { img: img, address: address });
+  }
+
+  function artBox(className) {
+    const box = make("span");
+    box.className = className;
+    return box;
+  }
+
+  // A card's class and spec icons, in their tiles at the end of its foot
+  // (never beside the name), drawn with the card.
+  function artTiles(foot, row) {
+    const tiles = [artBox("art-icon"), artBox("art-icon")];
+    const box = artBox("card-art");
+    box.append(...tiles);
+    foot.appendChild(box);
+    art.cards.push([row, ...tiles]);
+    artCard(row, tiles[0], tiles[1]);
+  }
+
+  function artCard(row, cls, spec) {
+    const c = artOf(row.account, row.realm_folder + "/" + row.label, hubStr(row.flavor));
+    const slots = c ? c.slots : new Map();
+    artInto(cls, slots.get("class_icon"));
+    artInto(spec, slots.get("spec_icon"));
+  }
+
+  // The character on the page: picked from the game folder, not a backup.
+  function artPicked() {
+    const e = character.entry;
+    if (!e || e.kept) return null;
+    return { account: e.account, character: e.realm_folder + "/" + e.label, flavor: charFlavor(e) || "" };
+  }
+
+  // The character the page wears: the one picked, else the latest played.
+  function artCurrent() {
+    if (character.entry) return artPicked();
+    const rows = homeView.report ? cardOrder(objects(homeView.report.rows)) : [];
+    const row = rows.find((r) => recorded(r));
+    return row ? { account: row.account, character: row.realm_folder + "/" + row.label, flavor: hubStr(row.flavor) || "" } : null;
+  }
+
+  // The background: the next picture decoded in the hidden layer, then the
+  // two swapped (a crossfade; the style sheet makes it instant under
+  // reduced motion). A picture that cannot be decoded leaves the last.
+  async function artGround(c) {
+    const layer = document.querySelector(".art-ground");
+    const address = artAddress(c) || "";
+    if (!layer || address === art.ground) return;
+    art.ground = address;
+    const seq = ++art.groundSeq;
+    const [a, b] = Array.from(layer.querySelectorAll("img"));
+    if (!a || !b) return;
+    const shown = a.classList.contains("on") ? a : b.classList.contains("on") ? b : null;
+    if (!address) {
+      a.classList.remove("on");
+      b.classList.remove("on");
+      return;
+    }
+    const next = shown === a ? b : a;
+    pointArt(next, address);
+    try {
+      await next.decode();
+    } catch (_) {
+      if (seq === art.groundSeq) art.ground = "";
+      return;
+    }
+    if (seq !== art.groundSeq) return;
+    next.classList.add("on");
+    if (shown) shown.classList.remove("on");
+  }
+
+  // Draws what is known: the side on <html>, the background, the cards
+  // and the character page; then asks for a fill if one is due.
+  function artPaint() {
+    const cur = artCurrent();
+    const c = cur ? artOf(cur.account, cur.character, cur.flavor) : null;
+    if (!cur || c !== undefined) {
+      const root = document.documentElement;
+      if (c && c.faction) root.dataset.faction = c.faction;
+      else delete root.dataset.faction;
+      artGround(c ? c.slots.get("background") : null);
+    }
+    for (const [row, cls, spec] of art.cards) artCard(row, cls, spec);
+    const picked = artPicked();
+    const shown = picked ? artOf(picked.account, picked.character, picked.flavor) : null;
+    const boxes = artPage();
+    for (const slot of Object.keys(boxes)) artInto(boxes[slot], shown ? shown.slots.get(slot) : null);
+    artFill();
+  }
+
+  // The character page's hero banner and, on it, the crest, the logo and
+  // the race, class and spec icons: made once, kept while the page lives.
+  function artPage() {
+    if (art.boxes) return art.boxes;
+    const hero = byId("char-art");
+    art.boxes = { hero: hero };
+    for (const slot of ART_PAGE) {
+      art.boxes[slot] = artBox(slot.endsWith("_icon") ? "art-icon" : "art-" + slot);
+      hero.appendChild(art.boxes[slot]);
+    }
+    return art.boxes;
+  }
+
+  // The cards' art, read once a page session: one `art show --all` for
+  // each game folder a card is in, one after the other.
+  function artLoadAll() {
+    if (art.asked || !artOffered()) return;
+    art.asked = (async () => {
+      await (patchDay.reading || Promise.resolve());
+      const rows = homeView.report ? objects(homeView.report.rows).filter(recorded) : [];
+      for (const flavor of new Set(rows.map((r) => hubStr(r.flavor) || ""))) {
+        const params = flavor ? { all_characters: true, flavor: flavor } : { all_characters: true };
+        artTake((await runJson(["art", "show"], params, true, true)).data);
+        artPaint();
+      }
+    })();
+  }
+
+  // One character's art, when the cards' reads did not hold it.
+  async function artReadOne(who) {
+    const params = { character: who.character, account: who.account };
+    if (who.flavor) params.flavor = who.flavor;
+    const reply = await runJson(["art", "show"], params, true, true);
+    if (!artTake(reply.data) && artOf(who.account, who.character, who.flavor) === undefined) {
+      art.none.add(artKey(who.account, who.character, who.flavor));
+    }
+  }
+
+  // The character page's art, once its reads are done.
+  async function artPick() {
+    if (!artOffered()) return;
+    await art.asked;
+    const who = artPicked();
+    if (!who) return artPaint();
+    const key = artKey(who.account, who.character, who.flavor);
+    if (artOf(who.account, who.character, who.flavor) === undefined && !art.tried.has(key)) {
+      art.tried.add(key);
+      await artReadOne(who);
+    }
+    artPaint();
+  }
+
+  // ADR-0041 (2)'s trigger: the character whose page is shown, art not
+  // off, a slot still on its gradient, and no fill yet for it this page
+  // session (a failing download is not asked again on every view). One
+  // fill at a time; its report holds the character's art after.
+  async function artFill() {
+    if (art.filling) return;
+    const who = tabShown === "character" ? artPicked() : null;
+    const c = who ? artOf(who.account, who.character, who.flavor) : null;
+    if (!c || c.level === "off" || !artOffered()) return;
+    if (![...c.slots.values()].some((s) => s.source === "gradient")) return;
+    const key = artKey(c.account, c.character, c.flavor);
+    if (art.filled.has(key)) return;
+    art.filled.add(key);
+    art.filling = true;
+    try {
+      const params = { character: c.character, account: c.account };
+      if (c.flavor) params.flavor = c.flavor;
+      const done = (await runJson(["art", "fill"], params, true, true)).data;
+      if (done && done.character) {
+        artTake({ level: done.level, flavor_folder: done.flavor_folder, characters: [done.character] });
+      }
+    } finally {
+      art.filling = false;
+    }
+    artPaint();
   }
 
   // ─── the dressing-room link (M15-02, §16.3's amendment of 2026-10-19) ───
@@ -4671,6 +4942,7 @@
     if (name === "lookup") byId("lookup-query").focus();
     if (name === "live") startLive();
     else stopLive();
+    if (name === "character") artPaint();
     if (name === "character" || keys) {
       const listed = loadCharacters();
       if (keys && character.kept) {
@@ -6316,6 +6588,8 @@
     drawNamesOffer();
     drawCards();
     drawHomeStatus();
+    artPaint();
+    artLoadAll();
   }
 
   // ─── the names line ───
@@ -6669,7 +6943,9 @@
     if (recorded(row)) {
       const profs = cardProfessions(row);
       if (profs) body.appendChild(profs);
-      body.appendChild(cardFoot(row, several));
+      const foot = cardFoot(row, several);
+      artTiles(foot, row);
+      body.appendChild(foot);
     } else {
       const why = row.state === "no_lab_record"
         ? "No details yet. Log in with this character once with the wowlab addon installed, then log out."
@@ -6715,6 +6991,7 @@
     const rows = homeView.report ? objects(homeView.report.rows) : [];
     const several = new Set(rows.map((r) => hubStr(r.flavor)).filter(Boolean)).size > 1;
     homeView.slots = new Map();
+    art.cards = [];
     const cards = cardOrder(rows).map((row) => charCard(row, several));
     const kept = keptRows().map((row) => keptCard(row));
     box.replaceChildren(...cards, ...kept, missingCard());
@@ -6832,6 +7109,7 @@
       label: row.label, account: row.account, realm_folder: row.realm_folder, flavor: row.flavor, kept: row,
     };
     character.kept = row;
+    artPaint();
     const line = byId("char-kept");
     const day = keptDay(row);
     // A folder still in the game folder with no record of its own (M18-11)
