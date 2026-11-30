@@ -729,16 +729,16 @@ class LookupIndex:
             self._ordered_drops = sorted(self.drop_data().tables, key=lambda t: _is_wowhead(t.name))
         return [(t.name, t.chances[item_id]) for t in self._ordered_drops if item_id in t.chances]
 
-    def _drop_chance(
+    def _figure(
         self, item_id: int, npc: int, holding: Sequence[tuple[str, Mapping[int, float]]]
-    ) -> DropSource:
-        """One NPC's drop of the item, the NPC by id and name only (the
-        drops kept get the whole NPC), with each table's chance in the order
-        Questie consults them (the server tables, then Wowhead's) and the
-        figure Questie shows (`questie/Database/DropTables/dropDB.lua`,
-        `GetItemDroprate`): a correction that is a figure; one that points at
-        a table, that table's figure; else the server table's, else
-        Wowhead's. `holding` is `_holding(item_id)`."""
+    ) -> tuple[dict[str, float], float | None, float | None, str | None]:
+        """One NPC's drop of the item: each table's chance in the order
+        Questie consults them (the server tables, then Wowhead's), the
+        correction, and the figure Questie shows and where it came from
+        (`questie/Database/DropTables/dropDB.lua`, `GetItemDroprate`): a
+        correction that is a figure; one that points at a table, that
+        table's figure; else the server table's, else Wowhead's. `holding`
+        is `_holding(item_id)`."""
         data = self.drop_data()
         chances = {name: by_npc[npc] for name, by_npc in holding if npc in by_npc}
         fixed = data.corrections.chances.get(item_id, {}).get(npc) if data.corrections else None
@@ -755,10 +755,18 @@ class LookupIndex:
         if chance is None and (server or wowhead):
             chance_from = (server or wowhead)[0]
             chance = chances[chance_from]
+        correction = fixed if fixed is not None and fixed >= 0 else None
+        return chances, correction, chance, chance_from
+
+    def _drop(
+        self, item_id: int, npc: int, holding: Sequence[tuple[str, Mapping[int, float]]]
+    ) -> DropSource:
+        """One NPC's drop of the item, with the whole NPC (`_figure`)."""
+        chances, correction, chance, chance_from = self._figure(item_id, npc, holding)
         return DropSource(
-            npc=NpcRef(id=npc, name=self._name("Npc", npc)),
+            npc=self._npc_ref(npc),
             chances=chances,
-            correction=fixed if fixed is not None and fixed >= 0 else None,
+            correction=correction,
             chance=chance,
             chance_from=chance_from,
         )
@@ -825,17 +833,16 @@ class LookupIndex:
 
         # The drops are ranked by chance before any NPC is built, so only the
         # kept ones are.
+        # Ranked as plain tuples (chance, name, id) first; a `DropSource` and
+        # its NPC are built only for the drops kept (M22-30 review).
         holding = self._holding(item_id)
-        chances = [
-            self._drop_chance(item_id, npc, holding)
+        ranked = sorted(
+            (-(self._figure(item_id, npc, holding)[2] or 0.0), self._name("Npc", npc) or "", npc)
             for npc in _unique(_ids(rows.table("Item", item_id, _ITEM_NPC_DROPS)))
-        ]
-        chances.sort(key=lambda d: (-(d.chance or 0.0), d.npc.name or "", d.npc.id))
-        if len(chances) > LIST_LIMIT:
-            totals["drops"] = len(chances)
-        drops = [
-            d.model_copy(update={"npc": self._npc_ref(d.npc.id)}) for d in chances[:LIST_LIMIT]
-        ]
+        )
+        if len(ranked) > LIST_LIMIT:
+            totals["drops"] = len(ranked)
+        drops = [self._drop(item_id, npc, holding) for _, _, npc in ranked[:LIST_LIMIT]]
         start = _int(row.get(_ITEM_START_QUEST))
         given = cut("given_by_quests", self._source_item_index().get(item_id, []))
         return out.model_copy(

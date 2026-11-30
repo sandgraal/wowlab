@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import shutil
 import time
+import tracemalloc
 from pathlib import Path
 
 import pytest
@@ -246,3 +247,34 @@ def test_a_million_style_drop_file_is_cut_and_stays_linear_constructed(tmp_path:
     wide = next(d for d in found.drops if d.npc.id == WIDE)
     assert (wide.chance, wide.chance_from) == (12.5, "realData")
     assert took < 60.0, took
+
+
+MANY = 400_000
+
+
+def test_many_distinct_drop_npcs_are_ranked_before_any_is_built_constructed(
+    tmp_path: Path,
+) -> None:
+    """400,000 distinct NPC ids in one item's drop field, with no drop
+    tables: each is ranked as a plain tuple, and only the 50 kept become a
+    `DropSource` with its NPC, so the peak stays far below the 720 MB the
+    review measured before."""
+    path = tmp_path / "World of Warcraft" / FLAVOR
+    entities: dict[str, dict[int, dict[int, object]]] = {
+        "Item": {ITEM: {1: "Hostile Blade", 2: list(range(1, MANY + 1))}},
+    }
+    place(path, toc_text(entities))
+    index = lookup.LookupIndex.for_flavor(path, VERSION, cache_dir=path / "none")
+    index.drop_data()  # the drop files, read before the measure
+    tracemalloc.start()
+    try:
+        found = index.item_sources(ITEM)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert found is not None
+    assert len(found.drops) == lookup.LIST_LIMIT and found.totals == {"drops": MANY}
+    # No chance and no name: ranked by id.
+    assert [d.npc.id for d in found.drops] == list(range(1, lookup.LIST_LIMIT + 1))
+    assert len(found.model_dump_json()) < 100_000
+    assert peak < 100 * 1024 * 1024, peak
