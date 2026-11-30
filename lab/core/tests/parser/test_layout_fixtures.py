@@ -31,7 +31,8 @@ INDEX = FIXTURES / "README.md"
 # Recordings of outside sources, not install captures: wago.tools' tables,
 # wowsims' database (M22-23), and addon managers' records, which live
 # outside any install: WowUp's (M22-16) and the CurseForge app's (M22-25).
-NOT_INSTALL = frozenset({"wago", "wowsims", "wowup", "curseforge", "incoming"})
+# `images` holds the project's own images for the image sniffer (M23-04).
+NOT_INSTALL = frozenset({"wago", "wowsims", "wowup", "curseforge", "images", "incoming"})
 
 # Paths (relative to fixtures/) that classify() leaves Unclassified on
 # purpose, each with the reason. Empty: every captured path has a row.

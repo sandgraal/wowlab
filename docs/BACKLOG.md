@@ -4156,6 +4156,8 @@ For every slot, the panel shows:
 
 **Acceptance:** tests with recorded tables for a real build; the owner checks the 29 list against what they know (M22-O1). Reviewed by `code-reviewer` and `domain-reviewer`. User-facing: yes.
 
+*Amended 2026-11-30 (conductor, from the M22 wave review):* the clause "each candidate names its source … a quest or drop, via M22-08" was never built: `twink.item_sources` still returns nothing and `lookup.item_sources` has no caller. Carried as M22-30.
+
 ---
 
 ## [x] M22-07 — The UI reaches every command
@@ -4192,7 +4194,7 @@ At develop.battle.net, create an API client: name "wowlab (personal)", any redir
 
 ---
 
-## [ ] M22-10 — Pictures: icons and portraits
+## [x] M22-10 — Pictures: icons and portraits
 **Size:** M · **Sources:** ADR-0040 (1)
 
 Two sources of images:
@@ -4224,7 +4226,7 @@ The Crew tab and the Character tab show item level, gear, guild and portrait for
 
 ---
 
-## [ ] M22-12 — The addon reads more
+## [x] M22-12 — The addon reads more
 **Size:** M · **Depends on:** M22-04 (addon files) · **Sources:** ADR-0040 (3), ADR-0026
 
 Each of these is behind its own `/wowlab` switch:
@@ -4281,6 +4283,8 @@ One session, from a checklist the conductor writes. It covers:
 - the talent link (M21-07: `b=022` and the TraitNode tables);
 - the WoWSims oracle (M22-17): build the character in the sim through its Addon import, export a Gear+Talents link, paste it;
 - one real share string from each addon you use, through `scripts/lab_capture.py --file` with a provenance row (M22-19; owner decision 2026-11-29: merged on constructed strings, the gap recorded).
+
+*Amended 2026-11-30 (conductor):* done by the conductor, read-only or in its own browser: `WowLabDeskDB` survives logout (the game rewrote `WowLab.lua` at logout with the table, count 7); the armory, guild, talents (`b=` kept after load, 21 Affliction matching the armory), Wowhead, Journey and Purist links land; open-world player melee is written as a pair, and players' spell, ranged and periodic damage and player deaths are written (real slices captured). Still owed: the Raider.IO click (its bot check bars the conductor), the WoWSims oracle, real share strings, a kill or death inside a battleground match, the M22-12 chat events with `/etrace`, and the list's other dumps.
 
 ---
 
@@ -4410,7 +4414,7 @@ wago.tools began sending `Content-Disposition: attachment; filename=<Table>.<bui
 
 ---
 
-## [ ] M22-28 — The twink planner's link goes through the one link builder
+## [x] M22-28 — The twink planner's link goes through the one link builder
 **Size:** S · **Sources:** the M21-10 wave review (`docs/handoffs/M21-review.md`, finding 1)
 
 "Plan on ForeverTwinking" on the twink panel (M22-06) is built in `twink.py` from `twink.toml`, outside `links.py`: no recorded example and no `links._checked` pass, and a player's own `twink.toml` can change its path. Move its template into `link_sites.toml` with an `[[example]]` (an address the owner already gave, M21-O1, or one marked [verify]) and build it through `links.build`, so every outside link has one builder. The page's existing checks stay.
@@ -4419,7 +4423,7 @@ wago.tools began sending `Content-Disposition: attachment; filename=<Table>.<bui
 
 ---
 
-## [ ] M22-29 — Keystone.guru beside a lookup result, or the clause dropped
+## [x] M22-29 — Keystone.guru beside a lookup result, or the clause dropped
 **Size:** S · **Sources:** the M21-10 wave review (finding 2); M21-03's amendment
 
 `links.keystone_dungeon` and its template (four examples) exist, but nothing calls them; M21-03's amendment put the link "beside a Questie dungeon or NPC lookup result (M22-08)". Show it beside a dungeon or NPC result in `wowlab lookup` and the Look up tab, through the existing link sinks; or, if no lookup result carries what the link needs, say so in an amendment to M21-03 and delete the unused builder and template.
@@ -4428,7 +4432,16 @@ wago.tools began sending `Content-Disposition: attachment; filename=<Table>.<bui
 
 ---
 
-## [ ] M22-14 — Wave review
+## [ ] M22-30 — Twink candidates name where each item comes from
+**Size:** S · **Depends on:** M22-06, M22-08 · **Sources:** the M22 wave review (finding 3)
+
+M22-06's clause "each candidate names its source (a quest or drop, via M22-08)" was never built: `twink.item_sources` returns `{}` and `lookup.item_sources(flavor_path, version, ids)` ("the twink view's call") is unused. Wire it in: each Twink candidate and worn item names its quest or drop source from the lookup index when one is known, and says plainly when none is. `char twink --json` gains the source; the panel shows it.
+
+**Acceptance:** tests on the recorded QuestieDB and lookup fixtures; a candidate with no known source says so. Reviewed by `code-reviewer`. User-facing: yes.
+
+---
+
+## [x] M22-14 — Wave review
 **Size:** S · **Depends on:** M22-01 to M22-12, M22-15 to M22-29, M22-H1, M22-O1 (Coach is carried to a later wave, owner 2026-11-29)
 
 `docs/handoffs/M22-review.md`; dispatch stops until the owner's next pick.
@@ -4443,6 +4456,8 @@ The lab-addon's combat-log rule (M20-19) also turns logging on in a battleground
 **Acceptance:** stub-client tests for the switch on entering and leaving a battleground; scan-log tests on a constructed battleground segment and, once the owner has played one battleground with logging on, a real captured slice (M22-O1); the record traces each battleground kill to its log line. Reviewed by `code-reviewer` and `domain-reviewer`. User-facing: yes (the chat lines, the Nemesis counts, the wiki's addon and crew pages).
 
 *Amendment 2026-11-24 (conductor, from M22-20's domain review):* on the launch client, `SWING_DAMAGE_LANDED` is written one-sided: a creature's melee on a player appears only as `LANDED`, with no `SWING_DAMAGE` before it. `worldpvp.DAMAGE_EVENTS` leaves `LANDED` out, so if an enemy player's melee on the owner is also written that way, the open-world record and Nemesis lose those hits. Check it on a real player-versus-player slice ([verify]; no committed slice has one) and, if so, count `SWING_DAMAGE_LANDED` as the target's damage taken, never twice. Players' spell and ranged damage on creatures was also missing from the 20:04 slice; whether the logging player's own spell damage is written is [verify].
+
+*Amended 2026-11-30 (conductor, from the real slices):* the 2026-11-24 premise does not hold for player-versus-player melee on the launch build 71139: real slices (`fixtures/macos-71139`, the M22-15 follow-up PR) show player-on-player, pet and creature-on-owner melee written as a pair, `SWING_DAMAGE` then `SWING_DAMAGE_LANDED`, a lone `LANDED` only for a fully absorbed swing; the log owner's own spell, ranged and periodic damage is written. The pairing rule already in `worldpvp` counts a pair once. What caused the earlier one-sided case (who is in the swing, or the 71037 build) stays [verify] in LAB_FORMATS §8. A kill or death inside a real battleground match is still owed (the strict xfail).
 
 ---
 
@@ -4572,6 +4587,11 @@ Reviewed by `security-reviewer`. User-facing: no.
 - An `@live` test runs by hand.
 - `art key set` and `art key remove` are added to the UI's refusal list, with the parity test updated.
 
+*Amendment 2026-11-30 (conductor, from the M23-03, M23-04 and M23-05 reviews):*
+- Every download is held to 6 MiB by the fetcher before `imagesniff.sniff` sees it. The art store accepts up to 32 MiB from any caller, so the cap must be enforced here.
+- Each download has a total deadline (`time.monotonic()`) as well as httpsget's per-read timeout, so a server that trickles bytes is cut off.
+- The `@live` test also runs the sniffer on real SteamGridDB images (ADR-0041 (5)).
+
 Reviewed by `security-reviewer`. User-facing: yes (the `art key` commands).
 
 ---
@@ -4602,7 +4622,8 @@ Packaged `art_picks.toml`:
 Commands, each with `--json`:
 - `wowlab art show [--all]` reads the cache only;
 - `art fill --character …`;
-- `art choices`, `art pin`, `art unpin`, `art level`.
+- `art choices`, `art pin`, `art unpin`, `art level`;
+- `art list` (what the store holds, with sizes and sources) and `art clear` (empties the store, keeps pins unless `--pins`). *Amendment 2026-11-30 (conductor, from the M23-05 review):* ADR-0041 says the store can be listed and cleared, and `artstore`'s damage message tells the player to clear it.
 
 **Acceptance:**
 - Resolver order and fall-through, including a stale pick id.
@@ -4623,6 +4644,11 @@ Reviewed by `domain-reviewer`. User-facing: yes (the `art` commands).
 - the route answers without a key, refuses a wrong Host or Origin, and sends `Cross-Origin-Resource-Policy: same-origin`;
 - every other route still needs the key;
 - the CSP and `no-store` are byte-identical to today.
+
+*Amendment 2026-11-30 (conductor, from the M23-04 and M23-05 reviews):*
+- `Content-Type` comes from the index entry's recorded kind, never from the extension or the bytes, and is sent with `X-Content-Type-Options: nosniff`.
+- A store error ("damaged", "is a link", "has another hard link") answers 404 with no store path in the reply.
+- A missing file during a repair also answers 404.
 
 Reviewed by `security-reviewer`. User-facing: no.
 
