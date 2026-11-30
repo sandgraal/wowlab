@@ -297,6 +297,7 @@ def test_fill_with_the_real_sources_and_no_key_asks_nothing_outside(
     assert [o.source for o in report.asked] == ["install", "steamgriddb"]
     assert report.asked[0].state == "not_available"
     assert "is not downloaded for this game version" in (report.asked[0].detail or "")
+    assert "(wowlab names fetch downloads it)" in (report.asked[0].detail or "")
     assert (report.asked[1].state, report.asked[1].detail) == ("not_available", artsgdb.NO_KEY)
     assert report.character.slots[0].chosen.source == "gradient"
     out = _run("fill", *_char_args(), "--slot", "logo").stdout

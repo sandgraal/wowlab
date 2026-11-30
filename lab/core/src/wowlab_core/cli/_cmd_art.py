@@ -86,14 +86,14 @@ def _art_store() -> artstore.ArtStore:
 def _cached_tables(version: str) -> artinstall.TableRows:
     """The game tables already downloaded for ``version``; one that is not
     raises, so a slot that needs it has no install art (nothing is
-    downloaded here)."""
+    downloaded here; `wowlab names fetch` downloads them)."""
 
     def read(name: str) -> Iterator[dict[str, str]]:
         rows = gamedata.cached_rows(name, version)
         if rows is None:
             raise artinstall.TableMissingError(
                 f"the game table {name} is not downloaded for this game version, so wowlab "
-                "cannot find that art in your game folder"
+                "cannot find that art in your game folder (wowlab names fetch downloads it)"
             )
         return rows
 
