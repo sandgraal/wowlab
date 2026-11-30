@@ -204,13 +204,16 @@ class Crop(_Model):
 
 class InstallKey(_Model):
     """One piece of install art: the product and full version it was read
-    from (discovered, never named here: L6), the texture's file id and the
-    crop, if any."""
+    from (discovered, never named here: L6), the texture's file id, the
+    crop, if any, and the trim, if any: ``opaque`` is the picture cut to the
+    box its opaque pixels fill (a loading screen's letterbox bands removed,
+    M23-07). A key written before ``trim`` existed reads as ``None``."""
 
     product: str = Field(pattern=r"^[A-Za-z0-9_]{1,32}$")
     version: str = Field(pattern=r"^[A-Za-z0-9._-]{1,48}$")
     file_id: int = Field(ge=0, le=(1 << 32) - 1)
     crop: Crop | None = None
+    trim: Literal["opaque"] | None = None
 
 
 class ImageEntry(_Model):
