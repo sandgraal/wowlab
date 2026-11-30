@@ -29,6 +29,7 @@ Nothing here reads or writes a file; the module names no host of its own.
 from __future__ import annotations
 
 import contextlib
+import http.client
 import ssl
 import urllib.error
 import urllib.parse
@@ -256,5 +257,5 @@ def fetch(
         return Reply(int(exc.code), b"")
     except WowlabError:
         raise
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
         raise HttpsUnavailableError(host, _why(exc)) from None

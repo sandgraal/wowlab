@@ -10,6 +10,7 @@ constructed; the fetcher parses no external format.
 from __future__ import annotations
 
 import copy
+import http.client
 import io
 import pickle
 import socket
@@ -415,6 +416,30 @@ def test_an_unreachable_host_is_said_in_words(
     with pytest.raises(httpsget.HttpsUnavailableError, match=words) as caught:
         httpsget.fetch(f"https://{API}/a", hosts=HOSTS, max_bytes=100, private=_key())
     assert caught.value.host == API and KEY not in str(caught.value)
+
+
+def test_a_bad_status_line_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """http.client's errors are not OSErrors; a garbled reply is still said
+    in words, not raised raw (constructed)."""
+
+    def garbled(self: object, req: object) -> None:
+        raise http.client.BadStatusLine("HTTP/9 nonsense")
+
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", garbled)
+    with pytest.raises(httpsget.HttpsUnavailableError) as caught:
+        httpsget.fetch(f"https://{API}/a", hosts=HOSTS, max_bytes=100, private=_key())
+    assert caught.value.host == API and KEY not in str(caught.value)
+
+
+def test_a_tab_in_the_host_is_unavailable_and_opens_nothing(
+    no_network: list[object],
+) -> None:
+    """urlsplit drops the tab, so the host passes the allowlist, but
+    http.client refuses the raw host with InvalidURL before any socket is
+    opened; that comes back as HttpsUnavailableError (constructed)."""
+    with pytest.raises(httpsget.HttpsUnavailableError):
+        httpsget.fetch("https://api.exa\tmple.com/x", hosts={"api.example.com"}, max_bytes=100)
+    assert no_network == []
 
 
 def test_the_module_names_no_host_and_writes_nothing() -> None:
