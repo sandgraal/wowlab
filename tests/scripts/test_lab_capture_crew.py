@@ -349,3 +349,42 @@ def test_constructed_a_long_bracket_key_is_read() -> None:
 def test_constructed_a_book_spelled_by_hand_with_no_chat_is_not_refused() -> None:
     data = _lua("WowLabCrewDB = {", "['schema'] = 4,", "whispers = {", "},", "}")
     assert lab_capture.crew_chat_problems(b"\xef\xbb\xbf" + data, "WowLab.lua") == []
+
+
+# M22-12 fix round 3 (security review): a comment between the key and its
+# table, and a crafted file that made the long-bracket key scan quadratic.
+# CONSTRUCTED INPUT.
+@pytest.mark.parametrize(
+    "key",
+    [
+        '["whispers"] = -- c',
+        '["whispers"] --[[ c ]] =',
+        "whispers = --[==[ c ]==]",
+        "[ --c\n'trades' ] =",
+    ],
+    ids=["line-comment-before-brace", "long-comment-before-equals", "long-comment-bare", "in-key"],
+)
+def test_constructed_a_comment_before_the_table_does_not_hide_chat(key: str) -> None:
+    data = _lua("WowLabCrewDB = {", f"{key}", "{", *_WHISPER_ENTRY, "},", "}")
+    assert lab_capture.crew_chat_problems(data, "WowLab.lua") == [lab_capture.CREW_CHAT_LABEL]
+
+
+def test_constructed_a_comment_in_an_empty_table_leaves_it_empty() -> None:
+    data = _lua(
+        "WowLabCrewDB = {", '["whispers"] = { -- none yet', "},", "trades = { --[[ x ]] },", "}"
+    )
+    assert lab_capture.crew_chat_problems(data, "WowLab.lua") == []
+
+
+def test_constructed_a_crafted_long_bracket_run_is_scanned_in_time() -> None:
+    import time
+
+    head = b"WowLabCrewDB = {\n"
+    for data in (
+        head + b"[[[x" * 20_000 + b"]]" * 20_000,  # the reviewer's shape
+        head + b"[--" * 40_000,  # line comments with no line break
+        head + b"[--[[" * 20_000,  # long comments never closed
+    ):
+        started = time.process_time()
+        lab_capture.crew_chat_problems(data, "WowLab.lua")
+        assert time.process_time() - started < 3.0, data[:40]

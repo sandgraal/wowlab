@@ -2907,17 +2907,45 @@ CREW_CHAT_LABEL = (
     "to capture it"
 )
 _CREW_BOOK_RE = re.compile(rb"(?m)^(?:\xef\xbb\xbf)?\s*WowLabCrewDB\s*=")
-_CREW_CHAT_LIST_RE = re.compile(rb'\[\s*"(?:whispers|trades)"\s*\]\s*=\s*\{(?!\s*\})')
+# What Lua lets stand between tokens: blanks, a line comment, a long
+# comment, each bounded to 256 bytes (so a crafted file with no line break
+# cannot make the scan quadratic; the client writes no comment there but a
+# list's short `-- [n]`). Fix round 3 (security review): a comment before
+# the `{` or inside an empty table no longer hides a list.
+_GAP = rb"(?:\s|--\[=*\[[^\]]{0,256}\]=*\]|--[^\n]{0,256}(?:\n|\Z))*"
+_CREW_CHAT_LIST_RE = re.compile(
+    rb"\["
+    + _GAP
+    + rb'"(?:whispers|trades)"'
+    + _GAP
+    + rb"\]"
+    + _GAP
+    + rb"="
+    + _GAP
+    + rb"\{(?!"
+    + _GAP
+    + rb"\})"
+)
 _CHAT_LISTS = ("whispers", "trades")
 
 
 # A table key followed by `= {` and something other than its `}`: a
 # bracketed short string in either quote (escapes decoded below), a
-# bracketed long string, or a bare name.
+# bracketed long string (its body bounded), or a bare name.
 _KEYED_TABLE_RE = re.compile(
-    rb"""(?:\[\s*(?P<q>["'])(?P<s>(?:\\.|(?!(?P=q))[^\\\n])*)(?P=q)\s*\]"""
-    rb"""|\[\s*\[(?P<eq>=*)\[(?P<l>.*?)\](?P=eq)\]\s*\]"""
-    rb"""|(?<![\w.])(?P<n>[A-Za-z_]\w*))\s*=\s*\{(?!\s*\})""",
+    rb"""(?:\["""
+    + _GAP
+    + rb"""(?P<q>["'])(?P<s>(?:\\.|(?!(?P=q))[^\\\n]){0,512})(?P=q)"""
+    + _GAP
+    + rb"""\]"""
+    rb"""|\[""" + _GAP + rb"""\[(?P<eq>=*)\[(?P<l>[^\]]{0,256})\](?P=eq)\]""" + _GAP + rb"""\]"""
+    rb"""|(?<![\w.])(?P<n>[A-Za-z_]\w*))"""
+    + _GAP
+    + rb"""="""
+    + _GAP
+    + rb"""\{(?!"""
+    + _GAP
+    + rb"""\})""",
     re.S,
 )
 _LUA_ESCAPES = {
