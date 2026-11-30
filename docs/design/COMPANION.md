@@ -45,6 +45,39 @@ Radii: cards 14 px, buttons and rows 10 px, icon tiles 12 px. Spacing: 16 px bet
 
 **Type:** Sora (600, 700) for headings, names and big numbers; Inter (400, 500, 600) for everything else; IBM Plex Mono only in Advanced. Body 15 px, card titles 18 px, page titles 26–34 px.
 
+## Art
+
+Added 2026-11-30 (M23-10, ADR-0041). The page can wear the current character's faction, and pictures sit behind and beside the text, never under it.
+
+**Faction tokens.** `<html data-faction="alliance|horde|neutral">` sets four tokens beside the class colours. With no `data-faction` the page looks as it did before M23.
+
+| Faction | `faction-accent` | `faction-ground` | `faction-scrim` | `faction-motif` |
+|---|---|---|---|---|
+| Alliance | `#8fb8ff` | `#0e1a2e` | `#0c1322` at 0.92 | `#8fb8ff` at 0.08 |
+| Horde | `#ff9b7a` | `#2a1210` | `#1a0e0d` at 0.92 | `#ff9b7a` at 0.08 |
+| Neutral (Pandaren before they choose) | `#8fd6bf` | `#10221e` | `#0e1715` at 0.92 | `#8fd6bf` at 0.07 |
+
+- `faction-accent` is the header's bottom rule. It passes 4.5:1 on its ground and on a scrim over any picture, so words may be drawn in it.
+- `faction-ground` is the top of the page's gradient. The gradient fades to `bg`.
+- `faction-scrim` is the ground of the header, panels, the detail pane and character cards while a faction is set.
+
+**The look with no art.** Each faction has a gradient and its own motif, drawn in CSS from lines and rings: a diamond lattice for the Alliance, a triangular grid for the Horde, and rings for neutral. They are original geometry. No Blizzard emblem, crest or logo is redrawn.
+
+**The background layer.** A fixed `.art-ground` sits behind the page and holds two stacked `<img>` elements (`alt=""`, `decoding="async"`, `fetchpriority="low"`, `object-fit: cover`). A picture shows when it has the class `on`. The swap crossfades over 400 ms, and is instant under `prefers-reduced-motion`. While a faction is set, the page's own ground is transparent, so the layer shows between the cards.
+
+**Text never sits on a picture.** A panel over art is at least 0.92 opaque. No rule that styles an art box or anything inside one sets a text colour. `test_ui_contrast.py` grades each faction as a colour scheme of its own at 4.5:1, with every scrim laid over white and over black.
+
+**No layout shift.** Each box keeps its shape before its picture arrives:
+
+| Box | Size |
+|---|---|
+| `.art-hero` (the character page's banner) | full width, `aspect-ratio: 1920 / 620`, card radius |
+| `.art-logo` | up to 320 px wide, 16 / 5, `object-fit: contain` |
+| `.art-crest` | 96 px square, `contain` |
+| `.art-icon` | a 40 px square tile with a 12 px radius |
+
+The hero shows the faction gradient until its picture arrives.
+
 ## Words
 
 - Names, never ids: "Undead Warlock", "Tailoring 51/150". When a name table is not cached, the screen says once, at the top, "Names need a one-time download" with a button (M18-02), and shows the id meanwhile.
