@@ -90,6 +90,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import _share_build
 import platformdirs
 import pytest
 
@@ -118,6 +119,11 @@ _CHUNK = 1 << 20
 
 # Every command the sweep never runs, with why; a test checks that every
 # command of the CLI is run, skipped with a reason, or listed here.
+# Constructed share strings (M22-19, `_share_build.py`): an ElvUI profile
+# and a GRIP-EMS CVar profile, built here, copied from nowhere.
+_SHARE_PROFILE = _share_build.elvui({"general": {"fontSize": 12}}, "profile", "Sweep")
+_SHARE_CVARS = _share_build.grip_cvar({"lodObjectCullSize": 14}, label="Sweep")
+
 EXCLUDED: dict[str, str] = {
     "undo": "writes into the install",
     "sv merge": "writes into the install",
@@ -156,6 +162,8 @@ EXCLUDED: dict[str, str] = {
     "blizzard login": "asks for the API client's secret and writes wowlab's data folder",
     "blizzard logout": "removes the API client from wowlab's data folder",
     "blizzard fetch": "asks Blizzard's API and writes wowlab's data folder",
+    # M22-19: show and diff run (on constructed strings); save keeps a copy.
+    "share save": "writes a copy into wowlab's user data directory",
 }
 
 
@@ -709,6 +717,9 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
     sweep.cli("install", "show", "--json")
     # M22-11: reads wowlab's data folder only; asks Blizzard nothing.
     sweep.cli("blizzard", "status", "--json")
+    # M22-19: a pasted share string is read as data; nothing of the install.
+    sweep.cli("share", "show", "--json", "--", _SHARE_PROFILE)
+    sweep.cli("share", "diff", "--json", "--", _SHARE_PROFILE, _SHARE_PROFILE)
     sweep.cli("filemap", "gaps", "--json")
     sweep.cli("tree", "--install", "--json")
     sweep.hide_rows(_report(sweep.cli("char", "list", "--json")), "characters", "label")
@@ -771,6 +782,8 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         # Reads the game-data archives (M15-06); exit 1 where there are none.
         sweep.cli("casc", "stat", "--fdid", "1", *fl, "--json")
         sweep.cli("char", "kept", *fl, "--json")
+        # M22-19: a CVar profile against the flavor's Config.wtf, read only.
+        sweep.cli("share", "diff", "--config", *fl, "--json", "--", _SHARE_CVARS)
         if _has_combat_log(f.path):
             sweep.cli("log", "tail", "-n", "20", *fl, "--json")
             sweep.cli("log", "practice", *fl, "--json")
