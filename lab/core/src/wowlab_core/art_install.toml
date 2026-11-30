@@ -1,0 +1,105 @@
+# Where the install keeps the art of a faction, race, class and spec, for
+# `wowlab ui` (ADR-0041 (1); drafted in M23-02, read by `artinstall`, M23-07,
+# not yet built). DRAFT: the schema is M23-07's to settle.
+#
+# Data, not code (L6): what the game tables already say is not repeated here.
+# A slot whose file the tables name gives the table and column (`table.column`)
+# and the reader looks the file up in the client's own build. What the tables
+# cannot say (which atlas member is a race's icon, which picture stands for a
+# faction, which logo is the game's) is listed here, by atlas member name
+# (`UiTextureAtlasMember.CommittedName`, cropped by that build's own
+# `UiTextureAtlasMember` and `UiTextureAtlas` rows), by `LoadingScreens.ID`, or,
+# where no atlas holds the picture, by file id (`file:<id>`). A list is tried
+# in order; an entry whose file is not local, is encrypted or does not decode
+# is passed over, and a slot with nothing left gets the next source (ADR-0041
+# (1)). A race's faction is `ChrRaces.Alliance` (0 Alliance, 1 Horde,
+# 2 neutral), never this file.
+#
+# The game is chosen by the client's version, which `wowlab install show`
+# discovers in `.build.info`, through `from` (included) and `below`
+# (excluded), compared part by part as numbers, as `bnet_games.toml` does; a
+# version no entry covers gets no install art from this file.
+#
+# Provenance: every entry was read on the owner's install, client closed,
+# on 2026-11-30 (M23-02), through `casc`, `blp` and the game tables wago.tools
+# serves for that build, and is recorded, file by file with its crop, size and
+# decoded hash, in `evidence`. No byte of game art is in the repository
+# (ADR-0033).
+
+[[range]]
+label = "forever"
+from = "1.60"
+below = "2"
+evidence = "lab/core/tests/fixtures/macos-71139/derived/install-art.json"
+
+# Class icon: one file per `ChrClasses` row (ClassIcon_<Class>.blp, 64 x 64),
+# all nine local at 1.60.1.71139. No sprite sheet is needed on this game.
+class_icon = "ChrClasses.IconFileDataID"
+
+# Spec icon: this game has one `ChrSpecialization` row per class (OrderIndex
+# 0, named for the class), whose icon is the class icon's own file; the row
+# with ClassID 0 ("Default") is no class and is skipped. So the spec slot shows
+# the class icon.
+spec_icon = "ChrSpecialization.SpellIconFileID"
+spec_skip_class_ids = [0]
+
+# Background: the game's own loading screens ("Camelot160", 2992 x 1684,
+# skin 11) are in `MainImageFileDataID`. `WideScreen169FileDataID` and
+# `WideScreenFileDataID` are 0 in every row of this build; the older rows hold
+# 512 x 512 or 1024 x 1024 4:3 pictures in `NarrowScreenFileDataID`.
+background_column = "LoadingScreens.MainImageFileDataID"
+
+# The game's logo: the shop's product logo for this game (640 x 640 and
+# 320 x 320 atlas members).
+logo = ["logo-wow-forever-2x", "logo-wow-forever"]
+
+# Race icon: `{sex}` is `male` or `female`. Keyed by `ChrRaces.ClientFileString`
+# (every row sharing it, as Pandaren 24, 25 and 26 do). The atlas name is not
+# the client string lowered for six of them. A string not listed here (Harronir,
+# and the rows that are not playable) has no race icon in this build.
+[range.race_icon]
+Human = "raceicon128-human-{sex}"
+Orc = "raceicon128-orc-{sex}"
+Dwarf = "raceicon128-dwarf-{sex}"
+NightElf = "raceicon128-nightelf-{sex}"
+Scourge = "raceicon128-undead-{sex}"
+Tauren = "raceicon128-tauren-{sex}"
+Gnome = "raceicon128-gnome-{sex}"
+Troll = "raceicon128-troll-{sex}"
+Goblin = "raceicon128-goblin-{sex}"
+BloodElf = "raceicon128-bloodelf-{sex}"
+Draenei = "raceicon128-draenei-{sex}"
+Worgen = "raceicon128-worgen-{sex}"
+Pandaren = "raceicon128-pandaren-{sex}"
+Nightborne = "raceicon128-nightborne-{sex}"
+HighmountainTauren = "raceicon128-highmountain-{sex}"
+VoidElf = "raceicon128-voidelf-{sex}"
+LightforgedDraenei = "raceicon128-lightforged-{sex}"
+ZandalariTroll = "raceicon128-zandalari-{sex}"
+KulTiran = "raceicon128-kultiran-{sex}"
+DarkIronDwarf = "raceicon128-darkirondwarf-{sex}"
+Vulpera = "raceicon128-vulpera-{sex}"
+MagharOrc = "raceicon128-magharorc-{sex}"
+Mechagnome = "raceicon128-mechagnome-{sex}"
+Dracthyr = "raceicon128-dracthyr-{sex}"
+EarthenDwarf = "raceicon128-earthen-{sex}"
+# This game's own race: 256 x 256 despite the name, in its own atlas.
+Skyborne = "raceicon128-skyborne-{sex}-c60"
+
+# Faction crest and background. `crest` is tried in order: the PvP timer's
+# 256 x 256 faction logo (a whole file, no atlas holds it), then this game's
+# character-select faction icon (72 x 92). `background` is a `LoadingScreens.ID`
+# read through `background_column`: Eastern Kingdoms (blue) for the Alliance,
+# Kalimdor (red) for the Horde, Dalaran (purple) for neutral. Drafted by the
+# agent for the owner to review.
+[range.faction.alliance]
+crest = ["file:516949", "glues-characterselect-icon-faction-alliance-c60-2x"]
+background = 4
+
+[range.faction.horde]
+crest = ["file:516953", "glues-characterselect-icon-faction-horde-c60-2x"]
+background = 3
+
+[range.faction.neutral]
+crest = []
+background = 647

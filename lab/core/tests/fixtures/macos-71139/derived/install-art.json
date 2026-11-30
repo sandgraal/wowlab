@@ -1,0 +1,3375 @@
+{
+  "schema": 1,
+  "kind": "install-art-derived",
+  "made_by": "scripts/art_facts.py",
+  "captured": "2026-11-30",
+  "flavor": "_forever_",
+  "product": "wowf",
+  "version": "1.60.1.71139",
+  "build": 71139,
+  "casc": {
+    "locale": "enUS",
+    "platform": "macos"
+  },
+  "art_install_entry": "forever",
+  "tables": {
+    "ChrClasses": {
+      "source": "wago.tools",
+      "url": "https://wago.tools/db2/ChrClasses/csv?build=1.60.1.71139",
+      "sha256": "e08c2f00e1652ff6857734915d649a80d8a2a86419986f59dbe82ba3a6975597",
+      "size": 5164,
+      "fetched_at": "2026-11-30T07:06:31.844824Z",
+      "rows": 9
+    },
+    "ChrSpecialization": {
+      "source": "wago.tools",
+      "url": "https://wago.tools/db2/ChrSpecialization/csv?build=1.60.1.71139",
+      "sha256": "33ca41a9571ee42963534642f3480ccc5855b92175526e3dfbbb47d84004889b",
+      "size": 641,
+      "fetched_at": "2026-11-30T07:06:32.350160Z",
+      "rows": 10
+    },
+    "ChrRaces": {
+      "source": "wago.tools",
+      "url": "https://wago.tools/db2/ChrRaces/csv?build=1.60.1.71139",
+      "sha256": "8d61c45ec7d23535c3916642ae4b3a8341e38ac0cdca817144536b954488bd23",
+      "size": 18653,
+      "fetched_at": "2026-11-30T07:06:33.528512Z",
+      "rows": 58
+    },
+    "UiTextureAtlas": {
+      "source": "wago.tools",
+      "url": "https://wago.tools/db2/UiTextureAtlas/csv?build=1.60.1.71139",
+      "sha256": "a53e784e29c3a42d4a991e843fa1908d15f1fc381c66ac4ecfc508c3b7d19041",
+      "size": 71166,
+      "fetched_at": "2026-11-30T07:06:27.579446Z",
+      "rows": 2826
+    },
+    "UiTextureAtlasMember": {
+      "source": "wago.tools",
+      "url": "https://wago.tools/db2/UiTextureAtlasMember/csv?build=1.60.1.71139",
+      "sha256": "000fe3517bb7600aeee97b4465e9c721accd6914dde6ba079ebe00a6e2562d6b",
+      "size": 1597486,
+      "fetched_at": "2026-11-30T07:06:29.683839Z",
+      "rows": 20685
+    },
+    "LoadingScreens": {
+      "source": "wago.tools",
+      "url": "https://wago.tools/db2/LoadingScreens/csv?build=1.60.1.71139",
+      "sha256": "00dde3f1d6f5b6186e2690a9363c1e5056bd7db60626a188ce09d4b823e6f01f",
+      "size": 1976,
+      "fetched_at": "2026-11-30T07:06:31.328563Z",
+      "rows": 60
+    },
+    "ManifestInterfaceData": {
+      "source": "wago.tools",
+      "url": "https://wago.tools/db2/ManifestInterfaceData/csv?build=1.60.1.71139",
+      "sha256": "71b82f75741b87ad38c82bb73cba99b3e3bdeb6c0c00e09dde1298dafce31441",
+      "size": 8780683,
+      "fetched_at": "2026-11-30T07:06:34.048511Z",
+      "rows": 134284
+    }
+  },
+  "atlases": {
+    "897": {
+      "file_id": 1662186,
+      "manifest_name": "Interface\\Glues\\CharacterCreate\\CharacterCreateIcons.BLP",
+      "state": "local",
+      "content_hash": "d8b967583900eb0945c70c37e1a50374",
+      "width": 2048,
+      "height": 1024,
+      "blp": "encoding 2, alpha depth 8, alpha type 7",
+      "table_width": 2048,
+      "table_height": 1024,
+      "table_size_is_file_size": true
+    },
+    "3480": {
+      "file_id": 7312138,
+      "manifest_name": "Interface\\Shop\\CatalogShopProductLogos.BLP",
+      "state": "local",
+      "content_hash": "2f3b955728f35f0414a1d479d4954ef2",
+      "width": 1024,
+      "height": 1024,
+      "blp": "encoding 3, alpha depth 8, alpha type 8",
+      "table_width": 1024,
+      "table_height": 1024,
+      "table_size_is_file_size": true
+    },
+    "3481": {
+      "file_id": 7312237,
+      "manifest_name": "Interface\\Shop\\CatalogShopProductLogos2x.BLP",
+      "state": "local",
+      "content_hash": "32904fa3eed4ac414c012010bae7f21b",
+      "width": 2048,
+      "height": 2048,
+      "blp": "encoding 3, alpha depth 8, alpha type 8",
+      "table_width": 2048,
+      "table_height": 2048,
+      "table_size_is_file_size": true
+    },
+    "3966": {
+      "file_id": 8064269,
+      "manifest_name": null,
+      "state": "local",
+      "content_hash": "02b08ba2dc90777e1c256e6664bfd983",
+      "width": 2048,
+      "height": 1024,
+      "blp": "encoding 3, alpha depth 8, alpha type 8",
+      "table_width": 2048,
+      "table_height": 1024,
+      "table_size_is_file_size": true
+    },
+    "4135": {
+      "file_id": 8200220,
+      "manifest_name": null,
+      "state": "local",
+      "content_hash": "bdc1ffa54dcc3ff8a1aed6815c5d10ea",
+      "width": 1024,
+      "height": 512,
+      "blp": "encoding 3, alpha depth 8, alpha type 8",
+      "table_width": 1024,
+      "table_height": 512,
+      "table_size_is_file_size": true
+    }
+  },
+  "class_icons": [
+    {
+      "class_id": 1,
+      "filename": "WARRIOR",
+      "file_id": 626008,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Warrior.blp",
+      "state": "local",
+      "content_hash": "deaed333a393b37b784040561594e02f",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0",
+      "format": "dxt1",
+      "rgba_md5": "793f6bed1e49d0fced4ba5c71dfb7cd5",
+      "not_transparent": 0.936
+    },
+    {
+      "class_id": 2,
+      "filename": "PALADIN",
+      "file_id": 626003,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Paladin.blp",
+      "state": "local",
+      "content_hash": "bada413372556337b425f34a49e58012",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0",
+      "format": "dxt1",
+      "rgba_md5": "f2fdc6cbeb4c3744c836fd3bb89a0453",
+      "not_transparent": 0.936
+    },
+    {
+      "class_id": 3,
+      "filename": "HUNTER",
+      "file_id": 626000,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Hunter.blp",
+      "state": "local",
+      "content_hash": "381f4fa41e171bc7088db67cbb4bb1a9",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0",
+      "format": "dxt1",
+      "rgba_md5": "4148730e9312e07a68537b804fa55275",
+      "not_transparent": 0.936
+    },
+    {
+      "class_id": 4,
+      "filename": "ROGUE",
+      "file_id": 626005,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Rogue.blp",
+      "state": "local",
+      "content_hash": "3bfa7ca86bd6d5b963f825f570988808",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0",
+      "format": "dxt1",
+      "rgba_md5": "f1cd4b4245f39706c1729c7f110a9b27",
+      "not_transparent": 0.936
+    },
+    {
+      "class_id": 5,
+      "filename": "PRIEST",
+      "file_id": 626004,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Priest.blp",
+      "state": "local",
+      "content_hash": "84a51c556a7a4c1cfe20e4d18e2fbe9a",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0",
+      "format": "dxt1",
+      "rgba_md5": "5e7cfa7cff840bf950f0d63788dd2397",
+      "not_transparent": 0.936
+    },
+    {
+      "class_id": 7,
+      "filename": "SHAMAN",
+      "file_id": 626006,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Shaman.blp",
+      "state": "local",
+      "content_hash": "f1ebf32ddd2b7bd2a0ae4898e93ff7a3",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0",
+      "format": "dxt1",
+      "rgba_md5": "43cf82c983530e3882478f69e107f4c7",
+      "not_transparent": 0.936
+    },
+    {
+      "class_id": 8,
+      "filename": "MAGE",
+      "file_id": 626001,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Mage.blp",
+      "state": "local",
+      "content_hash": "f795af48b5fb75a5222a9c830f245513",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0",
+      "format": "dxt1",
+      "rgba_md5": "1fd84258c0cca0de14c61e80b1adcf78",
+      "not_transparent": 0.936
+    },
+    {
+      "class_id": 9,
+      "filename": "WARLOCK",
+      "file_id": 626007,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Warlock.blp",
+      "state": "local",
+      "content_hash": "a888d617cd85828ac637fe5dc55e807f",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0",
+      "format": "dxt1",
+      "rgba_md5": "b6a8e48ff5a0a3b8d1dcf7005d79c04d",
+      "not_transparent": 0.936
+    },
+    {
+      "class_id": 11,
+      "filename": "DRUID",
+      "file_id": 625999,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Druid.blp",
+      "state": "local",
+      "content_hash": "8825f88cd07d0bd13acfad1151241323",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0",
+      "format": "dxt1",
+      "rgba_md5": "63744818dbf9d75644dfacd5669c5b7c",
+      "not_transparent": 0.936
+    }
+  ],
+  "spec_icons": [
+    {
+      "spec_id": 1482,
+      "class_id": 8,
+      "order_index": 0,
+      "name": "Mage",
+      "skipped": false,
+      "same_file_as_class_icon": true,
+      "file_id": 626001,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Mage.blp",
+      "state": "local",
+      "content_hash": "f795af48b5fb75a5222a9c830f245513",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0"
+    },
+    {
+      "spec_id": 1484,
+      "class_id": 11,
+      "order_index": 0,
+      "name": "Druid",
+      "skipped": false,
+      "same_file_as_class_icon": true,
+      "file_id": 625999,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Druid.blp",
+      "state": "local",
+      "content_hash": "8825f88cd07d0bd13acfad1151241323",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0"
+    },
+    {
+      "spec_id": 1485,
+      "class_id": 3,
+      "order_index": 0,
+      "name": "Hunter",
+      "skipped": false,
+      "same_file_as_class_icon": true,
+      "file_id": 626000,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Hunter.blp",
+      "state": "local",
+      "content_hash": "381f4fa41e171bc7088db67cbb4bb1a9",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0"
+    },
+    {
+      "spec_id": 1486,
+      "class_id": 2,
+      "order_index": 0,
+      "name": "Paladin",
+      "skipped": false,
+      "same_file_as_class_icon": true,
+      "file_id": 626003,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Paladin.blp",
+      "state": "local",
+      "content_hash": "bada413372556337b425f34a49e58012",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0"
+    },
+    {
+      "spec_id": 1487,
+      "class_id": 5,
+      "order_index": 0,
+      "name": "Priest",
+      "skipped": false,
+      "same_file_as_class_icon": true,
+      "file_id": 626004,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Priest.blp",
+      "state": "local",
+      "content_hash": "84a51c556a7a4c1cfe20e4d18e2fbe9a",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0"
+    },
+    {
+      "spec_id": 1488,
+      "class_id": 4,
+      "order_index": 0,
+      "name": "Rogue",
+      "skipped": false,
+      "same_file_as_class_icon": true,
+      "file_id": 626005,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Rogue.blp",
+      "state": "local",
+      "content_hash": "3bfa7ca86bd6d5b963f825f570988808",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0"
+    },
+    {
+      "spec_id": 1489,
+      "class_id": 7,
+      "order_index": 0,
+      "name": "Shaman",
+      "skipped": false,
+      "same_file_as_class_icon": true,
+      "file_id": 626006,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Shaman.blp",
+      "state": "local",
+      "content_hash": "f1ebf32ddd2b7bd2a0ae4898e93ff7a3",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0"
+    },
+    {
+      "spec_id": 1490,
+      "class_id": 9,
+      "order_index": 0,
+      "name": "Warlock",
+      "skipped": false,
+      "same_file_as_class_icon": true,
+      "file_id": 626007,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Warlock.blp",
+      "state": "local",
+      "content_hash": "a888d617cd85828ac637fe5dc55e807f",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0"
+    },
+    {
+      "spec_id": 1491,
+      "class_id": 1,
+      "order_index": 0,
+      "name": "Warrior",
+      "skipped": false,
+      "same_file_as_class_icon": true,
+      "file_id": 626008,
+      "manifest_name": "Interface\\ICONS\\ClassIcon_Warrior.blp",
+      "state": "local",
+      "content_hash": "deaed333a393b37b784040561594e02f",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0"
+    },
+    {
+      "spec_id": 1493,
+      "class_id": 0,
+      "order_index": 0,
+      "name": "Default",
+      "skipped": true,
+      "same_file_as_class_icon": false,
+      "file_id": 6642732,
+      "manifest_name": "Interface\\ICONS\\INV_ChihuahuaDogPet_Body_Tan.blp",
+      "state": "local",
+      "content_hash": "2f5635e095e90a63a747328991995b1f",
+      "width": 64,
+      "height": 64,
+      "blp": "encoding 2, alpha depth 1, alpha type 0"
+    }
+  ],
+  "races": [
+    {
+      "race_id": 1,
+      "client_file_string": "Human",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 0,
+      "atlas_template": "raceicon128-human-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-human-male",
+        "found": true,
+        "member_id": 10125,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 521,
+          "top": 781,
+          "right": 649,
+          "bottom": 909
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "575283de7dc5f6aa8ca2492e584de176",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-human-female",
+        "found": true,
+        "member_id": 10124,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 521,
+          "top": 651,
+          "right": 649,
+          "bottom": 779
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c1a0a04c2f276a307d99064488359671",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 2,
+      "client_file_string": "Orc",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 1,
+      "atlas_template": "raceicon128-orc-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-orc-male",
+        "found": true,
+        "member_id": 10139,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 781,
+          "top": 781,
+          "right": 909,
+          "bottom": 909
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "273e3c5660a9958975dd64d6be69f9a9",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-orc-female",
+        "found": true,
+        "member_id": 10138,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 781,
+          "top": 651,
+          "right": 909,
+          "bottom": 779
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "4a16c3a9c934b3971491408ee18a1d88",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 3,
+      "client_file_string": "Dwarf",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 2,
+      "atlas_template": "raceicon128-dwarf-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-dwarf-male",
+        "found": true,
+        "member_id": 10117,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 391,
+          "top": 391,
+          "right": 519,
+          "bottom": 519
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "28c8474503b112764cc4b9bbcf6ab3a3",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-dwarf-female",
+        "found": true,
+        "member_id": 10116,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 391,
+          "top": 261,
+          "right": 519,
+          "bottom": 389
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "669b49e0a39d3b003137048473743eef",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 4,
+      "client_file_string": "NightElf",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 3,
+      "atlas_template": "raceicon128-nightelf-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-nightelf-male",
+        "found": true,
+        "member_id": 10137,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 781,
+          "top": 521,
+          "right": 909,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "7c649012967a8be8c7dd527387341fa3",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-nightelf-female",
+        "found": true,
+        "member_id": 10136,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 781,
+          "top": 391,
+          "right": 909,
+          "bottom": 519
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c15e6c93d7f947b8702afdae9cf80d4d",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 5,
+      "client_file_string": "Scourge",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 4,
+      "atlas_template": "raceicon128-undead-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-undead-male",
+        "found": true,
+        "member_id": 10147,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 1041,
+          "top": 1,
+          "right": 1169,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "61237bb1167979d2201a715df6fa8fe0",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-undead-female",
+        "found": true,
+        "member_id": 10146,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 781,
+          "right": 1039,
+          "bottom": 909
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "822804eddbea188ff45f3b9fdd1c5d2f",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 6,
+      "client_file_string": "Tauren",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 5,
+      "atlas_template": "raceicon128-tauren-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-tauren-male",
+        "found": true,
+        "member_id": 10143,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 391,
+          "right": 1039,
+          "bottom": 519
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "4fa2b9189e84b24a7186264a96d355e4",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-tauren-female",
+        "found": true,
+        "member_id": 10142,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 261,
+          "right": 1039,
+          "bottom": 389
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c2a65e075266d971a3bedbe7f4b798f4",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 7,
+      "client_file_string": "Gnome",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 6,
+      "atlas_template": "raceicon128-gnome-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-gnome-male",
+        "found": true,
+        "member_id": 10119,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 521,
+          "top": 1,
+          "right": 649,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "a744b8dfff06b887e17f5549a3ae45ae",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-gnome-female",
+        "found": true,
+        "member_id": 10118,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 391,
+          "top": 781,
+          "right": 519,
+          "bottom": 909
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "bc5b465916e3795cf414812a45d2bd47",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 8,
+      "client_file_string": "Troll",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 7,
+      "atlas_template": "raceicon128-troll-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-troll-male",
+        "found": true,
+        "member_id": 10145,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 651,
+          "right": 1039,
+          "bottom": 779
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "7566022946f191ac8f55ce27ea98eba6",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-troll-female",
+        "found": true,
+        "member_id": 10144,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 521,
+          "right": 1039,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "d157bebc925c3086a6422c95ae8fde2c",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 9,
+      "client_file_string": "Goblin",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 8,
+      "atlas_template": "raceicon128-goblin-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-goblin-male",
+        "found": true,
+        "member_id": 10121,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 521,
+          "top": 261,
+          "right": 649,
+          "bottom": 389
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "f9409eb59eab1058ae5bfef56bb1e7fc",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-goblin-female",
+        "found": true,
+        "member_id": 10120,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 521,
+          "top": 131,
+          "right": 649,
+          "bottom": 259
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "8cc466bbedf139ca3696a3176d7e4470",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 10,
+      "client_file_string": "BloodElf",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 9,
+      "atlas_template": "raceicon128-bloodelf-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-bloodelf-male",
+        "found": true,
+        "member_id": 10111,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 1,
+          "right": 389,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "986dd8e2042ca9e4e4e9d08777ac9d76",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-bloodelf-female",
+        "found": true,
+        "member_id": 10110,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 131,
+          "top": 781,
+          "right": 259,
+          "bottom": 909
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "ad57e25d37b9a43172fcd22b774f4a56",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 11,
+      "client_file_string": "Draenei",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 10,
+      "atlas_template": "raceicon128-draenei-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-draenei-male",
+        "found": true,
+        "member_id": 10115,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 391,
+          "top": 131,
+          "right": 519,
+          "bottom": 259
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "974af4fe7772efa46b657293ceadd0b9",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-draenei-female",
+        "found": true,
+        "member_id": 10114,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 391,
+          "top": 1,
+          "right": 519,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "801d5e1a1fa9ba5f99feda9e23fe7ed6",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 22,
+      "client_file_string": "Worgen",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 21,
+      "atlas_template": "raceicon128-worgen-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-worgen-male",
+        "found": true,
+        "member_id": 10153,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 1041,
+          "top": 261,
+          "right": 1169,
+          "bottom": 389
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "f9807d177ff178e96fd4fb75f112cc2a",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-worgen-female",
+        "found": true,
+        "member_id": 10152,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 1041,
+          "top": 131,
+          "right": 1169,
+          "bottom": 259
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "de9043dded0056beb18ddacaa7083482",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 23,
+      "client_file_string": "Human",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": -1,
+      "atlas_template": "raceicon128-human-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-human-male",
+        "found": true,
+        "member_id": 10125,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 521,
+          "top": 781,
+          "right": 649,
+          "bottom": 909
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "575283de7dc5f6aa8ca2492e584de176",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-human-female",
+        "found": true,
+        "member_id": 10124,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 521,
+          "top": 651,
+          "right": 649,
+          "bottom": 779
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c1a0a04c2f276a307d99064488359671",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 24,
+      "client_file_string": "Pandaren",
+      "alliance": 2,
+      "faction": "neutral",
+      "playable_race_bit": 23,
+      "atlas_template": "raceicon128-pandaren-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-pandaren-male",
+        "found": true,
+        "member_id": 10141,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 131,
+          "right": 1039,
+          "bottom": 259
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "ca0610e507e7bbf4e2ced02ae0cdeeaa",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-pandaren-female",
+        "found": true,
+        "member_id": 10140,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 1,
+          "right": 1039,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "55d5d09be5bc40d3d46c95e89c1701a2",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 25,
+      "client_file_string": "Pandaren",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 24,
+      "atlas_template": "raceicon128-pandaren-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-pandaren-male",
+        "found": true,
+        "member_id": 10141,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 131,
+          "right": 1039,
+          "bottom": 259
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "ca0610e507e7bbf4e2ced02ae0cdeeaa",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-pandaren-female",
+        "found": true,
+        "member_id": 10140,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 1,
+          "right": 1039,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "55d5d09be5bc40d3d46c95e89c1701a2",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 26,
+      "client_file_string": "Pandaren",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 25,
+      "atlas_template": "raceicon128-pandaren-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-pandaren-male",
+        "found": true,
+        "member_id": 10141,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 131,
+          "right": 1039,
+          "bottom": 259
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "ca0610e507e7bbf4e2ced02ae0cdeeaa",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-pandaren-female",
+        "found": true,
+        "member_id": 10140,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 911,
+          "top": 1,
+          "right": 1039,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "55d5d09be5bc40d3d46c95e89c1701a2",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 27,
+      "client_file_string": "Nightborne",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 26,
+      "atlas_template": "raceicon128-nightborne-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-nightborne-male",
+        "found": true,
+        "member_id": 10135,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 781,
+          "top": 261,
+          "right": 909,
+          "bottom": 389
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "0c48679b9ebf41ad959eb044e80255d8",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-nightborne-female",
+        "found": true,
+        "member_id": 10134,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 781,
+          "top": 131,
+          "right": 909,
+          "bottom": 259
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "d51a129ea29a04043ec560e0ee906964",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 28,
+      "client_file_string": "HighmountainTauren",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 27,
+      "atlas_template": "raceicon128-highmountain-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-highmountain-male",
+        "found": true,
+        "member_id": 10123,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 521,
+          "top": 521,
+          "right": 649,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "3cce91586c8c8ae81edaff66f299e52b",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-highmountain-female",
+        "found": true,
+        "member_id": 10122,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 521,
+          "top": 391,
+          "right": 649,
+          "bottom": 519
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "627a5a282475d66b65b1b152beccba51",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 29,
+      "client_file_string": "VoidElf",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 28,
+      "atlas_template": "raceicon128-voidelf-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-voidelf-male",
+        "found": true,
+        "member_id": 10149,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 1561,
+          "top": 1,
+          "right": 1689,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "698c3626e37cf79a0203edd56a866811",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-voidelf-female",
+        "found": true,
+        "member_id": 10148,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 1431,
+          "top": 1,
+          "right": 1559,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "11bf9fb99646fef5bafb950f79094c55",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 30,
+      "client_file_string": "LightforgedDraenei",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 29,
+      "atlas_template": "raceicon128-lightforged-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-lightforged-male",
+        "found": true,
+        "member_id": 10129,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 651,
+          "top": 391,
+          "right": 779,
+          "bottom": 519
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "b5a1e72abe09e941d04a6bca9f343fcb",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-lightforged-female",
+        "found": true,
+        "member_id": 10128,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 651,
+          "top": 261,
+          "right": 779,
+          "bottom": 389
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "e4a1ddc6762b02f33ae34ffa3e83e439",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 31,
+      "client_file_string": "ZandalariTroll",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 30,
+      "atlas_template": "raceicon128-zandalari-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-zandalari-male",
+        "found": true,
+        "member_id": 10155,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 1041,
+          "top": 521,
+          "right": 1169,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "fcb17cecc0a0059a54e51de53507e587",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-zandalari-female",
+        "found": true,
+        "member_id": 10154,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 1041,
+          "top": 391,
+          "right": 1169,
+          "bottom": 519
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "a9bf436e63041fbd728851166d03a6a5",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 32,
+      "client_file_string": "KulTiran",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 31,
+      "atlas_template": "raceicon128-kultiran-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-kultiran-male",
+        "found": true,
+        "member_id": 10127,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 651,
+          "top": 131,
+          "right": 779,
+          "bottom": 259
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "a09d0d4b05459048ff24837fdcae68d1",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-kultiran-female",
+        "found": true,
+        "member_id": 10126,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 651,
+          "top": 1,
+          "right": 779,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "7b4d481c61a74056d1c59430e8e316fa",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 34,
+      "client_file_string": "DarkIronDwarf",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 11,
+      "atlas_template": "raceicon128-darkirondwarf-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-darkirondwarf-male",
+        "found": true,
+        "member_id": 10113,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 261,
+          "right": 389,
+          "bottom": 389
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "88842e0fb1d751201c36fd4a2353c076",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-darkirondwarf-female",
+        "found": true,
+        "member_id": 10112,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 131,
+          "right": 389,
+          "bottom": 259
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "973a0639c6ef1b37605a3c1d285ac3ad",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 35,
+      "client_file_string": "Vulpera",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 12,
+      "atlas_template": "raceicon128-vulpera-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-vulpera-male",
+        "found": true,
+        "member_id": 10151,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 1821,
+          "top": 1,
+          "right": 1949,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "5e90b2d35bc37ef16c749190d1bf8a5a",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-vulpera-female",
+        "found": true,
+        "member_id": 10150,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 1691,
+          "top": 1,
+          "right": 1819,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "b674982b07d2b12e33362ea2566823d0",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 36,
+      "client_file_string": "MagharOrc",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 13,
+      "atlas_template": "raceicon128-magharorc-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-magharorc-male",
+        "found": true,
+        "member_id": 10131,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 651,
+          "top": 651,
+          "right": 779,
+          "bottom": 779
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "69c32b4db1f519329203e32f95cf3ffc",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-magharorc-female",
+        "found": true,
+        "member_id": 10130,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 651,
+          "top": 521,
+          "right": 779,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "daaec6c97cce16cf710542f9ec83b648",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 37,
+      "client_file_string": "Mechagnome",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 14,
+      "atlas_template": "raceicon128-mechagnome-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-mechagnome-male",
+        "found": true,
+        "member_id": 10133,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 781,
+          "top": 1,
+          "right": 909,
+          "bottom": 129
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "301be4dc523270c2e0bef1ee53a88b92",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-mechagnome-female",
+        "found": true,
+        "member_id": 10132,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 651,
+          "top": 781,
+          "right": 779,
+          "bottom": 909
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "6f4956051e38b23401fe940a46c0f971",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 52,
+      "client_file_string": "Dracthyr",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 16,
+      "atlas_template": "raceicon128-dracthyr-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-dracthyr-male",
+        "found": true,
+        "member_id": 13453,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 521,
+          "right": 389,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c42d83102452997831919c1df9519368",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-dracthyr-female",
+        "found": true,
+        "member_id": 13452,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 391,
+          "right": 389,
+          "bottom": 519
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c71c14dde20674c58ebf5ab87c02d2bd",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 70,
+      "client_file_string": "Dracthyr",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 15,
+      "atlas_template": "raceicon128-dracthyr-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-dracthyr-male",
+        "found": true,
+        "member_id": 13453,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 521,
+          "right": 389,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c42d83102452997831919c1df9519368",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-dracthyr-female",
+        "found": true,
+        "member_id": 13452,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 391,
+          "right": 389,
+          "bottom": 519
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c71c14dde20674c58ebf5ab87c02d2bd",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 75,
+      "client_file_string": "Dracthyr",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": -1,
+      "atlas_template": "raceicon128-dracthyr-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-dracthyr-male",
+        "found": true,
+        "member_id": 13453,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 521,
+          "right": 389,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c42d83102452997831919c1df9519368",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-dracthyr-female",
+        "found": true,
+        "member_id": 13452,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 391,
+          "right": 389,
+          "bottom": 519
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c71c14dde20674c58ebf5ab87c02d2bd",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 76,
+      "client_file_string": "Dracthyr",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": -1,
+      "atlas_template": "raceicon128-dracthyr-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-dracthyr-male",
+        "found": true,
+        "member_id": 13453,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 521,
+          "right": 389,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c42d83102452997831919c1df9519368",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-dracthyr-female",
+        "found": true,
+        "member_id": 13452,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 261,
+          "top": 391,
+          "right": 389,
+          "bottom": 519
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c71c14dde20674c58ebf5ab87c02d2bd",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 84,
+      "client_file_string": "EarthenDwarf",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 17,
+      "atlas_template": "raceicon128-earthen-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-earthen-male",
+        "found": true,
+        "member_id": 26415,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 391,
+          "top": 651,
+          "right": 519,
+          "bottom": 779
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "bc888ea1cf17c1f245123c75fc694c98",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-earthen-female",
+        "found": true,
+        "member_id": 26414,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 391,
+          "top": 521,
+          "right": 519,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c75b9291886cfc22e5b852b96c1b6dcd",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 85,
+      "client_file_string": "EarthenDwarf",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 18,
+      "atlas_template": "raceicon128-earthen-{sex}",
+      "male": {
+        "atlas_member": "raceicon128-earthen-male",
+        "found": true,
+        "member_id": 26415,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 391,
+          "top": 651,
+          "right": 519,
+          "bottom": 779
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "bc888ea1cf17c1f245123c75fc694c98",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-earthen-female",
+        "found": true,
+        "member_id": 26414,
+        "atlas_id": 897,
+        "width": 128,
+        "height": 128,
+        "crop": {
+          "left": 391,
+          "top": 521,
+          "right": 519,
+          "bottom": 649
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 1662186,
+        "state": "local",
+        "inside_texture": true,
+        "format": "dxt5",
+        "rgba_md5": "c75b9291886cfc22e5b852b96c1b6dcd",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 86,
+      "client_file_string": "Harronir",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 20,
+      "atlas_template": null
+    },
+    {
+      "race_id": 95,
+      "client_file_string": "Skyborne",
+      "alliance": 0,
+      "faction": "alliance",
+      "playable_race_bit": 32,
+      "atlas_template": "raceicon128-skyborne-{sex}-c60",
+      "male": {
+        "atlas_member": "raceicon128-skyborne-male-c60",
+        "found": true,
+        "member_id": 39822,
+        "atlas_id": 4135,
+        "width": 256,
+        "height": 256,
+        "crop": {
+          "left": 259,
+          "top": 1,
+          "right": 515,
+          "bottom": 257
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 8200220,
+        "state": "local",
+        "inside_texture": true,
+        "format": "bgra",
+        "rgba_md5": "f273ca5afd984b096f1968ef378dd966",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-skyborne-female-c60",
+        "found": true,
+        "member_id": 39821,
+        "atlas_id": 4135,
+        "width": 256,
+        "height": 256,
+        "crop": {
+          "left": 1,
+          "top": 1,
+          "right": 257,
+          "bottom": 257
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 8200220,
+        "state": "local",
+        "inside_texture": true,
+        "format": "bgra",
+        "rgba_md5": "046be57ae5b034b9c5e831fa439ad6e5",
+        "not_transparent": 1.0
+      }
+    },
+    {
+      "race_id": 96,
+      "client_file_string": "Skyborne",
+      "alliance": 1,
+      "faction": "horde",
+      "playable_race_bit": 33,
+      "atlas_template": "raceicon128-skyborne-{sex}-c60",
+      "male": {
+        "atlas_member": "raceicon128-skyborne-male-c60",
+        "found": true,
+        "member_id": 39822,
+        "atlas_id": 4135,
+        "width": 256,
+        "height": 256,
+        "crop": {
+          "left": 259,
+          "top": 1,
+          "right": 515,
+          "bottom": 257
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 8200220,
+        "state": "local",
+        "inside_texture": true,
+        "format": "bgra",
+        "rgba_md5": "f273ca5afd984b096f1968ef378dd966",
+        "not_transparent": 1.0
+      },
+      "female": {
+        "atlas_member": "raceicon128-skyborne-female-c60",
+        "found": true,
+        "member_id": 39821,
+        "atlas_id": 4135,
+        "width": 256,
+        "height": 256,
+        "crop": {
+          "left": 1,
+          "top": 1,
+          "right": 257,
+          "bottom": 257
+        },
+        "crop_is_member_size": true,
+        "flags": 0,
+        "file_id": 8200220,
+        "state": "local",
+        "inside_texture": true,
+        "format": "bgra",
+        "rgba_md5": "046be57ae5b034b9c5e831fa439ad6e5",
+        "not_transparent": 1.0
+      }
+    }
+  ],
+  "raceicon128_members_not_mapped": [
+    "raceicon128-dracthyrvisage-female",
+    "raceicon128-dracthyrvisage-male",
+    "raceicon128-visage-female",
+    "raceicon128-visage-male"
+  ],
+  "factions": {
+    "alliance": {
+      "crest": [
+        {
+          "entry": "file:516949",
+          "file_id": 516949,
+          "manifest_name": "Interface\\Timer\\Alliance-Logo.blp",
+          "state": "local",
+          "content_hash": "6a360bf260780ae40f3d79cfae9a20e1",
+          "width": 256,
+          "height": 256,
+          "blp": "encoding 2, alpha depth 8, alpha type 7",
+          "format": "dxt5",
+          "rgba_md5": "9e840a9512f9c586439e5c9b0dde5771",
+          "not_transparent": 0.3574
+        },
+        {
+          "entry": "glues-characterselect-icon-faction-alliance-c60-2x",
+          "atlas_member": "glues-characterselect-icon-faction-alliance-c60-2x",
+          "found": true,
+          "member_id": 38565,
+          "atlas_id": 3966,
+          "width": 72,
+          "height": 92,
+          "crop": {
+            "left": 807,
+            "top": 525,
+            "right": 879,
+            "bottom": 617
+          },
+          "crop_is_member_size": true,
+          "flags": 0,
+          "file_id": 8064269,
+          "state": "local",
+          "inside_texture": true,
+          "format": "bgra",
+          "rgba_md5": "4b3be624013f847c342bb92fa50faef0",
+          "not_transparent": 0.4218
+        }
+      ],
+      "background": {
+        "loading_screen_id": 4,
+        "column": "MainImageFileDataID",
+        "skin": 11,
+        "file_id": 7963776,
+        "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_EasternKingdom.blp",
+        "state": "local",
+        "content_hash": "ec3c086295dc8eea51612ea6513970c1",
+        "width": 2992,
+        "height": 1684,
+        "blp": "encoding 2, alpha depth 8, alpha type 7",
+        "format": "dxt5",
+        "rgba_md5": "7169dd10c22dc02911c416f2c193ede3",
+        "not_transparent": 0.6853,
+        "opaque_box": {
+          "left": 0,
+          "top": 266,
+          "right": 2992,
+          "bottom": 1418
+        }
+      }
+    },
+    "horde": {
+      "crest": [
+        {
+          "entry": "file:516953",
+          "file_id": 516953,
+          "manifest_name": "Interface\\Timer\\Horde-Logo.blp",
+          "state": "local",
+          "content_hash": "4c1385cea69667ca4fcee56a049191e7",
+          "width": 256,
+          "height": 256,
+          "blp": "encoding 2, alpha depth 8, alpha type 7",
+          "format": "dxt5",
+          "rgba_md5": "1f13e65a51b98d3edf83d75547356b36",
+          "not_transparent": 0.3096
+        },
+        {
+          "entry": "glues-characterselect-icon-faction-horde-c60-2x",
+          "atlas_member": "glues-characterselect-icon-faction-horde-c60-2x",
+          "found": true,
+          "member_id": 38568,
+          "atlas_id": 3966,
+          "width": 72,
+          "height": 92,
+          "crop": {
+            "left": 807,
+            "top": 713,
+            "right": 879,
+            "bottom": 805
+          },
+          "crop_is_member_size": true,
+          "flags": 0,
+          "file_id": 8064269,
+          "state": "local",
+          "inside_texture": true,
+          "format": "bgra",
+          "rgba_md5": "d053dced1ef3cbdb89079125444ac14f",
+          "not_transparent": 0.3057
+        }
+      ],
+      "background": {
+        "loading_screen_id": 3,
+        "column": "MainImageFileDataID",
+        "skin": 11,
+        "file_id": 7963779,
+        "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_Kalimdor.blp",
+        "state": "local",
+        "content_hash": "e686446ff08f281ea6c7f9562e1e7f51",
+        "width": 2992,
+        "height": 1684,
+        "blp": "encoding 2, alpha depth 8, alpha type 7",
+        "format": "dxt5",
+        "rgba_md5": "b701bc06a0a4e3f96e99147b14345108",
+        "not_transparent": 0.6879,
+        "opaque_box": {
+          "left": 0,
+          "top": 266,
+          "right": 2992,
+          "bottom": 1418
+        }
+      }
+    },
+    "neutral": {
+      "crest": [],
+      "background": {
+        "loading_screen_id": 647,
+        "column": "MainImageFileDataID",
+        "skin": 11,
+        "file_id": 7963775,
+        "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_Dalaran.blp",
+        "state": "local",
+        "content_hash": "f36b57346fbf8dfc64b0f93fb75d2c60",
+        "width": 2992,
+        "height": 1684,
+        "blp": "encoding 2, alpha depth 8, alpha type 7",
+        "format": "dxt5",
+        "rgba_md5": "decf048dff5a3bb51719caa83c81d5ea",
+        "not_transparent": 0.6853,
+        "opaque_box": {
+          "left": 0,
+          "top": 266,
+          "right": 2992,
+          "bottom": 1418
+        }
+      }
+    }
+  },
+  "logos": [
+    {
+      "entry": "logo-wow-forever-2x",
+      "atlas_member": "logo-wow-forever-2x",
+      "found": true,
+      "member_id": 43501,
+      "atlas_id": 3481,
+      "width": 640,
+      "height": 640,
+      "crop": {
+        "left": 643,
+        "top": 1,
+        "right": 1283,
+        "bottom": 641
+      },
+      "crop_is_member_size": true,
+      "flags": 0,
+      "file_id": 7312237,
+      "state": "local",
+      "inside_texture": true,
+      "format": "bgra",
+      "rgba_md5": "93007f7333e2004c3700344212be1a08",
+      "not_transparent": 0.2198
+    },
+    {
+      "entry": "logo-wow-forever",
+      "atlas_member": "logo-wow-forever",
+      "found": true,
+      "member_id": 43500,
+      "atlas_id": 3480,
+      "width": 320,
+      "height": 320,
+      "crop": {
+        "left": 323,
+        "top": 1,
+        "right": 643,
+        "bottom": 321
+      },
+      "crop_is_member_size": true,
+      "flags": 0,
+      "file_id": 7312138,
+      "state": "local",
+      "inside_texture": true,
+      "format": "bgra",
+      "rgba_md5": "aaeb68351083342d802fdf10edf83cbd",
+      "not_transparent": 0.2018
+    }
+  ],
+  "loading_screens_columns_used": {
+    "NarrowScreenFileDataID": 47,
+    "WideScreenFileDataID": 0,
+    "WideScreen169FileDataID": 0,
+    "MainImageFileDataID": 13,
+    "LogoFileDataID": 0
+  },
+  "loading_screens": [
+    {
+      "loading_screen_id": 3,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963779,
+      "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_Kalimdor.blp",
+      "state": "local",
+      "content_hash": "e686446ff08f281ea6c7f9562e1e7f51",
+      "width": 2992,
+      "height": 1684,
+      "blp": "encoding 2, alpha depth 8, alpha type 7"
+    },
+    {
+      "loading_screen_id": 4,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963776,
+      "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_EasternKingdom.blp",
+      "state": "local",
+      "content_hash": "ec3c086295dc8eea51612ea6513970c1",
+      "width": 2992,
+      "height": 1684,
+      "blp": "encoding 2, alpha depth 8, alpha type 7"
+    },
+    {
+      "loading_screen_id": 21,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131829,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenCave.blp",
+      "state": "local",
+      "content_hash": "2a26337181cd0f898e6feedcfca91143",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 23,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131838,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenDungeon.blp",
+      "state": "local",
+      "content_hash": "8857852c46c5bc2a76775c23fec9b71b",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 25,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131840,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenEnviroment.blp",
+      "state": "local",
+      "content_hash": "9c0924b34be9064c24307f1ac55ec26d",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 42,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131866,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenRuinedCity.blp",
+      "state": "local",
+      "content_hash": "540d38fd70ceae03d691654ce71e108f",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 61,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131863,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenRaid.blp",
+      "state": "local",
+      "content_hash": "1449a9ef60cbe6023d1644e4a07c131a",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 81,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131850,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenMaraudon.blp",
+      "state": "local",
+      "content_hash": "1c2367d49af9aa54ef3cd08140ca46d6",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 82,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131835,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenDireMaul.blp",
+      "state": "local",
+      "content_hash": "fd8f9069a5729d4674a0e3d542a2412e",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 101,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131871,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenStrathome.blp",
+      "state": "local",
+      "content_hash": "b2e2bafd30810b1a8f9269ca783f3f4b",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 102,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131868,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenScholomance.blp",
+      "state": "local",
+      "content_hash": "06e4ee84f1ebad24aa6715031e63ef92",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 103,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131824,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenBlackrockDepths.blp",
+      "state": "local",
+      "content_hash": "1ee25d12c012cbb089364f3cdc158dfe",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 104,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131861,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenPvpBattleground.blp",
+      "state": "local",
+      "content_hash": "7b9d1c05dd94c52ba444109dbbefb61d",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 122,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131883,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenWarsongGulch.blp",
+      "state": "local",
+      "content_hash": "5046cb72251403366c6d559d2d3ab807",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 141,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131827,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenBlackWingLair.blp",
+      "state": "local",
+      "content_hash": "83d614136828644ac8c787780dc70d63",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 142,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131833,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenDeadmines.blp",
+      "state": "local",
+      "content_hash": "a4e2711775f860ddbe2d6b0ce9980de5",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 143,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131882,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenWailingCaverns.blp",
+      "state": "local",
+      "content_hash": "d6cd96a9ac71f7cbdbfa3ff405909a09",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 144,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131876,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenUldaman.blp",
+      "state": "local",
+      "content_hash": "7f3e032e4dc529590537a96f290fd156",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 145,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131864,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenRazorfenDowns.blp",
+      "state": "local",
+      "content_hash": "fe360f1cd71197bd2e16e1bdabd4e1ce",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 146,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131885,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenZulFarrak.blp",
+      "state": "local",
+      "content_hash": "60038f6754ea79dc850bd22d8bdeba46",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 161,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131886,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenZulGurub.blp",
+      "state": "local",
+      "content_hash": "2c52e719b7c4d16437eb742e722f400c",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 181,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131831,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenChampionsHall.blp",
+      "state": "local",
+      "content_hash": "71eaa00cfef947af276f73928d210a8d",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 182,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131843,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenHallofLegends.blp",
+      "state": "local",
+      "content_hash": "cdaf57286a0ca780e4ffbaa519e87927",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 183,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131820,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadscreenArathiBasin.blp",
+      "state": "local",
+      "content_hash": "3ac6858e12a33da4aaa0c00bb5f12de6",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 184,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131818,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenAhnQiraj20man.blp",
+      "state": "local",
+      "content_hash": "8809105e7e7f7928d9d1b16566eaae8e",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 185,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131819,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenAhnQiraj40man.blp",
+      "state": "local",
+      "content_hash": "bd17ab31ab126ede57608a9629046684",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 186,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131870,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenStormwindStockade.blp",
+      "state": "local",
+      "content_hash": "e42cbbcfb27e3b16aa75477858e32a4b",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 187,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131823,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenBlackFathomDeeps.blp",
+      "state": "local",
+      "content_hash": "6eeef4014ffe87a2aad563f5cd2fae03",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 188,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131865,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenRazorfenKraul.blp",
+      "state": "local",
+      "content_hash": "2a703f4522d08608cc82a7efce755a71",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 189,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131825,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenBlackrockSpire.blp",
+      "state": "local",
+      "content_hash": "84bdfbd955f163148f6a456517982c14",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 190,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131852,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenMonastery.blp",
+      "state": "local",
+      "content_hash": "cb0fbd6f9c0c276adf5c9d33b2d44c8a",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 191,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131872,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenSunkenTemple.blp",
+      "state": "local",
+      "content_hash": "86911b5a9f8859d7f8028d39e4d8dcca",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 192,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131851,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenMoltenCore.blp",
+      "state": "local",
+      "content_hash": "650e05622fbe620b62aed09d6bc9296c",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 193,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131841,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenGnomeregan.blp",
+      "state": "local",
+      "content_hash": "839acb2e0d43a8b5e8501de7f906b53b",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 195,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131862,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenRagefireChasm.blp",
+      "state": "local",
+      "content_hash": "a208bba00c3ee59fe644ecd405a4d56f",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 197,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131854,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenNaxxramas.blp",
+      "state": "local",
+      "content_hash": "ef60b99d5c337132396daa05d78a1969",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 204,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131869,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LOADSCREENSHADOWFANGKEEP.BLP",
+      "state": "local",
+      "content_hash": "714f14bf9fb7237831d27354c6993c4d",
+      "width": 1024,
+      "height": 1024,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 205,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131834,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenDeepRunTram.blp",
+      "state": "local",
+      "content_hash": "fa1ec43dee9e3918c50603286d353ed5",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 244,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131879,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LOADSCREENULDUARRAID.BLP",
+      "state": "local",
+      "content_hash": "5c99c7cada2da23734ae07f13e820b1d",
+      "width": 1024,
+      "height": 1024,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 630,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 6213069,
+      "manifest_name": null,
+      "state": "not_in_build",
+      "content_hash": null
+    },
+    {
+      "loading_screen_id": 631,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 6213070,
+      "manifest_name": null,
+      "state": "not_in_build",
+      "content_hash": null
+    },
+    {
+      "loading_screen_id": 632,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 6213071,
+      "manifest_name": null,
+      "state": "not_in_build",
+      "content_hash": null
+    },
+    {
+      "loading_screen_id": 637,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 6422642,
+      "manifest_name": null,
+      "state": "not_in_build",
+      "content_hash": null
+    },
+    {
+      "loading_screen_id": 639,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 6514589,
+      "manifest_name": null,
+      "state": "not_in_build",
+      "content_hash": null
+    },
+    {
+      "loading_screen_id": 640,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 6650900,
+      "manifest_name": null,
+      "state": "not_in_build",
+      "content_hash": null
+    },
+    {
+      "loading_screen_id": 641,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 6730949,
+      "manifest_name": null,
+      "state": "not_in_build",
+      "content_hash": null
+    },
+    {
+      "loading_screen_id": 647,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963775,
+      "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_Dalaran.blp",
+      "state": "local",
+      "content_hash": "f36b57346fbf8dfc64b0f93fb75d2c60",
+      "width": 2992,
+      "height": 1684,
+      "blp": "encoding 2, alpha depth 8, alpha type 7"
+    },
+    {
+      "loading_screen_id": 650,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963782,
+      "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_RuinsofLordaeron.blp",
+      "state": "local",
+      "content_hash": "71ee539ba9a9b36e6be0f3b55f10fff4",
+      "width": 2992,
+      "height": 1684,
+      "blp": "encoding 2, alpha depth 8, alpha type 7"
+    },
+    {
+      "loading_screen_id": 656,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 427941,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenGilneasBG2.blp",
+      "state": "local",
+      "content_hash": "a376323033f36931e296c104d157b7be",
+      "width": 1024,
+      "height": 1024,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 687,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7950679,
+      "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_ZephrasIsle.blp",
+      "state": "local",
+      "content_hash": "f6a0e9a41631949db2181a36da65f613",
+      "width": 2992,
+      "height": 1684,
+      "blp": "encoding 2, alpha depth 8, alpha type 7"
+    },
+    {
+      "loading_screen_id": 691,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963777,
+      "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_Excavation.blp",
+      "state": "local",
+      "content_hash": "b2f90cda58ef31d0e1b4e3ac06205d00",
+      "width": 2992,
+      "height": 1684,
+      "blp": "encoding 2, alpha depth 8, alpha type 7"
+    },
+    {
+      "loading_screen_id": 693,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963781,
+      "manifest_name": "Interface\\Glues\\LOADINGSCREENS\\Camelot160\\Main\\LoadScreen_Camelot_OldIronforge.blp",
+      "state": "local",
+      "content_hash": "33f782f04c00ea1c93c01280b09963f8",
+      "width": 2992,
+      "height": 1684,
+      "blp": "encoding 2, alpha depth 8, alpha type 7"
+    },
+    {
+      "loading_screen_id": 702,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 8423398,
+      "manifest_name": null,
+      "state": "local",
+      "content_hash": "9da371c35abe1d5b364c44a4fd163030",
+      "width": 2992,
+      "height": 1684,
+      "blp": "encoding 2, alpha depth 8, alpha type 7"
+    },
+    {
+      "loading_screen_id": 690,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963734,
+      "manifest_name": null,
+      "state": "encrypted",
+      "content_hash": "43bb8629623823faf4bfe52fe812f68c"
+    },
+    {
+      "loading_screen_id": 692,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963784,
+      "manifest_name": null,
+      "state": "encrypted",
+      "content_hash": "04b8d09e632d97b2812868c05f1efded"
+    },
+    {
+      "loading_screen_id": 694,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963780,
+      "manifest_name": null,
+      "state": "encrypted",
+      "content_hash": "f2ff8f966692da5453f48338e4c81ac3"
+    },
+    {
+      "loading_screen_id": 695,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963741,
+      "manifest_name": null,
+      "state": "encrypted",
+      "content_hash": "ad7b46a96eb56f019fd92b66c0f428fb"
+    },
+    {
+      "loading_screen_id": 696,
+      "skin": 11,
+      "column": "MainImageFileDataID",
+      "file_id": 7963783,
+      "manifest_name": null,
+      "state": "encrypted",
+      "content_hash": "b526854534a0b533a44210128bdea3b9"
+    },
+    {
+      "loading_screen_id": 194,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131870,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenStormwindStockade.blp",
+      "state": "local",
+      "content_hash": "e42cbbcfb27e3b16aa75477858e32a4b",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    },
+    {
+      "loading_screen_id": 196,
+      "skin": 0,
+      "column": "NarrowScreenFileDataID",
+      "file_id": 131823,
+      "manifest_name": "Interface\\GLUES\\LOADINGSCREENS\\LoadScreenBlackFathomDeeps.blp",
+      "state": "local",
+      "content_hash": "6eeef4014ffe87a2aad563f5cd2fae03",
+      "width": 512,
+      "height": 512,
+      "blp": "encoding 2, alpha depth 0, alpha type 0"
+    }
+  ],
+  "other_builds": {
+    "1.15.9.70576": {
+      "tables_cached": {
+        "ChrClasses": true,
+        "ChrSpecialization": false,
+        "UiTextureAtlas": true,
+        "UiTextureAtlasMember": true,
+        "LoadingScreens": true
+      },
+      "UiTextureAtlas_columns": [
+        "ID",
+        "FileDataID",
+        "AtlasWidth",
+        "AtlasHeight",
+        "UiCanvasID"
+      ],
+      "raceicon128_members": 0,
+      "raceicon_64_members": 34,
+      "logo_members": [
+        "logo-wow-classic",
+        "logo-wow-classic-2x",
+        "logo-wow-retail",
+        "logo-wow-retail-2x"
+      ],
+      "raceicon_human_male": {
+        "atlas_id": 897,
+        "file_id": 1662186,
+        "atlas_size": [
+          1024,
+          512
+        ],
+        "crop": [
+          457,
+          199,
+          521,
+          263
+        ]
+      },
+      "class_icon_files": {
+        "WARRIOR": 626008,
+        "PALADIN": 626003,
+        "HUNTER": 626000,
+        "ROGUE": 626005,
+        "PRIEST": 626004,
+        "SHAMAN": 626006,
+        "MAGE": 626001,
+        "WARLOCK": 626007,
+        "DRUID": 625999
+      },
+      "LoadingScreens_columns": [
+        "ID",
+        "NarrowScreenFileDataID",
+        "WideScreenFileDataID",
+        "WideScreen169FileDataID"
+      ],
+      "tables": {
+        "ChrClasses": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/ChrClasses/csv?build=1.15.9.70576",
+          "sha256": "f41af55e07e20259827a4cbeb0c182b6ed642b50b426fb9956babca26bec54f0",
+          "size": 2079,
+          "fetched_at": "2026-11-30T07:09:36.715410Z",
+          "rows": 9
+        },
+        "UiTextureAtlas": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/UiTextureAtlas/csv?build=1.15.9.70576",
+          "sha256": "1dc791382b6ef9166205067420c246457922442d2fae8f024438dc0c0e13de8e",
+          "size": 19405,
+          "fetched_at": "2026-11-30T07:09:33.723764Z",
+          "rows": 868
+        },
+        "UiTextureAtlasMember": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/UiTextureAtlasMember/csv?build=1.15.9.70576",
+          "sha256": "59c3018384b4bc53714c05a636c8dcdc6ee60b53d8b411661a55a59919a517fb",
+          "size": 393865,
+          "fetched_at": "2026-11-30T07:09:35.238337Z",
+          "rows": 5353
+        },
+        "LoadingScreens": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/LoadingScreens/csv?build=1.15.9.70576",
+          "sha256": "808c2901091e7ea8941398987866bdf4627e598515dd3e5fe33e2d8bfb88d2b8",
+          "size": 772,
+          "fetched_at": "2026-11-30T07:09:36.052052Z",
+          "rows": 47
+        }
+      }
+    },
+    "2.5.6.70577": {
+      "tables_cached": {
+        "ChrClasses": true,
+        "ChrSpecialization": false,
+        "UiTextureAtlas": true,
+        "UiTextureAtlasMember": true,
+        "LoadingScreens": true
+      },
+      "UiTextureAtlas_columns": [
+        "ID",
+        "FileDataID",
+        "AtlasWidth",
+        "AtlasHeight",
+        "UiCanvasID"
+      ],
+      "raceicon128_members": 0,
+      "raceicon_64_members": 34,
+      "logo_members": [
+        "logo-wow-classic",
+        "logo-wow-classic-2x",
+        "logo-wow-forever",
+        "logo-wow-forever-2x",
+        "logo-wow-retail",
+        "logo-wow-retail-2x",
+        "logo-wow-trr",
+        "logo-wow-trr-2x"
+      ],
+      "raceicon_human_male": {
+        "atlas_id": 897,
+        "file_id": 1662186,
+        "atlas_size": [
+          1024,
+          512
+        ],
+        "crop": [
+          457,
+          199,
+          521,
+          263
+        ]
+      },
+      "class_icon_files": {
+        "WARRIOR": 626008,
+        "PALADIN": 626003,
+        "HUNTER": 626000,
+        "ROGUE": 626005,
+        "PRIEST": 626004,
+        "SHAMAN": 626006,
+        "MAGE": 626001,
+        "WARLOCK": 626007,
+        "DRUID": 625999
+      },
+      "LoadingScreens_columns": [
+        "ID",
+        "NarrowScreenFileDataID",
+        "WideScreenFileDataID",
+        "WideScreen169FileDataID"
+      ],
+      "tables": {
+        "ChrClasses": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/ChrClasses/csv?build=2.5.6.70577",
+          "sha256": "1b2dad2129242005f562d4095b713429a8ce22878d58661b49a900d090a25a3b",
+          "size": 2080,
+          "fetched_at": "2026-11-30T07:09:43.634871Z",
+          "rows": 9
+        },
+        "UiTextureAtlas": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/UiTextureAtlas/csv?build=2.5.6.70577",
+          "sha256": "6c6062978c909bc439d105176913de6c593c6bba64408526df4d8e61f8df8e73",
+          "size": 19495,
+          "fetched_at": "2026-11-30T07:09:40.226436Z",
+          "rows": 872
+        },
+        "UiTextureAtlasMember": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/UiTextureAtlasMember/csv?build=2.5.6.70577",
+          "sha256": "71367240b922c14c363f0f308c9fa9d601be55851d036dab19b3e6f6c2e30970",
+          "size": 401128,
+          "fetched_at": "2026-11-30T07:09:41.694842Z",
+          "rows": 5462
+        },
+        "LoadingScreens": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/LoadingScreens/csv?build=2.5.6.70577",
+          "sha256": "89cdc0b8bf14b19c4640ca8d824818adbf34a5374ad8897f3eb64b4092f8790e",
+          "size": 960,
+          "fetched_at": "2026-11-30T07:09:42.517275Z",
+          "rows": 60
+        }
+      }
+    },
+    "5.5.4.71089": {
+      "tables_cached": {
+        "ChrClasses": true,
+        "ChrSpecialization": true,
+        "UiTextureAtlas": true,
+        "UiTextureAtlasMember": true,
+        "LoadingScreens": true
+      },
+      "UiTextureAtlas_columns": [
+        "ID",
+        "FileDataID",
+        "AtlasWidth",
+        "AtlasHeight",
+        "UiCanvasID"
+      ],
+      "raceicon128_members": 0,
+      "raceicon_64_members": 34,
+      "logo_members": [
+        "logo-wow-classic",
+        "logo-wow-classic-2x",
+        "logo-wow-forever",
+        "logo-wow-forever-2x",
+        "logo-wow-retail",
+        "logo-wow-retail-2x",
+        "logo-wow-trr",
+        "logo-wow-trr-2x"
+      ],
+      "raceicon_human_male": {
+        "atlas_id": 897,
+        "file_id": 1662186,
+        "atlas_size": [
+          1024,
+          512
+        ],
+        "crop": [
+          851,
+          1,
+          915,
+          65
+        ]
+      },
+      "class_icon_files": {
+        "WARRIOR": 626008,
+        "PALADIN": 626003,
+        "HUNTER": 626000,
+        "ROGUE": 626005,
+        "PRIEST": 626004,
+        "DEATHKNIGHT": 135771,
+        "SHAMAN": 626006,
+        "MAGE": 626001,
+        "WARLOCK": 626007,
+        "MONK": 626002,
+        "DRUID": 625999
+      },
+      "LoadingScreens_columns": [
+        "ID",
+        "NarrowScreenFileDataID",
+        "WideScreenFileDataID",
+        "WideScreen169FileDataID"
+      ],
+      "tables": {
+        "ChrClasses": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/ChrClasses/csv?build=5.5.4.71089",
+          "sha256": "e2307e1e1709c5f1c6b29242b8ee63ab7b9b77ee28835104f911092f46efbc43",
+          "size": 2646,
+          "fetched_at": "2026-11-30T07:09:49.228302Z",
+          "rows": 11
+        },
+        "ChrSpecialization": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/ChrSpecialization/csv?build=5.5.4.71089",
+          "sha256": "6d9786bfbf5cbed8d1c0831e37cc34772d7cdd29a46c3635fe4c381bdbf0233c",
+          "size": 5573,
+          "fetched_at": "2026-11-30T07:09:48.918928Z",
+          "rows": 48
+        },
+        "UiTextureAtlas": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/UiTextureAtlas/csv?build=5.5.4.71089",
+          "sha256": "b7ede6f272e3f9398bba9e7a4a81d1a34be14a9f3e5775981f3ab666a5b68910",
+          "size": 21374,
+          "fetched_at": "2026-11-30T07:09:46.527160Z",
+          "rows": 950
+        },
+        "UiTextureAtlasMember": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/UiTextureAtlasMember/csv?build=5.5.4.71089",
+          "sha256": "6589a36f6704eabab5a678c9b7804a3a8a26e6ceb9b4320d8e8af9a1ddf1b3e9",
+          "size": 444874,
+          "fetched_at": "2026-11-30T07:09:47.663838Z",
+          "rows": 6010
+        },
+        "LoadingScreens": {
+          "source": "wago.tools",
+          "url": "https://wago.tools/db2/LoadingScreens/csv?build=5.5.4.71089",
+          "sha256": "87a78178ce4695689dff00277c0a55436012eaeaecf78cb50fb64a996984f5de",
+          "size": 2560,
+          "fetched_at": "2026-11-30T07:09:48.101637Z",
+          "rows": 165
+        }
+      }
+    }
+  }
+}

@@ -104,6 +104,21 @@ only.
    Whatever the tables cannot give goes in `art_install.toml`, keyed by
    client-version range with provenance, like `bnet_games.toml`.
 
+   *Settled 2026-11-30 (M23-02)* on the owner's install, Forever
+   1.60.1.71139 (its only flavor), with Classic Era, Anniversary and Mists
+   Classic from wago.tools' tables alone. Evidence:
+   `docs/DATA_SOURCES.md` ("Local game install", note of 2026-11-30) and
+   `lab/core/tests/fixtures/macos-71139/derived/install-art.json`.
+
+   | Art | Settled source |
+   |---|---|
+   | Class icon | `ChrClasses.IconFileDataID` on every build read; no sprite sheet needed |
+   | Spec icon | Forever: `ChrSpecialization.SpellIconFileID`, one row per class, the class icon (ClassID 0 skipped). Classic Era and Anniversary: dropped (no table) |
+   | Race icon | `UiTextureAtlasMember` `raceicon128-*`, crop from the client's own build; the race-to-name map is in `art_install.toml`. Classic builds: only 64 x 64 `raceicon-*` |
+   | Faction crest | by file id or atlas member in `art_install.toml` (no table ties a faction to a picture) |
+   | Background | `LoadingScreens.MainImageFileDataID` (`WideScreen169FileDataID` is 0 in every row); the row per faction is in `art_install.toml` |
+   | Expansion logo | the game's logo, `logo-wow-forever-2x` atlas member, named in `art_install.toml` |
+
 ## Visual design
 
 - `<html data-faction="alliance|horde|neutral">` sets `--faction-accent`,
