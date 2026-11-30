@@ -94,7 +94,7 @@ def test_the_block_has_the_six_rows() -> None:
     for said in (
         "only when the art level is `full`",
         "`wowlab art key set`",
-        "without a key, or at level `install` or `off`, it asks nothing",
+        "without a key, or at either of the other two art levels, it asks nothing",
         "the Character tab runs the same `art fill`",
         "never at start, on a timer or for a character not on screen",
         "at most 12 requests, at most one a second",

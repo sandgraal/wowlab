@@ -68,7 +68,7 @@ ROWS: tuple[str, ...] = (
     "`wowlab art fill` asks SteamGridDB, a community-run site of game artwork, for pictures "
     "only when the art level is `full` (the default; `wowlab art level` changes it) and you "
     "have kept a SteamGridDB key of your own with `wowlab art key set`; without a key, or at "
-    "level `install` or `off`, it asks nothing. In `wowlab ui`, the Character tab runs the "
+    "either of the other two art levels, it asks nothing. In `wowlab ui`, the Character tab runs the "
     "same `art fill` for the character shown when one of its pictures is still a plain "
     "gradient, once per character each time you open the page; never at start, on a timer or "
     "for a character not on screen. One fill makes at most 12 requests, at most one a second: "
