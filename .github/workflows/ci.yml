@@ -111,6 +111,7 @@ jobs:
               - 'docs/LAB_FILE_MAP.md'
               - 'docs/LAB_FORMATS.md'
               - 'docs/LAB_PLAN.md'
+              - 'docs/UI_PARITY.md'
               - 'docs/handoffs/M11-03.md'
               - 'docs/handoffs/M13-10-macos.md'
             addon_probes:
