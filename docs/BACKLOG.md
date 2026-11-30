@@ -4432,16 +4432,24 @@ wago.tools began sending `Content-Disposition: attachment; filename=<Table>.<bui
 
 ---
 
-## [ ] M22-30 — Twink candidates name where each item comes from
+## [x] M22-30 — Twink candidates name where each item comes from
 **Size:** S · **Depends on:** M22-06, M22-08 · **Sources:** the M22 wave review (finding 3)
 
 M22-06's clause "each candidate names its source (a quest or drop, via M22-08)" was never built: `twink.item_sources` returns `{}` and `lookup.item_sources(flavor_path, version, ids)` ("the twink view's call") is unused. Wire it in: each Twink candidate and worn item names its quest or drop source from the lookup index when one is known, and says plainly when none is. `char twink --json` gains the source; the panel shows it.
 
 **Acceptance:** tests on the recorded QuestieDB and lookup fixtures; a candidate with no known source says so. Reviewed by `code-reviewer`. User-facing: yes.
 
+*Amended 2026-11-30 (conductor, from the security review):* `security-reviewer` was added because the panel shows text read from a third-party addon. Its three rounds bounded `lookup` against a crafted QuestieDB:
+- every list is cut to 50 unique ids, with the true count kept;
+- at most 20 zones per NPC or object;
+- at most 8 drop tables;
+- drops are ranked before they are built.
+
+The `wowlab lookup --json` and `char twink --json` changes are listed under "Since v0.5.0" in the release notes. Merged as #777.
+
 ---
 
-## [ ] M22-31 — Releases ship PyPI only: remove the Mac and Windows apps
+## [x] M22-31 — Releases ship PyPI only: remove the Mac and Windows apps
 **Size:** M · **Depends on:** — · **Sources:** ADR-0031 and ADR-0038 amendments of 2026-11-30 (owner: "drop both apps and ship PyPI only")
 
 **Remove:**
@@ -4474,6 +4482,26 @@ Out of scope: `macos.yml` (the Lab suite on macOS), the paused Windows suite, th
 - `actionlint` (or the repo's workflow test) is clean on `release.yml`.
 
 Reviewed by `code-reviewer` and `security-reviewer` (the release workflow). User-facing: yes (README, INSTALL, release notes, wiki).
+
+*Amended 2026-11-30 (conductor, from the code review):*
+- **Grep exceptions.** The acceptance grep also excepts:
+  - the older dated amendments in `docs/LAB_PLAN.md`, `docs/AGENT_WORKFLOW.md` and `docs/DATA_SOURCES.md`, which stay as written, with a new dated note beside each;
+  - the negative pins in `tests/scripts`, which name the removed files as plain literals.
+- **pipx line.** It names Python 3.12 (`pipx install --python python3.12 wowlab`), since pipx does not download Python.
+- **Merge.** Merged as #774; the wiki followed in wiki commit 5917473.
+
+---
+
+## [ ] M22-32 — The art client refuses every redirect
+**Size:** XS · **Depends on:** M22-31 · **Sources:** the v0.5.0 security review of #765
+
+`artsgdb`'s requests go through `httpsget.fetch` with `SameHostRedirect`, which follows up to 10 same-host redirects inside one budget slot. So "at most 12 requests a fill, one a second" counts slots, not requests. The v0.5.0 text was reworded to say so.
+
+Give `SgdbClient` an opener that refuses every redirect, so that one slot is one request. Then put the disclosure back to the plain "at most 12 requests a fill, one a second", in `disclosure.py`, the README and INSTALL blocks, and SECURITY.md, with pins.
+
+`bnet` keeps its own redirect rule.
+
+**Acceptance:** a constructed test shows that a 3xx from either SteamGridDB host is refused and counted as one request. The disclosure and SECURITY.md sentences are pinned. Reviewed by `code-reviewer` and `security-reviewer`. User-facing: yes (the network disclosure).
 
 ---
 
@@ -4524,7 +4552,7 @@ ADR-0041 (accepted) and `docs/handoffs/M23-art-proposal.md`, and this section.
 
 ---
 
-## [ ] M23-02 — Spike: where the install keeps faction, race, class and spec art
+## [x] M23-02 — Spike: where the install keeps faction, race, class and spec art
 **Size:** S · **Sources:** ADR-0041 (1); ADR-0033; plan "Install art" table
 
 For each flavor on the owner's machine, read-only, settle or drop every **[verify]** in the plan's install-art table:
@@ -4546,7 +4574,7 @@ Confirm whether wago.tools serves the atlas tables for each flavor.
 
 ---
 
-## [ ] M23-03 — One https fetcher, shared by `bnet` and the art client
+## [x] M23-03 — One https fetcher, shared by `bnet` and the art client
 **Size:** S · **Sources:** ADR-0041 (3); ADR-0040 (2)
 
 Move `bnet.py`'s opener (https only, verification on, `_SameHostRedirect`) into `wowlab_core/httpsget.py`. Add:
@@ -4568,7 +4596,7 @@ Reviewed by `security-reviewer`. User-facing: no.
 
 ---
 
-## [ ] M23-04 — Image sniffer
+## [x] M23-04 — Image sniffer
 **Size:** S · **Sources:** ADR-0041 (3, 5)
 
 `wowlab_core/imagesniff.py` returns the kind and dimensions of a PNG, JPEG or still WebP, or a refusal with a reason. It refuses:
@@ -4585,7 +4613,7 @@ Reviewed by `security-reviewer`. User-facing: no.
 
 ---
 
-## [ ] M23-05 — The art store
+## [x] M23-05 — The art store
 **Size:** S · **Sources:** ADR-0041 (4)
 
 `wowlab_core/artstore.py` covers:
@@ -4606,7 +4634,7 @@ Reviewed by `security-reviewer`. User-facing: no.
 
 ---
 
-## [ ] M23-06 — SteamGridDB client
+## [x] M23-06 — SteamGridDB client
 **Size:** M · **Depends on:** M23-03, M23-04, M23-05, M23-08 (the `art` command group) · **Sources:** ADR-0041 (2, 3, 5)
 
 `wowlab_core/artsgdb.py` covers:
@@ -4640,7 +4668,7 @@ Reviewed by `security-reviewer`. User-facing: yes (the `art key` commands).
 
 ---
 
-## [ ] M23-07 — Install art: tables and atlas to PNG
+## [x] M23-07 — Install art: tables and atlas to PNG
 **Size:** M · **Depends on:** M23-02, M23-05 · **Sources:** ADR-0041 (1); ADR-0033
 
 `wowlab_core/artinstall.py` resolves each install slot through the game tables, with `art_install.toml` as the fallback. It then reads the file through `casc`, decodes it through `blp`, crops atlas members by byte slicing, and stores the result through `png` into the art store.
@@ -4654,7 +4682,7 @@ No file id is named in library code (L6). Reviewed by `domain-reviewer`. User-fa
 
 ---
 
-## [ ] M23-08 — The art resolver, the picks file and the `art` commands
+## [x] M23-08 — The art resolver, the picks file and the `art` commands
 **Size:** M · **Depends on:** M23-05 (stubs for M23-06 and M23-07 until they merge) · **Sources:** ADR-0041 (1, 2)
 
 `wowlab_core/art.py` is a pure resolver. For each slot (background, hero, logo, crest, class icon, spec icon) it returns candidates in this order: pins, install art, `art_picks.toml`, the game's top asset, a gradient. Faction comes from `ChrRaces.Alliance`; Pandaren race 24 is neutral.
@@ -4678,7 +4706,7 @@ Reviewed by `domain-reviewer`. User-facing: yes (the `art` commands).
 
 ---
 
-## [ ] M23-09 — The image route
+## [x] M23-09 — The image route
 **Size:** S · **Depends on:** M23-05 · **Sources:** ADR-0041 (4)
 
 `GET /api/art/<64-hex>.<png|jpg|webp>` takes no query. It needs no session key, like `/favicon.svg`, and keeps the Host and Origin checks and `Cross-Origin-Resource-Policy: same-origin`. It makes no network call, reads a regular file in the store only, and sends the recorded type.
@@ -4698,7 +4726,7 @@ Reviewed by `security-reviewer`. User-facing: no.
 
 ---
 
-## [ ] M23-10 — Faction tokens, the art layer and the contrast grader
+## [x] M23-10 — Faction tokens, the art layer and the contrast grader
 **Size:** M · **Sources:** ADR-0041; plan "Visual design"
 
 In `page.css`:
@@ -4714,7 +4742,7 @@ In `page.css`:
 
 ---
 
-## [ ] M23-11 — Art in the page
+## [x] M23-11 — Art in the page
 **Size:** M · **Depends on:** M23-08, M23-09, M23-10 · **Sources:** ADR-0041 (2)
 
 `page.js` does the following:
@@ -4751,11 +4779,13 @@ Reviewed by `security-reviewer`. User-facing: yes.
 - pins go only through the CLI;
 - no fetch before the click.
 
+*Amendment 2026-11-30 (conductor, from the M23-12 review):* the CLI has no way to fetch a page of thumbnails, so the picker shows the pictures in wowlab's art folder (install art, picks and fetched top pictures), and its click runs at most one `art fill`. Browsing SteamGridDB's full lists moves to M23-17. The owner raised the wave's JS budget to 20,000 bytes for this ticket (see M23-14).
+
 Reviewed by `security-reviewer`. User-facing: yes.
 
 ---
 
-## [ ] M23-13 — The trust sentence, `doctor` and the README
+## [x] M23-13 — The trust sentence, `doctor` and the README
 **Size:** S · **Depends on:** M23-06 · **Sources:** ADR-0041, Consequences
 
 - `doctor` reports whether a SteamGridDB key is set and the art cache size, never the key.
@@ -4766,7 +4796,7 @@ Reviewed by `security-reviewer`. User-facing: yes.
 
 ---
 
-## [ ] M23-14 — Performance check
+## [x] M23-14 — Performance check
 **Size:** S · **Depends on:** M23-11
 
 **Acceptance:**
@@ -4776,11 +4806,13 @@ Reviewed by `security-reviewer`. User-facing: yes.
 
 *Amendment 2026-11-30 (conductor, from M23-10's merge):* Playwright is not installed in CI or locally, so every browser test in the suite skips. That includes the 320 px reflow test, which M23-10 extended to faction views. CI should install Playwright for Node and a Chromium so these tests run, with any newly visible failure fixed or filed.
 
+*Amendment 2026-11-30 (owner decision in session):* the JS budget is raised from 15,000 to 20,000 bytes of growth, for M23-12's picker. CSS stays at 6,000.
+
 User-facing: no.
 
 ---
 
-## [ ] M23-16 — Recorded SteamGridDB replies and the first picks
+## [x] M23-16 — Recorded SteamGridDB replies and the first picks
 **Size:** S · **Depends on:** M23-06, M23-O1 (the owner has run `wowlab art key set`) · **Sources:** ADR-0041 (1, 5); M23-O1's amendment of 2026-11-30
 
 Using the key kept by `wowlab art key set` (never `.env`), do three things:
@@ -4797,7 +4829,23 @@ Reviewed by `security-reviewer`. User-facing: yes (the picks).
 
 ---
 
+## [ ] M23-17 — Browse SteamGridDB in the picker
+**Size:** M · **Depends on:** M23-12, M23-16 · **Sources:** ADR-0041 (2) and its amendment of 2026-11-30
+
+Add `wowlab art fill --choices` (or an equivalent option). It fetches the thumbnails of a slot's SteamGridDB list into the art store, up to 20 per call, one at a time, at least one second apart, through the shared request lock, the failure cache and the sniffer. The picker runs it on its click, shows the fetched thumbnails with their authors, and pages on through the list with a "More" button. It also reads the pages after page 0, so a pick that slides off page 0 is not reported gone.
+
+**Acceptance:**
+- no request before the click, and at most 20 per click;
+- thumbnails are kept apart from full-size images, and a pinned thumbnail never fills a large slot (the resolver's thumbnail rule also applies to pins);
+- the grid follows the Slot select;
+- the disclosure row, SECURITY.md and the release notes name the browse trigger;
+- recorded page-1 replies for the paging, with provenance rows.
+
+Reviewed by `security-reviewer`. User-facing: yes.
+
+---
+
 ## [ ] M23-15 — Wave review
-**Size:** S · **Depends on:** M23-02 to M23-14, M23-16
+**Size:** S · **Depends on:** M23-02 to M23-14, M23-16, M23-17
 
 `docs/handoffs/M23-review.md`.

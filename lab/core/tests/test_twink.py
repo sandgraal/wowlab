@@ -287,10 +287,6 @@ def test_a_digit_word_loads_and_gets_no_link_constructed(
     assert why == f"the planner's word for the {which} holds a character a name never has"
 
 
-def test_sources_are_not_known_yet() -> None:
-    assert twink.item_sources([249392, 6537]) == {}
-
-
 def test_a_class_the_configuration_lacks_is_refused_constructed(
     tables: twink.TwinkTables, config: twink.TwinkConfig
 ) -> None:

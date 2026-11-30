@@ -1129,6 +1129,12 @@ async function main() {
       // the gear (M16-53): measure once both panels have drawn.
       await page.waitForFunction(() => document.querySelector("#char-keys").children.length > 0 && document.querySelector("#char-macros").children.length > 0, null, { timeout: 60000 });
       out.push(await measure(page, scheme + " character"));
+      // M23-12: Choose art, open (its level and slot pickers, its grid).
+      if (await page.locator("#art-open").isVisible()) {
+        await page.click("#art-open");
+        await page.waitForSelector("#art-pick:not([hidden])", { timeout: 15000 }).catch(() => {});
+        out.push(await measure(page, scheme + " choose art"));
+      }
       await page.click("#sec-keybinds");
       out.push(await measure(page, scheme + " keybinds"));
 
@@ -1206,8 +1212,13 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
     assert "error" not in out, out["error"]
     states = out["states"]
     # Nine states per scheme since M18-03 (backups, addons and keybinds
-    # added), and two under a faction since M23-10.
-    assert len(states) == 20
+    # added), two under a faction since M23-10, and Choose art open in each
+    # scheme since M23-12.
+    assert len(states) == 22
+    assert [s["state"] for s in states if s["state"].endswith(" choose art")] == [
+        "dark choose art",
+        "light choose art",
+    ]
     wide = [s for s in states if s["scrollWidth"] != s["clientWidth"]]
     assert wide == [], wide
     assert all(s["clientWidth"] == 320 for s in states), states

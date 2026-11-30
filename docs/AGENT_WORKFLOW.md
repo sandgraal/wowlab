@@ -361,6 +361,15 @@ uv run python scripts/gen_network_block.py --write --readme
 After the release, a follow-up PR moves the README's wheel line and hash to
 the published `SHA256SUMS` (as #729 did for v0.4.0).
 
+*Amendment (2026-11-30, owner decision "drop both apps and ship PyPI only";
+ADR-0031 and ADR-0038 amendments of 2026-11-30, M22-31):* a release carries
+the wheel, the sdist and `SHA256SUMS` on GitHub and the same wheel and sdist
+on PyPI, and nothing else. There is no Mac app or Windows app to wait for,
+smoke-test or attach after publishing; the release is done when the
+`release` and `pypi` jobs are green. Earlier releases keep their app
+downloads as published. The app workflows and jobs named in the amendments
+of 2026-11-17 and 2026-11-24 above are deleted; those notes are history.
+
 ## Reusing this harness in another project
 
 1. Copy `.claude/` (agents, skills, rules, hooks, settings), `tests/harness/`,

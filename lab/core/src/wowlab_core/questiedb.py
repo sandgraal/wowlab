@@ -75,6 +75,7 @@ from wowlab_core.errors import WowlabError
 
 __all__ = [
     "ADDON_FOLDER",
+    "DROP_TABLES_LIMIT",
     "KINDS",
     "MAX_CBOR_DEPTH",
     "MAX_IDS",
@@ -571,13 +572,22 @@ def _chances(value: object) -> dict[int, dict[int, float]] | None:
     return out
 
 
-def _literal_tables(data: bytes, file: str) -> tuple[list[DropTable], list[str]]:
-    """The `Module.field = [[return {...}]]` tables of one file, and the
-    fields of that shape whose text is not one literal table."""
+def _literal_tables(
+    data: bytes, file: str, room: int
+) -> tuple[list[DropTable], list[str], list[str]]:
+    """The `Module.field = [[return {...}]]` tables of one file, at most
+    `room` of them; the fields of that shape whose text is not one literal
+    table, at most `DROP_TABLES_LIMIT`; and the fields not read because
+    both were full (never parsed, so a file of a million tables costs one
+    scan)."""
     tables: list[DropTable] = []
     refused: list[str] = []
+    skipped: list[str] = []
     for match in _LONG_RETURN.finditer(data):
         field = match.group(2).decode("ascii")
+        if len(tables) >= room or len(refused) >= DROP_TABLES_LIMIT:
+            skipped.append(field)
+            continue
         try:
             end = _close_bracket(data, match.end(), match.group(3))
         except QuestieDBError:
@@ -596,7 +606,7 @@ def _literal_tables(data: bytes, file: str) -> tuple[list[DropTable], list[str]]
             refused.append(field)
             continue
         tables.append(DropTable(name=field, file=file, chances=chances))
-    return tables, refused
+    return tables, refused, skipped
 
 
 def _listed_files(store: QuestieStore, folder: str) -> Iterator[tuple[str, Path]]:
@@ -698,6 +708,10 @@ _REFERENCE = re.compile(rb"=([ \t]*)(?:DropDB\.correctionKeys|DropKeys)\.(WOWHEA
 _REFERENCE_VALUES = {b"WOWHEAD": b"-1", b"PSERVER": b"-2"}
 REFERENCE_WOWHEAD = -1.0
 REFERENCE_PSERVER = -2.0
+DROP_TABLES_LIMIT = 8
+"""How many drop tables `read_drop_tables` keeps (Questie ships two); the
+rest are left out with one line each file, so a crafted file of a million
+empty tables costs a lookup nothing (M22-30 review)."""
 
 
 def _corrections(body: bytes) -> dict[int, dict[int, float]] | None:
@@ -725,7 +739,9 @@ def read_drop_tables(store: QuestieStore) -> DropData:
         if data is None:
             left.append(LeftOut(part=f"the drop file {listed}", why="it could not be read"))
             continue
-        found, refused = _literal_tables(data, listed)
+        found, refused, skipped = _literal_tables(
+            data, listed, max(DROP_TABLES_LIMIT - len(tables), 0)
+        )
         tables.extend(found)
         for field in refused:
             left.append(
@@ -734,7 +750,16 @@ def read_drop_tables(store: QuestieStore) -> DropData:
                     why="its text is not plain data, so reading it would mean running it",
                 )
             )
-        if found or refused:
+        if skipped:
+            names = ", ".join(skipped[:3]) + (", ..." if len(skipped) > 3 else "")
+            left.append(
+                LeftOut(
+                    part=f"{len(skipped)} more drop table{'s' if len(skipped) != 1 else ''} "
+                    f"in {listed} ({names})",
+                    why=f"wowlab reads at most {DROP_TABLES_LIMIT} drop tables",
+                )
+            )
+        if found or refused or skipped:
             continue
         sections = list(_assigned_constructors(data))
         read_any = False

@@ -599,6 +599,15 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # shown, under ADR-0041 (2)'s trigger (graded in test_ui_art_page.py).
         ("art", "show"),
         ("art", "fill"),
+        # M23-12: Choose art, on its click, reads `art choices` (it only
+        # reads) and may run `art fill` once; its pins and art level change
+        # only through `art pin`, `art unpin` and `art level`, which write
+        # only wowlab's art folder (graded in test_ui_art_picker.py). `art
+        # clear --pins` and `art key` are refused by the server and unused.
+        ("art", "choices"),
+        ("art", "pin"),
+        ("art", "unpin"),
+        ("art", "level"),
         # M22-22: and, when a read says the game's map table is missing,
         # "Download the game's map table" runs `db2 fetch` for `Map`, which
         # writes only into wowlab's own game-table cache, on a click

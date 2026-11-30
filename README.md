@@ -38,7 +38,7 @@ The same backup from the command line is `wowlab snap create`. Take one before p
 Level, class, gear and the rest appear once wowlab's small in-game addon has recorded them: run `wowlab addon install lab`, then log out or `/reload` once. Action bars and talents are kept on Blizzard's servers, not in your game folder, so a snapshot cannot put those back, and a bar button that holds a macro runs whichever macro is now at that place in your macro list.
 
 > [!NOTE]
-> The install lines below install v0.5.0, the current release. Everything marked 🆕 on this page is new since v0.1.0. If you would rather not use a terminal, v0.5.0 also comes as a Mac app for Apple silicon ([download the zip](https://github.com/sandgraal/wowlab/releases/download/v0.5.0/wowlab-0.5.0-macos-arm64.zip), [the install guide](docs/INSTALL.md#the-mac-app-apple-silicon-no-terminal-needed)). Windows is not supported for now, and v0.5.0 has no Windows app. Updating? Run `wowlab addon install lab` once (game closed) for the new lab-addon. Installed v0.1.0 (`wowlab-core`)? Run `uv tool uninstall wowlab-core` first.
+> v0.5.0 is the current release, and the install lines below install it. Everything marked 🆕 on this page is new since v0.1.0. There is no Mac app and no Windows app any more: install wowlab from PyPI, with the lines below. Windows is not supported for now. Updating? Run `wowlab addon install lab` once (game closed) for the new lab-addon. Installed v0.1.0 (`wowlab-core`)? Run `uv tool uninstall wowlab-core` first.
 
 **📦 Install** (you need [uv](https://docs.astral.sh/uv/); it brings Python 3.12):
 
@@ -49,7 +49,7 @@ To try wowlab without installing it, this downloads it from PyPI, the Python pac
 uvx --python 3.12 wowlab ui
 ```
 
-To install it, so that `wowlab` works in any new terminal (`uv tool upgrade wowlab` updates it later):
+To install it, so that `wowlab` works in any new terminal (`uv tool upgrade wowlab` updates it later; with [pipx](https://pipx.pypa.io/) instead of uv, `pipx install --python python3.12 wowlab`):
 
 <!-- not-run: an install, from the network -->
 ```bash
@@ -115,7 +115,7 @@ It runs every wowlab command except `ui` itself, `log tail --follow`, `looks pag
 | | Status |
 |---|---|
 | macOS | **Supported.** CI runs the test suite on macOS, and [a first run on a real Mac install is recorded](docs/handoffs/M13-10-macos.md). |
-| Windows | **Paused.** The Windows test suite and the Windows app are paused for now: CI no longer runs the suite on Windows on its own, and v0.5.0 has no Windows app. Nobody has yet run the first-run flow on a real Windows install. |
+| Windows | **Paused.** The Windows test suite is paused for now: CI no longer runs the suite on Windows on its own, and there is no Windows app. Nobody has yet run the first-run flow on a real Windows install. |
 | Linux | **Untested.** CI runs the test suite on Linux, but there is no native Linux client (Wine or Proton) and nobody has run wowlab against one. |
 
 wowlab is built and tested on Forever on macOS; retail and Windows SavedVariables are untested.

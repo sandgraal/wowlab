@@ -185,6 +185,21 @@ directory.
 - **Terms:** the player's own API client and Blizzard's API terms; the Lab
   asks for public profiles only and never on a timer.
 
+## SteamGridDB
+
+Added 2026-11-30 (M23-06, M23-16, ADR-0041). `wowlab_core.artsgdb` asks the
+API at `www.steamgriddb.com/api/v2` with the player's own key (Bearer, API
+host only) and downloads pictures from `cdn2.steamgriddb.com`, through
+`httpsget`, under ADR-0041 (2)'s trigger and request budget.
+
+- **Recorded 2026-11-30** (`lab/core/tests/fixtures/steamgriddb/`, provenance
+  rows in the fixtures README): lists come in pages of 50 (`page`, `limit`,
+  `total`); every `score` was 0; grid thumbnails are under `/thumb/`; there is
+  no Forever game (a search for "World of Warcraft Forever" gives the same
+  answer as "World of Warcraft", game 33707).
+- **Terms:** personal, non-commercial use; no redistribution, so no picture
+  enters the repository; authors are named in the UI.
+
 ## Addon managers' records
 
 - **WowUp** (M22-16, 2026-11-23): the WowUp app's `addons.json` and, of
@@ -285,12 +300,17 @@ it (read from the run logs on 2026-11-24; the pytest steps print skips only,
   failed, 13,571 passed, 1,126 skipped; the two failures were the two
   crew-database tests above, and nothing else.
 
-To resume: put the two triggers back and delete the three `if: false`
-lines (each workflow's header comment says how, and
-`tests/repo/test_desktop_ci_off_prs.py`, `tests/packaging/test_windows_app.py`
-and `tests/scripts/test_release.py` pin the paused state), delete
-`.github/actionlint.yaml`, run `windows.yml` by hand on a branch, and fix the
-failures above before the first Windows release.
+To resume: put `windows.yml`'s nightly trigger back (its header comment
+says how, and `tests/repo/test_desktop_ci_off_prs.py` pins the paused
+state), run it by hand on a branch, and fix the failures above. Resuming
+means the suite only.
+
+*Added 2026-11-30 (owner decision, ADR-0031 and ADR-0038 amendments of
+2026-11-30, M22-31):* the Windows app is withdrawn, with the Mac app. The
+app workflow and the three release jobs named in the "Paused on 2026-11-24"
+paragraph above, and `.github/actionlint.yaml`, which let those jobs past
+actionlint, are deleted, so there is no app to resume; bringing one back
+needs a new ADR-0031 amendment.
 
 *Added 2026-11-30 (M23-02, ADR-0041 (1)):* **where the install keeps faction, race, class and spec art.** Read on the owner's install (`_forever_`, product `wowf`, 1.60.1.71139; client closed, checked with `pgrep`) through `casc` and `blp`, read-only, with that build's tables from wago.tools; the record is `lab/core/tests/fixtures/macos-71139/derived/install-art.json` (`scripts/art_facts.py`) and the draft fallback is `lab/core/src/wowlab_core/art_install.toml`. The owner's install has one flavor. `_classic_beta_` is an empty folder since 2026-11-20 (its modification time; the 2026-11-17 breakage row still found its `.flavor.info`, `Cache`, `Interface` and client apps there), so it is not taken as a flavor and every Classic answer below is from wago.tools' tables alone, not an install. Each candidate of the plan's "Install art" table (`docs/handoffs/M23-art-proposal.md`), settled or dropped:
 - **Class icon — settled: `ChrClasses.IconFileDataID`.** Nine rows, each `Interface\ICONS\ClassIcon_<Class>.blp`, 64 x 64 DXT1, all local. Classic Era 1.15.9.70576, Anniversary 2.5.6.70577 and Mists Classic 5.5.4.71089 name the same nine ids in the same column (5.5.4 adds Death Knight 135771 and Monk 626002), so the sprite sheet (`UI-CharacterCreate-Classes.blp`, local here) is not needed on any of them; local on those installs is unchecked.
@@ -351,3 +371,4 @@ failures above before the first Windows release.
 | 2026-11-29 | WoWSims (wowsims/forever, M22-17) | Its share-link format read by the M22-17 agent, by hand, through the GitHub API at the commit `wowsims_format.toml` pins (57df2a7, 2026-11-23): the `#` part is the `IndividualSimSettings` message, zlib-wrapped deflate, standard base64 (`ui/sim/state/sim_links.ts`), and `?i=` names the setting categories the page applies (`ui/sim/constants/sim_settings.ts`). Four surprises. (1) The bare origin `https://wowsims.com` answers 301 to `https://www.wowsims.com` (2026-11-29; all 18 spec pages answer 200 there), the origin the sim's pages name as canonical. (2) The page applies a link's race only under the Miscellaneous category, together with the spec's options, reaction time, distance from the target and professions. (3) A category `?i=` names is applied whatever the message holds: Talents sets the talent string (none, when the message has none), and Gear sets the equipment (empty gear, when it has none), resets the bonus stats and turns item swap off; the page then saves the result over that spec page's saved settings, and an item or enchant its database lacks is left empty without a warning. (4) By 2026-11-28 the sim's `main` had raised `current_version_number` from 2 to 3 and reworked the druid's Balance tree (b57a61d, 2026-11-25); at master 933a7126 the positional talent mapping wowlab uses is unchanged, and the page reads no `api_version` from a link, so a link stamped 2 still loads | `lab/core/src/wowlab_core/wowsims_format.toml` `[link]`; `link_sites.toml` `[sim]` | The link uses the canonical origin, and `?i=` names only what the message carries (`g` when the export has gear, `t` when it has a talent string; neither gives no link); what it lacks is listed and the page keeps its own. The note says what opening it replaces and saves, and that unknown items are dropped silently where the pasted text's import names them. The race is left out and listed. The link is stamped with the pinned commit's version 2 |
 | 2026-11-30 | Local game install and wago.tools (M23-02) | Install art, read on 1.60.1.71139 (`_forever_`) for ADR-0041. Three surprises against the M23 plan's table: `LoadingScreens.WideScreen169FileDataID` is 0 in every row (Forever's screens are in `MainImageFileDataID`, skin 11, 2992 x 1684 with transparent letterbox bands, five of thirteen encrypted, key not shipped); an atlas member's crop and its atlas's size change between builds for the same member and file id (`raceicon-human-male` at 1.60.1.71139 and 1.15.9.70576); and wago.tools serves no `ChrSpecialization` for Classic Era 1.15.9.70576 or Anniversary 2.5.6.70577 (HTTP 400; the client's own tables unchecked), while Forever's has one row per class carrying the class icon. Classic builds have no `raceicon128-*` member and a `UiTextureAtlas` without `UiTextureAtlasSetID` | `lab/core/tests/fixtures/macos-71139/derived/install-art.json` (provenance row); the tables fetched by hand through `GameData.table` | Install art reads every crop from the client's own build's tables and caches it keyed by build (L5); backgrounds read `MainImageFileDataID`; an encrypted or missing file is passed over; what the tables cannot say is in `art_install.toml`, keyed by version range (the "Local game install" note of 2026-11-30) |
 | 2026-11-30 | wago.tools | `ChatChannels` read by hand at 1.60.1.71037 (`https://wago.tools/db2/ChatChannels/csv?build=1.60.1.71037`, 21 lines, sha256 `ca2a598c9778152e3e20cfc2c7242dfd843f8f0d52a73afdf2e85c195fffa198`; recording only, never from a test, M22-12 fix round 1): row 2 is `"Trade - %s"` (shortcut `Trade`), so the Trade channel's number is 2 on the launch build. Two more Trade channels exist: 42 `"Trade (Services) - %s"` and 46 `"Trade (Local) - %s"`; 1 is General, 22 LocalDefense, 26 LookingForGroup | `lab/addon/WowLab/Crew.lua` (`TRADE_CHANNEL_ID`); `lab/addon/README.md`, "Chat the crew book keeps" | The lab-addon takes a `CHAT_MSG_CHANNEL` line as Trade by its `zoneChannelID` 2 (the table's number), and by a base name starting "Trade" only when the event gives no number. That the event's `zoneChannelID` is this table's ID on Forever, and whether Trade (Services) or Trade (Local) carry item offers there, stay **[verify]** |
+| 2026-11-30 | SteamGridDB | Cloudflare answers 403 to Python's default `Python-urllib/3.x` User-Agent before the key is checked; lists are paged at 50; every score is 0 | `lab/core/tests/fixtures/steamgriddb/` (M23-16) | `artsgdb` sends `User-Agent: wowlab/<version>` and reports 403 apart from 401; it reads page 0 only until M23-17 |

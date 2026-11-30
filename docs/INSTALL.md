@@ -33,16 +33,15 @@ The first run prints this too, before it does anything else (ADR-0031):
 - `wowlab db2` and `wowlab looks` download public game data from wago.tools: its list of game versions, and tables for one version at a time. A table request names that version: your installed one, or the one you give with `--build`. `wowlab names fetch` downloads the tables that name races, classes, specs and professions the same way, for each version you have installed, and only the ones not already downloaded, with the four tables wowlab finds the art in your game folder through. `wowlab char model` downloads the tables it needs for your installed version, once, and `wowlab char twink` the item tables it scores with and the item icon tables, once. `wowlab lookup --fetch` downloads the item and zone tables (ItemSparse and AreaTable) for your installed version, only the ones not already downloaded; without `--fetch`, `wowlab lookup` makes no network request. In `wowlab ui`, the Character tab's Download the talent tables button, for Open my talents, downloads the talent tables, the Crew tab's Download the game's map table button downloads the game's map table, and the Practice tab's Download spell timings button downloads the spell timing table; `wowlab char sim-export` downloads nothing, and names the talent table it reads for `wowlab db2 fetch`. Each of these requests sends only the table's name and a build string, the number of the game version the table is for.
 - `wowlab blizzard fetch`, and the Blizzard profile panel's Fetch button, ask Blizzard's own API for one character's public profile, gear, guild and portrait address, only when you run it or press it, and only with the API client you created at develop.battle.net and gave to `wowlab blizzard login`: the request names your region, the game and the character's names; the client ID and secret go only to Blizzard's sign-in address; nothing else from your install is sent. Without an API client nothing is asked.
 - The pictures in `wowlab ui`, item icons on the gear and Twink rows and a portrait on a Crew row, are loaded by your browser from two sites only: Wowhead's icon site (wow.zamimg.com) and Blizzard's picture site (render.worldofwarcraft.com). An icon's request names the icon, the game's own name for it, so that site can tell which item you are looking at; a portrait's request is the picture's path Blizzard's API gave for that character, so Blizzard can tell whose portrait you are looking at. A portrait is shown only for a player whose Blizzard profile you fetched. Like any page, each request carries your IP address and any cookies your browser keeps for that site. wowlab itself sends nothing to either site, and without a network the page shows empty boxes.
-- `wowlab art fill` asks SteamGridDB, a community-run site of game artwork, for pictures only when the art level is `full` (the default; `wowlab art level` changes it) and you have kept a SteamGridDB key of your own with `wowlab art key set`; without a key, or at either of the other two art levels, it asks nothing. In `wowlab ui`, the Character tab runs the same `art fill` for the character shown when one of its pictures is still a plain gradient, once per character each time you open the page; never at start, on a timer or for a character not on screen. One fill makes at most 12 requests, at most one a second (a redirect within the same site is followed as part of the request it answers): it looks up World of Warcraft by that name at www.steamgriddb.com (once; the answer is kept), asks there for the game's list of pictures of one kind by SteamGridDB's number for the game (each list is kept for 30 days), and downloads the pictures it chooses from SteamGridDB's image site (cdn2.steamgriddb.com). The requests to www.steamgriddb.com send your key, the game's name or number and the kind of picture, asking only for still pictures in PNG, JPEG or WebP, with adult, joke and flashing pictures left out; a picture's request sends only the picture's address from that list. Your key goes to www.steamgriddb.com only, never to the image site; it is kept in wowlab's settings folder, readable by you only, and never shown or logged. Like any request, each carries your IP address. Nothing from your game folder and nothing about your characters is sent. Pictures from your game folder are read from the game's files on your computer and ask nothing, and the page loads every art picture from wowlab itself, never from another site.
+- `wowlab art fill` asks SteamGridDB, a community-run site of game artwork, for pictures only when the art level is `full` (the default; `wowlab art level` changes it) and you have kept a SteamGridDB key of your own with `wowlab art key set`; without a key, or at either of the other two art levels, it asks nothing. In `wowlab ui`, the Character tab runs the same `art fill` for the character shown when one of its pictures is still a plain gradient, once per character each time you open the page, and once more when you click Choose art and SteamGridDB lists a picture wowlab has not kept; never at start, on a timer or for a character not on screen. One fill makes at most 12 requests, at most one a second (a redirect within the same site is followed as part of the request it answers): it looks up World of Warcraft by that name at www.steamgriddb.com (once; the answer is kept), asks there for the game's list of pictures of one kind by SteamGridDB's number for the game (each list is kept for 30 days), and downloads the pictures it chooses from SteamGridDB's image site (cdn2.steamgriddb.com). The requests to www.steamgriddb.com send your key, the game's name or number and the kind of picture, asking only for still pictures in PNG, JPEG or WebP, with adult, joke and flashing pictures left out; a picture's request sends only the picture's address from that list. Your key goes to www.steamgriddb.com only, never to the image site; it is kept in wowlab's settings folder, readable by you only, and never shown or logged. Like any request, each carries your IP address. Nothing from your game folder and nothing about your characters is sent. Pictures from your game folder are read from the game's files on your computer and ask nothing, and the page loads every art picture from wowlab itself, never from another site.
 - A link to another site, such as a dressing room or a character's profile, opens in your own browser, and only when you click it, carrying what that page needs: a character's name, realm, region and guild, and game ids such as race, body type, class, level and equipped item and bonus ids. wowlab itself makes no request to it.
 <!-- network:end -->
 
 ## Platforms
 
 wowlab is developed on macOS. **Windows is not supported for now**: since
-2026-11-24 the test suite no longer runs on Windows and new releases come
-with no Windows app. Windows support may come back later; until then the
-wheel may still install there, untested. Linux is **untested**: a
+2026-11-24 the test suite no longer runs on Windows. Windows support may
+come back later; until then the wheel may still install there, untested. Linux is **untested**: a
 platform is called supported only when CI runs the test suite on it and a
 person has run the first run below on a real install of it (ADR-0031).
 There is no native Linux client, so a Linux install means Wine, Lutris or
@@ -55,6 +54,12 @@ You need [uv](https://docs.astral.sh/uv/). It brings Python 3.12 with it.
 Installed v0.1.0 (`wowlab-core`)? Run `uv tool uninstall wowlab-core`
 first, whichever way you install now.
 
+There is no Mac app and no Windows app: since 2026-11-30 wowlab is
+installed from PyPI (or from a release's wheel), on every platform.
+v0.2.1 to v0.5.0 also came with a Mac app, and v0.2.1 to v0.3.0 with a
+Windows app; those downloads stay on their release pages, unsupported, and
+no newer one is built.
+
 **From PyPI.** wowlab is on PyPI, the Python package index, under the
 name `wowlab`. To try it without installing it, run
 `uvx --python 3.12 wowlab ui`: uv downloads wowlab into its own cache and
@@ -65,6 +70,11 @@ To install it, run
 updates it to the newest release. `--python 3.12` keeps wowlab on the Python
 it is developed on. Without it, uv uses a Python 3.12 or later that it
 finds on your computer, and downloads one when it finds none.
+
+With [pipx](https://pipx.pypa.io/) instead of uv, run
+`pipx install --python python3.12 wowlab`, and `pipx upgrade wowlab` later.
+pipx does not download Python: wowlab needs Python 3.12, so
+`python3.12` has to be installed already.
 
 Since v0.2.1, PyPI's files are the release's files. The release workflow
 uploads to PyPI the very wheel and sdist it built for the GitHub release,
@@ -85,11 +95,11 @@ the workflow `release.yml` and the environment `release`, and is at
 **From a release.** The current release is v0.5.0. The README gives the
 `uv tool install` line that installs its wheel, and its release page
 (https://github.com/sandgraal/wowlab/releases/tag/v0.5.0) carries the wheel,
-the sdist, `SHA256SUMS` and the Mac app. To check a download,
+the sdist and `SHA256SUMS`. To check a download,
 put the wheel, the sdist and `SHA256SUMS` in one folder and run `sha256sum -c SHA256SUMS --ignore-missing` (on macOS
 `shasum -a 256 -c SHA256SUMS --ignore-missing`); each file has to print
-`OK`. (`--ignore-missing` skips the apps' lines when you did not
-download them.) On Windows run
+`OK`. (`--ignore-missing` skips the lines of files you did not
+download, such as an older release's app zip.) On Windows run
 `Get-FileHash -Algorithm SHA256 <file>` in PowerShell for each file and
 compare the hash with its line in `SHA256SUMS`. The release workflow builds
 every file from the tagged commit, and the repository's tag rules let only
@@ -114,7 +124,7 @@ checked:
 2. Check them. Run `sha256sum -c SHA256SUMS --ignore-missing` (macOS:
    `shasum -a 256 -c SHA256SUMS --ignore-missing`; Windows: `Get-FileHash`
    as above); each file has to print `OK`. (`--ignore-missing` skips the
-   apps' lines when you did not download them.) Then, for a release after
+   lines of files you did not download.) Then, for a release after
    v0.1.0, check where the wheel was built (next paragraph):
 
    <!-- not-run: needs the network -->
@@ -147,123 +157,6 @@ of that release's tag; with them the command prints
 anywhere else. (With `--repo` alone it would accept a file signed by any
 workflow in the repository.) v0.1.0 was published before attestations were
 added, so it has none: for it, `SHA256SUMS` is the check.
-
-### The Mac app (Apple silicon), no terminal needed
-
-Since v0.2.1, the release page also carries
-`wowlab-<version>-macos-arm64.zip`
-(for v0.5.0: [`wowlab-0.5.0-macos-arm64.zip`](https://github.com/sandgraal/wowlab/releases/download/v0.5.0/wowlab-0.5.0-macos-arm64.zip)): wowlab as a Mac app, with its own Python
-inside, for Macs with Apple silicon (M1 and later). Intel Macs use the
-`uv tool install` line above. The app is the same wowlab as the wheel, built
-from it by the release workflow; it never updates itself and makes no
-network request of its own. To get a newer version, download the newer zip.
-The zip is attached a little after the rest of the release; a release
-without it is one whose app build failed, and the wheel is unaffected.
-
-1. Download the zip from the release page and double-click it in Finder. It
-   unpacks to `wowlab.app`. (Safari may unpack it for you and remove the
-   zip; to check the download first, as below, keep the zip.)
-2. Drag `wowlab.app` into your Applications folder. Open it from there, not
-   from Downloads: started from Downloads, macOS runs it from a temporary
-   copy, and the window it opens in the next step may not find it.
-3. Double-click it. The app is not signed by an Apple developer account
-   (that costs money and an identity check), so the first time macOS
-   refuses to open it. On macOS 15 (Sequoia) and later, Control-click and
-   Open no longer get past this; instead:
-   - In the message that says Apple could not verify `wowlab`, click
-     **Done**.
-   - Open **System Settings → Privacy & Security** and scroll down to
-     **Security**. It says that `wowlab` was blocked; click **Open Anyway**
-     and confirm with your password or Touch ID.
-   - Double-click the app again and choose **Open Anyway** in the message
-     that follows.
-
-   macOS remembers this; later double-clicks open it straight away. (These
-   steps are the ones macOS 15 shows for an app from outside the App Store;
-   they are not yet confirmed on this app on every macOS version.)
-4. A Terminal window opens and runs `wowlab ui`, and your browser opens the
-   explorer. The window is the server: it shows what wowlab is doing, and
-   closing it (or pressing Ctrl-C in it) stops wowlab. If Terminal asks
-   whether to terminate the running process when you close it, click
-   **Terminate**.
-
-From a terminal the app is the ordinary `wowlab` command:
-`/Applications/wowlab.app/Contents/MacOS/wowlab --version` prints its
-version, and every other command works the same way.
-
-**Check the app's download.** The zip's line is in the release's
-`SHA256SUMS`, and the zip carries its own build-provenance attestation, as
-the wheel does. Both checks need a terminal; skip them only if you trust
-the release page. In the folder holding the zip and `SHA256SUMS`, run
-`shasum -a 256 -c SHA256SUMS --ignore-missing` (the zip's line has to print
-`OK`) and:
-
-<!-- not-run: needs the network -->
-```bash
-gh attestation verify wowlab-<version>-macos-arm64.zip \
-  --repo sandgraal/wowlab \
-  --signer-workflow sandgraal/wowlab/.github/workflows/release.yml \
-  --source-ref refs/tags/v<version>
-```
-
-Some antivirus tools flag apps built the way this one is, whatever is in
-them. If yours does, check the hash and the attestation as above; a file
-that passes both is the one the release workflow built.
-
-### The Windows app (64-bit), no terminal needed
-
-Windows is not supported for now (see Platforms above). Releases after
-v0.3.0 come with no Windows app. The v0.2.1 to v0.3.0 apps stay on their
-release pages as they were: built and started by the release checks, but
-never run by anyone on a real Windows install, and no longer tested.
-
-From v0.2.1 to v0.3.0, the release page also carried `wowlab-<version>-windows-x64.zip`
-(for v0.3.0: [`wowlab-0.3.0-windows-x64.zip`](https://github.com/sandgraal/wowlab/releases/download/v0.3.0/wowlab-0.3.0-windows-x64.zip)): wowlab as
-a Windows program, with its own Python inside, for 64-bit Windows on an
-Intel or AMD processor. It is the same wowlab as the wheel, built from it by
-the release workflow; it never updates itself and makes no network request
-of its own. There is no newer Windows zip than v0.3.0's. The steps below
-are for that zip.
-
-1. Download the zip from the release page. In File Explorer, right-click it
-   and choose **Extract All…**, and extract it somewhere you keep programs,
-   such as your Documents folder. It unpacks to a folder named `wowlab`
-   holding `wowlab.exe` and a folder named `_internal`. Keep the two
-   together, and do not run `wowlab.exe` from inside the zip without
-   extracting it: it needs `_internal` beside it.
-2. Double-click `wowlab.exe`. The app is not signed with a code-signing
-   certificate (that costs money and an identity check), so the first time
-   Windows may show **Windows protected your PC**. Click **More info**, check
-   that the app is `wowlab.exe`, and click **Run anyway**. Windows remembers
-   this for that copy. (These are the steps Windows 10 and 11 show for an
-   unsigned program; they are not yet confirmed on this app.)
-3. A console window opens and runs `wowlab ui`, and your browser opens the
-   explorer. The window is the server: it shows what wowlab is doing, and
-   closing it (or pressing Ctrl-C in it) stops wowlab.
-
-From PowerShell or Command Prompt the app is the ordinary `wowlab` command:
-`.\wowlab\wowlab.exe --version` prints its version, and every other command
-works the same way.
-
-**Check the app's download.** The zip's line is in the release's
-`SHA256SUMS`, and the zip carries its own build-provenance attestation, as
-the wheel does. In PowerShell, in the folder holding the zip, run
-`Get-FileHash -Algorithm SHA256 wowlab-<version>-windows-x64.zip` and compare
-the hash with the zip's line in `SHA256SUMS` (the case of the letters does
-not matter). With the [GitHub CLI](https://cli.github.com/), run:
-
-<!-- not-run: needs the network -->
-```bash
-gh attestation verify wowlab-<version>-windows-x64.zip \
-  --repo sandgraal/wowlab \
-  --signer-workflow sandgraal/wowlab/.github/workflows/release.yml \
-  --source-ref refs/tags/v<version>
-```
-
-(In PowerShell, put it on one line without the backslashes.) Some antivirus
-tools flag programs built the way this one is, whatever is in them. If yours does, check the hash and the
-attestation as above; a file that passes both is the one the release
-workflow built.
 
 **From source**, if you want the development version:
 

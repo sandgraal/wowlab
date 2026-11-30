@@ -1055,6 +1055,9 @@ if TYPE_CHECKING:
         _twink_item as _twink_item,
     )
     from wowlab_core.cli._cmd_char import (
+        _twink_sources as _twink_sources,
+    )
+    from wowlab_core.cli._cmd_char import (
         _twink_stats as _twink_stats,
     )
     from wowlab_core.cli._cmd_char import (
@@ -2424,6 +2427,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_lookup import (
         _table_label as _table_label,
+    )
+    from wowlab_core.cli._cmd_lookup import (
+        _vendor as _vendor,
     )
     from wowlab_core.cli._cmd_lookup import (
         _where as _where,

@@ -98,6 +98,15 @@
 <button id="char-back" class="link-button char-back" type="button"><span aria-hidden="true">← </span>All characters</button>
 <section id="char-hero" class="panel char-hero" aria-label="The character">
 <div id="char-art" class="art-hero" aria-hidden="true"></div>
+<button id="art-open" class="link-button" type="button" hidden>Choose art</button>
+<div id="art-pick" class="art-pick" hidden>
+<label>Art <select id="art-level"><option value="full">Your game folder and SteamGridDB</option><option value="install">Your game folder only</option><option value="off">Off: colours only</option></select></label>
+<label>Slot <select id="art-slot"><option value="background">Background</option><option value="hero">Banner</option><option value="logo">Logo</option><option value="crest">Crest</option><option value="class_icon">Class icon</option><option value="spec_icon">Spec icon</option></select></label>
+<div id="art-grid" class="art-grid"></div>
+<a id="art-source" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>See it on SteamGridDB</a>
+<p><button id="art-pin-me" type="button">Pin for this character</button> <button id="art-pin-side" type="button">Pin for its side</button> <button id="art-unpin-me" type="button">Unpin for this character</button> <button id="art-unpin-side" type="button">Unpin for its side</button></p>
+<p id="art-note"></p>
+</div>
 <div id="char-header"></div>
 <p id="char-kept" class="char-kept" hidden></p>
 <p id="char-profiles" class="char-profiles" hidden><span class="profiles-title">Profiles:</span>

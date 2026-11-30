@@ -141,12 +141,12 @@ class BnetNameError(BnetError, ValueError):
 
 # How a player adds an API client: said by `status`, `show`, `fetch` and the
 # page, in these words only. They name each way the command is run: installed
-# (`wowlab`), the Mac app's own program, and a source checkout (`uv run`).
+# (`wowlab`) and a source checkout (`uv run`). The Mac app's path was dropped
+# with the app (2026-11-30).
 SETUP_WORDS = (
     "wowlab has no Blizzard API client yet, so it asks Blizzard for nothing. "
     "Create one at develop.battle.net (sign in, open API Access, create a client; any "
-    "redirect address will do). Then, in a terminal, run `wowlab blizzard login` (with the "
-    "Mac app: `/Applications/wowlab.app/Contents/MacOS/wowlab blizzard login`; from a copy "
+    "redirect address will do). Then, in a terminal, run `wowlab blizzard login` (from a copy "
     "of the source: `uv run wowlab blizzard login`) and paste its client ID and client "
     "secret when asked. wowlab keeps them in its own settings folder on this computer, "
     "readable by you only, never in the game folder; the secret is never typed into the page."
