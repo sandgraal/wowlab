@@ -80,14 +80,14 @@ it), *refused* (with the reason), or *not offered*.
 | `char kept` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > A character kept only in a backup |
 | `char model` | `--character`, `--account`, `--out` (refused: from the UI the model goes only to its default place in wowlab's data folder), `--no-held`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: it makes a 3D model file for a model viewer; no panel draws a model |
 | `char link set` | `ADDRESS`, `--character`, `--site`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Saved addresses: save, forget |
-| `char link list` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the Character tab shows the character's saved addresses, from char gear |
+| `char link list` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the Character tab shows the character's saved addresses, from char gear; addresses kept for a character folder that is gone are listed only here |
 | `char link forget` | `--character`, `--site`, `--kind`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Saved addresses: save, forget |
 | `casc stat` | `--fdid`, `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `casc cat` | `--fdid`, `--out` (refused: from the UI a file goes only to its default place in wowlab's data folder), `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
-| `crew list` | `--rated`, `--noted`, `--search`, `--faced`, `--allied`, `--map`, `--since`, `--world`, `--nemeses`, `--rivals`, `--sort`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Crew list |
+| `crew list` | `--rated`, `--noted`, `--search`, `--faced`, `--allied`, `--map`, `--since`, `--world`, `--nemeses`, `--rivals`, `--spy`, `--sort`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Crew list |
 | `crew show` | `NAME`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > A player's page |
 | `crew matches` | `NAME`, `--world`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Matches |
-| `crew sync` | `--adopt`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: crew list and crew show do it first, so the Crew tab does it each time it reads |
+| `crew sync` | `--adopt`, `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Crew > A sync waits for you: show the plan, Confirm |
 | `crew scan-log` | `PATH` (refused: from the UI only the game's Logs folder is read: every combat log there not read before), `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Read combat logs |
 | `crew forget` | `NAME`, `--all`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Rate, note, forget |
 | `crew rate` | `NAME`, `RATING`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Rate, note, forget |
@@ -135,6 +135,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Crew | A player's page | `crew-player` | `crew show` |
 | Characters > Crew | Rate, note, forget | `crew-actions` | `crew rate`, `crew note`, `crew forget` |
 | Characters > Crew | Send records to the game | `crew-send` | `crew send` |
+| Characters > Crew | A sync waits for you: show the plan, Confirm | `crew-held` | `crew sync` |
 | Characters > Crew | Blizzard profile | `bnet-crew-panel` | `blizzard show`, `blizzard fetch` |
 | Characters > Crew | Seen by Spy | `spy-panel` | `spy list`, `spy show` |
 | Characters > Look up | Search | `lookup-query` | `lookup` |

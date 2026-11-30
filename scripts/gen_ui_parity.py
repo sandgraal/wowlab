@@ -217,6 +217,13 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > Crew",
+        "A sync waits for you: show the plan, Confirm",
+        "crew-held",
+        "a held sync",
+        ("crew sync",),
+    ),
+    Control(
+        "Characters > Crew",
         "Blizzard profile",
         "bnet-crew-panel",
         "armory profiles",
@@ -325,10 +332,12 @@ FORM_ONLY: Mapping[str, str] = {
     "looks import-char": _LOOKS,
     "char show": "the Character tab's panels draw what this record holds",
     "char model": "it makes a 3D model file for a model viewer; no panel draws a model",
-    "char link list": "the Character tab shows the character's saved addresses, from char gear",
+    "char link list": (
+        "the Character tab shows the character's saved addresses, from char gear; addresses "
+        "kept for a character folder that is gone are listed only here"
+    ),
     "casc stat": _GAME_TABLES,
     "casc cat": _GAME_TABLES,
-    "crew sync": "crew list and crew show do it first, so the Crew tab does it each time it reads",
     "blizzard status": "the Blizzard profile panels say whether a client is kept, and how to add one, from blizzard show",
 }
 """Commands the UI offers in the Commands form only, each with why it has no
@@ -371,13 +380,72 @@ _OPENER = re.compile(r'textContent === "([a-z0-9 -]+)"')
 
 
 def sections(js: str) -> list[tuple[str, str]]:
-    """The parts of `page.js`, each its title and its text up to the next."""
+    """The parts of `page.js`, each its title and its code up to the next,
+    with every comment taken out (`code_only`): a command named in a comment
+    is not run."""
     found = list(_SECTION.finditer(js))
     out = []
     for i, match in enumerate(found):
         end = found[i + 1].start() if i + 1 < len(found) else len(js)
-        out.append((match.group(1).strip(), js[match.start() : end]))
+        out.append((match.group(1).strip(), code_only(js[match.start() : end])))
     return out
+
+
+# After one of these, a `/` starts a regular expression, not a division.
+_BEFORE_REGEX = set("(,=:[!&|?{};+-*%<>~^") | {""}
+_REGEX_WORDS = ("return", "typeof", "case", "in", "of", "void", "delete", "new")
+
+
+def code_only(js: str) -> str:
+    """`js` with each `//` and `/* */` comment replaced by spaces (its line
+    ends kept), read as JavaScript is: a `//` inside a string, a template or
+    a regular expression is not a comment, and a quote inside a comment or a
+    regular expression starts no string."""
+    out: list[str] = []
+    i, n = 0, len(js)
+    last = ""  # the last character of code that is not white space
+    while i < n:
+        c = js[i]
+        two = js[i : i + 2]
+        if two == "//":
+            end = js.find("\n", i)
+            end = n if end < 0 else end
+            out.append(" " * (end - i))
+            i = end
+            continue
+        if two == "/*":
+            end = js.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            out.append("".join(ch if ch == "\n" else " " for ch in js[i:end]))
+            i = end
+            continue
+        if c in "\"'`":
+            j = i + 1
+            while j < n and js[j] != c:
+                j += 2 if js[j] == "\\" else 1
+            out.append(js[i : j + 1])
+            i, last = j + 1, c
+            continue
+        if c == "/":
+            word = re.search(r"([A-Za-z_$][\w$]*)\s*$", "".join(out[-8:]))
+            if last in _BEFORE_REGEX or (word is not None and word.group(1) in _REGEX_WORDS):
+                j, in_class = i + 1, False
+                while j < n and js[j] != "\n" and (in_class or js[j] != "/"):
+                    if js[j] == "\\":
+                        j += 1
+                    elif js[j] == "[":
+                        in_class = True
+                    elif js[j] == "]":
+                        in_class = False
+                    j += 1
+                out.append(js[i : j + 1])
+                i, last = j + 1, "/"
+                continue
+        out.append(c)
+        if not c.isspace():
+            last = c
+        i += 1
+    return "".join(out)
 
 
 def runs_in(text: str, leaves: Iterable[str]) -> set[str]:
@@ -387,6 +455,92 @@ def runs_in(text: str, leaves: Iterable[str]) -> set[str]:
     found = {_name(_WORD.findall(m.group(0))) for m in _ARRAY.finditer(text)}
     found |= set(_OPENER.findall(text))
     return found & known
+
+
+# A call that runs a command: the helpers that post one to `/api/run`.
+_RUN_CALL = re.compile(r"\b(runJson|savedPlan|crewPlan|postRun)\(\s*")
+_BOUND = r"\bconst\s+{name}\s*=\s*(\[[^\]]*\])\s*;"
+_NAME = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
+
+DYNAMIC_RUNS: Mapping[tuple[str, str], str] = {
+    ("the detail pane", "runJson(command"): (
+        "the Explorer's Preview runs the view `explain` reported for the path (its "
+        "`view.command`), which the Preview control lists from `_cmd_filemap._VIEWS`"
+    ),
+    ("running one command", "postRun({ command: command"): (
+        "`runJson` posts the command its caller named, and each caller is checked"
+    ),
+    ("addresses the player saved", "postRun({ command: command"): (
+        "`savedPlan` posts the command its caller named, and each caller is checked"
+    ),
+    ("addresses the player saved", "postRun({ command: plan.command"): (
+        "Confirm posts the command of the plan `savedPlan` ran"
+    ),
+    ("the crew book", "postRun({ command: command"): (
+        "`crewPlan` posts the command its caller named, and each caller is checked"
+    ),
+    ("the crew book", "postRun({ command: plan.command"): (
+        "Confirm posts the command of the plan `crewPlan` ran"
+    ),
+}
+"""The runs whose command is not a literal array in the call, each pinned by
+its part of `page.js` and the call's text up to its first argument, with why
+it is safe. Each must be found exactly once; any other such run fails."""
+
+# The places that post to `/api/run` without the helpers: `postRun` itself,
+# and the Commands form's confirm step.
+DIRECT_RUNS: Mapping[str, int] = {"running one command": 1, "the confirm step": 1}
+
+
+def _call_problems(parts: Sequence[tuple[str, str]], leaves: set[str]) -> list[str]:
+    """Every run call whose command is neither a literal array of a command
+    nor a name bound to one in the same part, unless `DYNAMIC_RUNS` pins it;
+    and every post to `/api/run` outside `DIRECT_RUNS`."""
+    out: list[str] = []
+    seen: dict[tuple[str, str], int] = dict.fromkeys(DYNAMIC_RUNS, 0)
+    for title, text in parts:
+        direct = text.count('"/api/run"')
+        allowed = sum(n for start, n in DIRECT_RUNS.items() if title.startswith(start))
+        if direct != allowed:
+            out.append(f"page.js posts to /api/run {direct} time(s) in {title!r}, not {allowed}")
+        for match in _RUN_CALL.finditer(text):
+            if text[max(0, match.start() - 24) : match.start()].rstrip().endswith("function"):
+                continue  # the helper's own definition
+            at = match.end()
+            helper = match.group(1)
+            if helper == "postRun":
+                head = re.match(r"\{\s*command:\s*", text[at:])
+                if head is None:
+                    out.append(f"page.js posts a run in {title!r} with no command it names")
+                    continue
+                at += head.end()
+            arg = text[at:]
+            array = _ARRAY.match(arg)
+            name = _NAME.match(arg)
+            command: str | None = None
+            if array is not None and arg[array.end() :].lstrip()[:1] in (",", ")", "}"):
+                command = _name(_WORD.findall(array.group(0)))
+            elif name is not None and arg[name.end() :].lstrip()[:1] in (",", ")", "}"):
+                bound = re.search(_BOUND.format(name=re.escape(name.group(0))), text)
+                if bound is not None and _ARRAY.fullmatch(bound.group(1)):
+                    command = _name(_WORD.findall(bound.group(1)))
+            snippet = " ".join(text[match.start() : at + (name.end() if name else 0)].split())
+            if command is not None and command in leaves:
+                continue
+            key = next(
+                (k for k in DYNAMIC_RUNS if title.startswith(k[0]) and snippet == k[1]), None
+            )
+            if key is not None:
+                seen[key] += 1
+                continue
+            out.append(
+                f"page.js runs a command it does not name as a literal array in {title!r}: "
+                f"{snippet!r}"
+            )
+    for (start, snippet), count in seen.items():
+        if count != 1:
+            out.append(f"DYNAMIC_RUNS ({start!r}, {snippet!r}) is found {count} times, not once")
+    return out
 
 
 def explorer_views() -> set[str]:
@@ -435,7 +589,7 @@ def problems(
     leaves = {_name(p): leaf for p, leaf in ui._read_tree(root).items()}
     views = explorer_views() if views is None else views
     parts = sections(page.js)
-    out: list[str] = []
+    out: list[str] = _call_problems(parts, set(leaves))
 
     controlled: dict[str, list[Control]] = {}
     for control in controls:

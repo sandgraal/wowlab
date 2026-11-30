@@ -310,3 +310,62 @@ def test_runs_in_reads_commands_and_not_tab_names() -> None:
         'b.textContent === "snap restore"; say("run wowlab undo in a terminal")'
     )
     assert gen.runs_in(text, leaves) == {"char gear", "snap restore"}
+
+
+# ─── what counts as a run (review of M22-07) ─────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("js", "kept"),
+    [
+        ('a(); // ["crew", "sync"]\nb();', "a(); " + " " * 19 + "\nb();"),
+        ('a(); /* ["crew",\n"sync"] */ b();', "a(); " + " " * 11 + "\n" + " " * 10 + " b();"),
+        ('const u = "https://x"; // gone', 'const u = "https://x";        '),
+        ("const r = /`[^`]+`/g; // gone", "const r = /`[^`]+`/g;        "),
+        ("const h = a / b; // gone", "const h = a / b;        "),
+        ("x = '//' + `//`;", "x = '//' + `//`;"),
+    ],
+)
+def test_code_only_takes_out_comments_and_nothing_else(js: str, kept: str) -> None:
+    assert gen.code_only(js) == kept
+
+
+def _with_line(page: Any, line: str) -> Any:
+    marker = "  function undoLastChange() {\n"
+    assert page.js.count(marker) == 1
+    return gen.Page(page.html, page.js.replace(marker, line + "\n" + marker))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "  const extra = (c) => runJson(c, {});",
+        "  const extra = () => postRun({ command: picked, params: {} });",
+        "  const extra = (body) => postRun(body);",
+        '  const extra = () => fetch(api("/api/run"), {});',
+    ],
+)
+def test_a_run_whose_command_is_not_named_fails_constructed(page: Any, line: str) -> None:
+    found = gen.problems(_tree(), _with_line(page, line))
+    assert found and all("backups on the Account tab" in f for f in found), found
+
+
+def test_a_run_named_by_a_bound_array_passes_constructed(page: Any) -> None:
+    line = '  const VERIFY = ["snap", "verify"];\n  const extra = () => runJson(VERIFY, {});'
+    found = gen.problems(_tree(), _with_line(page, line))
+    # The run is seen, so the only problem is that no control lists it.
+    assert found == [
+        "page.js runs 'snap verify' in 'backups on the Account tab (M17-04, §19 CW-3)', "
+        "and no control there lists it"
+    ]
+
+
+def test_every_dynamic_run_is_pinned_once(page: Any) -> None:
+    assert ("the detail pane", "runJson(command") in gen.DYNAMIC_RUNS
+    preview = "      const reply = await runJson(command, params);\n"
+    assert page.js.count(preview) == 1
+    gone = gen.Page(page.html, page.js.replace(preview, ""))
+    assert (
+        "DYNAMIC_RUNS ('the detail pane', 'runJson(command') is found 0 times, not once"
+        in gen.problems(_tree(), gone)
+    )

@@ -92,7 +92,8 @@ def test_the_undo_button_is_in_the_backup_panel_and_opens_a_form_only() -> None:
         )
     ]
     assert re.search(
-        r'<button id="backup-undo" class="backup-undo" type="button" title="[^"]+">', panel
+        r'<button id="backup-undo" class="backup-undo" type="button" disabled title="[^"]+">',
+        panel,
     )
     assert ">Undo the last change…</button>" in panel
     script = (first_stage._TEMPLATES / "page.js").read_text(encoding="utf-8")

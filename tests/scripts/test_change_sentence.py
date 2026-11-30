@@ -162,6 +162,8 @@ def test_six_is_the_number_the_ui_offers() -> None:
         ("doctor",),
         ("char", "link", "set"),
         ("char", "link", "forget"),
+        # M22-07: a held crew sync, which changes only wowlab's crew database.
+        ("crew", "sync"),
     }
     assert confirmable >= SIX
 
@@ -206,7 +208,8 @@ def test_ui_help_names_the_commands_the_code_declares() -> None:
 
     leaves = ui._read_tree(typer.main.get_command(cli.app))
     writers = {p for p, leaf in leaves.items() if leaf.confirm is not None} - ui._STORE_ONLY
-    refusers = set(cli.EXPECT_FIELDS)
+    # M22-07: a held crew sync pins its plan too, and changes no game file.
+    refusers = set(cli.EXPECT_FIELDS) - ui._STORE_ONLY
     text = _flat(_docstring())
     count = re.search(r"\b(\w+) commands can change game files", text)
     assert count is not None, text
