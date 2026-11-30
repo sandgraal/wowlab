@@ -227,9 +227,19 @@ def test_constructed_icon_tables_that_cannot_download_leave_the_panel_whole(
         return real(table, build, dest)
 
     monkeypatch.setattr(served, "fetch_table", no_manifest)
-    r = report("--bracket", "29")
+    result = run("--bracket", "29", "--json")
+    assert result.exit_code == 0, (result.stdout, result.stderr, result.exception)
+    r = cli.CharTwinkReport.model_validate_json(result.stdout)
     assert r.twink.slots and all(c.icon is None for s in r.twink.slots for c in s.candidates)
     assert "ManifestInterfaceData" not in r.downloaded
+    # M22-10 review: the reason is in --json and the failure on stderr.
+    assert r.icons_absent is not None
+    assert r.icons_absent.startswith("the item icon tables could not be downloaded: fixture:down")
+    assert "the panel has no item pictures this time" in result.stderr
+
+
+def test_with_every_table_there_is_no_icon_reason(served: Tables, root: Path) -> None:
+    assert report().icons_absent is None
 
 
 # ─── the 29 list ─────────────────────────────────────────────────────────────
