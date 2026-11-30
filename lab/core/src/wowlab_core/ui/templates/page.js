@@ -2226,7 +2226,6 @@
     tried: new Set(), // characters the page read on their own
     filled: new Set(), // characters `art fill` ran for this page session
     filling: false, // one fill at a time; artPaint after it looks again
-    busy: 0,
     cards: [], // [row, class box, spec box] of every card drawn
     boxes: null, // the character page's boxes, by slot
     pics: new WeakMap(), // a box: its picture and that picture's address
@@ -2407,22 +2406,13 @@
     return art.boxes;
   }
 
-  async function artRun(command, params) {
-    art.busy += 1;
-    try {
-      return await runJson(command, params, true, !params.all_characters);
-    } finally {
-      art.busy -= 1;
-    }
-  }
-
   // The cards' art, read once a page session.
   function artLoadAll() {
     if (art.asked || !artOffered()) return;
     art.asked = (async () => {
       await runFlavor.ready;
       await (patchDay.reading || Promise.resolve());
-      const reply = await artRun(["art", "show"], { all_characters: true });
+      const reply = await runJson(["art", "show"], { all_characters: true }, true);
       artTake(reply.data);
       artPaint();
     })();
@@ -2433,7 +2423,7 @@
   async function artReadOne(who) {
     const params = { character: who.character, account: who.account };
     if (who.flavor) params.flavor = who.flavor;
-    const reply = await artRun(["art", "show"], params);
+    const reply = await runJson(["art", "show"], params, true, true);
     if (!artTake(reply.data) && artOf(who.account, who.character, who.flavor) === undefined) {
       art.none.add(artKey(who.account, who.character, who.flavor));
     }
@@ -2471,7 +2461,7 @@
     try {
       const params = { character: c.character, account: c.account };
       if (c.flavor) params.flavor = c.flavor;
-      await artRun(["art", "fill"], params);
+      await runJson(["art", "fill"], params, true, true);
       await artReadOne(c);
     } finally {
       art.filling = false;
