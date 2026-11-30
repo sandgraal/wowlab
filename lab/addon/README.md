@@ -698,8 +698,19 @@ so world PvP can be read from the log at the desk:
 - **On** in the open world (outside any instance) and not in a raid group:
   15 s after each loading screen (the first check after login waits, as the
   first recording pass does), on a zone change and on a group change.
-- **Off** on entering an instance, on joining a raid group, and after the
-  idle time with no combat (10 min by default, from when the log went on or
+- **On in a battleground or an arena** too (M22-15), whatever the raid group
+  there, so `wowlab crew scan-log` reads your killing blows and deaths in
+  the match: `WowLab: combat log on (entered a battleground).` or `(entered
+  an arena).` The idle time does not turn it off there. On leaving, the
+  place you arrive in decides: the open world keeps it on (no line), a raid
+  group or a dungeon turns it off. Which instance is which is
+  `IsInInstance`'s second answer (`pvp`, `arena`) [verify]. The game's map
+  table at 1.60.1.71037 has no arena map (`InstanceType` 4); its one
+  arena-named map, Ruins of Lordaeron (2999), is typed a dungeon (1), so if
+  arenas are played there `IsInInstance` may well answer `party` and the
+  log would go off (not yet confirmed).
+- **Off** on entering a dungeon or raid (any other instance), on joining a
+  raid group, and after the idle time with no combat (10 min by default, from when the log went on or
   the last fight ended; after a `/reload`, from the first check). After an
   idle switch-off only the next fight turns it back on in the open world; a
   zone change does not. The log comes back once the fight has started, so
@@ -758,7 +769,8 @@ so world PvP can be read from the log at the desk:
 `LoggingCombat` and lets a call switch the log, out of combat and in combat;
 that `LoggingCombat()` with no argument returns `true` or `false`; that the
 log stays on across `/reload` and across a logout to another character;
-whether a switch-on after a logout starts a new log file; whether entering an instance
+whether a switch-on after a logout starts a new log file; that `IsInInstance`
+answers `pvp` in a battleground and `arena` in an arena (M22-15); whether entering an instance
 fires `ZONE_CHANGED_NEW_AREA` before the 15 s check; the setting's name
 `advancedCombatLogging`; since M21-11, that `C_ChatInfo.IsLoggingCombat`
 answers addons with the log's state and the advanced flag (read first;
@@ -1319,7 +1331,7 @@ on from one, fails the test until someone lists it on purpose.
 | `GetBattlefieldArenaFaction` | crew book: the player's own side when the own row is not found; the probe: the same as a whole number | [verify] | yes |
 | `IsActiveBattlefieldArena` | crew book's scoreboard probe: whether it exists (not called) | [verify] | yes |
 | `LoggingCombat` | combatlog: with `true` or `false`, turns the combat log on or off; with no argument, whether it is on (true or false), when `C_ChatInfo.IsLoggingCombat` does not say (M21-11; `state_from = "LoggingCombat"`) | [verify] | yes |
-| `IsInInstance` | combatlog: its first return, `true` in an instance (the log goes off), `false` in the open world | [verify] | yes |
+| `IsInInstance` | combatlog: its first return, `true` in an instance, `false` in the open world; its second, the instance's kind: `pvp` (a battleground) and `arena` (an arena) turn the log on, any other kind (`party`, `raid`, ...) off (M22-15) | [verify] | yes |
 | `C_CVar.GetCVar` | combatlog: `advancedCombatLogging` only, `"1"` or `"0"`, read after a switch on when `C_ChatInfo.IsLoggingCombat` gives no advanced flag (M21-11; `advanced_from = "setting"`); never set | [verify] | yes |
 | `C_ChatInfo.IsLoggingCombat` | combatlog (M21-11): its first return, whether the combat log is on, read before `LoggingCombat()` (`state_from = "IsLoggingCombat"`); its second, Advanced Combat Logging, read after a switch on before the setting (`advanced_from = "IsLoggingCombat"`); the documented way to read both (71037 API documentation) | [verify] | yes |
 

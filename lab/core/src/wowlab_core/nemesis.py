@@ -16,7 +16,7 @@ The record keeps two parts apart (owner ruling, 2026-11-23):
   the matches you played against them. It decides the **rival team**
   (`is_rival`, `RIVAL_RULE`), and never the nemesis.
 
-Three sources feed it today; each is read by `crewdb` from wowlab's own
+Four sources feed it today; each is read by `crewdb` from wowlab's own
 crew database:
 
 - **A battleground or arena match** (`match`), from the game's scoreboard:
@@ -38,14 +38,24 @@ crew database:
   a Spy fight that falls within an open-world encounter a combat log gave
   with that player, so the same fight is not counted twice; one in the
   window before a kept match with them on the other side is part of that
-  match, and its killing blow folds into the match's fight, as the
-  battleground kill pairs of M22-15 will.
+  match, and its killing blow folds into the match's fight, unless the
+  combat log gave that match killing blows (below): then Spy's for it drop
+  out and the log's count instead.
+- **A battleground's combat log** (M22-15), read by `crew scan-log`: your
+  killing blows on players there (a `PARTY_KILL` by you or your pet) and
+  your deaths to them (a `UNIT_DIED` of your GUID credited to the hostile
+  player whose hit killed you, else who last damaged you within 30 s).
+  `crewdb` joins each to the kept match on the same map nearest in time;
+  with the player on that match's other side it is not a fight of its own
+  but folds into that match's fight (`kills`, `deaths`, `log_lines`), so the
+  match stays one fight; any other is a `battleground` fight of its own,
+  carrying only killing blows. Each traces to its log line (`log_lines`,
+  `crewdb.battleground_kills`).
 
 A further source plugs in as one more list of fights: a reader that turns
 its rows into `Fight`s with a new `Source` value, handed to `records` with
-the others. A fight carries killing blows, a team result, or both, so the
-battleground kill pairs a combat log will give (a later ticket) are
-personal fights like the open world's. Nothing else here changes for them.
+the others. A fight carries killing blows, a team result, or both. Nothing
+else here changes for them.
 
 Both rules, and their words, live here and nowhere else, so changing a
 rule is one edit.
@@ -93,9 +103,17 @@ def is_rival(wins: int, losses: int) -> bool:
 # What counts, in words, for the notes that explain a record.
 HOW_COUNTED = (
     "A fight is a battleground or arena match with them on the other side, an open-world "
-    "encounter from a combat log in which they fought you, or a fight the Spy addon recorded "
-    "(one a combat log also kept counts once, and one within a kept match counts in that "
-    "match, its killing blow kept). Killing blows between the two of you decide a nemesis: a fight Spy recorded as your own or your pet's kill counts "
+    "encounter from a combat log in which they fought you, killing blows a combat log showed "
+    "between you in a battleground or arena with no kept match against them, or a fight the "
+    "Spy addon recorded (one a combat log also kept counts once, and one within a kept match "
+    "counts in that match, its killing blow kept). In a match whose combat log wowlab read, "
+    "the killing blows count from the log and Spy's from then on are not added, and a Spy loss "
+    "at the time of a death a combat log kept is that death, counted once. A death the log "
+    "credits to the player who hit you last within 30 seconds, when it shows no killing hit, "
+    "counts as their killing blow on you, as in the open world; no battleground's combat log "
+    "has been checked yet, so how the game writes killing blows and deaths there has not been "
+    "confirmed. Killing blows between the two of you decide a nemesis: a fight Spy recorded as "
+    "your own or your pet's kill counts "
     "as your killing blow, and one recorded as your death as theirs, though Spy guesses some "
     "of those from who had you targeted; a kill Spy credits to your group, and a win it only "
     "guesses, count as neither. Spy's own running counts are shown apart and never added. The "
@@ -105,10 +123,12 @@ HOW_COUNTED = (
 # ─── the input ───────────────────────────────────────────────────────────────
 
 # Where a fight came from. A new source adds a value here and a reader.
-# The kill pairs of a battleground's combat log (M22-15) are not a new
-# fight: they fold into that match's fight (its `kills` and `deaths`
-# beside its `team`), so a match stays one fight per player.
-Source = Literal["match", "world", "spy"]
+# The killing blows of a battleground's combat log (M22-15) within a kept
+# match against that player are not a new fight: they fold into that
+# match's fight (its `kills` and `deaths` beside its `team`), so a match
+# stays one fight per player; only those no kept match took are
+# `battleground` fights.
+Source = Literal["match", "world", "battleground", "spy"]
 Result = Literal["win", "loss"]
 
 
@@ -118,13 +138,17 @@ class _Model(BaseModel):
 
 class Fight(_Model):
     """One player against you in one source row: the player's stored key,
-    the source (`match`, `world` or `spy`), the row's id in that source (a
-    match's, an open-world encounter's or a Spy fight's id in wowlab's crew
-    database), when it started (`at`, seconds since the epoch), the map or
-    zone as the client named it (none for a Spy fight); the personal part, your killing blows on them (`kills`) and
-    theirs on you (`deaths`); and the team part, your side's result against
-    theirs (`team`: `win`, `loss`, or None when the row has no team result
-    or the client gave no winner)."""
+    the source (`match`, `world`, `battleground` or `spy`), the row's id in
+    that source (a match's, an open-world encounter's, the first battleground
+    killing blow's or a Spy fight's id in wowlab's crew database), when it
+    started (`at`, seconds since the epoch), the map or zone as the client
+    named it (none for a Spy fight); the personal part, your killing blows on
+    them (`kills`) and theirs on you (`deaths`); and the team part, your
+    side's result against theirs (`team`: `win`, `loss`, or None when the
+    row has no team result or the client gave no winner). `log_lines`
+    (M22-15): the ids of the battleground killing blows read from a combat
+    log that `kills` and `deaths` count, each traced to its log line by
+    `crewdb.battleground_kills`; empty when none came from a log."""
 
     key: str
     source: Source
@@ -134,6 +158,7 @@ class Fight(_Model):
     kills: int = 0
     deaths: int = 0
     team: Result | None = None
+    log_lines: list[int] = Field(default_factory=list)
 
 
 def team_result(won: bool | None) -> Result | None:
@@ -169,7 +194,8 @@ class Record(_Model):
     """One player's record against you, for a player with at least one
     fight (a player with none has no record: None, `null` in JSON): the
     fights, the start of the first and of the latest (`first`, `last`), how many fights
-    each source gave (`sources`, by source name: `match`, `world`, `spy`), and the
+    each source gave (`sources`, by source name: `match`, `world`, `battleground`,
+    `spy`), and the
     two parts, `personal` and `team`, kept apart."""
 
     fights: int = 0

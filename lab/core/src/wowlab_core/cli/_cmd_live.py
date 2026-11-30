@@ -64,9 +64,8 @@ _LIVE_NOTES = [
     "The game saves addon data, the crew book included, only at /reload or logout. The "
     "match recap reads the combat log, which the game writes as you play, a little at a time.",
     "A match shows its fights only when the combat log was on during it. The lab-addon turns "
-    "the log off in instances. To log a battleground, wait for WowLab's chat line that says the "
-    "combat log is off, then type /combatlog: the game answers that combat is being logged. "
-    "/combatlog switches the log, so typing it while the log is on turns it off.",
+    "the combat log on in a battleground 15 s after the loading screen and says so in chat. "
+    "Do not type /combatlog then: it switches the log off.",
     "Gear, currency and level changes compare your last save with the save before it that "
     "your backups hold: take a backup after you play (wowlab snap create) to compare the next "
     "session with it.",
