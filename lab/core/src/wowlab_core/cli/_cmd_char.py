@@ -2560,6 +2560,7 @@ def char_twink(
             # Home written as "~", as the text output and the page show it.
             config_file=_home_words(source.user_file),
             hotfix_cache=hotfixes,
+            ignored=source.ignored,
         )
     except twink.TwinkError as exc:
         raise CliError(str(exc), EXIT_USAGE) from exc

@@ -24,7 +24,8 @@ printed, put in a report, an error message or a saved answer.
 headers hold the secret or the token) can be pickled, copied or
 `asdict`-ed. The token lives in this process's memory only.
 
-The network (ADR-0040 (2)): stdlib `urllib` with certificate checks on, an
+The network (ADR-0040 (2)), through `httpsget` (M23-03), the fetcher it
+shares with the art client: stdlib `urllib` with certificate checks on, an
 opener that has an https handler and no other (no plain http, no file, no
 ftp, no data URL, no proxy from the environment), and a redirect only to
 the same https host; any other is refused. Answers are read up to
@@ -44,13 +45,11 @@ followed, then moved into place; a folder inside a game install is refused
 from __future__ import annotations
 
 import base64
-import contextlib
 import hashlib
 import importlib.resources
 import json
 import os
 import re
-import ssl
 import stat
 import tomllib
 import unicodedata
@@ -61,7 +60,6 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from http.client import HTTPMessage
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, override
 
@@ -69,7 +67,7 @@ import platformdirs
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import PydanticSerializationError
 
-from wowlab_core import __version__
+from wowlab_core import __version__, httpsget
 from wowlab_core.errors import WowlabError
 from wowlab_core.lookstore import LookLocationError, refuse_install
 from wowlab_core.region import REGIONS, Region
@@ -565,87 +563,59 @@ class Reply:
 Send = Callable[[Request], Reply]
 
 
-class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to https on the same host; refuses any other."""
+class _SameHostRedirect(httpsget.SameHostRedirect):
+    """Follows a redirect only to https on the same host; refuses any other
+    (`httpsget`'s rule, with `bnet`'s own error)."""
 
     @override
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: HTTPMessage,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        joined = urllib.parse.urljoin(req.full_url, newurl)
-        old = urllib.parse.urlsplit(req.full_url)
-        new = urllib.parse.urlsplit(joined)
-        if (
-            new.scheme != "https"
-            or new.hostname != old.hostname
-            or new.port != old.port
-            or new.username is not None
-            or new.password is not None
-        ):
-            raise BnetRefusedError(
-                "Blizzard's answer pointed to another address, which wowlab does not follow; "
-                "nothing was fetched from it"
-            )
-        return super().redirect_request(req, fp, code, msg, headers, joined)
+    def refusal(self) -> Exception:
+        return BnetRefusedError(
+            "Blizzard's answer pointed to another address, which wowlab does not follow; "
+            "nothing was fetched from it"
+        )
 
 
 def _opener() -> urllib.request.OpenerDirector:
-    """An opener that speaks https only (certificates checked), follows a
-    redirect only to the same host, and takes no proxy from the
-    environment."""
-    opener = urllib.request.OpenerDirector()
-    for handler in (
-        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
-        _SameHostRedirect(),
-        urllib.request.HTTPDefaultErrorHandler(),
-        urllib.request.HTTPErrorProcessor(),
-        urllib.request.UnknownHandler(),
-    ):
-        opener.add_handler(handler)
-    return opener
+    """`httpsget`'s opener: https only (certificates checked), a redirect
+    only to the same host, no proxy from the environment."""
+    return httpsget.make_opener(_SameHostRedirect())
+
+
+def _hosts() -> set[str]:
+    return set(_OAUTH_HOST.values()) | set(_API_HOST.values())
 
 
 def _check_url(url: str) -> None:
-    parts = urllib.parse.urlsplit(url)
-    allowed = set(_OAUTH_HOST.values()) | set(_API_HOST.values())
-    if parts.scheme != "https" or parts.hostname not in allowed or parts.port is not None:
-        raise BnetRefusedError("wowlab asks Blizzard's own https addresses only; that is not one")
-    if parts.username is not None or parts.password is not None:
-        raise BnetRefusedError("wowlab asks Blizzard's own https addresses only; that is not one")
+    try:
+        httpsget.check_url(url, _hosts())
+    except httpsget.HttpsRefusedError:
+        raise BnetRefusedError(
+            "wowlab asks Blizzard's own https addresses only; that is not one"
+        ) from None
 
 
 def urllib_send(request: Request) -> Reply:
-    """Send `request` with the standard library (the default transport)."""
+    """Send `request` with the standard library (the default transport),
+    through `httpsget`."""
     _check_url(request.url)
-    req = urllib.request.Request(
-        request.url, data=request.body, headers=dict(request.headers), method=request.method
-    )
     try:
-        with _opener().open(req, timeout=_TIMEOUT_S) as answer:
-            body = answer.read(MAX_REPLY_BYTES + 1)
-            return Reply(int(answer.status), body[:MAX_REPLY_BYTES], len(body) > MAX_REPLY_BYTES)
-    except urllib.error.HTTPError as exc:
-        with contextlib.suppress(OSError):
-            exc.close()
-        return Reply(int(exc.code), b"")
-    except BnetError:
-        raise
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
-        kind = (
-            "the connection timed out"
-            if isinstance(reason, TimeoutError)
-            else ("the address could not be found or reached")
+        got = httpsget.fetch(
+            request.url,
+            hosts=_hosts(),
+            max_bytes=MAX_REPLY_BYTES,
+            method=request.method,
+            headers=request.headers,
+            body=request.body,
+            timeout=_TIMEOUT_S,
+            opener=_opener(),
         )
-        if isinstance(reason, ssl.SSLError):
-            kind = "its certificate could not be checked"
-        raise BnetUnavailableError(f"could not reach Blizzard's API: {kind}") from None
+    except httpsget.HttpsRefusedError:
+        raise BnetRefusedError(
+            "wowlab asks Blizzard's own https addresses only; that is not one"
+        ) from None
+    except httpsget.HttpsUnavailableError as exc:
+        raise BnetUnavailableError(f"could not reach Blizzard's API: {exc.kind}") from None
+    return Reply(got.status, got.body, got.too_large)
 
 
 # ─── what is shown ───────────────────────────────────────────────────────────

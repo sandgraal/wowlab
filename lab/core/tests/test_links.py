@@ -29,7 +29,10 @@ def _rebuild(example: links.Example) -> str:
         return pasted.url
     assert example.link is not None
     version = given.pop("version")
-    names = {k: given.pop(k) for k in list(given) if k in ("first", "second", "guild")}
+    # The template's name fields (`first`, `second`, `guild`, and
+    # the twink planner's `class_word` and `race_word`, M22-28).
+    fields = SITES.links[example.link].fields
+    names = {k: given.pop(k) for k in list(given) if k in fields}
     got = links.build(example.link, version=version, names=names, **given)
     assert isinstance(got, links.Link), got
     return got.url

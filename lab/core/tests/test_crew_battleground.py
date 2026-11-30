@@ -381,7 +381,7 @@ def test_the_migration_statements_are_the_create_statements() -> None:
     created = [s for s in crewdb._SQL_CREATE if " bg_" in s]
     stepped = [crewdb._MIGRATIONS[k] for k in sorted(crewdb._MIGRATIONS) if k[0] == 8]
     assert created == stepped and len(created) == 3
-    assert crewdb.SCHEMA == 9
+    assert crewdb.SCHEMA >= 9
 
 
 def test_constructed_a_schema_8_database_gains_the_table_after_a_copy(
@@ -400,7 +400,7 @@ def test_constructed_a_schema_8_database_gains_the_table_after_a_copy(
     assert len(env.rows()) == 2  # the open migrates
     copy = env.db().with_name(env.db().name + ".before-schema-8")
     assert copy.exists()
-    assert _db(env, "PRAGMA user_version") == [(9,)]
+    assert _db(env, "PRAGMA user_version") == [(crewdb.SCHEMA,)]
     _cache_map_table(env)
     _write_log(env, log(_wsg(you_kill(FOE_A, 30))))
     report = json.loads(_scan(env, "--json").stdout)

@@ -63,6 +63,18 @@ CREW_MIGRATE_3 = (
     "if WowLabCrewDB . schema == 1 then WowLabCrewDB . matches = { } end "
     "WowLabCrewDB . schema = CREW_SCHEMA end"
 )
+# M22-12 (schema 4): the migration the real file holds from schema 4 on. A
+# schema 1, 2 or 3 book takes the new number (a schema 1 book also the empty
+# `matches`); schema 4 adds only fields that are left out until written (the
+# chat switches and lists), so nothing else is stored.
+CREW_MIGRATE_4 = (
+    "local function crewMigrate ( ) "
+    'if type ( WowLabCrewDB ) ~= "table" then return end '
+    "if WowLabCrewDB . schema ~= 1 and WowLabCrewDB . schema ~= 2 "
+    "and WowLabCrewDB . schema ~= 3 then return end "
+    "if WowLabCrewDB . schema == 1 then WowLabCrewDB . matches = { } end "
+    "WowLabCrewDB . schema = CREW_SCHEMA end"
+)
 # The probe handler at schema 2: it migrates a book that is on, then raises
 # `probe.loads` in place (so `probe.pvp` survives a load) for a book of this
 # schema only.

@@ -86,7 +86,10 @@ The crew book (`WowLabCrewDB`, the crew and PvP records) is captured like
 any other lab-addon file: M19-04's refusal was removed by M21-01 when the
 owner lifted ADR-0036 term 3 (note of 2026-11-23). Names, realms, guilds,
 notes and ratings are kept as captured; only the GUIDs are invented, as
-above.
+above. From the book's schema 4 (M22-12) a book whose `whispers` or
+`trades` list is not empty holds other people's words, which no pattern
+finds: it is refused (CREW_CHAT_LABEL, crew_chat_problems) unless `--sv`
+and `--confirm-free-text` both name the file.
 
 SQLite files (M20-02, `docs/LAB_PLAN.md` §21.4 term 3): any file, whatever its
 name or kind, holding the SQLite database header, or starting with a rollback
@@ -128,7 +131,7 @@ import stat
 import sys
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from dataclasses import replace as with_fields
 from datetime import datetime, timedelta
@@ -2890,6 +2893,162 @@ def _sqlite_journal(data: bytes) -> bool:
     return _sqlite_page_size(sector) and _sqlite_page_size(page) and len(data) >= sector + page + 8
 
 
+# The crew book's chat (M22-12, book schema 4): with its switches on, the
+# lab-addon keeps whispers and Trade-channel lines, other people's words,
+# with the `|` of their links removed, so PLAYER_LINK_RE never sees them, and
+# under `who` and `text` fields no identifier pattern finds. A file holding
+# `WowLabCrewDB` whose `whispers` or `trades` list is not empty is refused
+# unless `--sv` and `--confirm-free-text` both name it (check_free_text_svs).
+# By bytes, never by parsing: the list's key, as the client writes it, then
+# `{` and anything but its `}`.
+CREW_CHAT_LABEL = (
+    "the crew book holds whispers or Trade-channel lines, other people's words, which no "
+    "scrub finds; read them, then pass --sv and --confirm-free-text with this file's name "
+    "to capture it"
+)
+_CREW_BOOK_RE = re.compile(rb"(?m)^(?:\xef\xbb\xbf)?\s*WowLabCrewDB\s*=")
+# What Lua lets stand between tokens: blanks, a line comment, a long
+# comment, each bounded to 256 bytes (so a crafted file with no line break
+# cannot make the scan quadratic; the client writes no comment there but a
+# list's short `-- [n]`). Fix round 3 (security review): a comment before
+# the `{` or inside an empty table no longer hides a list.
+_GAP = rb"(?:\s|--\[=*\[[^\]]{0,256}\]=*\]|--[^\n]{0,256}(?:\n|\Z))*"
+_CREW_CHAT_LIST_RE = re.compile(
+    rb"\["
+    + _GAP
+    + rb'"(?:whispers|trades)"'
+    + _GAP
+    + rb"\]"
+    + _GAP
+    + rb"="
+    + _GAP
+    + rb"\{(?!"
+    + _GAP
+    + rb"\})"
+)
+_CHAT_LISTS = ("whispers", "trades")
+
+
+# A table key followed by `= {` and something other than its `}`: a
+# bracketed short string in either quote (escapes decoded below), a
+# bracketed long string (its body bounded), or a bare name.
+_KEYED_TABLE_RE = re.compile(
+    rb"""(?:\["""
+    + _GAP
+    + rb"""(?P<q>["'])(?P<s>(?:\\.|(?!(?P=q))[^\\\n]){0,512})(?P=q)"""
+    + _GAP
+    + rb"""\]"""
+    rb"""|\[""" + _GAP + rb"""\[(?P<eq>=*)\[(?P<l>[^\]]{0,256})\](?P=eq)\]""" + _GAP + rb"""\]"""
+    rb"""|(?<![\w.])(?P<n>[A-Za-z_]\w*))"""
+    + _GAP
+    + rb"""="""
+    + _GAP
+    + rb"""\{(?!"""
+    + _GAP
+    + rb"""\})""",
+    re.S,
+)
+_LUA_ESCAPES = {
+    ord("n"): 10,
+    ord("t"): 9,
+    ord("r"): 13,
+    ord("a"): 7,
+    ord("b"): 8,
+    ord("f"): 12,
+    ord("v"): 11,
+    ord("\\"): 92,
+    ord('"'): 34,
+    ord("'"): 39,
+    ord("\n"): 10,
+}
+
+
+def _lua_short_string(body: bytes) -> bytes | None:
+    """The bytes a Lua short string's body stands for (`\\ddd`, `\\xNN`,
+    `\\z`, `\\u{...}` and the letter escapes), as data; None for an escape
+    this does not know, which the caller takes as a refusal."""
+    out = bytearray()
+    i = 0
+    while i < len(body):
+        c = body[i]
+        if c != 0x5C:
+            out.append(c)
+            i += 1
+            continue
+        i += 1
+        if i >= len(body):
+            return None
+        e = body[i]
+        if 0x30 <= e <= 0x39:
+            j = i
+            while j < len(body) and j < i + 3 and 0x30 <= body[j] <= 0x39:
+                j += 1
+            value = int(body[i:j])
+            if value > 255:
+                return None
+            out.append(value)
+            i = j
+        elif e == ord("x") and i + 2 < len(body):
+            try:
+                out.append(int(body[i + 1 : i + 3], 16))
+            except ValueError:
+                return None
+            i += 3
+        elif e == ord("z"):
+            i += 1
+            while i < len(body) and body[i] in b" \t\r\n\f\v":
+                i += 1
+        elif e == ord("u"):
+            close = body.find(b"}", i)
+            if close < 0 or body[i + 1 : i + 2] != b"{":
+                return None
+            try:
+                out += chr(int(body[i + 2 : close], 16)).encode("utf-8", "surrogatepass")
+            except (ValueError, OverflowError):
+                return None
+            i = close + 1
+        elif e in _LUA_ESCAPES:
+            out.append(_LUA_ESCAPES[e])
+            i += 1
+        else:
+            return None
+    return bytes(out)
+
+
+def _book_holds_chat(data: bytes) -> bool:
+    """Whether a file that names `WowLabCrewDB` has a `whispers` or `trades`
+    table that is not empty, in any spelling of its key: `["whispers"]`, a
+    hand-written `['whispers']`, an escaped `"whisp\\101rs"`, a long
+    bracket, or a bare `whispers = {` (fix round 2, security review). By
+    bytes, as the rest of this tool works: nothing is parsed into a value
+    or written back. A key whose escapes cannot be read counts as chat:
+    wowlab would rather refuse than miss it."""
+    for m in _KEYED_TABLE_RE.finditer(data):
+        if m.group("n") is not None:
+            key: bytes | None = m.group("n")
+        elif m.group("l") is not None:
+            key = m.group("l")
+        else:
+            key = _lua_short_string(m.group("s"))
+        if key is None or key in (b"whispers", b"trades"):
+            return True
+    return False
+
+
+def crew_chat_problems(data: bytes, name: str, confirmed: Collection[str] = ()) -> list[str]:
+    """Why `data` (a file named `name`) may not be captured for the crew
+    book's chat; empty when it holds none, or when `confirmed` (the run's
+    `--confirm-free-text` names) names the file. The byte check, then, for
+    any file that names `WowLabCrewDB`, every spelling of the two keys."""
+    if not _CREW_BOOK_RE.search(data) and b"WowLabCrewDB" not in data:
+        return []
+    if not _CREW_CHAT_LIST_RE.search(data) and not _book_holds_chat(data):
+        return []
+    if _nfc(name).casefold() in {_nfc(n).casefold() for n in confirmed}:
+        return []
+    return [CREW_CHAT_LABEL]
+
+
 def sqlite_problems(data: bytes) -> list[str]:
     """Why `data` may not be captured as an SQLite file; empty if it may."""
     if SQLITE_SIGNATURE in data or _sqlite_journal(data):
@@ -2972,7 +3131,7 @@ class Planner:
         if src not in self._verdicts:
             item = Item(src, PurePosixPath(src.relative_to(self.root).as_posix()), "", "", "")
             try:
-                outcome = process(item, self.identity)
+                outcome = process(item, self.identity, confirmed=self.args.confirm_free_text or ())
             except OSError as error:
                 self._verdicts[src] = None
                 self.skipped.append(f"{_scrubbed_label(item, self.identity)}: {_os_reason(error)}")
@@ -3277,8 +3436,12 @@ def process(
     others: OtherPlayers | None = None,
     locations: UnitGuids | None = None,
     shift: TimeShift | None = None,
+    confirmed: Collection[str] = (),
 ) -> Outcome:
     """Scrub one file. `others` (--pseudonymise-other-players) applies to a combat log only.
+
+    `confirmed` is the run's `--confirm-free-text` names: a crew book with
+    chat (crew_chat_problems) is refused unless it names the file.
 
     `locations` is the run's UnitGuids registry, applied to every combat log
     whatever the flags; without one, the file gets a registry of its own.
@@ -3396,6 +3559,7 @@ def process(
         *result.problems,
         *kept_whole,
         *sqlite_problems(result.data),
+        *crew_chat_problems(result.data, item.src.name, confirmed),
         *path_problems,
     ]
     other_players = len(units.guids) if units is not None else 0
@@ -4564,7 +4728,15 @@ def run(args: argparse.Namespace) -> int:
         # gives away that log's offset and no other. Never shown.
         shift = TimeShift(draw_time_shift()) if item.kind == "combatlog" else None
         try:
-            outcome = process(item, identity, kinds, others, locations, shift)
+            outcome = process(
+                item,
+                identity,
+                kinds,
+                others,
+                locations,
+                shift,
+                confirmed=args.confirm_free_text or (),
+            )
         except OSError as error:
             refused += 1
             label = PurePosixPath(platform) / _scrubbed_label(item, identity, shift)

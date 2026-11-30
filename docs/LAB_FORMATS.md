@@ -2032,6 +2032,34 @@ Dated entries, newest last. Each names the fixture that prompted it.
   ask the client gave no name to; removed once it does). The addon's migration gives a schema 2
   book that is on only the new number. `wowlab` reads schema 1 to 3; at 1
   and 2 the new fields are keys it does not know.
+- **2026-11-29, §4, schema 4 of the crew book (M22-12; no fixture yet: the
+  reader is graded on constructed books, and chat is never captured from
+  a real client in this ticket).** `WowLabCrewDB.schema` 4 is schema 3 plus,
+  at the top level, each left out until written: `reads` (the chat
+  switches: `whispers`, `invites`, `trade`, `combat`, each `true` or left
+  out; a missing table or field is off), `whispers` (a list of tables:
+  `at` a time, `dir` `"in"` or `"out"`, `who` the book's player key as the
+  roster keys a player (`Name-Realm`, or `<First>-<Second>` on Forever, as
+  the §8 amendment of 2026-11-23 has it), `text`,
+  and `guid` when the event gave one in the client's
+  `Player-<digits>-<hex>` form), `invites` (`at`, `who`, `guid`), `trades`
+  (`at` the last time said, `first`, `times` a whole number from 1, `who`,
+  `text` with each hyperlink written as `[name]`, `items` a list of
+  `{ id = <item number>, name = <text> }`, at most 8, and `guid`),
+  `chat_unkeyed` (a count of chat lines whose name gave no key),
+  `chat_names` (those lines by the name's shape, never the name: `bare`,
+  `space`, `dashes`, `long`, `empty`, each a count; fix round 1 of
+  2026-11-30) and `chat_skipped` (a count of chat lines skipped because the
+  client called a value secret, apart from the roster's `skipped`). A key
+  holds exactly one `-`, with text on each side. The lists
+  are positional, as §4.2 writes any list (expected, **[verify]** until a
+  capture). Every `who` and `text` holds no control character, no `|` and
+  no bidirectional embedding or isolate; a `text` is at most 255 bytes and
+  a `who` at most 128, cut before a character's first byte. `wowlab`
+  (`crewchat`) reads schema 1 to 4 and counts, never quotes, an entry that
+  does not hold to these bounds; at schema 1 to 3 the new fields are keys
+  it does not know. The addon's migration gives a schema 3 book that is on
+  only the new number.
 - **2026-11-19, §12, bone tracks and their keys (M15-26,
   `macos-70959/derived/charmodel.json`, rows `sheath_rotation_keys` and
   `hand_bone_keys`; read by `scripts/charmodel_facts.py`, the library

@@ -404,14 +404,16 @@ hit_rating = 0.8
 melee_hit_rating = 0.8
 
 [planner]
-# The "Plan on ForeverTwinking" address: origin and path, then
-# ?class=<class word>&race=<race word>&bracket=l<cap>. The shape is from the
-# owner's browser history (?class=warlock&race=undead&bracket=l29); the
-# words for the other classes and races are [verify]. The origin must be
-# link_sites.toml's ForeverTwinking site, the page's allowlist (M21-03): one
-# a player's own twink.toml names elsewhere gets no link.
-origin = "https://forevertwinking.com"
-path = "/planner"
+# The words of the "Plan on ForeverTwinking" address. The address itself is
+# link_sites.toml's `twink_planner` (M22-28):
+# ?class=<class word>&race=<race word>&bracket=l<cap> on the site's planner,
+# a shape from the owner's browser history
+# (?class=warlock&race=undead&bracket=l29); the words for the other classes
+# and races are [verify]. A player's own twink.toml may change the words
+# (1 to 32 lowercase letters, digits and hyphens; a word with a digit loads
+# but gets no link, since the planner's addresses take letters and hyphens
+# only), never the address: an origin or path it still sets, as older
+# releases' copy of this file did, is ignored with a note.
 
 [planner.classes]
 # The client's class token = the planner's word.
