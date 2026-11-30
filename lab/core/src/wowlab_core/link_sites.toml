@@ -52,10 +52,6 @@ origin = "https://forever.raider.io"
 name = "Warcraft Logs"
 origin = "https://forever.warcraftlogs.com"
 
-[sites.keystone]
-name = "Keystone.guru"
-origin = "https://keystone.guru"
-
 # WoW Forever Builds: its talent calculator (M21-07). Its terms (read
 # 2026-11-24, "Last updated September 15, 2026"): "Linking to any page and
 # sharing build links is welcome"; scraping at high volume is not.
@@ -118,9 +114,7 @@ roleplay-pvp = "pvp-rp"
 
 # ─── how a name becomes part of an address ──────────────────────────────────
 #
-# A name is read as Unicode letters (NFC), with what each rule allows
-# (`names` first: a name the site spells its own way, with its slug or
-# slugs; one with several gets no single link):
+# A name is read as Unicode letters (NFC), with what each rule allows:
 # `case` "lower" or "keep"; `spaces`, `apostrophes` and `hyphens` each
 # "refuse" (the name gets no link), or the text that replaces it ("" drops it);
 # `accents` (a letter past ASCII) "percent" (its UTF-8 bytes, %XX) or
@@ -181,32 +175,6 @@ hyphens = "refuse"
 accents = "percent"
 max_length = 24
 
-# Keystone.guru's dungeons: lowercase, spaces become hyphens, apostrophes
-# dropped (`the-deadmines`, `zulfarrak`; `zul-farrak` is not a page, read
-# 2026-11-23). Four dungeons have other slugs, or one map per part; the
-# game's name for the whole gives no single link (all read 2026-11-24:
-# `scarlet-monastery`, `sunken-temple`, `blackrock-spire` and `dire-maul`
-# are not pages). A part's own name ("Scarlet Monastery Graveyard", "Lower
-# Blackrock Spire", "Dire Maul East") follows the rule above.
-[slugs.dungeon]
-case = "lower"
-spaces = "-"
-apostrophes = ""
-hyphens = "-"
-accents = "refuse"
-max_length = 64
-
-[slugs.dungeon.names]
-"Scarlet Monastery" = [
-  "scarlet-monastery-graveyard",
-  "scarlet-monastery-library",
-  "scarlet-monastery-armory",
-  "scarlet-monastery-cathedral",
-]
-"Sunken Temple" = ["the-temple-of-atalhakkar"]
-"Blackrock Spire" = ["lower-blackrock-spire", "upper-blackrock-spire"]
-"Dire Maul" = ["dire-maul-east", "dire-maul-west", "dire-maul-north"]
-
 # Purist's look names the character with letters and spaces only, as typed
 # ("letters and spaces only; the browser encodes what it must",
 # `/lib/look.js` line 34): a space is written `%20`, as the browser's
@@ -222,7 +190,7 @@ max_length = 49
 # ─── the links wowlab builds ────────────────────────────────────────────────
 #
 # Each: the site, the words the page shows (`label`), the kind (`profile`,
-# `guild`, `item`, `spell`, `dungeon`), the regions it has pages for
+# `guild`, `item`, `spell`, `talents`), the regions it has pages for
 # (absent: the link takes no region), the slug rule of each name it takes,
 # and its address after the origin per room. Placeholders: `{region}`,
 # `{locale}` (from [locales]), `{ruleset}` (from [rulesets]), `{id}`, and
@@ -271,13 +239,6 @@ site = "wowhead"
 label = "Wowhead"
 kind = "spell"
 rooms = { forever = "/forever/spell={id}" }
-
-[links.keystone_dungeon]
-site = "keystone"
-label = "Keystone.guru map"
-kind = "dungeon"
-fields = { dungeon = "dungeon" }
-rooms = { forever = "/explore/forever/{dungeon}" }
 
 # A character's talents in WoW Forever Builds' calculator (M21-07):
 # `{class}` and `{race}` from [talents], `{ranks}` the talent code
@@ -549,30 +510,6 @@ link = "wowhead_spell"
 recorded = "[verify]: as the item address; Wowhead refused the M21-03 agent's request (2026-11-23)"
 given = { id = 686, version = "1.60.1.70888" }
 address = "https://www.wowhead.com/forever/spell=686"
-
-[[example]]
-link = "keystone_dungeon"
-recorded = "2026-11-23: opened by the M21-03 agent; the site sends it on to the dungeon's first floor"
-given = { dungeon = "The Deadmines", version = "1.60.1.70888" }
-address = "https://keystone.guru/explore/forever/the-deadmines"
-
-[[example]]
-link = "keystone_dungeon"
-recorded = "2026-11-23: opened by the M21-03 agent (`zul-farrak` is not a page)"
-given = { dungeon = "Zul'Farrak", version = "1.60.1.70888" }
-address = "https://keystone.guru/explore/forever/zulfarrak"
-
-[[example]]
-link = "keystone_dungeon"
-recorded = "2026-11-24: opened by the M21-03 agent (sunken-temple is not a page)"
-given = { dungeon = "Sunken Temple", version = "1.60.1.70888" }
-address = "https://keystone.guru/explore/forever/the-temple-of-atalhakkar"
-
-[[example]]
-link = "keystone_dungeon"
-recorded = "2026-11-24: opened by the M21-03 agent (dire-maul is not a page)"
-given = { dungeon = "Dire Maul East", version = "1.60.1.70888" }
-address = "https://keystone.guru/explore/forever/dire-maul-east"
 
 [[example]]
 link = "talents"
