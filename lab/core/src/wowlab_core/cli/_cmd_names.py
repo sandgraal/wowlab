@@ -206,10 +206,10 @@ def _art_lines(f: NamesFlavor, said: set[str]) -> list[str]:
     if not got and not failed:
         return []
     if not failed:
-        return ["  Also downloaded the tables for the art from your game folder."]
+        return ["  Also downloaded the tables wowlab needs to find art in your game folder."]
     lines = [
-        "  The tables for the art from your game folder could not all be downloaded, "
-        "so wowlab ui shows less of that art."
+        "  Some of the tables wowlab needs to find art in your game folder could not be "
+        "downloaded, so wowlab ui shows less of that art."
     ]
     # One reason, the first not already given: the art tables usually fail
     # together, for one cause.

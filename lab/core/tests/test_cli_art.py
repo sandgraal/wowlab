@@ -473,3 +473,80 @@ def test_a_character_pin_names_the_folder_show_resolves(macos_install: Path) -> 
     crest = next(s for s in report["characters"][0]["slots"] if s["slot"] == "crest")
     assert crest["chosen"]["source"] == "pin"
     assert crest["chosen"]["key"] == got["scope"]
+
+
+# ─── show --all text (owner, 2026-11-30: one line per character) ─────────────
+
+
+def test_show_all_text_is_one_line_per_character(tables: str) -> None:
+    out = _run("show", "--all", "--account", ACCOUNT, "--flavor", FLAVOR).stdout
+    assert out.splitlines() == [
+        f"{MAGE} (Horde): 0 of 7 pictures; 7 on the gradient "
+        "(`wowlab art fill --character Dangling-Participle` tries to fill them)",
+        f"{WARLOCK} (Horde): 0 of 7 pictures; 7 on the gradient "
+        "(`wowlab art fill --character Sangraal-Sett` tries to fill them)",
+    ]
+    # The per-slot detail stays with one character.
+    assert "passed over:" not in out
+    assert "passed over:" in _run("show", *_char_args()).stdout
+    assert "passed over:" in _run("show", "--account", ACCOUNT, "--flavor", FLAVOR).stdout
+
+
+def test_show_all_says_plainly_when_every_slot_shows_a_picture_constructed(
+    tables: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A faction pin fills every slot but the race icon, which comes only
+    # from the game folder: the slots are given a picture here instead.
+    (row,) = _json("show", *_char_args())["characters"]
+    one = cli.ArtCharacter.model_validate(row)
+    picture = art.Candidate(source="pin", state="ready", url="/api/art/x.png")
+    full = one.model_copy(
+        update={"slots": [s.model_copy(update={"chosen": picture}) for s in one.slots]}
+    )
+    _cmd_art._say_art_line(full, [full])
+    assert capsys.readouterr().out == f"{MAGE} (Horde): every slot shows a picture (7 of 7).\n"
+    # Six pinned: the race icon is on its gradient, which the fill may get.
+    data = _png(b"horde-everything")
+    _store().put(data, Sniff(), source="steamgriddb", now=NOW)
+    for slot in art.ART_SLOTS:
+        if slot != "race_icon":
+            _json("pin", _sha(data), "--slot", slot, "--faction", "horde")
+    out = _run("show", "--all", "--account", ACCOUNT, "--flavor", FLAVOR).stdout
+    assert out.splitlines()[0] == (
+        f"{MAGE} (Horde): 6 of 7 pictures; 1 on the gradient "
+        "(`wowlab art fill --character Dangling-Participle` tries to fill them)"
+    )
+
+
+def test_show_all_without_the_race_table_says_why_once(install70450: Path, data_dir: Path) -> None:
+    lines = _run("show", "--all", "--account", ACCOUNT, "--flavor", FLAVOR).stdout.splitlines()
+    assert lines[0].startswith(f"{MAGE} (side unknown): 0 of 7 pictures")
+    assert lines[1].startswith(f"{WARLOCK} (side unknown): 0 of 7 pictures")
+    flat = " ".join(lines[2:])
+    assert flat.startswith("Side unknown, so that art is neutral:")
+    assert flat.count("Side unknown") == 1
+
+
+def test_show_all_names_the_realm_and_account_only_when_needed_constructed(tables: str) -> None:
+    (row,) = _json("show", *_char_args())["characters"]
+    one = cli.ArtCharacter.model_validate(row)
+    same_name = one.model_copy(update={"character": "2/Dangling-Participle"})
+    other_account = one.model_copy(update={"account": "90000002#1", "character": "1/Else"})
+    assert (
+        _cmd_art._art_fill_command(one, [one]) == "wowlab art fill --character Dangling-Participle"
+    )
+    assert _cmd_art._art_fill_command(one, [one, same_name]) == (
+        f"wowlab art fill --character {MAGE}"
+    )
+    assert _cmd_art._art_fill_command(one, [one, other_account]) == (
+        f"wowlab art fill --character Dangling-Participle --account {ACCOUNT}"
+    )
+
+
+def test_show_all_says_a_record_it_could_not_read_constructed(
+    tables: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (row,) = _json("show", *_char_args())["characters"]
+    broken = cli.ArtCharacter.model_validate(row).model_copy(update={"error": "bad record"})
+    _cmd_art._say_art_line(broken, [broken])
+    assert capsys.readouterr().out == f"{MAGE} (Horde): not read: bad record\n"

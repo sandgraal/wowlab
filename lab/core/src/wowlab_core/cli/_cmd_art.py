@@ -529,6 +529,39 @@ def _say_character(c: ArtCharacter, *, passed_over: bool = True) -> None:
             _say_prose(f"passed over: {_tried_words(tried)}", indent="    ")
 
 
+def _art_fill_command(c: ArtCharacter, rows: Sequence[ArtCharacter]) -> str:
+    """The `art fill` command for one of ``rows``: the character folder
+    alone unless another row shares it, and the account when the rows span
+    more than one."""
+    folder = c.character.rsplit("/", 1)[-1]
+    same = [r for r in rows if r.account == c.account and r.character.rsplit("/", 1)[-1] == folder]
+    command = f"wowlab art fill --character {folder if len(same) == 1 else c.character}"
+    if len({r.account for r in rows}) > 1:
+        command += f" --account {c.account}"
+    return command
+
+
+def _say_art_line(c: ArtCharacter, rows: Sequence[ArtCharacter]) -> None:
+    """One line, never wrapped, for one character of `art show --all`: how
+    many slots show a picture, how many their gradient, and the fill that
+    may help."""
+    head = f"{c.character} ({_side_words(c.facts)})"
+    if c.error:
+        _say(f"{head}: not read: {c.error}")
+        return
+    total = len(c.slots)
+    plain = [s for s in c.slots if s.chosen.source == "gradient"]
+    shown = total - len(plain)
+    if not plain:
+        _say(f"{head}: every slot shows a picture ({shown} of {total}).")
+        return
+    line = f"{head}: {shown} of {total} pictures; {len(plain)} on the gradient"
+    command = _art_fill_command(c, rows)
+    if any(art.needs_fill(s) for s in plain):
+        line += f" (`{command}` tries to fill them)"
+    _say(line)
+
+
 def _image(entry: artstore.ImageEntry, pins: Sequence[artstore.Pin]) -> ArtImage:
     return ArtImage(
         entry=entry,
@@ -567,7 +600,7 @@ def art_show(
     logout or /reload) and the race table wowlab has downloaded for your
     game version; nothing is downloaded and nothing changes. Without
     --character, the character whose lab-addon record was written last;
-    --all shows every one.
+    --all shows one line for every one.
 
     \f
     JSON: ArtShowReport."""
@@ -601,6 +634,15 @@ def art_show(
         _say("Art is off (wowlab art level full turns it on): every slot shows its gradient.")
     if not rows:
         _say("No character has a lab-addon record in this flavor.")
+    if all_characters:
+        # One line each: the detail, with what each slot passed over, is
+        # `art show --character`'s.
+        for row in rows:
+            _say_art_line(row, rows)
+        absent = list(dict.fromkeys(r.faction_absent for r in rows if r.faction_absent))
+        if absent:
+            _say_prose(f"Side unknown, so that art is neutral: {absent[0]}")
+        return
     for i, row in enumerate(rows):
         if i:
             _say()
