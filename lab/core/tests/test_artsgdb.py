@@ -1014,9 +1014,11 @@ def test_a_list_older_than_thirty_days_is_asked_again(
     assert [u for u, _ in server.seen] == [_list_url("hero")]
 
 
-def test_the_game_is_the_exact_name_else_the_first(
+def test_the_game_is_the_exact_name_else_the_first_constructed(
     serve: Callable[[dict[str, Answer]], Server],
 ) -> None:
+    """The recorded search names the game exactly; the second search, with
+    no exact name, is constructed."""
     serve(_routes())
     assert artsgdb.SgdbClient(artsgdb.ApiKey(KEY)).game().id == GAME  # type: ignore[union-attr]
     other = _reply([{"id": 12, "name": "Something"}, {"id": 13, "name": "Else"}])
