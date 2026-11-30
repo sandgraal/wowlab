@@ -11,6 +11,7 @@ wowlab {{VERSION}} runs on your own machine against your own World of Warcraft i
 
 ## New in v0.5
 
+- **Fixed: table downloads from wago.tools.** Since 2026-11-29 wago names the file in its `Content-Disposition` header without quotes, and wowlab refused every table as an unexpected response, so `db2 fetch`, `names fetch`, `lookup --fetch`, `char model`, `char twink` and the explorer's Download names failed, in v0.4.0 too. The check that the file is exactly the table and build asked for stays.
 - **Your record on a player's tooltip.** Hovering a player in game adds a line under the crew book's: how often you fought them, the killing blows between you, the matches your side won against theirs, and the Nemesis, Rival team and "on a Spy KOS list" marks, with the day wowlab last sent them. The game counts the matches the crew book records as you play; the rest is what `wowlab crew send` (or **Send records to the game** on the Crew tab) writes into the WowLab addon's saved file while the game is closed, read when you next log in. It shows only while the crew book is on and you are out of combat. Run `wowlab addon install lab` for the new lab-addon: an older one does not keep these records, and `crew send` refuses until it is updated. `crew forget` takes a player out of these records too.
 
 ## New in v0.4
