@@ -2215,7 +2215,8 @@
   // is ready its box shows the side's gradient, the same size either way.
   // `art fill` runs only for the character whose page is shown, once a
   // page session, when a slot is still on its gradient and art is not off:
-  // never at the start, on a timer or for a character not on screen.
+  // never at the start, on a timer or for a character not on screen. It
+  // also runs once on "Choose art" (M23-12), never while another runs.
   const ART_EXT = { png: "png", jpeg: "jpg", webp: "webp" };
   const ART_SIDES = ["alliance", "horde", "neutral"];
   const ART_PAGE = ["crest", "logo", "race_icon", "class_icon", "spec_icon"];
@@ -2231,6 +2232,7 @@
     pics: new WeakMap(), // a box: its picture and that picture's address
     ground: "", // the background's address, "" for the gradient
     groundSeq: 0,
+    picks: new Set(),
   };
   const artKey = (account, name, flavor) => [flavor || "", account, name].join("\u0000");
 
@@ -2393,6 +2395,9 @@
     const shown = picked ? artOf(picked.account, picked.character, picked.flavor) : null;
     const boxes = artPage();
     for (const slot of Object.keys(boxes)) artInto(boxes[slot], shown ? shown.slots.get(slot) : null);
+    const w = artWho();
+    byId("art-open").hidden = !w || !artOffered();
+    if (!w || w.k != art.pickFor) byId("art-pick").hidden = true;
     artFill();
   }
 
@@ -2474,6 +2479,98 @@
     }
     artPaint();
   }
+
+  // ─── choose art (M23-12; ADR-0041 (2, 5)) ───
+  // Nothing runs before the click (ADR-0041 (2)).
+  function artWho() {
+    const w = artPicked();
+    if (w) {
+      w.p = { character: w.character, account: w.account };
+      if (w.flavor) w.p.flavor = w.flavor;
+      w.c = artOf(w.account, w.character, w.flavor) || {};
+      w.k = artKey(w.account, w.character, w.flavor);
+    }
+    return w;
+  }
+
+  async function artChoose() {
+    const w = artWho();
+    if (!w || !artOffered()) return;
+    art.pickFor = w.k;
+    byId("art-pick").hidden = false;
+    byId("art-level").value = w.c.level || "full";
+    byId("art-pin-side").hidden = byId("art-unpin-side").hidden = !w.c.faction;
+    let got = await runJson(["art", "choices"], w.p, false, true);
+    const r = got.data || {};
+    const have = objects(r.images).map((i) => i.entry && i.entry.asset_id);
+    // One fill at a time: none while the page's own fill runs.
+    if (w.c.level == "full" && !art.filling && !art.picks.has(w.k) &&
+      objects(r.game).some((g) => !have.includes(g.asset_type + "-" + g.asset_id))) {
+      art.picks.add(w.k);
+      art.filling = true;
+      try {
+        const done = (await runJson(["art", "fill"], w.p, true, true)).data;
+        if (done && done.character) {
+          artTake({ level: done.level, flavor_folder: done.flavor_folder, characters: [done.character] });
+        }
+      } finally {
+        art.filling = false;
+      }
+      artPaint();
+      got = await runJson(["art", "choices"], w.p, false, true);
+    }
+    byId("art-grid").replaceChildren();
+    artChosen(null);
+    byId("art-note").textContent = visible(got.error);
+    for (const i of objects(got.data && got.data.images)) {
+      const e = i.entry || {};
+      const c = { state: "ready", sha256: e.sha256, kind: e.kind, url: i.url };
+      if (!artAddress(c)) continue;
+      const tile = make("button");
+      tile.className = "art-tile";
+      const box = artBox("art-thumb");
+      artInto(box, c);
+      tile.append(box, make("span", artBy(e)));
+      tile.addEventListener("click", () => artChosen(e, tile));
+      byId("art-grid").appendChild(tile);
+    }
+  }
+
+  // Who made a picture, by where the store says it came from.
+  function artBy(e) {
+    if (e.source === "install") return "Your game folder";
+    if (e.source !== "steamgriddb") return "";
+    return typeof e.author === "string" ? "By " + visible(e.author) : "From SteamGridDB";
+  }
+
+  function artChosen(e, tile) {
+    art.chosen = e;
+    for (const t of byId("art-grid").children) t.classList.toggle("on", t === tile);
+    const m = e && typeof e.asset_id == "string" && /^(hero|grid|logo|icon)-([1-9]\d{0,9})$/.exec(e.asset_id);
+    const url = m && m[2] < 2 ** 31 ? linkOrigins.get("steamgriddb") + "/" + m[1] + "/" + m[2] : "";
+    pointOutside(byId("art-source"), url, "steamgriddb");
+  }
+
+  async function artChange(command, params, side) {
+    const w = artWho();
+    if (!w || (side && !w.c.faction)) return;
+    if (side != null) Object.assign(params, { slot: byId("art-slot").value }, side ? { faction: w.c.faction } : w.p);
+    byId("art-note").textContent = visible((await runJson(command, params, false, true)).error);
+    art.asked = null;
+    artLoadAll();
+    await art.asked;
+    await artReadOne(w);
+    artPaint();
+  }
+
+  const artPin = (side) => art.chosen && artChange(["art", "pin"], { image: art.chosen.sha256 }, side);
+  for (const [id, f] of [["open", artChoose], ["pin-me", () => artPin(false)], ["pin-side", () => artPin(true)],
+    ["unpin-me", () => artChange(["art", "unpin"], {}, false)], ["unpin-side", () => artChange(["art", "unpin"], {}, true)]]) {
+    byId("art-" + id).addEventListener("click", f);
+  }
+  byId("art-level").addEventListener("change", (v) => {
+    if (/^(full|install|off)$/.test((v = v.target.value))) artChange(["art", "level"], { level: v });
+  });
 
   // ─── the dressing-room link (M15-02, §16.3's amendment of 2026-10-19) ───
   // `dressing` is `{url, site, note}` or `{items, note}`. The address becomes
