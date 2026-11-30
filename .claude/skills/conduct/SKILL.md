@@ -31,9 +31,10 @@ branch; `code-reviewer` still grades it before merge. Otherwise the only files y
   on pull requests (ADR-0014 amendments of 2026-10-15 and 2026-11-17). It is
   not required, so nothing blocks on it and the conductor owns noticing it:
   `gh run list --workflow macos.yml --branch main -L 3 --json conclusion,headSha,url`.
-  The Windows suite (`windows.yml`) and the Windows app are paused (owner
-  decision, ADR-0031 amendment of 2026-11-24, M22-24): do not read or start
-  their runs until the owner resumes them.
+  The Windows suite (`windows.yml`) is paused (owner decision, ADR-0031
+  amendment of 2026-11-24, M22-24): do not read or start its runs until the
+  owner resumes it. The Mac and Windows apps are withdrawn (ADR-0031
+  amendment of 2026-11-30, M22-31).
   A red finished run on `main` is a bug: file a ticket in the next docs PR
   (or name the open one), put it first on the frontier, and tell the owner.
   Check again before writing a wave review; a wave does not close red.
