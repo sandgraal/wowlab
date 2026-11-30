@@ -100,8 +100,9 @@ def _zone(zone: str | None, zone_id: int, own: bool = False) -> str:
     return zone or f"zone {zone_id}"
 
 
-def _places(places: list[lookup.Place]) -> str | None:
-    """`in Ashenvale at 75.0, 70.1 (and 3 more spots)`, up to three zones."""
+def _places(places: list[lookup.Place], total: int | None = None) -> str | None:
+    """`in Ashenvale at 75.0, 70.1 (and 3 more spots)`, up to three zones;
+    `total` is the true number of zones when the index kept fewer."""
     if not places:
         return None
     parts: list[str] = []
@@ -122,18 +123,19 @@ def _places(places: list[lookup.Place]) -> str | None:
             where += " (inside)"
         parts.append(where)
     text = "in " + "; ".join(parts)
-    if len(places) > 3:
-        text += f"; and {_plural(len(places) - 3, 'more zone')}"
+    zones = max(total or 0, len(places))
+    if zones > 3:
+        text += f"; and {_plural(zones - 3, 'more zone')}"
     return text
 
 
-def _where(places: list[lookup.Place]) -> str | None:
+def _where(places: list[lookup.Place], total: int | None = None) -> str | None:
     """Where an NPC or object is: its spots, or, when QuestieDB keeps none,
     the zone it gives as the most likely one."""
     if len(places) == 1 and places[0].estimated:
         p = places[0]
         return f"usually in {_zone(p.zone, p.zone_id, p.own_area)}; QuestieDB keeps no spot for it"
-    return _places(places)
+    return _places(places, total)
 
 
 def _npc(n: lookup.NpcRef, *, faction: bool = False) -> str:
@@ -143,14 +145,14 @@ def _npc(n: lookup.NpcRef, *, faction: bool = False) -> str:
         detail.append(f"friendly to {_FACTIONS[n.friendly_to]}")
     if detail:
         bits.append(f"({', '.join(detail)})")
-    where = _where(n.places)
+    where = _where(n.places, n.places_total)
     if where:
         bits.append(where)
     return " ".join(bits)
 
 
 def _object(o: lookup.ObjectRef) -> str:
-    where = _where(o.places)
+    where = _where(o.places, o.places_total)
     name = o.name or f"object {o.id}"
     return f"{name} {where}" if where else name
 
@@ -181,11 +183,13 @@ def _item(i: lookup.ItemRef) -> str:
     return i.name or f"item {i.id}"
 
 
-def _hit_list(label: str, entries: list[str]) -> list[str]:
-    """One line per entry, the label on each, at most `_SHOWN`."""
+def _hit_list(label: str, entries: list[str], total: int | None = None) -> list[str]:
+    """One line per entry, the label on each, at most `_SHOWN`; `total` is
+    the true number when the index kept fewer than there are."""
     lines = [f"{label} {e}" for e in entries[:_SHOWN]]
-    if len(entries) > _SHOWN:
-        lines.append(f"... and {len(entries) - _SHOWN} more ({label.lower()})")
+    count = max(total or 0, len(entries))
+    if count > _SHOWN:
+        lines.append(f"... and {count - _SHOWN} more ({label.lower()})")
     return lines
 
 
@@ -218,17 +222,24 @@ def _item_lines(s: lookup.ItemSources | None, questie_read: bool = True) -> list
     if s is None:
         return []
     lines: list[str] = []
-    lines += _hit_list("Drops from", [_npc(d.npc) + _chance(d) for d in s.drops])
+    t = s.totals.get
+    lines += _hit_list("Drops from", [_npc(d.npc) + _chance(d) for d in s.drops], t("drops"))
     objects = sorted(s.object_drops, key=lambda o: -_spots(o.places))
-    lines += _hit_list("Found in the object", [_object(o) for o in objects])
-    lines += _hit_list("Found in", [_item(i) for i in s.containers])
-    lines += _hit_list("Reward of the quest", [_quest(q) for q in s.quest_rewards])
-    lines += _hit_list("Given with the quest", [_quest(q) for q in s.given_by_quests])
+    lines += _hit_list("Found in the object", [_object(o) for o in objects], t("object_drops"))
+    lines += _hit_list("Found in", [_item(i) for i in s.containers], t("containers"))
+    lines += _hit_list(
+        "Reward of the quest", [_quest(q) for q in s.quest_rewards], t("quest_rewards")
+    )
+    lines += _hit_list(
+        "Given with the quest", [_quest(q) for q in s.given_by_quests], t("given_by_quests")
+    )
     vendors = sorted(s.vendors, key=lambda n: -_spots(n.places))
-    lines += _hit_list("Sold by", [_npc(n, faction=True) for n in vendors])
+    lines += _hit_list("Sold by", [_npc(n, faction=True) for n in vendors], t("vendors"))
     if s.starts_quest is not None:
         lines.append(f"Starts the quest {_quest(s.starts_quest)}")
-    lines += _hit_list("Used in the quest", [_quest(q) for q in s.related_quests])
+    lines += _hit_list(
+        "Used in the quest", [_quest(q) for q in s.related_quests], t("related_quests")
+    )
     if not lines:
         if s.in_questiedb:
             lines.append(
@@ -253,7 +264,7 @@ def _npc_lines(d: lookup.NpcDetail | None) -> list[str]:
     if about:
         text = "; ".join(about)
         lines.append(text[:1].upper() + text[1:])
-    where = _where(n.places)
+    where = _where(n.places, n.places_total)
     if where is not None and where.startswith("usually"):
         lines.append(where[:1].upper() + where[1:])
     else:
@@ -266,7 +277,7 @@ def _npc_lines(d: lookup.NpcDetail | None) -> list[str]:
 def _object_lines(d: lookup.ObjectDetail | None) -> list[str]:
     if d is None:
         return []
-    where = _where(d.object.places)
+    where = _where(d.object.places, d.object.places_total)
     if where is not None and where.startswith("usually"):
         lines = [where[:1].upper() + where[1:]]
     else:

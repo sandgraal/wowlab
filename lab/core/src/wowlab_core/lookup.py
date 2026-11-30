@@ -17,9 +17,12 @@ Two sources, read-only (L1) and local:
 `LookupIndex.search` matches names (ASCII case folded, Unicode case
 folded): an exact name first, then a name that starts with the query, then
 one with a word that does, then any that holds it; a query of digits also
-matches that id. `LookupIndex.item_sources` is what the twink view (M22-06)
-asks for each candidate item; `item_sources` opens an index and asks for
-several at once.
+matches that id. `LookupIndex.item_sources` is what the twink view asks
+for each worn and listed item (M22-30); `item_sources` opens an index and
+asks for several at once. Each of an item's source lists keeps each id once
+and at most `LIST_LIMIT` entries, and each NPC's or object's spawn table at
+most `PLACES_LIMIT` zones, with the true counts, so a crafted QuestieDB
+cannot make one lookup unbounded.
 
 Ids and field numbers are QuestieDB's (`questiedb`); nothing here names a
 flavor (L6).
@@ -37,7 +40,9 @@ from wowlab_core import addoncheck, gamedata, questiedb, toc
 from wowlab_core.questiedb import Kind
 
 __all__ = [
+    "LIST_LIMIT",
     "LOOKUP_TABLES",
+    "PLACES_LIMIT",
     "DropSource",
     "GameTableState",
     "ItemRef",
@@ -65,6 +70,14 @@ _KIND: dict[SearchKind, Kind] = {"item": "Item", "npc": "Npc", "quest": "Quest",
 _ORDER: tuple[SearchKind, ...] = ("item", "npc", "quest", "object")
 # How many points of each zone a place keeps; `count` says how many there are.
 _POINTS = 5
+LIST_LIMIT = 50
+"""How many entries of each of an item's source lists `item_sources` keeps,
+after repeated ids are dropped; `ItemSources.totals` gives the true number
+of a list that was cut. Bounds what a crafted QuestieDB can make one item
+cost (M22-30 review)."""
+PLACES_LIMIT = 20
+"""How many zones of an NPC's or object's spawn table are kept, the most
+spotted first; `places_total` gives the true number when cut."""
 
 # QuestieDB's field numbers (`src/meta/<kind>Meta.lua` in the addon).
 _ITEM_NAME, _ITEM_NPC_DROPS, _ITEM_OBJECT_DROPS, _ITEM_ITEM_DROPS = 1, 2, 3, 4
@@ -136,12 +149,14 @@ class NpcRef(_Model):
     level_max: int | None = None
     friendly_to: str | None = None
     places: list[Place] = []
+    places_total: int | None = None  # the true number of zones, when `places` was cut
 
 
 class ObjectRef(_Model):
     id: int
     name: str | None = None
     places: list[Place] = []
+    places_total: int | None = None  # as `NpcRef.places_total`
 
 
 class DropSource(_Model):
@@ -186,6 +201,9 @@ class ItemSources(_Model):
     starts_quest: QuestRef | None = None
     given_by_quests: list[QuestRef] = []
     related_quests: list[QuestRef] = []
+    # The true number of entries of each list cut to `LIST_LIMIT`, by the
+    # list's name (`drops`, `vendors`, ...); a list not named was not cut.
+    totals: dict[str, int] = {}
 
 
 class NpcDetail(_Model):
@@ -282,6 +300,11 @@ def _ids(value: object) -> list[int]:
     if isinstance(value, list):
         return [v for v in value if type(v) is int]
     return []
+
+
+def _unique(ids: Iterable[int]) -> list[int]:
+    """`ids` in order, each once."""
+    return list(dict.fromkeys(ids))
 
 
 def _numbered(value: object) -> dict[int, object]:
@@ -464,6 +487,9 @@ class LookupIndex:
         self._zone_left: list[questiedb.LeftOut] = []
         self._rewards: dict[int, list[int]] | None = None
         self._source_items: dict[int, list[int]] | None = None
+        # Each NPC and object built once per index (M22-30 review).
+        self._npcs: dict[int, NpcRef] = {}
+        self._objects: dict[int, ObjectRef] = {}
 
     @classmethod
     def for_flavor(
@@ -575,15 +601,18 @@ class LookupIndex:
             points=kept[:_POINTS],
         )
 
-    def _places(self, value: object) -> list[Place]:
-        out: list[Place] = []
+    def _places(self, value: object) -> tuple[list[Place], int | None]:
+        """The zones of a spawn table, the most spotted first, at most
+        `PLACES_LIMIT`; and the true number of zones when it was cut."""
+        zones: list[tuple[int, list[tuple[float, float]]]] = []
         for zone_id, points in _numbered(value).items():
             kept = [
                 p for p in (_point(v) for v in (points if isinstance(points, list) else [])) if p
             ]
-            out.append(self._place(zone_id, kept, estimated=False))
-        out.sort(key=lambda p: -p.count)
-        return out
+            zones.append((zone_id, kept))
+        zones.sort(key=lambda z: -len(z[1]))
+        out = [self._place(z, kept, estimated=False) for z, kept in zones[:PLACES_LIMIT]]
+        return out, (len(zones) if len(zones) > PLACES_LIMIT else None)
 
     def _name(self, kind: Kind, entity: int) -> str | None:
         if self._rows is None:
@@ -616,32 +645,44 @@ class LookupIndex:
         return [self._place(zone, [], estimated=True)]
 
     def _npc_ref(self, entity: int) -> NpcRef:
-        if self._rows is None:
-            return NpcRef(id=entity)
-        row = self._rows.row("Npc", entity)
-        if row is None:
-            return NpcRef(id=entity)
-        places = self._places(self._rows.table("Npc", entity, _NPC_SPAWNS))
-        return NpcRef(
-            id=entity,
-            name=_text(row.get(1)),
-            subname=_text(row.get(_NPC_SUBNAME)),
-            level_min=_int(row.get(_NPC_MIN_LEVEL)),
-            level_max=_int(row.get(_NPC_MAX_LEVEL)),
-            friendly_to=_text(row.get(_NPC_FRIENDLY)),
-            places=places or self._estimated(row, _NPC_ZONE),
-        )
+        cached = self._npcs.get(entity)
+        if cached is not None:
+            return cached
+        row = self._rows.row("Npc", entity) if self._rows is not None else None
+        if row is None or self._rows is None:
+            ref = NpcRef(id=entity)
+        else:
+            places, total = self._places(self._rows.table("Npc", entity, _NPC_SPAWNS))
+            ref = NpcRef(
+                id=entity,
+                name=_text(row.get(1)),
+                subname=_text(row.get(_NPC_SUBNAME)),
+                level_min=_int(row.get(_NPC_MIN_LEVEL)),
+                level_max=_int(row.get(_NPC_MAX_LEVEL)),
+                friendly_to=_text(row.get(_NPC_FRIENDLY)),
+                places=places or self._estimated(row, _NPC_ZONE),
+                places_total=total,
+            )
+        self._npcs[entity] = ref
+        return ref
 
     def _object_ref(self, entity: int) -> ObjectRef:
-        if self._rows is None:
-            return ObjectRef(id=entity)
-        row = self._rows.row("Object", entity)
-        if row is None:
-            return ObjectRef(id=entity)
-        places = self._places(self._rows.table("Object", entity, _OBJECT_SPAWNS))
-        return ObjectRef(
-            id=entity, name=_text(row.get(1)), places=places or self._estimated(row, _OBJECT_ZONE)
-        )
+        cached = self._objects.get(entity)
+        if cached is not None:
+            return cached
+        row = self._rows.row("Object", entity) if self._rows is not None else None
+        if row is None or self._rows is None:
+            ref = ObjectRef(id=entity)
+        else:
+            places, total = self._places(self._rows.table("Object", entity, _OBJECT_SPAWNS))
+            ref = ObjectRef(
+                id=entity,
+                name=_text(row.get(1)),
+                places=places or self._estimated(row, _OBJECT_ZONE),
+                places_total=total,
+            )
+        self._objects[entity] = ref
+        return ref
 
     def _item_ref(self, entity: int) -> ItemRef:
         name = self._name("Item", entity)
@@ -660,7 +701,12 @@ class LookupIndex:
         return self._drops
 
     def _drop(self, item_id: int, npc: int) -> DropSource:
-        """One NPC's drop of the item, with each table's chance in the order
+        """One NPC's drop of the item: `_drop_chance` with the NPC."""
+        return self._drop_chance(item_id, npc).model_copy(update={"npc": self._npc_ref(npc)})
+
+    def _drop_chance(self, item_id: int, npc: int) -> DropSource:
+        """One NPC's drop of the item, the NPC by id only (its name and
+        places are `_drop`'s), with each table's chance in the order
         Questie consults them (the server tables, then Wowhead's) and the
         figure Questie shows (`questie/Database/DropTables/dropDB.lua`,
         `GetItemDroprate`): a correction that is a figure; one that points at
@@ -686,7 +732,7 @@ class LookupIndex:
             chance_from = (server or wowhead)[0]
             chance = chances[chance_from]
         return DropSource(
-            npc=self._npc_ref(npc),
+            npc=NpcRef(id=npc, name=self._name("Npc", npc)),
             chances=chances,
             correction=fixed if fixed is not None and fixed >= 0 else None,
             chance=chance,
@@ -702,7 +748,7 @@ class LookupIndex:
             return self._rewards
         self._rows.load("Item")
         for entity in self._rows.rows["Item"]:
-            for quest in _ids(self._rows.table("Item", entity, _ITEM_QUEST_REWARDS)):
+            for quest in _unique(_ids(self._rows.table("Item", entity, _ITEM_QUEST_REWARDS))):
                 self._rewards.setdefault(quest, []).append(entity)
         return self._rewards
 
@@ -745,24 +791,49 @@ class LookupIndex:
             return out
         rows = self._rows
 
-        def table(field: int) -> list[int]:
-            return _ids(rows.table("Item", item_id, field))
+        totals: dict[str, int] = {}
 
-        drops = [self._drop(item_id, npc) for npc in table(_ITEM_NPC_DROPS)]
-        drops.sort(key=lambda d: (-(d.chance or 0.0), d.npc.name or "", d.npc.id))
+        def cut(name: str, ids: list[int]) -> list[int]:
+            """Each id once, at most `LIST_LIMIT`, the true count kept."""
+            ids = _unique(ids)
+            if len(ids) > LIST_LIMIT:
+                totals[name] = len(ids)
+            return ids[:LIST_LIMIT]
+
+        def table(name: str, field: int) -> list[int]:
+            return cut(name, _ids(rows.table("Item", item_id, field)))
+
+        # The drops are ranked by chance before any NPC is built, so only the
+        # kept ones are.
+        chances = [
+            self._drop_chance(item_id, npc)
+            for npc in _unique(_ids(rows.table("Item", item_id, _ITEM_NPC_DROPS)))
+        ]
+        chances.sort(key=lambda d: (-(d.chance or 0.0), d.npc.name or "", d.npc.id))
+        if len(chances) > LIST_LIMIT:
+            totals["drops"] = len(chances)
+        drops = [
+            d.model_copy(update={"npc": self._npc_ref(d.npc.id)}) for d in chances[:LIST_LIMIT]
+        ]
         start = _int(row.get(_ITEM_START_QUEST))
+        given = cut("given_by_quests", self._source_item_index().get(item_id, []))
         return out.model_copy(
             update={
                 "drops": drops,
-                "object_drops": [self._object_ref(o) for o in table(_ITEM_OBJECT_DROPS)],
-                "containers": [self._item_ref(i) for i in table(_ITEM_ITEM_DROPS)],
-                "quest_rewards": [self._quest_ref(q) for q in table(_ITEM_QUEST_REWARDS)],
-                "vendors": [self._npc_ref(n) for n in table(_ITEM_VENDORS)],
-                "starts_quest": self._quest_ref(start) if start else None,
-                "given_by_quests": [
-                    self._quest_ref(q) for q in self._source_item_index().get(item_id, [])
+                "object_drops": [
+                    self._object_ref(o) for o in table("object_drops", _ITEM_OBJECT_DROPS)
                 ],
-                "related_quests": [self._quest_ref(q) for q in table(_ITEM_RELATED_QUESTS)],
+                "containers": [self._item_ref(i) for i in table("containers", _ITEM_ITEM_DROPS)],
+                "quest_rewards": [
+                    self._quest_ref(q) for q in table("quest_rewards", _ITEM_QUEST_REWARDS)
+                ],
+                "vendors": [self._npc_ref(n) for n in table("vendors", _ITEM_VENDORS)],
+                "starts_quest": self._quest_ref(start) if start else None,
+                "given_by_quests": [self._quest_ref(q) for q in given],
+                "related_quests": [
+                    self._quest_ref(q) for q in table("related_quests", _ITEM_RELATED_QUESTS)
+                ],
+                "totals": totals,
             }
         )
 
@@ -877,8 +948,9 @@ def item_sources(
     cache_dir: Path | None = None,
 ) -> dict[int, ItemSources]:
     """Where each of `item_ids` comes from, for one flavor folder and its
-    game version (the twink view's call, M22-06). An item neither source
-    knows is left out of the result."""
+    game version, opening an index for the call. An item neither source
+    knows is left out of the result. (`char twink` opens the index itself,
+    since it also needs `LookupIndex.questie` to say why nothing is known.)"""
     index = LookupIndex.for_flavor(flavor_path, version, cache_dir=cache_dir)
     out: dict[int, ItemSources] = {}
     for item in item_ids:

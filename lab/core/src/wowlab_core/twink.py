@@ -720,6 +720,9 @@ class TwinkCandidate(_Model):
     # the caller from the cached game tables; None when it has none.
     icon: str | None = None
     sources: list[TwinkSource] = []  # what `source` says, one place each
+    # The true number of places of each kind (`TwinkSource.kind`); `sources`
+    # keeps at most `lookup.LIST_LIMIT` of each.
+    source_counts: dict[str, int] = {}
 
 
 class TwinkWorn(_Model):
@@ -736,6 +739,7 @@ class TwinkWorn(_Model):
     icon: str | None = None  # as `TwinkCandidate.icon`
     source: str | None = None  # as `TwinkCandidate.source`
     sources: list[TwinkSource] = []  # as `TwinkCandidate.sources`
+    source_counts: dict[str, int] = {}  # as `TwinkCandidate.source_counts`
 
 
 class TwinkSlot(_Model):
@@ -1443,27 +1447,52 @@ def _npc_source(kind: SourceKind, npc: lookup.NpcRef, chance: float | None) -> T
     )
 
 
-def _sources_of(found: lookup.ItemSources) -> list[TwinkSource]:
-    """The places one item comes from, in the order the words name them."""
-    out = [_quest_source("quest", q) for q in found.quest_rewards]
-    out += [_quest_source("quest_item", q) for q in found.given_by_quests]
-    out += [_npc_source("drop", d.npc, d.chance) for d in found.drops]
-    out += [
-        TwinkSource(kind="object", id=o.id, name=o.name, zone=_zone_of(o.places))
-        for o in found.object_drops
-    ]
-    out += [TwinkSource(kind="container", id=i.id, name=i.name) for i in found.containers]
-    out += [_npc_source("vendor", n, None) for n in found.vendors]
-    return out
+# Each kind's `lookup.ItemSources` list, by the name its `totals` uses.
+_KIND_LIST: Mapping[SourceKind, str] = {
+    "quest": "quest_rewards",
+    "quest_item": "given_by_quests",
+    "drop": "drops",
+    "object": "object_drops",
+    "container": "containers",
+    "vendor": "vendors",
+}
 
 
-_SOURCE_LEAD: Mapping[SourceKind, str] = {
-    "quest": "a reward of the quest",
-    "quest_item": "given with the quest",
-    "drop": "drops from",
-    "object": "found in",
-    "container": "found in",
-    "vendor": "sold by",
+def _sources_of(found: lookup.ItemSources) -> tuple[list[TwinkSource], dict[str, int]]:
+    """The places one item comes from, in the order the words name them, at
+    most `lookup.LIST_LIMIT` of each kind; and the true number of each kind
+    there is."""
+    by_kind: dict[SourceKind, list[TwinkSource]] = {
+        "quest": [_quest_source("quest", q) for q in found.quest_rewards],
+        "quest_item": [_quest_source("quest_item", q) for q in found.given_by_quests],
+        "drop": [_npc_source("drop", d.npc, d.chance) for d in found.drops],
+        "object": [
+            TwinkSource(kind="object", id=o.id, name=o.name, zone=_zone_of(o.places))
+            for o in found.object_drops
+        ],
+        "container": [
+            TwinkSource(kind="container", id=i.id, name=i.name) for i in found.containers
+        ],
+        "vendor": [_npc_source("vendor", n, None) for n in found.vendors],
+    }
+    out: list[TwinkSource] = []
+    counts: dict[str, int] = {}
+    for kind, places in by_kind.items():
+        if not places:
+            continue
+        out += places[: lookup.LIST_LIMIT]
+        counts[kind] = max(found.totals.get(_KIND_LIST[kind], 0), len(places))
+    return out, counts
+
+
+# Each kind's lead words, for one place and for several.
+_SOURCE_LEAD: Mapping[SourceKind, tuple[str, str]] = {
+    "quest": ("a reward of the quest", "a reward of the quests"),
+    "quest_item": ("given with the quest", "given with the quests"),
+    "drop": ("drops from", "drops from"),
+    "object": ("found in", "found in"),
+    "container": ("found in", "found in"),
+    "vendor": ("sold by", "sold by"),
 }
 _UNNAMED: Mapping[SourceKind, str] = {
     "quest": "quest",
@@ -1487,37 +1516,39 @@ def _source_name(s: TwinkSource) -> str:
     return f"{name} ({', '.join(facts)})" if facts else name
 
 
-def source_words(sources: Sequence[TwinkSource]) -> str:
+def source_words(sources: Sequence[TwinkSource], counts: Mapping[str, int] | None = None) -> str:
     """The places in words, a few named per kind and the rest counted:
     "A reward of the quest A Rogue's Deal (level 5, Elwynn Forest); sold by
-    Innkeeper Farley (Elwynn Forest)"."""
+    Innkeeper Farley (Elwynn Forest)". `counts` gives the true number of a
+    kind when `sources` holds fewer."""
     parts: list[str] = []
-    for kind, lead in _SOURCE_LEAD.items():
+    for kind, (one, many) in _SOURCE_LEAD.items():
         of_kind = [s for s in sources if s.kind == kind]
         if not of_kind:
             continue
+        total = max((counts or {}).get(kind, 0), len(of_kind))
         names = ", ".join(_source_name(s) for s in of_kind[:_NAMES_SHOWN])
-        more = len(of_kind) - _NAMES_SHOWN
+        more = total - _NAMES_SHOWN
         if more > 0:
             names += f" and {more} more"
-        parts.append(f"{lead} {names}")
+        parts.append(f"{many if total > 1 else one} {names}")
     text = "; ".join(parts)
     return text[:1].upper() + text[1:]
 
 
 def _item_source(
     item_id: int | None, found: Mapping[int, lookup.ItemSources], absent: str | None
-) -> tuple[str, list[TwinkSource]]:
-    """One item's words and places."""
+) -> dict[str, object]:
+    """One item's `source`, `sources` and `source_counts`."""
     if absent is not None:
-        return f"Not known: {absent}", []
+        return {"source": f"Not known: {absent}", "sources": [], "source_counts": {}}
     hit = found.get(item_id) if item_id is not None else None
     if hit is None or not hit.in_questiedb:
-        return f"Not known: {_NOT_LISTED}", []
-    sources = _sources_of(hit)
+        return {"source": f"Not known: {_NOT_LISTED}", "sources": [], "source_counts": {}}
+    sources, counts = _sources_of(hit)
     if not sources:
-        return f"Not known: {_NOTHING_LISTED}", []
-    return source_words(sources), sources
+        return {"source": f"Not known: {_NOTHING_LISTED}", "sources": [], "source_counts": {}}
+    return {"source": source_words(sources, counts), "sources": sources, "source_counts": counts}
 
 
 def with_sources(
@@ -1536,15 +1567,13 @@ def with_sources(
     def worn(w: TwinkWorn | None) -> TwinkWorn | None:
         if w is None:
             return None
-        words, sources = _item_source(w.item_id, found, absent)
-        return w.model_copy(update={"source": words, "sources": sources})
+        return w.model_copy(update=_item_source(w.item_id, found, absent))
 
     slots: list[TwinkSlot] = []
     for s in panel.slots:
         candidates = []
         for c in s.candidates:
-            words, sources = _item_source(c.item_id, found, absent)
-            candidates.append(c.model_copy(update={"source": words, "sources": sources}))
+            candidates.append(c.model_copy(update=_item_source(c.item_id, found, absent)))
         slots.append(s.model_copy(update={"worn": worn(s.worn), "candidates": candidates}))
     if absent is None:
         note = SOURCE_READ_NOTE
