@@ -82,6 +82,8 @@ HOSTILE = [
     "https://wow.zamimg.com:8443/images/wow/icons/medium/inv_sword_04.jpg",
     ICON + "/images/wow/icons/medium/inv_sword_04.jpg?track=1",
     ICON + "/images/wow/icons/medium/inv_sword_04.jpg#x",
+    ICON + "/images/wow/icons/medium/inv_sword_04.jpg?",
+    ICON + "/images/wow/icons/medium/inv_sword_04.jpg#",
     ICON + "/images/wow/icons/medium/../../../x.jpg",
     ICON + "/images/wow/icons/medium/inv sword.jpg",
     ICON + "/images/wow/icons/medium/inv_swörd.jpg",

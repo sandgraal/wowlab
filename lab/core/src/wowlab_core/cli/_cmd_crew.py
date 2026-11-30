@@ -617,25 +617,30 @@ def _crew_portrait(p: crewdb.CrewRow, game: bnet.Game | None, saved: frozenset[s
 
 
 def _linked(
-    rows: Sequence[crewdb.CrewRow], opened: _Opened, *, links: bool = True
+    rows: Sequence[crewdb.CrewRow],
+    opened: _Opened,
+    *,
+    links: bool = True,
+    portraits: bool = True,
 ) -> list[crewdb.CrewRow]:
-    """The rows a report shows, each with its portrait from a saved Blizzard
-    profile (M22-10) and, unless `links` is False (`--no-links`), its
-    profile links (M21-05). Built for those rows only, and only for output
-    that shows them: about a third of a millisecond a player for the links,
-    and one folder look-up for the portrait."""
+    """The rows a report shows, each, unless `portraits` is False, with its
+    portrait from a saved Blizzard profile (M22-10) and, unless `links` is
+    False (`--no-links`), its profile links (M21-05). Built for those rows
+    only, and only for output that shows them: about a third of a
+    millisecond a player for the links, and one folder look-up for the
+    portraits of the whole list."""
     version = _crew_version(opened)
-    game = bnet.game_for_version(version)
+    game = bnet.game_for_version(version) if portraits else None
     saved = bnet.saved_profile_keys() if game is not None and rows else frozenset()
-    return [
-        r.model_copy(
-            update={
-                "portrait": _crew_portrait(r, game, saved),
-                **({"links": _crew_profile_links(r, version)} if links else {}),
-            }
-        )
-        for r in rows
-    ]
+    out: list[crewdb.CrewRow] = []
+    for r in rows:
+        update: dict[str, object] = {}
+        if portraits:
+            update["portrait"] = _crew_portrait(r, game, saved)
+        if links:
+            update["links"] = _crew_profile_links(r, version)
+        out.append(r.model_copy(update=update))
+    return out
 
 
 def _rereader(opened: _Opened) -> Callable[[], bytes] | None:
@@ -1563,7 +1568,8 @@ def crew_matches(
     profiles = (
         [
             CrewProfile(key=r.key, game_name=r.game_name, region=r.region, links=r.links)
-            for r in (_linked(picked, opened) if not no_links else picked)
+            # `CrewProfile` carries no portrait: none is looked up.
+            for r in (_linked(picked, opened, portraits=False) if not no_links else picked)
         ]
         if json_out  # the text lists no link
         else []

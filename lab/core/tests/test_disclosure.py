@@ -82,6 +82,7 @@ def test_the_block_has_the_five_rows() -> None:
         "An icon's request names the icon",
         "a portrait's request is the picture's path Blizzard's API gave",
         "only for a player whose Blizzard profile you fetched",
+        "each request carries your IP address and any cookies your browser keeps for that site",
         "wowlab itself sends nothing to either site",
     ):
         assert said in pictures, said

@@ -399,6 +399,24 @@ class WagoSource:
     def close(self) -> None:
         self._client.close()
 
+    @contextlib.contextmanager
+    def single_attempt(self, *, connect: float, deadline: float) -> Iterator[None]:
+        """Within the block, every download makes one attempt, with no
+        backoff: `connect` seconds to connect and to wait for each read, and
+        `deadline` seconds for the whole download. For what is optional (the
+        item icon tables, M22-10), so an offline run fails at once instead
+        of sitting through the retry schedule. The usual limits come back on
+        leaving the block. Requests are serialised, and the block changes
+        this source for every caller: use it from one thread."""
+        saved = (self._max_attempts, self._download_deadline, self._client.timeout)
+        self._max_attempts = 1
+        self._download_deadline = deadline
+        self._client.timeout = httpx.Timeout(connect)
+        try:
+            yield
+        finally:
+            self._max_attempts, self._download_deadline, self._client.timeout = saved
+
     def __enter__(self) -> WagoSource:
         return self
 
@@ -734,6 +752,19 @@ class GameData:
     @property
     def cache_dir(self) -> Path:
         return self._cache_dir
+
+    @contextlib.contextmanager
+    def single_attempt(self, *, connect: float = 5.0, deadline: float = 60.0) -> Iterator[None]:
+        """Within the block, a download makes one attempt with no backoff
+        (`WagoSource.single_attempt`); a source without that switch (a
+        test's replay) is used as it is. For downloads a command can do
+        without."""
+        switch = getattr(self._source, "single_attempt", None)
+        if switch is None:
+            yield
+            return
+        with switch(connect=connect, deadline=deadline):
+            yield
 
     # builds ---------------------------------------------------------------
 

@@ -2281,6 +2281,9 @@ class CharTwinkReport(_Out):
     twink: twink.TwinkPanel
     config_source: Literal["default", "user"]  # "user": your twink.toml over the shipped one
     downloaded: list[str]  # the game tables this run downloaded (once per game version)
+    # Why the items have no icons (M22-10): the item icon tables could not be
+    # downloaded or read; None when they were read.
+    icons_absent: str | None = None
 
 
 _TWINK_FROM = {
@@ -2340,15 +2343,35 @@ def _twink_tables(
     return tables, missing, overlay.report()
 
 
-def _twink_icons(version: str, panel: twink.TwinkPanel) -> tuple[twink.TwinkPanel, list[str]]:
+# The item icon tables are optional: one attempt each, no backoff, and the
+# first one that cannot be had stops the rest (M22-10 review).
+_ICON_CONNECT_S = 5.0
+_ICON_DEADLINE_S = 60.0
+
+
+def _twink_icons(
+    version: str, panel: twink.TwinkPanel
+) -> tuple[twink.TwinkPanel, list[str], str | None]:
     """`panel` with each worn and candidate item's icon (M22-10), from the
     item icon tables of `version`, downloaded once with the panel's own
-    when they are not cached yet, and the ones this run downloaded. A table
-    that cannot be downloaded or read leaves the panel without icons: the
-    pictures are not what the panel is for."""
+    when they are not cached yet; the ones this run downloaded; and why
+    there are no icons (None when they were read). The pictures are not
+    what the panel is for: each missing table gets one attempt with a short
+    deadline, a failure is said on stderr, and the panel is printed whole
+    without icons."""
     got: list[str] = []
     icons: dict[int, str] | None = None
-    with _open_gamedata() as data:
+    absent: str | None = None
+    ids = [
+        item.item_id
+        for s in panel.slots
+        for item in (s.worn, *s.candidates)
+        if item is not None and item.item_id is not None
+    ]
+    with (
+        _open_gamedata() as data,
+        data.single_attempt(connect=_ICON_CONNECT_S, deadline=_ICON_DEADLINE_S),
+    ):
         try:
             missing = gamedata.missing_tables(
                 pictures.ITEM_ICON_TABLES, version, cache_dir=data.cache_dir
@@ -2363,17 +2386,18 @@ def _twink_icons(version: str, panel: twink.TwinkPanel) -> tuple[twink.TwinkPane
             for name in missing:
                 data.table(name, version)
                 got.append(name)
-            ids = [
-                item.item_id
-                for s in panel.slots
-                for item in (s.worn, *s.candidates)
-                if item is not None and item.item_id is not None
-            ]
+        except (ValueError, gamedata.GameDataError, OSError) as exc:
+            absent = f"the item icon tables could not be downloaded: {exc}"
+            _note("wowlab: {}; the panel has no item pictures this time", absent)
+            return panel, got, absent
+        try:
             icons = pictures.item_icons(ids, version, cache_dir=data.cache_dir)
-        except (ValueError, gamedata.GameDataError, OSError):
-            icons = None
+        except (ValueError, gamedata.GameDataError, OSError) as exc:
+            return panel, got, f"the item icon tables could not be read: {exc}"
+    if icons is None:
+        return panel, got, _icon_tables_words(version)
     if not icons:
-        return panel, got
+        return panel, got, None
 
     def worn(w: twink.TwinkWorn | None) -> twink.TwinkWorn | None:
         if w is None or w.item_id is None or w.item_id not in icons:
@@ -2391,7 +2415,7 @@ def _twink_icons(version: str, panel: twink.TwinkPanel) -> tuple[twink.TwinkPane
         )
         for s in panel.slots
     ]
-    return panel.model_copy(update={"slots": slots}), got
+    return panel.model_copy(update={"slots": slots}), got, None
 
 
 def _twink_stats(stats: Sequence[twink.TwinkStat]) -> str:
@@ -2510,8 +2534,9 @@ def char_twink(
     except twink.TwinkError as exc:
         raise CliError(str(exc), EXIT_USAGE) from exc
     icon_tables: list[str] = []
+    icons_absent: str | None = "wowlab cannot tell this game folder's version"
     if chosen.version is not None:  # _twink_tables refused a folder with none
-        panel, icon_tables = _twink_icons(chosen.version, panel)
+        panel, icon_tables, icons_absent = _twink_icons(chosen.version, panel)
     report = CharTwinkReport(
         character=f"{target.realm_folder}/{target.character_folder}",
         file=target.path,
@@ -2520,6 +2545,7 @@ def char_twink(
         twink=panel,
         config_source=source.source,
         downloaded=[*downloaded, *(t for t in icon_tables if t not in downloaded)],
+        icons_absent=icons_absent,
     )
     if json_out:
         _emit(report)

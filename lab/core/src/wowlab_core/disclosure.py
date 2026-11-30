@@ -55,8 +55,9 @@ ROWS: tuple[str, ...] = (
     "request names the icon, the game's own name for it, so that site can tell which item "
     "you are looking at; a portrait's request is the picture's path Blizzard's API gave for "
     "that character, so Blizzard can tell whose portrait you are looking at. A portrait is "
-    "shown only for a player whose Blizzard profile you fetched. wowlab itself sends nothing "
-    "to either site, and without a network the page shows empty boxes.",
+    "shown only for a player whose Blizzard profile you fetched. Like any page, each request "
+    "carries your IP address and any cookies your browser keeps for that site. wowlab itself "
+    "sends nothing to either site, and without a network the page shows empty boxes.",
     "A link to another site, such as a dressing room or a character's profile, opens in "
     "your own browser, and only when you click it, carrying what that page needs: a "
     "character's name, realm, region and guild, and game ids such as race, body type, "

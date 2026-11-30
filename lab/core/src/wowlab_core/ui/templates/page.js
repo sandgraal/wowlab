@@ -2154,6 +2154,8 @@
     if (parsed.protocol !== "https:" || parsed.origin !== origin) return null;
     if (parsed.username !== "" || parsed.password !== "") return null;
     if (parsed.search !== "" || parsed.hash !== "" || parsed.toString() !== value) return null;
+    // An empty `?` or `#` parses to "" and writes back as it was: refused here.
+    if (value.includes("?") || value.includes("#")) return null;
     return value;
   }
 
