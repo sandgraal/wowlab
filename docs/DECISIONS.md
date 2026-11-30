@@ -745,3 +745,54 @@ The owner wants opponents and their own characters shown as fully as the game an
 - ADR-0032 gains a second engine, the local Claude Code CLI.
 - `security-reviewer` reviews each of the four when it is built.
 - Tickets: M22-10 (pictures), M22-11 (profiles), M22-12 (the addon reads more), M22-13 (the coach).
+
+## ADR-0041 — Art in `wowlab ui`: the player's own install and SteamGridDB, cached locally
+
+**Status:** Proposed (2026-11-30)
+
+**Context:** On 2026-11-30 the owner asked for `wowlab ui` to become image-led and dynamic, drawing on the World of Warcraft art at SteamGridDB "and any other legal ones": heroes, logos and icons chosen by the character's race and class, and, for an Alliance character, an Alliance background across the whole UI. In the same session the owner chose three things: both sources (the player's install and SteamGridDB), SteamGridDB on whenever the player has set a key, and a wave of its own (M23). The plan is `docs/handoffs/M23-art-proposal.md`.
+
+The forces:
+- **SteamGridDB has no race or class tags.** Its API v2 (`https://www.steamgriddb.com/api/v2`) needs a personal bearer key. World of Warcraft is game 33707, with 61 heroes, 33 logos, 225 grids and 37 icons on 2026-11-30. Its only tags are humor, nsfw and epilepsy. Art that matches a faction, race or class must therefore come from the install, or from picks a person makes.
+- **SteamGridDB's terms of use (effective 2019-07-31)** allow personal, non-commercial use only. They forbid distributing any part of the Service without written permission, and automated use that loads its servers unreasonably. Uploaders keep ownership; much of the art is derived from Blizzard's.
+- **The install already holds exact official art,** and ADR-0033's readers (`casc`, `blp`, `png`) are built. ADR-0033 keeps every game asset out of the repository and the release.
+- **What the page and the network allow today.** ADR-0040 (1) allows two image hosts in `img-src`, built in M22-10. ADR-0040 (2) set the pattern for an outside fetch: the player's own credentials in the user config directory, stdlib `urllib` over https only with verification on, no redirect to another host, and a cache under the user data directory.
+
+**Decision:**
+1. **Sources and order.** For each slot (background, hero, logo, crest, class icon, spec icon), a pure resolver in `wowlab_core.art` orders the candidates from the character's facts (faction, race, class, spec, flavor):
+   - the player's pins;
+   - the player's install;
+   - `art_picks.toml`, a packaged data file of SteamGridDB asset ids (never image bytes) chosen by the owner and keyed by `faction:`, `race:`, `class:`, `spec:` and `game:`;
+   - the top-scored SteamGridDB asset for the game;
+   - a CSS gradient.
+
+   Faction comes from `ChrRaces.Alliance`. Library code names no file id: install art is found through the game tables, with `art_install.toml` as the fallback, keyed by client-version range with a provenance row per entry, as `bnet_games.toml` is (L6).
+2. **SteamGridDB fetches.**
+   - The player sets their own key with `wowlab art key set`, which only runs in a terminal (the UI refuses it, as it refuses `blizzard login`). The key is kept in `user_config_path("wowlab")/steamgriddb/` with mode 0600, and never appears in argv, a log or `doctor`.
+   - With a key set and the art level at `full`, `wowlab art fill` runs when a character's art is first shown and a slot has nothing in the cache. It also runs when a cached list reply is more than 30 days old and that art is shown, and when the player opens the art picker.
+   - Nothing is fetched at start, on a timer, or for a character not on screen. This is the trigger ADR-0040 (2) asks to be stated; it differs from that ADR's "on a command or a click" on purpose, by the owner's choice.
+   - A fill makes at most 12 requests, one at a time, at most one a second. The game-id lookup is cached for good.
+   - SteamGridDB learns the player's address, their key and a game name or id. It never receives a character name or anything read from the install.
+3. **The Lab's server fetches the art; the browser never does.**
+   - Requests go over https only, with verification on, to `www.steamgriddb.com` (the API) and `cdn2.steamgriddb.com` (images) and no other host. Both use stdlib `urllib` through one fetcher shared with `bnet`.
+   - The `Authorization` header goes to the API host only and is dropped on any redirect. A redirect to another host is refused.
+   - A JSON reply is capped at 1 MiB and an image at 6 MiB.
+   - An image address from a reply must be `https://cdn2.steamgriddb.com/…` with no port, no userinfo and no query.
+   - Requests ask for static images with nsfw, humor and epilepsy off, as PNG, JPEG or WebP.
+   - The bytes are sniffed before they are stored. Only PNG, JPEG and still WebP are kept, at most 4096 × 4096. SVG, APNG and animated WebP are refused.
+4. **Storage and serving.**
+   - Images are kept by content hash under `<user data>/art/`. A store inside an install is refused (L1).
+   - Install art is decoded once, keyed by product, version, file id and crop, and never overwritten (L5).
+   - The cache is capped at 200 MB, oldest first, never a pinned image.
+   - Pins and the art level (`full`, `install`, `off`) live in `art.json`, written atomically.
+   - The UI gains one read-only route, `GET /api/art/<sha256>.<png|jpg|webp>`, behind the session check. It takes no query but `token`, makes no network call, reads only a regular file in the store, and sends the type recorded at sniffing.
+   - The CSP is unchanged: `img-src 'self'` already covers the route. `Cache-Control: no-store` stays.
+5. **Attribution and redistribution.** The UI names each SteamGridDB image's author and links to its page. No SteamGridDB image and no game asset enters the repository, a fixture or a release. The reply reader is graded on recorded JSON replies with each author's Steam id and avatar removed (derived fixtures with provenance rows). The image sniffer is graded on constructed, labelled files (L8's hostile-input allowance), and both are graded on an owner-run `@live` test. Shipped fallback art is original; no Blizzard emblem is redrawn.
+
+**Consequences:**
+- ADR-0019 gains a third outside host, behind the player's own key. The trust sentence in the README and `doctor` says so when M23 ships; `doctor` reports whether a key is set and the cache size, never the key.
+- ADR-0029 gains one non-command route (as `/api/live` was); its CSP and `no-store` stand.
+- The art store is new state under the user data directory, which `wowlab` can list and clear.
+- Per-character theming becomes a data change, not a code change: the owner can improve `art_picks.toml` without a release of new code paths, and stale ids fall through to the next candidate.
+- `security-reviewer` reviews the fetcher, the sniffer, the store and the route; `domain-reviewer` reviews the install-art sources.
+- Tickets: M23-01 to M23-15 (`docs/handoffs/M23-art-proposal.md`), dispatched when the owner picks M23 at the end of M22 (ADR-0024).
