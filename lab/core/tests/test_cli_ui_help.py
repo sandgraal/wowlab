@@ -32,9 +32,9 @@ def test_every_command_the_page_refuses_is_named() -> None:
         "char sim-export --out, crew scan-log PATH, share show --file, share diff --file, "
         "share save --file, snap export, snap rm, blizzard login and blizzard logout are not "
         "offered, so casc cat and char model write only to their default places, char "
-        "sim-export writes no file, crew scan-log reads only the newest combat log, a share "
-        "string is pasted rather than read from a file and a Blizzard API client is added and "
-        "removed in a terminal."
+        "sim-export writes no file, crew scan-log reads every combat log in the Logs folder it "
+        "has not read before, a share string is pasted rather than read from a file and a "
+        "Blizzard API client is added and removed in a terminal."
     )
     assert sentence in text
     # Each leaf the server refuses whole is in the sentence.
@@ -48,3 +48,16 @@ def test_every_command_the_page_refuses_is_named() -> None:
             option = f"{' '.join(path)} --{name.replace('_', '-')}"
             argument = f"{' '.join(path)} {name.upper()}"
             assert option in sentence or argument in sentence, (path, name)
+
+
+def test_the_scan_log_words_agree_with_crew_scan_log_help() -> None:
+    """M22-27: the page runs `crew scan-log` without PATH, which reads every
+    log in the Logs folder not read before (its own help says so), never
+    only the newest one."""
+    text = _help()
+    assert "crew scan-log reads every combat log in the Logs folder it has not read before" in text
+    assert "newest combat log" not in text
+    result = runner.invoke(cli.app, ["crew", "scan-log", "--help"], terminal_width=200)
+    assert result.exit_code == 0, result.output
+    own = re.sub(r"\s+", " ", re.sub(r"[│╭╮╰╯─]", " ", result.output))
+    assert "Without PATH every log in the Logs folder not read before is read" in own

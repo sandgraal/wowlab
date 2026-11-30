@@ -55,6 +55,7 @@ from wowlab_core.cli._common import (
 )
 from wowlab_core.filemap import FileMapEntry
 from wowlab_core.verdict import (
+    SYNC_WORDS,
     WOWLAB_TEMP_ROW,
     Verdict,
     gate_refuses_stat,
@@ -1129,6 +1130,9 @@ def _hints(
                 does += (
                     "; the server may replace it at the next login (sync settings: wowlab doctor)"
                 )
+            if verdict.sync_may_restore:
+                # M22-27: the same caveat as the `edit:` line's.
+                does += SYNC_WORDS
             if verdict.level == "no":
                 does += "; the client writes this file and replaces it at its next save"
             hints.append(

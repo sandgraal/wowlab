@@ -113,7 +113,7 @@ It runs every wowlab command except `ui` itself, `log tail --follow`, `looks pag
 | | Status |
 |---|---|
 | macOS | **Supported.** CI runs the test suite on macOS, and [a first run on a real Mac install is recorded](docs/handoffs/M13-10-macos.md). |
-| Windows | **Untested.** CI runs the test suite on Windows, but nobody has yet run the first-run flow on a real Windows install. |
+| Windows | **Paused.** The Windows test suite and the Windows app are paused for now: CI no longer runs the suite on Windows on its own, and v0.4.0 has no Windows app. Nobody has yet run the first-run flow on a real Windows install. |
 | Linux | **Untested.** CI runs the test suite on Linux, but there is no native Linux client (Wine or Proton) and nobody has run wowlab against one. |
 
 wowlab is built and tested on Forever on macOS; retail and Windows SavedVariables are untested.
