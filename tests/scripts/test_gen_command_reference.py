@@ -51,6 +51,8 @@ ASKS_FIRST = {
     # M21-03: the addresses a player pastes, in the Lab's own links.json.
     "wowlab char link set",
     "wowlab char link forget",
+    # M22-07: a held sync into the Lab's own crew database.
+    "wowlab crew sync",
 }
 
 ASKS_MARKER = "**Asks before changing files.**"
