@@ -87,6 +87,7 @@ it), *refused* (with the reason), or *not offered*.
 | `crew list` | `--rated`, `--noted`, `--search`, `--faced`, `--allied`, `--map`, `--since`, `--world`, `--nemeses`, `--rivals`, `--spy`, `--sort`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Crew list |
 | `crew show` | `NAME`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > A player's page |
 | `crew matches` | `NAME`, `--world`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Matches |
+| `crew prices` | `ITEM`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Trade-channel prices |
 | `crew sync` | `--adopt`, `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Crew > A sync waits for you: show the plan, Confirm |
 | `crew scan-log` | `PATH` (refused: from the UI only the game's Logs folder is read: every combat log there not read before), `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Read combat logs |
 | `crew forget` | `NAME`, `--all`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Rate, note, forget |
@@ -136,6 +137,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Crew | Read combat logs | `crew-scan-log` | `crew scan-log` |
 | Characters > Crew | Download the map table | `crew-maps-fetch` | `db2 fetch` |
 | Characters > Crew | A player's page | `crew-player` | `crew show` |
+| Characters > Crew | Trade-channel prices | `crew-prices` | `crew prices` |
 | Characters > Crew | Rate, note, forget | `crew-actions` | `crew rate`, `crew note`, `crew forget` |
 | Characters > Crew | Send records to the game | `crew-send` | `crew send` |
 | Characters > Crew | A sync waits for you: show the plan, Confirm | `crew-held` | `crew sync` |
@@ -159,4 +161,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (80) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (81) |

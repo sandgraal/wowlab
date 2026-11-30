@@ -159,14 +159,15 @@ def test_an_unknown_schema_is_refused_with_its_number_constructed(make: Any) -> 
     assert result.exit_code == 1
     assert result.stderr == (
         "wowlab: This crew book was written by another version of the lab-addon (book version "
-        "7; this wowlab reads versions 1, 2 and 3). Nothing was read; updating wowlab may read "
+        "7; this wowlab reads versions 1, 2, 3 and 4). Nothing was read; updating wowlab may "
+        "read "
         "it.\n"
     )
     # `--json` keeps the field it is about.
     as_json = env.run("crew", "list", "--json")
     assert as_json.exit_code == 1
     message = cli.ErrorReport.model_validate_json(as_json.stdout).message
-    assert message.endswith("(WowLabCrewDB is schema 7; this reader knows schema 1, 2, 3 only)")
+    assert message.endswith("(WowLabCrewDB is schema 7; this reader knows schema 1, 2, 3, 4 only)")
 
 
 def test_a_malformed_entry_is_listed_as_unread_constructed(make: Any) -> None:
