@@ -9,11 +9,18 @@ and never a table that is already cached (L5). Nothing else fetches them:
 the readers that show names (`char list --summary`, `char gear`, the UI)
 only read the cache, and `doctor` and `char list --summary` name this
 command when a table is missing.
+
+M23-06: it also downloads the four further tables the art from the game
+folder is found through (`gamedata.ART_TABLES`), after the name tables and
+in the same way, reported apart (`art_tables`). They do not decide the exit
+code: a version whose art tables the source lacks still has its names.
+`art fill` names this command when one is missing.
 """
 
 from typing import Literal
 
 import typer
+from pydantic import Field
 
 from wowlab_core import gamedata, install
 from wowlab_core.cli._cmd_doctor import (
@@ -58,7 +65,9 @@ class NamesTable(_Out):
 
 class NamesFlavor(_Out):
     """One flavor folder: whether it is an installed game (`status`), its
-    version and each name table's status. `no_version` is a folder with no
+    version and each name table's status (and, in `art_tables`, each of the
+    tables the art from the game folder needs, M23-06; empty when `tables`
+    is). `no_version` is a folder with no
     game version (its product has no `.build.info` row, its `.flavor.info`
     gives no product, or the row's version is blank), such as one a beta
     left behind: `version` is None, `detail` says why, no table is
@@ -71,14 +80,16 @@ class NamesFlavor(_Out):
     status: NamesFlavorStatus = "installed"
     version: str | None
     tables: list[NamesTable]
+    art_tables: list[NamesTable] = Field(default_factory=list)
     detail: str | None = None
 
 
 class NamesFetchReport(_Out):
-    """`wowlab names fetch --json`: each flavor's name tables, and how many
-    downloads were made. The command exits 0 when at least one flavor has
-    a game version and every such flavor ends with all of its name tables
-    cached; otherwise it exits 1."""
+    """`wowlab names fetch --json`: each flavor's name tables and art
+    tables, and how many downloads were made (of both). The command exits 0
+    when at least one flavor has a game version and every such flavor ends
+    with all of its name tables cached; otherwise it exits 1. The art
+    tables do not count toward it."""
 
     flavors: list[NamesFlavor]
     fetched: int
@@ -104,14 +115,31 @@ def _fetch_names(
         )
     version = f.version
     try:
-        missing = set(
-            gamedata.missing_tables(gamedata.NAME_TABLES, version, cache_dir=data.cache_dir)
-        )
+        tables, fetched = _fetch_tables(data, gamedata.NAME_TABLES, version, stopped, unpublished)
     except ValueError as exc:  # a version that is not a full build string
         return NamesFlavor(folder=f.folder, version=version, tables=[], detail=str(exc)), 0
+    art_tables, art_fetched = _fetch_tables(
+        data, gamedata.ART_TABLES, version, stopped, unpublished
+    )
+    return (
+        NamesFlavor(folder=f.folder, version=version, tables=tables, art_tables=art_tables),
+        fetched + art_fetched,
+    )
+
+
+def _fetch_tables(
+    data: gamedata.GameData,
+    names: tuple[str, ...],
+    version: str,
+    stopped: list[str],
+    unpublished: dict[str, str],
+) -> tuple[list[NamesTable], int]:
+    """Each of `names` for `version`, downloaded only when missing; raises
+    `ValueError` for a version that is not a full build string."""
+    missing = set(gamedata.missing_tables(names, version, cache_dir=data.cache_dir))
     tables: list[NamesTable] = []
     fetched = 0
-    for name in gamedata.NAME_TABLES:
+    for name in names:
         path = data.table_path(name, version)
         if name not in missing:
             tables.append(NamesTable(table=name, status="cached", path=str(path)))
@@ -139,7 +167,7 @@ def _fetch_names(
         else:
             fetched += 1
             tables.append(NamesTable(table=name, status="fetched", path=str(got)))
-    return NamesFlavor(folder=f.folder, version=version, tables=tables), fetched
+    return tables, fetched
 
 
 def _names_lines(f: NamesFlavor) -> list[str]:
@@ -154,7 +182,7 @@ def _names_lines(f: NamesFlavor) -> list[str]:
     had = [t for t in f.tables if t.status == "cached"]
     failed = [t for t in f.tables if t.status not in ("fetched", "cached")]
     if not got and not failed:
-        return [f"{head}: already downloaded; nothing fetched."]
+        return [f"{head}: already downloaded; nothing fetched.", *_art_lines(f, set())]
     parts: list[str] = []
     if got:
         parts.append(f"downloaded the names of {_name_words([t.table for t in got])}")
@@ -167,7 +195,26 @@ def _names_lines(f: NamesFlavor) -> list[str]:
     lines = [f"{head}: {'; '.join(parts)}."]
     reasons = list(dict.fromkeys(t.detail for t in failed if t.detail))
     lines += [f"  {reason}" for reason in reasons]
-    return lines
+    return lines + _art_lines(f, said=set(reasons))
+
+
+def _art_lines(f: NamesFlavor, said: set[str]) -> list[str]:
+    """One line on the art tables, when any was downloaded or could not be:
+    the answer, then each reason not already given for the name tables."""
+    got = [t for t in f.art_tables if t.status == "fetched"]
+    failed = [t for t in f.art_tables if t.status not in ("fetched", "cached")]
+    if not got and not failed:
+        return []
+    if not failed:
+        return ["  Also downloaded the tables for the art from your game folder."]
+    lines = [
+        "  The tables for the art from your game folder could not all be downloaded, "
+        "so wowlab ui shows less of that art."
+    ]
+    # One reason, the first not already given: the art tables usually fail
+    # together, for one cause.
+    reasons = [r for r in dict.fromkeys(t.detail for t in failed if t.detail) if r not in said]
+    return lines + [f"    {reason}" for reason in reasons[:1]]
 
 
 @names_app.command(
@@ -180,7 +227,8 @@ def names_fetch(
     json_out: JsonOpt = False,
 ) -> None:
     """Download the game tables that name races, classes, specs and
-    professions, for each installed flavor's version (or only --flavor's).
+    professions, and the ones wowlab finds the art in your game folder
+    through, for each installed flavor's version (or only --flavor's).
     Only the tables not already downloaded are fetched, one request each,
     from wago.tools; when wago.tools has no such table, wowlab also
     downloads its list of game versions to say why. A table already

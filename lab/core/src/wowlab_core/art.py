@@ -60,6 +60,7 @@ __all__ = [
     "PICKS_FILE",
     "SLOTS",
     "SLOT_ASSET_TYPES",
+    "THUMB_SLOTS",
     "ArtError",
     "ArtSlot",
     "AssetType",
@@ -129,6 +130,12 @@ SLOT_ASSET_TYPES: Mapping[Slot, frozenset[AssetType]] = {
     "spec_icon": frozenset({"icon"}),
 }
 """Which SteamGridDB lists a slot takes a picture from."""
+
+THUMB_SLOTS: frozenset[Slot] = frozenset({"class_icon", "spec_icon", "crest"})
+"""The slots shown small, which take a SteamGridDB list's small copy (its
+`thumb`, stored with `ImageEntry.thumb`) and, failing that, the full-size
+picture. Every other slot takes the full-size picture only, so a thumbnail
+kept for a crest never stands in for a logo (M23-06)."""
 
 # `ChrRaces.Alliance`: 0 Alliance, 1 Horde, 2 neither.
 _ALLIANCE: Mapping[int, Faction] = {0: "alliance", 1: "horde"}
@@ -423,10 +430,18 @@ def art_url(entry: ImageEntry) -> str:
 class _Lookup:
     def __init__(self, index: IndexFile) -> None:
         self.by_sha = {e.sha256: e for e in index.images}
-        self.by_asset: dict[str, ImageEntry] = {}
+        self.by_asset: dict[tuple[str, bool], ImageEntry] = {}
         for e in sorted(index.images, key=lambda e: e.order):
             if e.source == "steamgriddb" and e.asset_id is not None:
-                self.by_asset.setdefault(e.asset_id, e)
+                self.by_asset.setdefault((e.asset_id, e.thumb), e)
+
+    def sgdb(self, store_id: str, slot: Slot) -> ImageEntry | None:
+        """The stored copy of a SteamGridDB picture a slot shows: a small
+        slot its thumbnail, else the full size; any other slot the full
+        size only."""
+        if slot in THUMB_SLOTS:
+            return self.by_asset.get((store_id, True)) or self.by_asset.get((store_id, False))
+        return self.by_asset.get((store_id, False))
 
 
 def _stored(
@@ -453,6 +468,7 @@ def _allowed(level: ArtLevel, image_source: Literal["install", "steamgriddb"]) -
 
 def _sgdb_candidate(
     source: CandidateSource,
+    slot: Slot,
     asset_type: AssetType,
     asset_id: int,
     level: ArtLevel,
@@ -462,7 +478,7 @@ def _sgdb_candidate(
 ) -> Candidate:
     store_id = sgdb_asset_id(asset_type, asset_id)
     named = {"asset_type": asset_type, "asset_id": asset_id, **extra}
-    entry = found.by_asset.get(store_id)
+    entry = found.sgdb(store_id, slot)
     if entry is not None:
         return _stored(source, entry, _allowed(level, "steamgriddb"), **named)
     if not _allowed(level, "steamgriddb"):
@@ -542,6 +558,7 @@ def _resolve(
                 out.append(
                     _sgdb_candidate(
                         "pick",
+                        pick.slot,
                         pick.asset_type,
                         pick.asset_id,
                         level,
@@ -553,12 +570,17 @@ def _resolve(
                 )
 
     # 4. The game's top asset.
-    top = game.top(store_slot, facts) if store_slot is not None else None
-    if top is not None:
-        out.append(_sgdb_candidate("game", top.asset_type, top.asset_id, level, found, gone))
-    elif store_slot is not None:
-        state = "missing" if _allowed(level, "steamgriddb") else "off"
-        out.append(Candidate(source="game", state=state))
+    if store_slot is not None:
+        top = game.top(store_slot, facts)
+        if top is not None:
+            out.append(
+                _sgdb_candidate(
+                    "game", store_slot, top.asset_type, top.asset_id, level, found, gone
+                )
+            )
+        else:
+            state = "missing" if _allowed(level, "steamgriddb") else "off"
+            out.append(Candidate(source="game", state=state))
 
     # 5. The gradient, always there.
     out.append(Candidate(source="gradient", state="ready", gradient=facts.faction or "neutral"))

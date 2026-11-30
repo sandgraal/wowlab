@@ -291,6 +291,11 @@ _EXCLUDED_LEAVES: dict[tuple[str, ...], str] = {
     # M22-11 (conductor's decision in review): `blizzard logout` removes the
     # kept API client at once, with no plan and no confirm step.
     ("blizzard", "logout"): "removing the API client is offered on the command line only",
+    # M23-06: `art key set` asks for the SteamGridDB key, hidden, in a
+    # terminal, as `blizzard login` asks for the secret; `art key remove`
+    # forgets it at once, as `blizzard logout` does.
+    ("art", "key", "set"): "the SteamGridDB key is typed in a terminal, not into a page",
+    ("art", "key", "remove"): "removing the SteamGridDB key is offered on the command line only",
 }
 
 _JSON = "--json"

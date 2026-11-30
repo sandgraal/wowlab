@@ -63,6 +63,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from wowlab_core import art as _art
 from wowlab_core import blp, casc, imagesniff, png
 from wowlab_core.artstore import (
     MAX_DIMENSION,
@@ -85,14 +86,18 @@ __all__ = [
     "FactionArt",
     "Files",
     "Filled",
+    "InstallFiller",
     "InstallSlot",
     "PassedOver",
     "Range",
     "Resolved",
     "Sex",
+    "StoredInstallArt",
+    "TableMissingError",
     "TableRows",
     "Tables",
     "candidates",
+    "character_of",
     "crop_rgba",
     "load_config",
     "opaque_box",
@@ -132,6 +137,11 @@ _DECODED_KEPT = 2  # textures kept decoded between slots (an atlas serves many)
 class ArtInstallError(WowlabError):
     """``art_install.toml`` (or the text given for it) is not a file this
     reader takes."""
+
+
+class TableMissingError(ArtInstallError):
+    """A game table the slot needs is not at hand (not downloaded for the
+    build); raised by a ``Tables`` that reads only what is cached."""
 
 
 # ─── art_install.toml ────────────────────────────────────────────────────────
@@ -768,3 +778,94 @@ class ArtInstall:
         if isinstance(sniffed, imagesniff.Refused):
             raise _PassOverError(f"the PNG of file {cand.file_id} was refused: {sniffed.detail}")
         return data, sniffed
+
+
+# ─── the resolver's two protocols over an ArtInstall (M23-06) ───────────────
+
+_UNREADABLE = (WowlabError, casc.CascError, OSError, ValueError)
+
+
+def character_of(facts: _art.CharacterFacts) -> Character:
+    """The resolver's facts of a character as this module takes them."""
+    return Character(
+        class_id=facts.class_id,
+        spec_id=facts.spec_id,
+        race_id=facts.race_id,
+        sex=facts.sex,
+        faction=facts.faction,
+    )
+
+
+def _install_slot(slot: _art.ArtSlot) -> InstallSlot | None:
+    return next((s for s in SLOTS if s == slot), None)
+
+
+class StoredInstallArt:
+    """`_art.InstallArtSource`: the install art the store already holds for a
+    slot, found through the tables alone. Opens no install file; a table
+    that cannot be read means no install _art."""
+
+    def __init__(self, reader: ArtInstall) -> None:
+        self.reader = reader
+
+    def find(self, slot: _art.ArtSlot, facts: _art.CharacterFacts) -> str | None:
+        wanted = _install_slot(slot)
+        if wanted is None or self.reader.version is None:
+            return None
+        try:
+            found = self.reader.candidates(wanted, character_of(facts))
+        except _UNREADABLE:
+            return None
+        for cand in found:
+            if cand.missing is not None or cand.file_id is None:
+                continue
+            key = InstallKey(
+                product=self.reader.product,
+                version=self.reader.version,
+                file_id=cand.file_id,
+                crop=cand.crop,
+                trim=cand.trim,
+            )
+            held = self.reader.store.install_entry(key)
+            if held is not None:
+                return held.sha256
+        return None
+
+
+class InstallFiller:
+    """`_art.Filler` for the install: `ArtInstall.fill` for the slot. Needs
+    no key and asks nothing outside this computer."""
+
+    def __init__(self, reader: ArtInstall) -> None:
+        self.reader = reader
+
+    @property
+    def source(self) -> Literal["install"]:
+        return "install"
+
+    def fill(
+        self, slot: _art.ArtSlot, facts: _art.CharacterFacts, wanted: Sequence[_art.Candidate]
+    ) -> _art.FillOutcome:
+        target = _install_slot(slot)
+        if target is None:
+            return _art.FillOutcome(
+                source="install", slot=slot, state="nothing", detail="no install art for this slot"
+            )
+        try:
+            filled = self.reader.fill(target, character_of(facts))
+        except TableMissingError as exc:
+            return _art.FillOutcome(
+                source="install", slot=slot, state="not_available", detail=str(exc)
+            )
+        except _UNREADABLE as exc:
+            return _art.FillOutcome(source="install", slot=slot, state="failed", detail=str(exc))
+        if filled.image is None:
+            why = filled.reason or "no install art"
+            if filled.passed_over:
+                why += f" ({filled.passed_over[-1].reason})"
+            return _art.FillOutcome(source="install", slot=slot, state="nothing", detail=why)
+        if not filled.added:
+            return _art.FillOutcome(source="install", slot=slot, state="nothing")
+        return _art.FillOutcome(
+            source="install", slot=slot, state="filled", added=[filled.image.sha256]
+        )

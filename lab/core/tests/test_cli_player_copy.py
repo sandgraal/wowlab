@@ -558,6 +558,10 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["art", "level", "install"],
         ["art", "list"],
         ["art", "clear"],
+        # M23-06: no key is kept in the sandbox; set, given no input, saves
+        # nothing, and remove says none is kept.
+        ["art", "key", "set"],
+        ["art", "key", "remove"],
         # M22-19: constructed share strings (`_share_build.py`): each kind of
         # answer, a refusal, a comparison, the Config.wtf one and a save into
         # the redirected data folder.

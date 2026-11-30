@@ -83,6 +83,7 @@ from wowlab_core.errors import WowlabError
 from wowlab_core.snapshot import make_private_dirs
 
 __all__ = [
+    "ART_TABLES",
     "DOWNLOAD_DEADLINE_SECONDS",
     "MAX_BUILDS_BYTES",
     "MAX_TABLE_BYTES",
@@ -1021,6 +1022,17 @@ def cached_rows(
 NAME_TABLES: tuple[str, ...] = ("ChrRaces", "ChrClasses", "ChrSpecialization", "SkillLine")
 """The tables the names of races, classes, specs and professions are read
 from (M18-02). Table names, not game data and nothing about a flavor (L6)."""
+
+ART_TABLES: tuple[str, ...] = (
+    "UiTextureAtlas",
+    "UiTextureAtlasMember",
+    "LoadingScreens",
+    "FactionGroup",
+)
+"""The tables the install art reads (`artinstall`, M23-07) beyond the name
+tables: which atlas holds a race's icon and where, a faction's loading
+screen and crest (M23-06). `wowlab names fetch` downloads them with the
+name tables. Table names, not game data and nothing about a flavor (L6)."""
 
 TALENT_TABLES: tuple[str, ...] = ("TraitNode", "TraitNodeGroup", "TraitNodeGroupXTraitNode")
 """The tables that place each class talent in its tree, by row and column

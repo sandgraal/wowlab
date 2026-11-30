@@ -20,13 +20,17 @@ from pathlib import Path
 import pytest
 
 import wowlab_core
-from wowlab_core import artinstall, casc
+from wowlab_core import art, artinstall, casc
 from wowlab_core.artinstall import (
     ArtInstall,
     ArtInstallError,
     Character,
+    InstallFiller,
+    StoredInstallArt,
+    TableMissingError,
     TableRows,
     candidates,
+    character_of,
     load_config,
     range_for_version,
 )
@@ -721,3 +725,80 @@ def test_constructed_the_l6_scan_catches(planted: str, caught: str) -> None:
 
 def test_constructed_the_l6_scan_lets_the_package_name_and_short_versions_through() -> None:
     assert _l6_findings('import wowlab_core\nV = "1.60"\nB = "2"\nN = 4096\n') == []
+
+
+# ─── the resolver's protocols over the reader (M23-06) ───────────────────────
+
+
+def _facts(**over: object) -> art.CharacterFacts:
+    base: dict[str, object] = {
+        "character": "Realm/Char",
+        "faction": "alliance",
+        "sex": "male",
+        "race": "Human",
+        "race_id": 1,
+        "class_id": 1,
+        "spec_id": 10,
+    }
+    return art.CharacterFacts.model_validate({**base, **over})
+
+
+def test_constructed_the_install_filler_stores_and_the_source_finds_it(tmp_path: Path) -> None:
+    files = FakeFiles({100: DXT1})
+    reader = _reader(tmp_path, files)
+    source, filler = StoredInstallArt(reader), InstallFiller(reader)
+    assert filler.source == "install"
+    assert character_of(_facts()) == ALLIANCE_HUMAN_MALE
+    # Nothing stored yet: found through the tables alone, no file opened.
+    assert source.find("class_icon", _facts()) is None and files.reads == []
+    done = filler.fill("class_icon", _facts(), [])
+    assert done.state == "filled" and len(done.added) == 1
+    assert source.find("class_icon", _facts()) == done.added[0]
+    again = filler.fill("class_icon", _facts(), [])
+    assert (again.state, again.added) == ("nothing", [])
+    # SteamGridDB's slot: no install art.
+    assert filler.fill("hero", _facts(), []).state == "nothing"
+    assert source.find("hero", _facts()) is None
+
+
+def test_constructed_a_table_not_at_hand_is_not_available_and_finds_nothing(
+    tmp_path: Path,
+) -> None:
+    def read(name: str) -> Iterable[Mapping[str, str]]:
+        raise TableMissingError(f"the game table {name} is not downloaded")
+
+    reader = ArtInstall(
+        product=PRODUCT,
+        version=VERSION,
+        files=FakeFiles({}),
+        tables=TableRows(read),
+        store=ArtStore(tmp_path / "art"),
+        config=load_config(CONFIG),
+    )
+    done = InstallFiller(reader).fill("class_icon", _facts(), [])
+    assert done.state == "not_available" and "ChrClasses" in (done.detail or "")
+    assert StoredInstallArt(reader).find("class_icon", _facts()) is None
+
+
+def test_constructed_a_game_store_that_will_not_open_is_a_failed_fill(tmp_path: Path) -> None:
+    def opener() -> FakeFiles:
+        raise casc.CascMissingError("no Data folder")
+
+    reader = ArtInstall(
+        product=PRODUCT,
+        version=VERSION,
+        files=opener,
+        tables=TableRows(lambda name: _tables()[name]),
+        store=ArtStore(tmp_path / "art"),
+        config=load_config(CONFIG),
+    )
+    done = InstallFiller(reader).fill("class_icon", _facts(), [])
+    assert (done.state, done.detail) == ("failed", "no Data folder")
+    # Finding what is stored never opens the game's files.
+    assert StoredInstallArt(reader).find("class_icon", _facts()) is None
+
+
+def test_constructed_a_slot_with_no_install_art_says_why(tmp_path: Path) -> None:
+    reader = _reader(tmp_path, FakeFiles({}))
+    done = InstallFiller(reader).fill("crest", _facts(faction="horde"), [])
+    assert done.state == "nothing" and "horde" in (done.detail or "")
