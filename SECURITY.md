@@ -59,8 +59,10 @@ not a pseudonym. If you find one of these in a fixture, do this:
   Code that crosses that line is a vulnerability, whatever its intent.
 - **Nothing leaves the machine.** The network traffic is downloading
   public game tables, the Blizzard profile fetch (`wowlab blizzard fetch` or
-  the UI's Fetch button; ADR-0040 (2)), and a link you click opens in your
-  own browser, carrying a character's name, realm, region and guild, and
+  the UI's Fetch button; ADR-0040 (2)), the SteamGridDB art fetch (`wowlab
+  art fill` or the Character tab's fill for the character shown, only at art
+  level `full` with the player's own key kept by `wowlab art key set`;
+  ADR-0041), and a link you click opens in your own browser, carrying a character's name, realm, region and guild, and
   game ids to that site. Anything that transmits data read from an install
   is a vulnerability, with two exceptions: that link and the Blizzard
   profile fetch. A link's address (ADR-0019 and ADR-0031, amendments of 2026-10-19
@@ -80,10 +82,22 @@ not a pseudonym. If you find one of these in a fixture, do this:
   (`https://render.worldofwarcraft.com`, the path a saved profile fetch
   returned). A picture address that is not built and checked by wowlab
   from those, any other origin in the CSP, or any other directive
-  widened, is a vulnerability.
+  widened, is a vulnerability. The SteamGridDB art fetch (ADR-0041 (2),
+  (3)) sends nothing read from an install, so it is not an exception: it
+  runs only under those conditions, never at start, on a timer or for a
+  character not on screen, at most 12 requests a fill, one a second, over
+  https to `www.steamgriddb.com` (the API, the only host that gets the key,
+  with the game's name or id and the kind of picture) and
+  `cdn2.steamgriddb.com` (the images, which get only an image address from
+  a list), with no redirect to another host. Its images reach the page only
+  through wowlab's own `/api/art/` route; the CSP is unchanged. A character
+  name or anything read from an install in one of its requests, any other
+  host it reaches, the key sent to the image host, or a request made
+  without a key or at another art level, is a vulnerability.
 - **Secrets.** The project needs no credentials of its own. The player's
-  Blizzard API client is kept 0600 in wowlab's settings folder (never in the
-  install or the repository); the secret appearing in any output, log,
+  Blizzard API client and SteamGridDB key are kept 0600 in wowlab's settings
+  folder (never in the install or the repository); the secret or the key
+  appearing in any output, log,
   report, saved fetch or error message is a vulnerability. gitleaks runs on every
   commit and on full history in CI; push protection is enabled.
 - **CI.** Workflow permissions are least-privilege; secrets are unavailable

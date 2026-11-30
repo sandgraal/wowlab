@@ -186,8 +186,17 @@ def test_the_trust_model_sentences_name_the_clicked_link() -> None:
     assert (
         "**Nothing leaves the machine.** The network traffic is downloading public game "
         "tables, the Blizzard profile fetch (`wowlab blizzard fetch` or the UI's Fetch "
-        "button; ADR-0040 (2)), " + LINK_CLAUSE + "." in security
+        "button; ADR-0040 (2)), the SteamGridDB art fetch (`wowlab art fill` or the "
+        "Character tab's fill for the character shown, only at art level `full` with the "
+        "player's own key kept by `wowlab art key set`; ADR-0041), " + LINK_CLAUSE + "." in security
     )
+    # ADR-0041 (2), (3): SteamGridDB sends nothing read from an install, so it
+    # is named as traffic but not as an exception; its hosts are named.
+    assert (
+        "The SteamGridDB art fetch (ADR-0041 (2), (3)) sends nothing read from an "
+        "install, so it is not an exception" in security
+    )
+    assert "`www.steamgriddb.com`" in security and "`cdn2.steamgriddb.com`" in security
     assert (
         "Anything that transmits data read from an install is a vulnerability, with two "
         "exceptions: that link and the Blizzard profile fetch." in security
