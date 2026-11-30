@@ -186,19 +186,25 @@ def test_the_trust_model_sentences_name_the_clicked_link() -> None:
     assert (
         "**Nothing leaves the machine.** The network traffic is downloading public game "
         "tables, the Blizzard profile fetch (`wowlab blizzard fetch` or the UI's Fetch "
-        "button; ADR-0040 (2)), the SteamGridDB art fetch (`wowlab art fill`; ADR-0041), "
-        + LINK_CLAUSE + "."
-        in security
+        "button; ADR-0040 (2)), the SteamGridDB art fetch (`wowlab art fill` or the "
+        "Character tab's fill for the character shown, only at art level `full` with the "
+        "player's own key kept by `wowlab art key set`; ADR-0041), " + LINK_CLAUSE + "." in security
     )
-    # M23-13 (ADR-0041): the art fetch's terms, and the key kept like the secret.
+    # ADR-0041 (2), (3): SteamGridDB sends nothing read from an install, so it
+    # is named as traffic but not as an exception; its hosts are named.
+    assert (
+        "The SteamGridDB art fetch (ADR-0041 (2), (3)) sends nothing read from an "
+        "install, so it is not an exception" in security
+    )
+    assert "`www.steamgriddb.com`" in security and "`cdn2.steamgriddb.com`" in security
+    # Security review: the cap counts requests as the fetcher makes them, a
+    # same-site redirect inside the request it answers; no key, no request.
     for said in (
-        "The SteamGridDB art fetch runs only with the player's own key",
-        "when `wowlab ui` first shows a character whose art is missing, or when the player "
-        "opens the art picker; never at start, on a timer, or for a character not on screen",
-        "`www.steamgriddb.com` (the API, which alone receives the key)",
-        "never a character name or anything read from an install",
-        "the browser never asks SteamGridDB",
-        "Blizzard API client and SteamGridDB key are kept 0600",
+        "at most 12 requests a fill, one a second (a redirect within the same site is "
+        "followed as part of the request it answers)",
+        "with the game's name or id, the kind of picture and fixed filters: still pictures "
+        "only, PNG, JPEG or WebP, no adult, joke or flashing pictures)",
+        "or a request made when no key is kept or at another art level, is a vulnerability.",
     ):
         assert said in security, said
     assert (

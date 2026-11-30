@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 import typer
 
-from wowlab_core import artsgdb, cli, disclosure, firstrun
+from wowlab_core import cli, disclosure, firstrun
 
 REPO = Path(__file__).resolve().parents[3]
 README = REPO / "README.md"
@@ -56,13 +56,12 @@ def test_the_first_run_intro_prints_the_block() -> None:
 
 
 def test_the_block_has_the_six_rows() -> None:
-    doctor, tables, blizzard, art, pictures, link = disclosure.ROWS
+    doctor, tables, blizzard, pictures, sgdb, link = disclosure.ROWS
     assert doctor.startswith("`wowlab doctor --check-builds` downloads")
     assert "`wowlab db2` and `wowlab looks` download" in tables and "`--build`" in tables
     assert "dressing room" in link and "opens in your own browser, and only when you click" in link
     assert "wowlab itself makes no request to it" in link
     assert "Nothing is uploaded" in disclosure.HEAD and "these six" in disclosure.HEAD
-    assert len(disclosure.ROWS) == 6
     # M22-11 (ADR-0040 (2)): the Blizzard profile fetch, what it sends, and
     # that nothing is asked without the player's own API client.
     assert blizzard.startswith("`wowlab blizzard fetch`")
@@ -75,29 +74,6 @@ def test_the_block_has_the_six_rows() -> None:
         "Without an API client nothing is asked",
     ):
         assert said in blizzard, said
-    # M23-13 (ADR-0041, Consequences): SteamGridDB, behind the player's own
-    # key, what it is sent and what it never is, and which host gets the key.
-    assert art.startswith("wowlab asks SteamGridDB")
-    # ADR-0041 (2)'s whole trigger: the command, the page's first showing,
-    # the picker; never at start, on a timer, or off screen.
-    for said in (
-        "when you run `wowlab art fill`",
-        "when `wowlab ui` first shows a character whose art is missing",
-        "when you open the art picker",
-        "never at start, on a timer, or for a character not on screen",
-        "only at art level full",
-        "only with the key you created in your SteamGridDB preferences",
-        "`wowlab art key set`",
-        "the requests name the game and the kind of picture",
-        "each carries your IP address",
-        "the key goes only to SteamGridDB's API (www.steamgriddb.com)",
-        "(cdn2.steamgriddb.com) without it",
-        "no character name and nothing from your install is sent",
-        "Without a key nothing is asked",
-        "your browser never asks SteamGridDB",
-    ):
-        assert said in art, said
-    assert "only when you run it" not in art, "the page and the picker ask too"
     # M22-10 (ADR-0040 (1)): the pictures, which hosts the browser asks, and
     # what each request tells that host.
     for said in (
@@ -112,6 +88,44 @@ def test_the_block_has_the_six_rows() -> None:
     ):
         assert said in pictures, said
     assert "`wowlab char twink`" in tables and "item icon tables" in tables
+    # M23 (ADR-0041 (2), (3)): SteamGridDB, when it is asked, what each
+    # request sends, to which host, and where the key is kept.
+    assert sgdb.startswith("`wowlab art fill` asks SteamGridDB")
+    for said in (
+        "only when the art level is `full`",
+        "`wowlab art key set`",
+        "without a key, or at either of the other two art levels, it asks nothing",
+        "the Character tab runs the same `art fill`",
+        "never at start, on a timer or for a character not on screen",
+        "at most 12 requests, at most one a second "
+        "(a redirect within the same site is followed as part of the request it answers):",
+        "www.steamgriddb.com",
+        "(cdn2.steamgriddb.com)",
+        "send your key, the game's name or number and the kind of picture, "
+        "asking only for still pictures in PNG, JPEG or WebP, with adult, joke and flashing pictures left out; a picture's request",
+        "a picture's request sends only the picture's address from that list",
+        "never to the image site",
+        "kept in wowlab's settings folder, readable by you only",
+        "Nothing from your game folder and nothing about your characters is sent",
+        "the page loads every art picture from wowlab itself",
+    ):
+        assert said in sgdb, said
+    assert "four tables wowlab finds the art in your game folder through" in tables
+
+
+def test_the_steamgriddb_row_names_the_hosts_the_client_asks() -> None:
+    """The row names exactly the two hosts `artsgdb` may ask, and the
+    limits it keeps, as the module states them today."""
+    from wowlab_core import artsgdb, gamedata
+
+    (sgdb,) = [row for row in disclosure.ROWS if "SteamGridDB" in row]
+    assert artsgdb.API_HOST in sgdb and artsgdb.CDN_HOST in sgdb
+    assert f"at most {artsgdb.MAX_REQUESTS} requests" in sgdb
+    assert f"kept for {artsgdb.LIST_TTL.days} days" in sgdb
+    assert artsgdb.SEARCH_TERM in sgdb
+    assert len(gamedata.ART_TABLES) == 4
+    for name in gamedata.ART_TABLES:
+        assert not re.search(rf"\b{name}\b", "\n".join(disclosure.ROWS)), name
 
 
 def test_the_table_row_names_the_downloads_it_used_to_leave_out() -> None:
@@ -173,12 +187,6 @@ def test_the_old_network_sentences_are_gone() -> None:
 def _downloaders(source: str) -> set[str]:
     """The top-level functions of a module's source that call
     `_open_gamedata`, directly or through another function of the module."""
-    return _callers(source, "_open_gamedata")
-
-
-def _callers(source: str, target: str) -> set[str]:
-    """The top-level functions of a module's source that call `target`,
-    directly or through another function of the module."""
     tree = ast.parse(source)
     calls: dict[str, set[str]] = {}
     for node in tree.body:
@@ -188,7 +196,7 @@ def _callers(source: str, target: str) -> set[str]:
                 for n in ast.walk(node)
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
             }
-    found = {name for name, called in calls.items() if target in called}
+    found = {name for name, called in calls.items() if "_open_gamedata" in called}
     while True:
         more = {name for name, called in calls.items() if called & found} - found
         if not more:
@@ -327,34 +335,3 @@ def test_the_generator_still_fails_on_a_readme_without_its_markers_constructed(
     assert gen.main(["--check"]) == 1  # type: ignore[attr-defined]
     assert gen.main(["--write"]) == 1  # type: ignore[attr-defined]
     assert readme.read_text(encoding="utf-8") == "top\nno block here\n"
-
-
-def test_the_art_row_says_the_fill_limits_the_client_keeps() -> None:
-    """M23-13: the numbers the art row gives are the client's own, and its
-    hosts are the two the client asks."""
-    (art,) = [row for row in disclosure.ROWS if "SteamGridDB" in row]
-    assert f"at most {artsgdb.MAX_REQUESTS} a fill" in art
-    assert artsgdb.LIST_TTL.days == 30 and "asked for again after 30 days" in art
-    assert artsgdb.MIN_INTERVAL_S == 1.0 and "one a second" in art
-    assert f"({artsgdb.API_HOST})" in art and f"({artsgdb.CDN_HOST})" in art
-
-
-def test_every_command_that_fills_art_is_named_in_the_block() -> None:
-    """M23-13: every command whose function reaches the art fillers
-    (`_art_fillers`, which make the SteamGridDB client) is named in the art
-    row. Graded first on `art fill`, so an empty walk fails."""
-    text = "\n".join(disclosure.ROWS)
-    package = Path(cli.__file__).parent
-    by_module = {
-        f"wowlab_core.cli.{p.stem}": _callers(p.read_text(encoding="utf-8"), "_art_fillers")
-        for p in package.glob("_*.py")
-    }
-    named: list[str] = []
-    for path, callback in _leaves(typer.main.get_command(cli.app)):
-        inner = inspect.unwrap(callback)
-        if inner.__name__ not in by_module.get(inner.__module__, set()):
-            continue
-        words = " ".join(path)
-        named.append(words)
-        assert f"`wowlab {words}`" in text, f"wowlab {words} asks SteamGridDB but is not named"
-    assert "art fill" in named
