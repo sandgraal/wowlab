@@ -97,10 +97,12 @@ def test_the_block_has_the_six_rows() -> None:
         "without a key, or at either of the other two art levels, it asks nothing",
         "the Character tab runs the same `art fill`",
         "never at start, on a timer or for a character not on screen",
-        "at most 12 requests, at most one a second",
+        "at most 12 requests, at most one a second "
+        "(a redirect within the same site is followed as part of the request it answers):",
         "www.steamgriddb.com",
         "(cdn2.steamgriddb.com)",
-        "send your key, the game's name or number and the kind of picture",
+        "send your key, the game's name or number and the kind of picture, "
+        "asking only for still pictures in PNG, JPEG or WebP, with adult, joke and flashing pictures left out; a picture's request",
         "a picture's request sends only the picture's address from that list",
         "never to the image site",
         "kept in wowlab's settings folder, readable by you only",

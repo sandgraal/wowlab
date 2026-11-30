@@ -197,6 +197,16 @@ def test_the_trust_model_sentences_name_the_clicked_link() -> None:
         "install, so it is not an exception" in security
     )
     assert "`www.steamgriddb.com`" in security and "`cdn2.steamgriddb.com`" in security
+    # Security review: the cap counts requests as the fetcher makes them, a
+    # same-site redirect inside the request it answers; no key, no request.
+    for said in (
+        "at most 12 requests a fill, one a second (a redirect within the same site is "
+        "followed as part of the request it answers)",
+        "with the game's name or id, the kind of picture and fixed filters: still pictures "
+        "only, PNG, JPEG or WebP, no adult, joke or flashing pictures)",
+        "or a request made when no key is kept or at another art level, is a vulnerability.",
+    ):
+        assert said in security, said
     assert (
         "Anything that transmits data read from an install is a vulnerability, with two "
         "exceptions: that link and the Blizzard profile fetch." in security
