@@ -153,6 +153,7 @@ def keep_manager_folders_out(monkeypatch: pytest.MonkeyPatch, blocked: Path) -> 
 # name the real one; a test that moved the config folder gets its own.
 
 _REAL_SGDB_FOLDERS: list[str] = []
+SGDB_OPENS: list[str] = []
 
 
 def note_real_sgdb_folder() -> tuple[str, ...]:
@@ -189,3 +190,18 @@ def keep_sgdb_key_out(monkeypatch: pytest.MonkeyPatch, blocked: Path) -> None:
 
     folder.__wrapped__ = rule  # type: ignore[attr-defined]
     monkeypatch.setattr(artsgdb, "config_dir", folder)
+
+
+def audit_sgdb_opens(event: str, args: tuple[object, ...]) -> None:
+    """An audit hook: record an open of any path inside the real SteamGridDB
+    key folder (the root `conftest.py` fails the test that made it)."""
+    if event != "open" or not args or not _REAL_SGDB_FOLDERS:
+        return
+    path = args[0]
+    if not isinstance(path, (str, bytes, os.PathLike)):
+        return  # a descriptor, or nothing
+    text = os.fsdecode(path)
+    for real in _REAL_SGDB_FOLDERS:
+        if text == real or text.startswith(real + os.sep):
+            SGDB_OPENS.append(text)
+            return

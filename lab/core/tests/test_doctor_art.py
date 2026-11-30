@@ -184,6 +184,7 @@ def test_a_key_file_wowlab_cannot_use_is_a_problem_constructed(root: Path) -> No
     assert _art_lines(text)[0] == "Art: a SteamGridDB key file is kept, but wowlab cannot use it"
     assert report["art"]["key_state"] == "unusable"
     assert report["art"]["key_set"] is True
+    assert report["art"]["key_safe"] is None
     assert any("SteamGridDB key's file cannot be used" in p for p in report["problems"])
 
 
@@ -238,3 +239,34 @@ def test_a_store_that_cannot_be_read_says_why_constructed(root: Path) -> None:
     assert art["store_images"] is None and art["store_bytes"] is None
     assert art["store_error"] and "is not an art store file" in art["store_error"]
     assert _art_lines(text)[1].startswith(f"  Art folder: {store.root}: cannot be read (")
+
+
+def _folder_at_key(path: Path) -> None:
+    path.unlink()
+    path.mkdir()
+
+
+def _unopenable(path: Path) -> None:
+    if not POSIX or os.geteuid() == 0:
+        pytest.skip("a file its owner cannot open needs POSIX and a user other than root")
+    path.chmod(0o000)
+
+
+@pytest.mark.parametrize(
+    "spoil", [_folder_at_key, _unopenable], ids=["not a plain file", "cannot be opened"]
+)
+def test_a_key_file_whose_mode_was_never_read_is_not_called_safe_constructed(
+    root: Path, spoil: Any
+) -> None:
+    """`key_safe` is None when the reader never got to the file's mode."""
+    path = _keep_key()
+    spoil(path)
+    try:
+        text, report = _art(root)
+    finally:
+        if path.is_file():
+            path.chmod(0o600)
+    art = report["art"]
+    assert (art["key_set"], art["key_state"], art["key_safe"]) == (True, "unusable", None)
+    assert _art_lines(text)[0] == "Art: a SteamGridDB key file is kept, but wowlab cannot use it"
+    assert "readable by you only" not in text

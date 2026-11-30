@@ -32,3 +32,17 @@ def test_a_test_that_moves_its_folders_gets_its_own(
 ) -> None:
     redirect_user_dirs(monkeypatch, tmp_path / "home")
     assert tmp_path in artsgdb.config_dir().parents
+
+
+def test_an_open_inside_the_real_key_folder_is_recorded() -> None:
+    """The audit hook records an open under the real folder (driven directly
+    here, with the real folder's name only; nothing is opened)."""
+    (real, *_) = _user_dirs.note_real_sgdb_folder()
+    opens = _user_dirs.SGDB_OPENS
+    try:
+        _user_dirs.audit_sgdb_opens("open", (str(Path(real) / "key.json"), "r", 0))
+        _user_dirs.audit_sgdb_opens("open", (real + "-elsewhere", "r", 0))
+        _user_dirs.audit_sgdb_opens("os.listdir", (real,))
+        assert opens == [str(Path(real) / "key.json")]
+    finally:
+        del opens[:]

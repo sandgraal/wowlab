@@ -82,14 +82,18 @@ not a pseudonym. If you find one of these in a fixture, do this:
   returned). A picture address that is not built and checked by wowlab
   from those, any other origin in the CSP, or any other directive
   widened, is a vulnerability. The SteamGridDB art fetch runs only with
-  the player's own key, over https to `www.steamgriddb.com` (the API, which
-  alone receives the key) and `cdn2.steamgriddb.com` (the images, which
+  the player's own key and at art level `full`, and only when the player
+  runs `wowlab art fill`, when `wowlab ui` first shows a character whose
+  art is missing, or when the player opens the art picker; never at start,
+  on a timer, or for a character not on screen. It goes over https to
+  `www.steamgriddb.com` (the API, which alone receives the key) and `cdn2.steamgriddb.com` (the images, which
   never does), with no redirect to another host; it names the game and the
   kind of picture, never a character name or anything read from an
   install. The images are fetched by wowlab itself, kept in the art folder
   under the user data directory and served to the page from there; the
   browser never asks SteamGridDB. Anything else it sends, any other host
-  it reaches, or a request made without a key, is a vulnerability.
+  it reaches, a request made without a key, or one made on any other
+  trigger, is a vulnerability.
 - **Secrets.** The project needs no credentials of its own. The player's
   Blizzard API client and SteamGridDB key are kept 0600 in wowlab's
   settings folder (never in the install or the repository); the secret or

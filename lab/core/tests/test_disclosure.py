@@ -77,9 +77,15 @@ def test_the_block_has_the_six_rows() -> None:
         assert said in blizzard, said
     # M23-13 (ADR-0041, Consequences): SteamGridDB, behind the player's own
     # key, what it is sent and what it never is, and which host gets the key.
-    assert art.startswith("`wowlab art fill` asks SteamGridDB")
+    assert art.startswith("wowlab asks SteamGridDB")
+    # ADR-0041 (2)'s whole trigger: the command, the page's first showing,
+    # the picker; never at start, on a timer, or off screen.
     for said in (
-        "only when you run it",
+        "when you run `wowlab art fill`",
+        "when `wowlab ui` first shows a character whose art is missing",
+        "when you open the art picker",
+        "never at start, on a timer, or for a character not on screen",
+        "only at art level full",
         "only with the key you created in your SteamGridDB preferences",
         "`wowlab art key set`",
         "the requests name the game and the kind of picture",
@@ -91,6 +97,7 @@ def test_the_block_has_the_six_rows() -> None:
         "your browser never asks SteamGridDB",
     ):
         assert said in art, said
+    assert "only when you run it" not in art, "the page and the picker ask too"
     # M22-10 (ADR-0040 (1)): the pictures, which hosts the browser asks, and
     # what each request tells that host.
     for said in (
@@ -326,7 +333,8 @@ def test_the_art_row_says_the_fill_limits_the_client_keeps() -> None:
     """M23-13: the numbers the art row gives are the client's own, and its
     hosts are the two the client asks."""
     (art,) = [row for row in disclosure.ROWS if "SteamGridDB" in row]
-    assert f"at most {artsgdb.MAX_REQUESTS} a run" in art
+    assert f"at most {artsgdb.MAX_REQUESTS} a fill" in art
+    assert artsgdb.LIST_TTL.days == 30 and "asked for again after 30 days" in art
     assert artsgdb.MIN_INTERVAL_S == 1.0 and "one a second" in art
     assert f"({artsgdb.API_HOST})" in art and f"({artsgdb.CDN_HOST})" in art
 

@@ -193,6 +193,8 @@ def test_the_trust_model_sentences_name_the_clicked_link() -> None:
     # M23-13 (ADR-0041): the art fetch's terms, and the key kept like the secret.
     for said in (
         "The SteamGridDB art fetch runs only with the player's own key",
+        "when `wowlab ui` first shows a character whose art is missing, or when the player "
+        "opens the art picker; never at start, on a timer, or for a character not on screen",
         "`www.steamgriddb.com` (the API, which alone receives the key)",
         "never a character name or anything read from an install",
         "the browser never asks SteamGridDB",

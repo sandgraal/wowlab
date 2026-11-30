@@ -370,8 +370,11 @@ class ArtReport(_Out):
 
     key_set: bool
     key_state: ArtKeyState
-    # Whether the key file is readable by the player only: None with no key,
-    # and on Windows, where wowlab does not check the file's modes.
+    # Whether the key file is readable by the player only: True only for a
+    # key the reader accepted, False for one it refused as readable by
+    # others; None whenever its mode was not established: no key, a file
+    # wowlab cannot use (not a plain file, unreadable, damaged), and on
+    # Windows, where wowlab does not check the file's modes.
     key_safe: bool | None
     store_path: str
     store_exists: bool
@@ -901,6 +904,15 @@ def _art_key_state() -> ArtKeyState:
     return "set" if found else "none"
 
 
+def _art_key_safe(state: ArtKeyState) -> bool | None:
+    """`ArtReport.key_safe` for a key state."""
+    if state == "readable_by_others":
+        return False
+    if state == "set" and os.name == "posix":
+        return True
+    return None
+
+
 def _art_report() -> ArtReport:
     state = _art_key_state()
     store = artstore.ArtStore()
@@ -917,7 +929,7 @@ def _art_report() -> ArtReport:
     return ArtReport(
         key_set=state != "none",
         key_state=state,
-        key_safe=(None if state == "none" or os.name != "posix" else state != "readable_by_others"),
+        key_safe=_art_key_safe(state),
         store_path=str(store.root),
         store_exists=store.root.is_dir() and not store.root.is_symlink(),
         store_images=images,

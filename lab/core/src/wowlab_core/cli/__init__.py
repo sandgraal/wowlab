@@ -1490,6 +1490,9 @@ if TYPE_CHECKING:
         _art_key_line as _art_key_line,
     )
     from wowlab_core.cli._cmd_doctor import (
+        _art_key_safe as _art_key_safe,
+    )
+    from wowlab_core.cli._cmd_doctor import (
         _art_key_state as _art_key_state,
     )
     from wowlab_core.cli._cmd_doctor import (
