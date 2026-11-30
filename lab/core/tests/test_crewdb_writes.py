@@ -749,7 +749,7 @@ def _as_schema_1(env: Env) -> None:
         # Nor had schema 1 the shuffle mark M20-12 added to matches.
         conn.execute("ALTER TABLE matches DROP COLUMN shuffle")
         # Nor the world tables of M20-18, nor M21-02's log_names, nor the
-        # Spy tables of M22-02.
+        # Spy tables of M22-02, nor M22-15's battleground killing blows.
         for table in (
             "world_encounter_players",
             "world_encounters",
@@ -758,6 +758,7 @@ def _as_schema_1(env: Env) -> None:
             "spy_sightings",
             "spy_players",
             "spy_fights",
+            "bg_kills",
         ):
             conn.execute(f"DROP TABLE {table}")
         for index in ("last_at", "rating", "faced", "allied"):
@@ -794,7 +795,7 @@ def test_a_schema_1_database_is_migrated_and_its_own_marks_survive_constructed(
         conn.close()
     conn = sqlite3.connect(env.db())
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == crewdb.SCHEMA == 8
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == crewdb.SCHEMA == 9
     finally:
         conn.close()
     assert _own(env, KEY_B) == (1, 1) and _own(env, KEY_A) == (0, 0)

@@ -1,10 +1,13 @@
 -- The combat-log switch (docs/LAB_PLAN.md §21.3; ADR-0026, note of
--- 2026-11-22): the addon turns the client's combat log on in the open world
--- and off in an instance, in a raid group and after an idle time, by time and
--- place only. Nothing about other players or the PvP flag decides it.
+-- 2026-11-22): the addon turns the client's combat log on in the open world,
+-- in a battleground and in an arena, and off in a dungeon or raid, in a raid
+-- group and after an idle time, by time and place only. Nothing about other
+-- players or the PvP flag decides it.
 --
 -- The rule, at each check out of combat:
---   - in an instance, or in a raid group: off;
+--   - in a battleground or an arena (M22-15): on, whatever the idle time;
+--     on leaving, the place you arrive in decides;
+--   - in any other instance (a dungeon, a raid), or in a raid group: off;
 --   - in the open world: on, except after the addon turned it off for idling
 --     there, when only the next fight turns it back on;
 --   - the idle time (IDLE_MINUTES by default, a saved setting) with no combat
@@ -34,7 +37,8 @@
 -- for addons there and a call from an addon switches the log, in and out of
 -- combat; that LoggingCombat() with no argument answers true or false; that
 -- the log stays on across /reload and across characters; IsInInstance in the
--- open world; the advancedCombatLogging setting's name; that
+-- open world, and its second answer in a battleground and an arena
+-- (MATCH_PLACES, M22-15); the advancedCombatLogging setting's name; that
 -- C_ChatInfo.IsLoggingCombat, read first since M21-11, answers addons with
 -- the log's state and the advanced flag. Where LoggingCombat
 -- is missing, or the log does not change when asked out of combat, the switch
@@ -76,12 +80,29 @@ local WHY_COMBAT = "combat in the open world"
 local WHY_INSTANCE = "entered an instance"
 local WHY_RAID = "in a raid group"
 local WHY_IDLE = "no combat for the idle time"
+local WHY_BATTLEGROUND = "entered a battleground"
+local WHY_ARENA = "entered an arena"
 local WHY_KNOWN = {
     ["open world"] = true,
     ["combat in the open world"] = true,
     ["entered an instance"] = true,
     ["in a raid group"] = true,
     ["no combat for the idle time"] = true,
+    ["entered a battleground"] = true,
+    ["entered an arena"] = true,
+}
+-- The instances the log goes on in (M22-15), by IsInInstance's second
+-- answer [verify], as `place` names them: the answer is read as a key here,
+-- never as a unit.
+local MATCH_PLACES = {
+    pvp = "battleground",
+    arena = "arena match",
+}
+-- Where the log goes on, and why, as `place` names it.
+local WHY_ON = {
+    ["world"] = WHY_WORLD,
+    ["battleground"] = WHY_BATTLEGROUND,
+    ["arena match"] = WHY_ARENA,
 }
 
 -- Kept in the record, so they survive a /reload or a logout: read back from
@@ -200,17 +221,20 @@ local function logState()
     return nil
 end
 
--- "instance", "raid group" or "world"; nil when the client cannot say.
+-- "battleground", "arena match", "instance", "raid group" or "world"; nil
+-- when the client cannot say. IsInInstance's second answer names the
+-- instance's kind (MATCH_PLACES) [verify]; any other, or none, is an
+-- instance (a dungeon or raid), where the log stays off.
 local function place()
     if type(IsInInstance) ~= "function" or type(IsInRaid) ~= "function" then
         return nil
     end
-    local okInstance, inside = pcall(IsInInstance)
+    local okInstance, inside, kind = pcall(IsInInstance)
     if not okInstance or type(inside) ~= "boolean" then
         return nil
     end
     if inside then
-        return "instance"
+        return type(kind) == "string" and MATCH_PLACES[kind] or "instance"
     end
     local okRaid, raid = pcall(IsInRaid)
     if not okRaid then
@@ -328,6 +352,14 @@ end
 -- What the log should be after a check out of combat: "on", "off", or nil
 -- to leave it as it is.
 local function want(trigger, where)
+    -- A match is logged whole: the idle time leaves the log as it is there,
+    -- and asks for no further idle check until the next fight.
+    if where == "battleground" or where == "arena match" then
+        if trigger == "idle" then
+            return nil
+        end
+        return "on"
+    end
     if where ~= "world" or trigger == "idle" then
         return "off"
     end
@@ -371,7 +403,7 @@ local function check(trigger)
     end
     local wanted = want(trigger, where)
     if wanted == "on" and not on then
-        turnOn(WHY_WORLD)
+        turnOn(WHY_ON[where] or WHY_WORLD)
     elseif wanted == "on" and mine then
         armIdle()
     elseif wanted == "on" then
@@ -576,7 +608,7 @@ function ns.CombatLogStatus(off)
     end
     local minutes = type(held.idle_minutes) == "number" and held.idle_minutes or IDLE_MINUTES
     local count = type(held.switches) == "number" and held.switches or 0
-    local text = "the combat-log switch is on: on in the open world, off in instances, in a raid group and after "
+    local text = "the combat-log switch is on: on in the open world, battlegrounds and arenas, off in dungeons, raids, a raid group and after "
         .. minutes
         .. " min with no combat; "
         .. count

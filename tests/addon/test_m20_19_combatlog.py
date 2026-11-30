@@ -33,9 +33,12 @@ CORE = g.ADDON / "Core.lua"
 
 # ─── 1. pins ────────────────────────────────────────────────────────────────
 
-# The rule, as text.
+# The rule, as text. M22-15: on in a battleground or an arena, where the
+# idle time leaves it as it is.
 WANT = (
-    'function want ( trigger , where ) if where ~= "world" or trigger == "idle" then '
+    'function want ( trigger , where ) if where == "battleground" or where == "arena match" '
+    'then if trigger == "idle" then return nil end return "on" end '
+    'if where ~= "world" or trigger == "idle" then '
     'return "off" end if idled then return nil end return "on" end'
 )
 # In combat the only thing that reaches the client: a log the addon turned off
@@ -71,12 +74,12 @@ RUN = (
 # The rest of what decides, by the SHA-256 of the rendered body. A change to
 # one is a change to the model below: update both.
 HASHED = {
-    "check": "685c1694cec8365921da8e3e1f44100eed84ab12041d866388b0088767b7d1eb",
+    "check": "3cb775d63446c467c803a07cc66daeced43cc800ff510f58f20d9008137a6845",
     "turn": "78ff540ad54d94993dfa0e58a735119c730265ffa6c4425a460a3c97c48f73a1",
     "turnOn": "534838797f8a6f26f9cff024a27a49c4ba0046d82da94f756c398aac416da991",
     "noted": "0e36c3a46268186517e100c77a6054ab15d24825a3db671dea83b79aaf47b5d1",
     "logState": "a63ff61238d5f4feb0384c777fd9fcae2080af2294d5fc7c9f9264caadf28931",
-    "place": "3f4da679586b0e01b9c389ddc1fc7b041e8f01a540722eaeb0447f555070e6a9",
+    "place": "419f28929c55544d1f545412035c440a02f140288514f3660e2a61e6d180fc69",
     "inCombatNow": "7c30f6318c8fef757bc9fed6bd633d0d1bda542e749857a59bcfdfc629f82765",
     "readBack": "0322b4e0ed7cbf91eef704dc622ac75351805c5f8ca691225953ef2a818bbae7",
     "record": "f4b2afcae168a952925c88520da707116bbd85c998fd6783e6776372d2d6e56c",
@@ -198,6 +201,11 @@ WHY_COMBAT = "combat in the open world"
 WHY_INSTANCE = "entered an instance"
 WHY_RAID = "in a raid group"
 WHY_IDLE = "no combat for the idle time"
+WHY_BATTLEGROUND = "entered a battleground"  # M22-15
+WHY_ARENA = "entered an arena"
+# IsInInstance's second answer, as the switch reads it (M22-15).
+MATCH_PLACES = {"pvp": "battleground", "arena": "arena match"}
+WHY_ON = {"world": WHY_WORLD, "battleground": WHY_BATTLEGROUND, "arena match": WHY_ARENA}
 TRIGGER = {
     "PLAYER_ENTERING_WORLD": "arrive",
     "WOWLAB_COMBATLOG_ENTER": "start",
@@ -216,13 +224,16 @@ class Client:
     `obeys` False leaves the log as it is when asked to switch it. M21-11:
     `has_is_logging` gives the client C_ChatInfo.IsLoggingCombat, which says
     the log's state (`is_logging_answers` False: neither true nor false) and
-    `acl_flag`, its advanced flag (None: neither)."""
+    `acl_flag`, its advanced flag (None: neither). M22-15: `instance_type`
+    is IsInInstance's second answer inside an instance ("pvp" a
+    battleground, "arena" an arena, "party" a dungeon, ...)."""
 
     log: bool = False
     has_logging: bool = True
     answers: bool = True
     obeys: bool = True
     instance: bool = False
+    instance_type: str | None = None
     raid: bool = False
     lockdown: bool = False
     acl: str | None = "1"
@@ -370,7 +381,7 @@ class Switch:
     def place(self) -> str:
         self.c.call("IsInInstance")
         if self.c.instance:
-            return "instance"
+            return MATCH_PLACES.get(self.c.instance_type or "", "instance")
         self.c.call("IsInRaid")
         return "raid group" if self.c.raid else "world"
 
@@ -438,6 +449,8 @@ class Switch:
             self.say_once("advanced", "Advanced Combat Logging is off")
 
     def want(self, trigger: str, where: str) -> str | None:
+        if where in ("battleground", "arena match"):
+            return None if trigger == "idle" else "on"
         if where != "world" or trigger == "idle":
             return "off"
         if self.idled:
@@ -465,7 +478,7 @@ class Switch:
             return
         wanted = self.want(trigger, where)
         if wanted == "on" and not on:
-            self.turn_on(WHY_WORLD)
+            self.turn_on(WHY_ON.get(where, WHY_WORLD))
         elif wanted == "on" and self.mine:
             self.arm_idle()
         elif wanted == "on":
@@ -615,8 +628,19 @@ def test_m20_19_model_constants_match_the_source() -> None:
         ("WHY_INSTANCE", WHY_INSTANCE),
         ("WHY_RAID", WHY_RAID),
         ("WHY_IDLE", WHY_IDLE),
+        ("WHY_BATTLEGROUND", WHY_BATTLEGROUND),
+        ("WHY_ARENA", WHY_ARENA),
     ):
         assert f'local {name} = "{value}"' in text, name
+    rendered = g._render(g._tokens(COMBATLOG))
+    # M22-15: the instance kinds the log goes on in, and their reasons.
+    assert 'local MATCH_PLACES = { pvp = "battleground" , arena = "arena match" , }' in rendered
+    assert (
+        'local WHY_ON = { [ "world" ] = WHY_WORLD , [ "battleground" ] = WHY_BATTLEGROUND , '
+        '[ "arena match" ] = WHY_ARENA , }' in rendered
+    )
+    for why in (WHY_BATTLEGROUND, WHY_ARENA):
+        assert f'[ "{why}" ] = true' in rendered, why
     rendered = g._render(g._tokens(COMBATLOG))
     for event, trigger in TRIGGER.items():
         assert f'{event} = "{trigger}"' in rendered, event
@@ -1053,3 +1077,115 @@ def test_m21_11_a_documented_call_that_says_nothing_falls_back() -> None:
     assert s.state is not None
     assert s.state["state_from"] == "LoggingCombat"
     assert s.state["advanced"] is True and s.state["advanced_from"] == "setting"
+
+
+# ─── M22-15: battlegrounds and arenas ───────────────────────────────────────
+
+
+def _enter(s: Switch, kind: str | None, *, raid: bool = False) -> None:
+    """A loading screen into an instance of `kind` (IsInInstance's second
+    answer), then the 15 s to the check."""
+    s.c.instance = kind is not None
+    s.c.instance_type = kind
+    s.c.raid = raid
+    s.fire("PLAYER_ENTERING_WORLD")
+    s.advance(FIRST_DELAY)
+
+
+def test_m22_15_a_battleground_turns_the_log_on_and_leaving_it_follows_the_place() -> None:
+    """From a dungeon (off) into a battleground (a raid group there): on,
+    one line. Back to the open world: it stays on, no line. Into a
+    battleground again from a raid group's open world, and out to it: off,
+    one line."""
+    s = _switch()
+    s.login()
+    _enter(s, "party")
+    assert s.c.log is False and s.c.chat[-1] == f"combat log off ({WHY_INSTANCE})."
+    _enter(s, "pvp", raid=True)
+    assert s.c.log is True and s.c.chat[-1] == f"combat log on ({WHY_BATTLEGROUND})."
+    said = len(s.c.chat)
+    _enter(s, None)
+    assert s.c.log is True and len(s.c.chat) == said  # the open world: still on
+    _enter(s, "pvp", raid=True)
+    assert len(s.c.chat) == said  # already on, and WowLab's: nothing to say
+    _enter(s, None, raid=True)  # the premade's raid group, back in the world
+    assert s.c.log is False and s.c.chat[-1] == f"combat log off ({WHY_RAID})."
+    assert s.c.chat.count(f"combat log on ({WHY_BATTLEGROUND}).") == 1
+    assert s.state is not None and s.state["last_why"] == WHY_RAID
+
+
+def test_m22_15_an_arena_turns_it_on_and_a_dungeon_and_a_raid_stay_off() -> None:
+    s = _switch()
+    s.login()
+    _enter(s, "raid", raid=True)
+    assert s.c.log is False and s.c.chat[-1] == f"combat log off ({WHY_INSTANCE})."
+    _enter(s, "arena")
+    assert s.c.log is True and s.c.chat[-1] == f"combat log on ({WHY_ARENA})."
+    _enter(s, "party")
+    assert s.c.log is False and s.c.chat[-1] == f"combat log off ({WHY_INSTANCE})."
+    _enter(s, "scenario")  # any other kind is an instance: off stays off
+    assert s.c.log is False
+    _enter(s, None)  # an instance with no kind given is not a match either
+    s.c.instance = True
+    s.fire("ZONE_CHANGED_NEW_AREA")
+    assert s.c.log is False
+
+
+def test_m22_15_a_zone_change_into_a_battleground_turns_it_on_at_once() -> None:
+    s = _switch()
+    s.login()
+    s.c.instance, s.c.instance_type = True, "party"
+    s.fire("ZONE_CHANGED_NEW_AREA")
+    assert s.c.log is False
+    s.c.instance_type = "pvp"
+    s.fire("ZONE_CHANGED_NEW_AREA")
+    assert s.c.log is True and s.c.chat[-1] == f"combat log on ({WHY_BATTLEGROUND})."
+
+
+def test_m22_15_the_idle_time_leaves_a_match_logged_and_asks_nothing_more() -> None:
+    s = _switch()
+    s.login()
+    _enter(s, "party")  # off in a dungeon, so the battleground turns it on
+    _enter(s, "pvp", raid=True)
+    s.advance(3 * IDLE_MINUTES * 60)
+    assert s.c.log is True
+    assert s.c.chat[-1] == f"combat log on ({WHY_BATTLEGROUND})."
+    # No idle timer is asked for again until the next fight.
+    assert [t for t in s.c.timers if t[1] == "WOWLAB_COMBATLOG_IDLE"] == []
+    s.fire("PLAYER_REGEN_DISABLED")
+    s.fire("PLAYER_REGEN_ENABLED")
+    assert len([t for t in s.c.timers if t[1] == "WOWLAB_COMBATLOG_IDLE"]) == 1
+    # Back in the open world after the idle time: it goes off for idling.
+    _enter(s, None)
+    s.advance(IDLE_MINUTES * 60)
+    assert s.c.log is False and s.c.chat[-1] == f"combat log off ({WHY_IDLE})."
+
+
+def test_m22_15_entering_a_battleground_in_combat_checks_when_the_fight_ends() -> None:
+    s = _switch()
+    s.login()
+    _enter(s, "party")
+    s.c.instance_type = "pvp"
+    s.fire("PLAYER_ENTERING_WORLD")
+    s.fire("PLAYER_REGEN_DISABLED")
+    s.advance(FIRST_DELAY + 5)  # the check's timer ends in combat: dropped
+    assert s.c.log is False and s.c.calls_in_combat == []
+    s.fire("PLAYER_REGEN_ENABLED")
+    assert s.c.log is True and s.c.chat[-1] == f"combat log on ({WHY_BATTLEGROUND})."
+
+
+def test_m22_15_a_players_own_log_in_a_battleground_is_left_alone() -> None:
+    s = _switch(log=True)
+    s.login()
+    _enter(s, "pvp", raid=True)
+    _enter(s, "party")
+    assert s.c.switch_calls == [] and s.c.log is True
+    assert s.c.chat == ["the combat log was already on, not turned on by WowLab"]
+
+
+def test_m22_15_the_status_line_names_battlegrounds_and_arenas() -> None:
+    text = COMBATLOG.read_text(encoding="utf-8")
+    assert (
+        '"the combat-log switch is on: on in the open world, battlegrounds and arenas, off in '
+        'dungeons, raids, a raid group and after "' in text
+    )

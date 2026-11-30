@@ -698,8 +698,15 @@ so world PvP can be read from the log at the desk:
 - **On** in the open world (outside any instance) and not in a raid group:
   15 s after each loading screen (the first check after login waits, as the
   first recording pass does), on a zone change and on a group change.
-- **Off** on entering an instance, on joining a raid group, and after the
-  idle time with no combat (10 min by default, from when the log went on or
+- **On in a battleground or an arena** too (M22-15), whatever the raid group
+  there, so `wowlab crew scan-log` reads your killing blows and deaths in
+  the match: `WowLab: combat log on (entered a battleground).` or `(entered
+  an arena).` The idle time does not turn it off there. On leaving, the
+  place you arrive in decides: the open world keeps it on (no line), a raid
+  group or a dungeon turns it off. Which instance is which is
+  `IsInInstance`'s second answer (`pvp`, `arena`) [verify].
+- **Off** on entering a dungeon or raid (any other instance), on joining a
+  raid group, and after the idle time with no combat (10 min by default, from when the log went on or
   the last fight ended; after a `/reload`, from the first check). After an
   idle switch-off only the next fight turns it back on in the open world; a
   zone change does not. The log comes back once the fight has started, so
@@ -758,7 +765,8 @@ so world PvP can be read from the log at the desk:
 `LoggingCombat` and lets a call switch the log, out of combat and in combat;
 that `LoggingCombat()` with no argument returns `true` or `false`; that the
 log stays on across `/reload` and across a logout to another character;
-whether a switch-on after a logout starts a new log file; whether entering an instance
+whether a switch-on after a logout starts a new log file; that `IsInInstance`
+answers `pvp` in a battleground and `arena` in an arena (M22-15); whether entering an instance
 fires `ZONE_CHANGED_NEW_AREA` before the 15 s check; the setting's name
 `advancedCombatLogging`; since M21-11, that `C_ChatInfo.IsLoggingCombat`
 answers addons with the log's state and the advanced flag (read first;

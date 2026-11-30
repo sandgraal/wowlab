@@ -79,7 +79,7 @@ from wowlab_core.region import Region, region_of
 
 # ─── constants ───────────────────────────────────────────────────────────────
 
-SCHEMA = 8
+SCHEMA = 9
 """The database's own schema (`PRAGMA user_version`)."""
 APPLICATION_ID = 0x574C4342  # "WLCB": wowlab crew book
 """`PRAGMA application_id` of every crew database; `_SQL_SET_APP_ID` holds
@@ -163,6 +163,7 @@ _SQL_SET_VERSION: dict[int, str] = {
     6: "PRAGMA user_version = 6",
     7: "PRAGMA user_version = 7",
     8: "PRAGMA user_version = 8",
+    9: "PRAGMA user_version = 9",
 }
 _SQL_BEGIN = "BEGIN IMMEDIATE"
 _SQL_COMMIT = "COMMIT"
@@ -322,6 +323,21 @@ _SQL_CREATE: tuple[str, ...] = (
     ") STRICT",
     "CREATE UNIQUE INDEX spy_fights_one ON spy_fights (seen_by, at, player_key, result)",
     "CREATE INDEX spy_fights_key ON spy_fights (player_key)",
+    "CREATE TABLE bg_kills ("
+    " kill_id INTEGER PRIMARY KEY,"
+    " log_id INTEGER NOT NULL,"
+    " line_offset INTEGER NOT NULL,"
+    " line_time TEXT NOT NULL,"
+    " owner_guid TEXT NOT NULL,"
+    " at INTEGER NOT NULL,"
+    " kind TEXT NOT NULL CHECK (kind IN ('kill', 'death')),"
+    " player_key TEXT NOT NULL,"
+    " guid TEXT,"
+    " zone TEXT,"
+    " instance_id INTEGER,"
+    " arena INTEGER NOT NULL CHECK (arena IN (0, 1))"
+    ") STRICT",
+    "CREATE INDEX bg_kills_key ON bg_kills (player_key)",
 )
 
 # Statements that move the database from schema n to n + 1, after a copy of
@@ -397,6 +413,18 @@ _SQL_CREATE: tuple[str, ...] = (
 #
 # Every table starts empty, filled by the next sync. The statements are
 # `_SQL_CREATE`'s own, which a test checks.
+#
+# 8 -> 9 (M22-15): your killing blows and deaths between you and other
+# players in battlegrounds and arenas, read from the combat log by `crew
+# scan-log` (`bg_kills`, one row per log line): the log (`log_id`, a
+# `world_logs` row), the line's byte offset and its time as the log wrote
+# it (so each one is traced to its line), which of your characters, when,
+# `kill` (yours on them) or `death` (theirs on you), the player and the
+# place. Never in `matches` or the four counters: which kept match one
+# belongs to is found when the record is read (`_bg_split`), by map and
+# time, so a match synced later still takes it. The table starts empty; a
+# log read before is not read again, so only what later reads find is
+# kept. The statements are `_SQL_CREATE`'s own, which a test checks.
 #
 # Keyed by (schema it starts from, order within the step); each value one
 # constant statement, so the static check reads every one.
@@ -507,6 +535,21 @@ _MIGRATIONS: dict[tuple[int, int], str] = {
     ") STRICT",
     (7, 5): "CREATE UNIQUE INDEX spy_fights_one ON spy_fights (seen_by, at, player_key, result)",
     (7, 6): "CREATE INDEX spy_fights_key ON spy_fights (player_key)",
+    (8, 1): "CREATE TABLE bg_kills ("
+    " kill_id INTEGER PRIMARY KEY,"
+    " log_id INTEGER NOT NULL,"
+    " line_offset INTEGER NOT NULL,"
+    " line_time TEXT NOT NULL,"
+    " owner_guid TEXT NOT NULL,"
+    " at INTEGER NOT NULL,"
+    " kind TEXT NOT NULL CHECK (kind IN ('kill', 'death')),"
+    " player_key TEXT NOT NULL,"
+    " guid TEXT,"
+    " zone TEXT,"
+    " instance_id INTEGER,"
+    " arena INTEGER NOT NULL CHECK (arena IN (0, 1))"
+    ") STRICT",
+    (8, 2): "CREATE INDEX bg_kills_key ON bg_kills (player_key)",
 }
 
 _SQL_META_ALL = "SELECT name, value FROM meta"
@@ -644,8 +687,10 @@ class CrewSpy(_Model):
     the fights Spy's lists kept with them (some only in that list, with no
     sighting); `losses_guessed`: the losses among them that Spy only
     guessed, from who had you targeted when you died; `fights_in_matches`:
-    those within a kept battleground or arena match against them, counted
-    in that match's fight."""
+    those within a kept battleground or arena match against them whose
+    killing blows count in that match's fight; `fights_in_logged_matches`
+    (M22-15): those within a kept match whose combat log wowlab read, whose
+    killing blows the log's replace."""
 
     source: Literal["spy"] = "spy"
     last_seen: int | None = None
@@ -674,6 +719,10 @@ class CrewSpy(_Model):
     # them on the other side: counted in that match's fight, as its killing
     # blows, not as fights of their own.
     fights_in_matches: int = 0
+    # M22-15: of `fights`, those in a kept match whose combat log wowlab
+    # read: part of that match's fight, whose killing blows come from the
+    # log instead, so these are not counted (and not in `fights_in_matches`).
+    fights_in_logged_matches: int = 0
 
 
 class CrewRow(crewbook.CrewPlayer):
@@ -1660,11 +1709,15 @@ def read(
             book_region_at,
             frozenset(spied),
         )
-        split = _spy_split(conn, None)
-        records = _records(conn, world, split)
+        bg = _bg_split(conn)
+        split = _spy_split(conn, None, bg)
+        records = _records(conn, world, split, bg)
         for who, n in split.in_matches().items():
             if who in spied:
                 spied[who] = spied[who].model_copy(update={"fights_in_matches": n})
+        for who, n in split.replaced.items():  # M22-15
+            if who in spied:
+                spied[who] = spied[who].model_copy(update={"fights_in_logged_matches": n})
         return [_public(r, book, aliases, world, namings[r.key], records, spied) for r in rows]
     except sqlite3.Error as exc:
         raise CrewDbError(f"The crew database {path} cannot be read ({exc}).") from exc
@@ -2926,6 +2979,7 @@ _SQL_ASIDE_ONLY_KEYS = (
     " AND player_key NOT IN (SELECT player_key FROM spy_sightings)"
     " AND player_key NOT IN (SELECT player_key FROM spy_players)"
     " AND player_key NOT IN (SELECT player_key FROM spy_fights)"
+    " AND player_key NOT IN (SELECT player_key FROM bg_kills)"
 )
 _SQL_COUNT_PLAYERS_6 = (
     "SELECT count(*), coalesce(sum(in_book), 0) FROM players WHERE player_key NOT IN"
@@ -2952,6 +3006,23 @@ _SQL_COUNT_PLAYERS_8 = (
     " AND player_key NOT IN (SELECT player_key FROM spy_sightings)"
     " AND player_key NOT IN (SELECT player_key FROM spy_players)"
     " AND player_key NOT IN (SELECT player_key FROM spy_fights))"
+)
+# The same from schema 9 on (M22-15): a player a battleground killing blow
+# or death names counts.
+_SQL_COUNT_PLAYERS_9 = (
+    "SELECT count(*), coalesce(sum(in_book), 0) FROM players WHERE player_key NOT IN"
+    " (SELECT player_key FROM players WHERE in_book = 0 AND met = 0 AND met_seen = 0"
+    " AND allied = 0 AND faced = 0 AND allied_seen = 0 AND faced_seen = 0"
+    " AND pvp_last IS NULL AND rating IS NULL AND note IS NULL"
+    " AND player_key NOT IN (SELECT player_key FROM match_players)"
+    " AND player_key IN (SELECT p.player_key FROM world_encounter_players AS p"
+    " JOIN world_encounters AS e ON e.encounter_id = p.encounter_id WHERE e.by_map = 2)"
+    " AND player_key NOT IN (SELECT p.player_key FROM world_encounter_players AS p"
+    " JOIN world_encounters AS e ON e.encounter_id = p.encounter_id WHERE e.by_map != 2)"
+    " AND player_key NOT IN (SELECT player_key FROM spy_sightings)"
+    " AND player_key NOT IN (SELECT player_key FROM spy_players)"
+    " AND player_key NOT IN (SELECT player_key FROM spy_fights)"
+    " AND player_key NOT IN (SELECT player_key FROM bg_kills))"
 )
 _SQL_COUNT_MATCHES = "SELECT count(*) FROM matches"
 
@@ -2992,7 +3063,9 @@ def _counts(path: Path) -> tuple[int, int, int, tuple[int, int, int] | None] | s
         version = conn.execute(_SQL_READ_VERSION).fetchone()[0]
         if version > SCHEMA:
             return "a newer wowlab wrote it; update wowlab to read it"
-        if version >= 8:
+        if version >= 9:
+            players, in_book = conn.execute(_SQL_COUNT_PLAYERS_9).fetchone()
+        elif version >= 8:
             players, in_book = conn.execute(_SQL_COUNT_PLAYERS_8).fetchone()
         elif version >= 6:
             players, in_book = conn.execute(_SQL_COUNT_PLAYERS_6).fetchone()
@@ -3072,6 +3145,16 @@ _SQL_FORGET_IN_SPY = (
     "DELETE FROM spy_players WHERE player_key = ?",
     "DELETE FROM spy_fights WHERE player_key = ?",
 )
+# M22-15: their battleground killing blows and deaths from the combat log.
+_SQL_FORGET_IN_BG = "DELETE FROM bg_kills WHERE player_key = ?"
+_SQL_BG_KEYS = "SELECT DISTINCT player_key FROM bg_kills"
+_SQL_HAS_BG = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'bg_kills'"
+
+
+def _has_bg(conn: sqlite3.Connection) -> bool:
+    """Whether this file has `bg_kills` (a copy kept before schema 9 does
+    not)."""
+    return bool(conn.execute(_SQL_HAS_BG).fetchone()[0])
 
 
 def _gone(path: Path) -> None:
@@ -3095,8 +3178,11 @@ def _forget_rows(conn: sqlite3.Connection, keys: Sequence[str]) -> None:
     world = _has_world(conn)
     names = _has_log_names(conn)
     spied = _has_spy(conn)
+    fought = _has_bg(conn)
     for key in keys:
         conn.execute(_SQL_FORGET_PLAYER, (key,))
+        if fought:  # M22-15: their battleground killing blows and deaths
+            conn.execute(_SQL_FORGET_IN_BG, (key,))
         conn.execute(_SQL_FORGET_IN_MATCHES, (key,))
         if world:  # M20-18: their part in every open-world encounter
             conn.execute(_SQL_FORGET_IN_WORLD, (key,))
@@ -3213,13 +3299,16 @@ def holds(flavor_folder: str, account: str) -> list[str]:
     dropped before a sync saw them may be in a match only), any key in an
     open-world encounter, any key a read log's saved state names (M20-18: a
     hostile player kept to name a pet's owner), and any key the Spy addon's
-    rows name (M22-02)."""
+    rows name (M22-02), and any key a battleground killing blow or death
+    names (M22-15)."""
     keys = [r.key for r in read(flavor_folder, account)]
 
     def use(conn: sqlite3.Connection) -> list[str]:
         held = [str(r[0]) for r in conn.execute(_SQL_MATCH_KEYS)]
         if _has_spy(conn):  # M22-02
             held += [str(r[0]) for r in conn.execute(_SQL_SPY_KEYS)]
+        if _has_bg(conn):  # M22-15
+            held += [str(r[0]) for r in conn.execute(_SQL_BG_KEYS)]
         if _has_world(conn):
             held += [str(r[0]) for r in conn.execute(_SQL_WORLD_KEYS)]
             for _, text in conn.execute(_SQL_WORLD_LOG_STATES).fetchall():
@@ -3540,9 +3629,10 @@ _SQL_REQUEUE_DROP_LOG_ONLY_PLAYER = (
     " AND player_key NOT IN (SELECT player_key FROM match_players)"
 )
 # The same for `recheck_world`, which runs on a database at this schema
-# (M22-02): nor a player the Spy addon saw. The 4 -> 5 step above runs
-# before the Spy tables exist, and keeps its own.
-_SQL_DROP_LOG_ONLY_PLAYER_8 = (
+# (M22-02): nor a player the Spy addon saw, nor (M22-15) one a battleground
+# killing blow or death names. The 4 -> 5 step above runs before those
+# tables exist, and keeps its own.
+_SQL_DROP_LOG_ONLY_PLAYER_9 = (
     "DELETE FROM players WHERE player_key = ? AND in_book = 0 AND met = 0 AND met_seen = 0"
     " AND allied = 0 AND faced = 0 AND allied_seen = 0 AND faced_seen = 0"
     " AND pvp_last IS NULL AND rating IS NULL AND note IS NULL"
@@ -3551,6 +3641,7 @@ _SQL_DROP_LOG_ONLY_PLAYER_8 = (
     " AND player_key NOT IN (SELECT player_key FROM spy_sightings)"
     " AND player_key NOT IN (SELECT player_key FROM spy_players)"
     " AND player_key NOT IN (SELECT player_key FROM spy_fights)"
+    " AND player_key NOT IN (SELECT player_key FROM bg_kills)"
 )
 # What a scan says once (M21-02): logs the 4 -> 5 step could not read again.
 _SQL_NOT_REREAD_COUNT = "SELECT count(*) FROM world_logs WHERE scanned_at = -1"
@@ -3831,6 +3922,16 @@ class WorldOutcome(_Model):
     logs_kept_old_keys: int = 0
     marks_carried: int = 0
     marks_not_carried: int = 0
+    # M22-15: in battlegrounds and arenas, your killing blows on other
+    # players and your deaths to them kept from this read, your deaths there
+    # no hostile player could be credited with, the opponents they name, and
+    # those not kept (past `MAX_BG_KILLS`, `worldpvp.MAX_BATTLEGROUND`, a
+    # time out of range or a name that is not a key).
+    battleground_kills: int = 0
+    battleground_deaths: int = 0
+    battleground_deaths_uncredited: int = 0
+    battleground_opponents: int = 0
+    battleground_left_out: int = 0
 
 
 class CrewWorldEncounterRow(_Model):
@@ -3961,11 +4062,19 @@ def scanned_words(outcome: WorldOutcome) -> str:
     def n(count: int, one: str, many: str) -> str:
         return f"{count:,} {one if count == 1 else many}"
 
+    bg = ""
+    if outcome.battleground_kills or outcome.battleground_deaths:
+        # M22-15: what the log showed in battlegrounds and arenas.
+        bg = (
+            ", and from battlegrounds and arenas "
+            f"{n(outcome.battleground_kills, 'killing blow', 'killing blows')} of yours on "
+            f"players and {n(outcome.battleground_deaths, 'death', 'deaths')} of yours to them"
+        )
     return (
         "Read the combat log into wowlab's crew database: "
         f"{n(outcome.encounters_added, 'open-world encounter', 'open-world encounters')} "
         f"with {n(outcome.opponents, 'opponent', 'opponents')} and "
-        f"{n(outcome.allies, 'ally', 'allies')} "
+        f"{n(outcome.allies, 'ally', 'allies')}{bg} "
         f"({n(outcome.players_added, 'player', 'players')} new to the database)."
     )
 
@@ -4007,6 +4116,7 @@ def record_world(
         "no_time": scan.no_time,
         "bad_lines": scan.bad_lines,
         "pet_hits_no_owner": scan.pet_hits_no_owner,
+        "battleground_deaths_uncredited": scan.battleground_deaths_uncredited,
     }
     exists = os.path.lexists(path)
     if not exists:
@@ -4036,7 +4146,12 @@ def record_world(
                 "was added.",
                 base,
             )
-        if not scan.encounters and scan.end == resume.start and resume.how == "continued":
+        if (
+            not scan.encounters
+            and not scan.battleground
+            and scan.end == resume.start
+            and resume.how == "continued"
+        ):
             return _world_outcome(
                 "unchanged",
                 "wowlab's crew database already holds everything in this combat log.",
@@ -4171,6 +4286,7 @@ def _record_open(
                 conn.execute(_SQL_PLAYER_INSERT, (row.key, *row.values()))
                 rows[p.key] = row
                 inserted.add(p.key)
+        bg = _record_battleground(conn, log_id, scan, rows, now_ns, inserted, seen_full)
         carried, not_carried = _carry_marks(conn, rows, seen_full)
     outcome = _world_outcome("scanned", "", base).model_copy(
         update={
@@ -4179,7 +4295,11 @@ def _record_open(
             "encounters_left_out": left_out + scan.left_out,
             "opponents": len(foes),
             "allies": len(allies - foes),
-            "players_added": len(inserted & (foes | allies)),
+            "players_added": len(inserted & (foes | allies | bg.opponents)),
+            "battleground_kills": bg.kills,
+            "battleground_deaths": bg.deaths,
+            "battleground_opponents": len(bg.opponents),
+            "battleground_left_out": bg.left_out + scan.battleground_left_out,
             "players_left_out": players_left_out,
             "read_again": read_again,
             "logs_kept_old_keys": kept_old,
@@ -4188,6 +4308,109 @@ def _record_open(
         }
     )
     return outcome.model_copy(update={"words": scanned_words(outcome)})
+
+
+MAX_BG_KILLS = 100_000
+"""At most this many battleground killing blows and deaths are kept (M22-15);
+a scan past it keeps none of the rest, and says how many."""
+_SQL_BG_COUNT = "SELECT count(*) FROM bg_kills"
+_SQL_BG_INSERT = (
+    "INSERT INTO bg_kills (log_id, line_offset, line_time, owner_guid, at, kind, player_key,"
+    " guid, zone, instance_id, arena) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
+
+@dataclasses.dataclass
+class _BgKept:
+    kills: int = 0
+    deaths: int = 0
+    left_out: int = 0
+    opponents: set[str] = dataclasses.field(default_factory=set)
+
+
+def _record_battleground(
+    conn: sqlite3.Connection,
+    log_id: object,
+    scan: worldpvp.WorldScan,
+    rows: dict[str, _Row],
+    now_ns: int,
+    inserted: set[str],
+    seen_full: dict[str, tuple[worldpvp.WorldPlayer, str]],
+) -> _BgKept:
+    """Keep a read's battleground killing blows and deaths (M22-15), inside
+    `_record_open`'s transaction: one `bg_kills` row each, with its log line,
+    and a players row for a player only the log names, as an open-world
+    encounter's players get one."""
+    kept = _BgKept()
+    if not scan.battleground:
+        return kept
+    held = int(conn.execute(_SQL_BG_COUNT).fetchone()[0])
+    for k in scan.battleground:
+        text = _bytes_of(k.stamp)
+        if (
+            held >= MAX_BG_KILLS
+            or not _time_ok(k.at)
+            or not key_ok(k.key)
+            or text is None
+            or text > TEXT_MAX_BYTES
+        ):
+            kept.left_out += 1
+            continue
+        if k.key not in rows and len(rows) >= MAX_PLAYERS:
+            kept.left_out += 1
+            continue
+        guid = k.guid if guid_kept(k.guid) else None
+        zone = k.zone if k.zone is not None and (_bytes_of(k.zone) or 0) <= TEXT_MAX_BYTES else None
+        conn.execute(
+            _SQL_BG_INSERT,
+            (
+                log_id,
+                k.offset,
+                k.stamp,
+                k.owner_guid,
+                k.at,
+                k.kind,
+                k.key,
+                guid,
+                zone,
+                k.instance_id,
+                int(k.arena),
+            ),
+        )
+        held += 1
+        if k.kind == "kill":
+            kept.kills += 1
+        else:
+            kept.deaths += 1
+        kept.opponents.add(k.key)
+        player = worldpvp.WorldPlayer(
+            key=k.key,
+            name=k.name,
+            realm=k.realm,
+            guid=k.guid,
+            side="foe",
+            hits=0,
+            second_name=k.second_name,
+            log_realm=k.log_realm,
+            region=k.region,
+        )
+        logged = _log_name_values(player)
+        if logged is not None:  # M21-02: a four-part unit name
+            conn.execute(_SQL_LOG_NAMES_SET, (k.key, *logged))
+        if k.second_name is not None and guid is not None:
+            seen_full.setdefault(k.key, (player, guid))
+        if k.key in rows:
+            if guid is not None:
+                conn.execute(_SQL_SET_GUID_IF_NONE, (guid, k.key))
+            continue
+        row = _Row(
+            k.key, k.name, k.realm, None, None, None, None, 0, None, None, None, None,
+            None, None, 0, 0, now_ns, now_ns, guid=guid,
+        )  # fmt: skip
+        conn.execute(_SQL_PLAYER_INSERT, (row.key, *row.values()))
+        rows[k.key] = row
+        inserted.add(k.key)
+    return kept
 
 
 class WorldRecheck(_Model):
@@ -4292,7 +4515,7 @@ def recheck_world(target: Target, maps: Mapping[int, int]) -> WorldRecheck:
                     conn.execute(_SQL_RECHECK_DROP_ENCOUNTER, (encounter_id,))
                     removed += 1
             for key in sorted(held):
-                players_removed += conn.execute(_SQL_DROP_LOG_ONLY_PLAYER_8, (key,)).rowcount
+                players_removed += conn.execute(_SQL_DROP_LOG_ONLY_PLAYER_9, (key,)).rowcount
                 conn.execute(_SQL_RECHECK_DROP_ORPHAN_NAMES, (key,))
         return WorldRecheck(
             checked=checked,
@@ -4376,8 +4599,10 @@ player was on the other side of a match wowlab keeps and Spy's time falls
 in this many seconds before the match's `at` (when its end was read), or
 `SPY_SAME_FIGHT_SECONDS` after it: Spy runs in battlegrounds by default.
 It is then not a fight of its own: its killing blow (yours or theirs)
-folds into that match's fight, as the combat log's battleground kill pairs
-will (M22-15), so the match stays one fight and the killing blow is kept.
+folds into that match's fight, as the combat log's battleground killing
+blows do, so the match stays one fight and the killing blow is kept; a
+match the combat log gave any killing blow for counts the log's instead
+(M22-15, `_blows`).
 Only the player and the time are compared, never a map id (Spy's is the UI
 map, a match's the instance). A match keeps no start time, so the window
 is a bound, an hour: that a Forever battleground ends within it is **[verify]**,
@@ -5061,6 +5286,9 @@ class _SpySplit:
 
     fights: list[nemesis.Fight] = dataclasses.field(default_factory=list)
     folded: dict[tuple[str, int], list[int]] = dataclasses.field(default_factory=dict)
+    # M22-15: by player, the Spy fights within a kept match whose combat log
+    # wowlab read: the log's killing blows count for that match instead.
+    replaced: dict[str, int] = dataclasses.field(default_factory=dict)
 
     def in_matches(self) -> dict[str, int]:
         """How many of each player's Spy fights folded into matches."""
@@ -5070,7 +5298,7 @@ class _SpySplit:
         return out
 
 
-def _spy_split(conn: sqlite3.Connection, key: str | None) -> _SpySplit:
+def _spy_split(conn: sqlite3.Connection, key: str | None, bg: _BgSplit | None = None) -> _SpySplit:
     """The fights Spy's lists kept (`key`: one player's), as the record
     takes them. A win Spy counted as your own kill or your pet's
     (`SPY_KILL_HOWS`) is your killing blow on them; a win it credits to
@@ -5082,10 +5310,16 @@ def _spy_split(conn: sqlite3.Connection, key: str | None) -> _SpySplit:
     already counted, and is left out. A fight within `SPY_MATCH_SECONDS`
     before a kept match with that player on the other side (the nearest
     such match) is part of it: its killing blows fold into that match's
-    fight (`_SpySplit.folded`). Every other is a fight of its own."""
+    fight (`_SpySplit.folded`), unless the combat log gave that match
+    killing blows (`bg`, `_bg_split`, M22-15): then the log's count for it
+    instead and Spy's drop out (`_SpySplit.replaced`), so none is counted
+    twice. A fight within `SPY_SAME_FIGHT_SECONDS` of a battleground fight
+    of its own the log gave with that player (no kept match took it) is
+    that fight and is left out too. Every other is a fight of its own."""
     split = _SpySplit()
     if not _has_spy(conn):
         return split
+    bg = bg if bg is not None else _bg_split(conn)
     spans: dict[str, list[tuple[int, int]]] = {}
     if _has_world(conn):
         found = (
@@ -5095,6 +5329,8 @@ def _spy_split(conn: sqlite3.Connection, key: str | None) -> _SpySplit:
         )
         for k, start, end in found:
             spans.setdefault(str(k), []).append((int(start), int(end)))
+    for k, held_spans in bg.spans.items():
+        spans.setdefault(k, []).extend(held_spans)
     in_matches = (
         conn.execute(_SQL_MATCH_FOE_TIMES_ALL)
         if key is None
@@ -5119,10 +5355,13 @@ def _spy_split(conn: sqlite3.Connection, key: str | None) -> _SpySplit:
         around = [(m, t) for m, t in matched.get(who, ()) if t - before <= when <= t + near]
         if around:
             # The nearest match that ended at or after Spy's time, else the
-            # one that ended just before it. When M22-15 lands, the combat
-            # log's kill pairs of a match replace the Spy fights folded into
-            # it here, so a killing blow is not counted twice.
+            # one that ended just before it. M22-15: a match the combat log
+            # gave killing blows for counts the log's instead of Spy's, so
+            # a killing blow is not counted twice.
             match_id, _ = min(around, key=lambda m: (m[1] < when, abs(m[1] - when)))
+            if match_id in bg.logged:
+                split.replaced[who] = split.replaced.get(who, 0) + 1
+                continue
             held = split.folded.setdefault((who, match_id), [0, 0, 0])
             held[0] += kills
             held[1] += deaths
@@ -5134,6 +5373,224 @@ def _spy_split(conn: sqlite3.Connection, key: str | None) -> _SpySplit:
             )
         )
     return split
+
+
+# ─── battleground killing blows from the combat log (M22-15) ─────────────────
+
+BG_MATCH_SECONDS = SPY_MATCH_SECONDS
+"""A battleground killing blow or death the combat log gave belongs to a
+kept match on the same map (the match's `map_id` is the instance id the
+log's zone line gives; with no instance id, the match's map name is the
+zone's) when its time falls in this many seconds before the match's `at`
+(when its end was read), or `SPY_SAME_FIGHT_SECONDS` after it; the
+nearest such match, as for Spy's fights. That a Forever battleground ends
+within the hour is **[verify]**, as there."""
+
+_SQL_BG_ALL = (
+    "SELECT kill_id, player_key, at, kind, zone, instance_id FROM bg_kills ORDER BY at, kill_id"
+)
+_SQL_BG_MATCHES = "SELECT match_id, at, map_id, map FROM matches"
+_SQL_BG_TRACE_ALL = (
+    "SELECT b.kill_id, b.player_key, b.at, b.kind, b.owner_guid, b.zone, b.instance_id,"
+    " b.arena, w.path, b.line_offset, b.line_time"
+    " FROM bg_kills AS b LEFT JOIN world_logs AS w ON w.log_id = b.log_id"
+    " ORDER BY b.at, b.kill_id"
+)
+_SQL_BG_TRACE_OF = (
+    "SELECT b.kill_id, b.player_key, b.at, b.kind, b.owner_guid, b.zone, b.instance_id,"
+    " b.arena, w.path, b.line_offset, b.line_time"
+    " FROM bg_kills AS b LEFT JOIN world_logs AS w ON w.log_id = b.log_id"
+    " WHERE b.player_key = ? ORDER BY b.at, b.kill_id"
+)
+
+
+@dataclasses.dataclass
+class _BgSplit:
+    """The combat log's battleground killing blows and deaths as the record
+    takes them: `folded`, those within a kept match against that player, by
+    (player, match id): [your killing blows, theirs, the `bg_kills` ids];
+    `fights`, the others, as battleground fights of their own (source
+    `battleground`); `logged`, every kept match the log gave one for (any
+    player's), whose Spy fights the log's replace; `joined`, the match each
+    row was joined to (by map and time), by row id; `spans`, by player,
+    the first and last time of each fight of their own."""
+
+    fights: list[nemesis.Fight] = dataclasses.field(default_factory=list)
+    folded: dict[tuple[str, int], tuple[int, int, list[int]]] = dataclasses.field(
+        default_factory=dict
+    )
+    logged: set[int] = dataclasses.field(default_factory=set)
+    joined: dict[int, int] = dataclasses.field(default_factory=dict)
+    in_match: set[int] = dataclasses.field(default_factory=set)
+    spans: dict[str, list[tuple[int, int]]] = dataclasses.field(default_factory=dict)
+
+
+@dataclasses.dataclass
+class _BgFight:
+    """A battleground fight of its own being added up: its first row and
+    time, its last time, the zone, the killing blows each way, the rows."""
+
+    first: int
+    start: int
+    last: int
+    zone: str | None
+    kills: int = 0
+    deaths: int = 0
+    ids: list[int] = dataclasses.field(default_factory=list)
+
+
+def _bg_place(instance_id: object, zone: object) -> tuple[str, str] | None:
+    if isinstance(instance_id, int):
+        return ("id", str(instance_id))
+    if isinstance(zone, str) and zone:
+        return ("name", zone.casefold())
+    return None
+
+
+def _bg_split(conn: sqlite3.Connection, key: str | None = None) -> _BgSplit:
+    """The combat log's battleground killing blows and deaths (`bg_kills`;
+    `key`: one player's fights, though every row is joined, so `logged` is
+    always whole). Each row is joined to the nearest kept match on its map
+    within `BG_MATCH_SECONDS` before the match's end and
+    `SPY_SAME_FIGHT_SECONDS` after it. With the player on that match's
+    other side it folds into that match's fight; else it is a battleground
+    fight of its own: one per player and place (and match, when one was
+    joined) for the rows within `BG_MATCH_SECONDS` of its first."""
+    split = _BgSplit()
+    if not _has_bg(conn):
+        return split
+    rows = conn.execute(_SQL_BG_ALL).fetchall()
+    if not rows:
+        return split
+    places: dict[tuple[str, str], list[tuple[int, int]]] = {}
+    for kept_id, kept_at, map_id, map_name in conn.execute(_SQL_BG_MATCHES):
+        for kept_place in (_bg_place(map_id, None), _bg_place(None, map_name)):
+            if kept_place is not None:
+                places.setdefault(kept_place, []).append((int(kept_id), int(kept_at)))
+    foes: dict[int, set[str]] = {}
+    for kept_id, k in conn.execute(_SQL_TALLY_MATCH_FOES):
+        foes.setdefault(int(kept_id), set()).add(str(k))
+    near, before = SPY_SAME_FIGHT_SECONDS, BG_MATCH_SECONDS
+    # (player, match id or None, place) -> the fights of their own there.
+    own: dict[tuple[str, int | None, tuple[str, str] | None], list[_BgFight]] = {}
+    for kill_id, k, at, kind, zone, instance_id in rows:
+        row, who, when = int(kill_id), str(k), int(at)
+        place = _bg_place(instance_id, zone)
+        around = [
+            (m, t)
+            for m, t in (places.get(place, []) if place is not None else [])
+            if t - before <= when <= t + near
+        ]
+        match_id: int | None = None
+        if around:
+            match_id, _ = min(around, key=lambda m: (m[1] < when, abs(m[1] - when)))
+            split.logged.add(match_id)
+            split.joined[row] = match_id
+        if key is not None and who != key:
+            continue
+        kills, deaths = int(kind == "kill"), int(kind == "death")
+        if match_id is not None and who in foes.get(match_id, set()):
+            held = split.folded.get((who, match_id), (0, 0, []))
+            split.folded[(who, match_id)] = (held[0] + kills, held[1] + deaths, [*held[2], row])
+            split.in_match.add(row)
+            continue
+        groups = own.setdefault((who, match_id, place), [])
+        if not groups or when - groups[-1].start > before:
+            groups.append(_BgFight(row, when, when, _text(zone)))
+        group = groups[-1]
+        group.last = when
+        group.kills += kills
+        group.deaths += deaths
+        group.ids.append(row)
+    for (who, _, _), groups in own.items():
+        for g in groups:
+            split.fights.append(
+                nemesis.Fight(
+                    key=who,
+                    source="battleground",
+                    row=g.first,
+                    at=g.start,
+                    place=g.zone,
+                    kills=g.kills,
+                    deaths=g.deaths,
+                    log_lines=g.ids,
+                )
+            )
+            split.spans.setdefault(who, []).append((g.start, g.last))
+    split.fights.sort(key=lambda f: (f.at, f.row))
+    return split
+
+
+class CrewBattlegroundKillRow(_Model):
+    """One battleground or arena killing blow between you and another player
+    that wowlab's crew database keeps from a combat log (M22-15), traced to
+    its log line: `kill` (yours on them) or `death` (theirs on you), when
+    (`at`), the player's stored key, which of your characters
+    (`owner_guid`), the zone and instance id, whether an arena match was
+    under way, and the line: the log's file name (`log`, None when wowlab
+    no longer keeps a row of that log), the line's byte offset in it
+    (`line_offset`) and its time as the log wrote it (`line_time`). Where it
+    counts: `counted_in` `match`, in the fight of the kept match `match_id`
+    (they were on its other side), or `battleground`, a battleground fight
+    of its own; `match_id` is the match it was joined to by map and time,
+    when one was."""
+
+    kill_id: int
+    kind: worldpvp.KillKind
+    at: int
+    key: str
+    owner_guid: str
+    zone: str | None
+    instance_id: int | None
+    arena: bool
+    log: str | None
+    line_offset: int
+    line_time: str
+    counted_in: Literal["match", "battleground"]
+    match_id: int | None = None
+
+
+def battleground_kills(
+    flavor_folder: str, account: str, key: str | None = None
+) -> list[CrewBattlegroundKillRow]:
+    """The battleground and arena killing blows and deaths wowlab's crew
+    database keeps from combat logs (`key`: only that player's), oldest
+    first, each traced to its log line and to where it counts. Empty when
+    there is no database yet."""
+
+    def use(conn: sqlite3.Connection) -> list[CrewBattlegroundKillRow]:
+        if not _has_bg(conn):
+            return []
+        split = _bg_split(conn, key)
+        found = (
+            conn.execute(_SQL_BG_TRACE_ALL)
+            if key is None
+            else conn.execute(_SQL_BG_TRACE_OF, (key,))
+        )
+        out: list[CrewBattlegroundKillRow] = []
+        for row in found.fetchall():
+            kill_id, k, at, kind, owner, zone, instance_id, arena, path, offset, stamp = row
+            out.append(
+                CrewBattlegroundKillRow(
+                    kill_id=int(kill_id),
+                    kind="kill" if kind == "kill" else "death",
+                    at=int(at),
+                    key=str(k),
+                    owner_guid=str(owner),
+                    zone=_text(zone),
+                    instance_id=None if instance_id is None else int(instance_id),
+                    arena=bool(arena),
+                    log=Path(str(path)).name if path is not None else None,
+                    line_offset=int(offset),
+                    line_time=str(stamp),
+                    counted_in="match" if int(kill_id) in split.in_match else "battleground",
+                    match_id=split.joined.get(int(kill_id)),
+                )
+            )
+        return out
+
+    got = _read_with(flavor_folder, account, use)
+    return got if isinstance(got, list) else []
 
 
 # ─── the record against each opponent (M22-03) ───────────────────────────────
@@ -5183,18 +5640,20 @@ _SQL_FIGHTS_WORLD_OF = (
 
 
 def _match_tallies(
-    conn: sqlite3.Connection, folded: Mapping[tuple[str, int], list[int]] | None = None
+    conn: sqlite3.Connection,
+    folded: Mapping[tuple[str, int], Sequence[int]] | None = None,
 ) -> list[nemesis.Tally]:
     """Each player's match fights, totalled: the rows `_SQL_FIGHTS_MATCHES_*`
     list, read as two plain scans (the matches, then every player on the
     other side) and added up here, which measured faster than a `GROUP BY`
-    joining the two. `folded`: the killing blows of Spy's fights within a
-    match (`_SpySplit.folded`), counted in it."""
+    joining the two. `folded`: the killing blows within a match, by
+    (player, match id), each (yours, theirs) (`_blows`: the combat log's
+    for a match it gave any, else Spy's), counted in it."""
     blows: dict[str, list[int]] = {}
-    for (who, _), (kills, deaths, _) in (folded or {}).items():
+    for (who, _), held_folded in (folded or {}).items():
         held_blows = blows.setdefault(who, [0, 0])
-        held_blows[0] += kills
-        held_blows[1] += deaths
+        held_blows[0] += held_folded[0]
+        held_blows[1] += held_folded[1]
     results = {
         int(match_id): (int(at), won)
         for match_id, at, won in conn.execute(_SQL_TALLY_MATCH_RESULTS)
@@ -5240,27 +5699,54 @@ def _world_tallies(world: dict[str, _WorldPart]) -> list[nemesis.Tally]:
     ]
 
 
+def _blows(split: _SpySplit, bg: _BgSplit) -> dict[tuple[str, int], tuple[int, int]]:
+    """The killing blows each kept match's fight counts, by (player, match
+    id): yours on them and theirs on you. A match the combat log gave any
+    killing blow for (`_BgSplit.logged`) counts the log's (M22-15); any
+    other, the Spy fights within it (`_spy_split` leaves out Spy's for a
+    logged match), so none is counted twice."""
+    out = {k: (v[0], v[1]) for k, v in split.folded.items()}
+    for k, (kills, deaths, _) in bg.folded.items():
+        out[k] = (kills, deaths)
+    return out
+
+
 def _records(
-    conn: sqlite3.Connection, world: dict[str, _WorldPart], split: _SpySplit | None = None
+    conn: sqlite3.Connection,
+    world: dict[str, _WorldPart],
+    split: _SpySplit | None = None,
+    bg: _BgSplit | None = None,
 ) -> dict[str, nemesis.Record]:
     """Each player's record against you, by stored key, from every source's
-    tallies; a player with no fight has none. Spy's fights (M22-02) are few
-    and each one is checked against the combat log's encounters and the
-    kept matches, so they are totalled from their rows (`_spy_split`); the
-    ones within a match fold into that match's fight."""
-    split = split if split is not None else _spy_split(conn, None)
+    tallies; a player with no fight has none. Spy's fights (M22-02) and the
+    combat log's battleground killing blows (M22-15) are few and each one is
+    checked against the kept matches, so they are totalled from their rows
+    (`_spy_split`, `_bg_split`); the ones within a match fold into that
+    match's fight (`_blows`)."""
+    bg = bg if bg is not None else _bg_split(conn)
+    split = split if split is not None else _spy_split(conn, None, bg)
     spied = nemesis.tally_of(split.fights)
-    tallies = [*_match_tallies(conn, split.folded), *_world_tallies(world), *spied]
+    logged = nemesis.tally_of(bg.fights)
+    tallies = [
+        *_match_tallies(conn, _blows(split, bg)),
+        *_world_tallies(world),
+        *logged,
+        *spied,
+    ]
     return nemesis.records_from(tallies)
 
 
 def _fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight]:
     """The fights the database keeps (`key`: one player's), one per source
-    row, oldest first within each source: the rows `_records` totals,
-    Spy's fights of their own (M22-02) last. A Spy fight within a kept
-    match folds into that match's fight, as its `kills` and `deaths`, in
-    both places, as a battleground's kill pairs will (M22-15)."""
-    split = _spy_split(conn, key)
+    row, oldest first within each source: the rows `_records` totals, the
+    combat log's battleground fights of their own (M22-15) after the open
+    world's, Spy's fights of their own (M22-02) last. The killing blows
+    within a kept match fold into that match's fight, as its `kills` and
+    `deaths` (and, from the combat log, its `log_lines`), in both places:
+    the log's for a match it gave any, else Spy's (`_blows`)."""
+    bg = _bg_split(conn, key)
+    split = _spy_split(conn, key, bg)
+    blows = _blows(split, bg)
     in_matches = (
         conn.execute(_SQL_FIGHTS_MATCHES_ALL)
         if key is None
@@ -5274,13 +5760,14 @@ def _fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight]:
             at=int(at),
             place=_text(map_name),
             team=nemesis.team_result(None if won is None else bool(won)),
-            kills=split.folded.get((str(k), int(match_id)), [0, 0, 0])[0],
-            deaths=split.folded.get((str(k), int(match_id)), [0, 0, 0])[1],
+            kills=blows.get((str(k), int(match_id)), (0, 0))[0],
+            deaths=blows.get((str(k), int(match_id)), (0, 0))[1],
+            log_lines=bg.folded.get((str(k), int(match_id)), (0, 0, []))[2],
         )
         for k, match_id, at, map_name, won in in_matches
     ]
     if not _has_world(conn):
-        return out + split.fights
+        return out + bg.fights + split.fights
     in_world = (
         conn.execute(_SQL_FIGHTS_WORLD_ALL)
         if key is None
@@ -5298,15 +5785,17 @@ def _fights(conn: sqlite3.Connection, key: str | None) -> list[nemesis.Fight]:
         )
         for k, encounter_id, start, zone, killed_by_you, killed_you in in_world
     ]
-    return out + split.fights
+    return out + bg.fights + split.fights
 
 
 def fights(flavor_folder: str, account: str, key: str | None = None) -> list[nemesis.Fight]:
     """The fights wowlab's crew database keeps (`key`: only that player's,
     by stored key), each one source row: a kept match with the player on the
-    other side (with the killing blows of the Spy fights within it), a
-    kept open-world encounter in which they fought you, or a fight the Spy
-    addon counted that neither already holds.
+    other side (with the killing blows within it: the combat log's, else
+    those of the Spy fights within it), a kept open-world encounter in which
+    they fought you, a battleground fight from the combat log that no kept
+    match took (M22-15), or a fight the Spy addon counted that none already
+    holds.
     Their record (`CrewRow.record`) is these added up. Empty when there is
     no database yet."""
 
@@ -5319,10 +5808,12 @@ def fights(flavor_folder: str, account: str, key: str | None = None) -> list[nem
 
 __all__ = [
     "APPLICATION_ID",
+    "BG_MATCH_SECONDS",
     "COUNTER_MAX",
     "DAILY_COPIES",
     "LOCK_WAIT_SECONDS",
     "MATCH_SIDE_MAX",
+    "MAX_BG_KILLS",
     "MAX_MATCHES",
     "MAX_PLAYERS",
     "MAX_WORLD_ENCOUNTERS",
@@ -5333,6 +5824,7 @@ __all__ = [
     "SPY_MATCH_SECONDS",
     "SPY_SAME_FIGHT_SECONDS",
     "AdoptOutcome",
+    "CrewBattlegroundKillRow",
     "CrewDbError",
     "CrewMatchRow",
     "CrewRow",
@@ -5351,6 +5843,7 @@ __all__ = [
     "WorldRecheck",
     "WorldResume",
     "adopt",
+    "battleground_kills",
     "check_book",
     "copies",
     "crew_root",

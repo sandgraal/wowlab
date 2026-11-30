@@ -7888,6 +7888,61 @@ checked against a real Spy file", in the notes and on `crew show`'s line.
 was read, so a file that could not be read once is read again by the next
 `crew list`.
 
+*As built (2026-11-29, M22-15; with the amendment of 2026-11-24 on the
+one-sided swing; supersedes the notes above where they differ).* **The
+switch.** The lab-addon's combat-log rule (M20-19) also turns the log on in
+a battleground and an arena, by `IsInInstance`'s second answer (`pvp`,
+`arena`, **[verify]**), whatever the raid group there, with one chat line
+("combat log on (entered a battleground)." or "(entered an arena)."); the
+idle time leaves it as it is there and asks no further idle check until the
+next fight. On leaving, the place arrived in decides (the open world keeps
+it on, a raid group or a dungeon turns it off). Dungeons, raids and any
+other instance kind stay off. The `/combatlog` advice of M22-05 no longer
+applies to battlegrounds. **The read.** `worldpvp.in_match` (an arena span,
+a map the database keeps a match on, or by the map table `InstanceType` 3,
+or 4 **[verify]**) is where `crew scan-log` keeps no encounter but your
+killing blows and deaths (`worldpvp.BattlegroundKill`, `WorldScan.battleground`):
+a `PARTY_KILL` by you or your pet on a hostile player, and a `UNIT_DIED` of
+your GUID credited as in the open world (the killing hit's hostile player,
+else the hostile player who last damaged you within 30 s; else no one,
+`battleground_deaths_uncredited`), each with its line's byte offset and
+time as written; at most 20,000 per read. With no map table and no kept
+match on the map, a battleground whose zone line says difficulty 0 is read
+as the open world, as before. **The swing.** `SWING_DAMAGE_LANDED` is in
+`worldpvp.DAMAGE_EVENTS`; a `SWING_DAMAGE` and a `SWING_DAMAGE_LANDED` of
+the same attacker, target and amount at most 1 s apart, in either order,
+are one hit (LAB_FORMATS §8, 2026-11-29); a player's swing on a player is
+**[verify]**. **Store:** schema 9, after the `.before-schema-8` copy:
+`bg_kills` (the log's `world_logs` row, the line's offset and time, your
+character, when, `kill` or `death`, the player, zone, instance id, arena),
+at most 100,000; a player only it names gets a players row and is never
+dropped as held by nothing else; `crew forget` deletes the key's rows in
+the database and every copy. Logs read before schema 9 are not read
+again. **The record.** Each row is joined when read (`crewdb._bg_split`) to
+the kept match on the same map (by instance id, else map name) nearest in
+time within `BG_MATCH_SECONDS` (an hour, **[verify]** as for Spy) before
+its `at` and 60 s after, so a match synced later still takes it. With the
+player on that match's other side it folds into that match's fight
+(`kills`, `deaths`, `Fight.log_lines`), the match staying one fight; any
+other is a `battleground` fight of its own, one per player, place and
+joined match for the rows within the hour of its first. A match the log
+gave any killing blow for counts the log's, and the Spy fights folded into
+it drop out (`CrewSpy.fights_in_logged_matches`; `fights_in_matches` now
+counts only the Spy fights whose killing blows still count); a match with
+none keeps Spy's; a Spy fight within 60 s of a battleground fight of its
+own is that fight. Nemesis counts them; Rival team stays the matches'
+results. **Text and JSON:** `crew scan-log`'s sentence and a line give the
+battleground killing blows and deaths; `WorldOutcome` gains
+`battleground_kills`, `battleground_deaths`,
+`battleground_deaths_uncredited`, `battleground_opponents` and
+`battleground_left_out`; `crew show` prints them, the latest 10 each with
+where it counts and its log file, byte offset and line time, and its
+`--json` gains `battleground_kills` (`crewdb.CrewBattlegroundKillRow`,
+`crewdb.battleground_kills`); `nemesis.Source` gains `battleground` and
+`Fight` gains `log_lines`. Not yet confirmed: every battleground line (no
+committed log enters one; `test_worldpvp_battleground_slice.py` waits for
+M22-O1).
+
 ### 21.4 The terms of ADR-0036, for the new store
 
 | Term | What holds it | Proof |

@@ -2148,3 +2148,23 @@ Dated entries, newest last. Each names the fixture that prompted it.
   player's row out of the table, and `--all` empties it, in `WowLab.lua`
   and `WowLab.lua.bak`, keeping `count` right. The table is refused over
   4 MiB.
+- **2026-11-29, §8, the one-sided swing and battleground lines (M22-15;
+  the amendment of 2026-11-24 above; no new fixture).** The committed
+  slices were grepped for a player's swing on another player: the 20:04
+  launch slice (`macos-71037/.../WoWCombatLog-053126_104937.txt`) holds a
+  hostile player (`0x10548`, lines 34 and 35: a Freezing Trap cast and its
+  object) but no damage line between two players, and the other two launch
+  slices and the beta log hold no hostile player. So whether the launch
+  client writes an enemy player's melee on the logging player as
+  `SWING_DAMAGE_LANDED` alone cannot be told, and stays **[verify]**.
+  `worldpvp` therefore reads `SWING_DAMAGE_LANDED` as a damage line (the
+  target's damage taken, its advanced block describing the unit hit) and
+  counts one swing once: a `SWING_DAMAGE` and a `SWING_DAMAGE_LANDED` with
+  the same attacker, target and amount, in either order, at most 1 s apart,
+  are one hit (the beta's pair; the second line's killing-hit field is
+  still read). Two lines of the same event are two hits. No committed log
+  enters a battleground or an arena: a battleground's zone line (its
+  instance id and difficulty), `PARTY_KILL` and `UNIT_DIED` for a player
+  there, and the arena lines' fields stay **[verify]** until the owner's
+  battleground slice (M22-O1) is committed;
+  `test_worldpvp_battleground_slice.py` grades it then.

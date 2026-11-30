@@ -56,6 +56,7 @@ HEADER = _line(1)
 ZONE = _line(2)  # ZONE_CHANGE,0,"Tirisfal Glades",0
 SPELL_DAMAGE_YOU_TO_NPC = _line(7)
 SWING_NPC_TO_YOU = _line(16)
+LANDED_NPC_ON_YOU = _line(17)  # the same swing again, as SWING_DAMAGE_LANDED
 PARTY_KILL_YOU = _line(77)
 UNIT_DIED_NPC = _line(79)
 
@@ -124,6 +125,38 @@ def hits_you(
     """`foe` swings at you (the real SWING_DAMAGE, NPC swapped); with
     `overkill`, the killing swing."""
     return _at(_overkill(_as_player(SWING_NPC_TO_YOU, foe, flags), overkill), seconds)
+
+
+def landed_on_you(
+    foe: tuple[str, str], seconds: int, flags: str = HOSTILE, overkill: int | None = None
+) -> str:
+    """`foe`'s swing on you written as `SWING_DAMAGE_LANDED` (the real line
+    17, the second line of the beta's swing, NPC swapped; its advanced
+    block describes you, and its amount is `hits_you`'s): alone, the shape
+    the launch client writes a creature's swing on a player in (M22-15)."""
+    return _at(_overkill(_as_player(LANDED_NPC_ON_YOU, foe, flags), overkill), seconds)
+
+
+def pet_kills(foe: tuple[str, str], seconds: int) -> str:
+    """Your pet's killing blow on `foe`: the real PARTY_KILL, its source
+    an invented pet of yours (flags mine, friendly, player control, pet)."""
+    pet = "Pet-0-1-0-2-416-0100000001"
+    line = PARTY_KILL_YOU.replace(
+        f'{OWNER_GUID},"{OWNER_NAME}",{OWNER_FLAGS}', f'{pet},"Invented Imp",0x1111'
+    )
+    return _at(_as_player(line, foe, HOSTILE), seconds)
+
+
+def arena_start(seconds: int, instance: int = 2999) -> str:
+    """An `ARENA_MATCH_START` line, its fields invented (no fixture shows
+    one: instance id, an unknown field, the kind, your team)."""
+    return f"{stamp(seconds)}  ARENA_MATCH_START,{instance},0,Skirmish,1"
+
+
+def arena_end(seconds: int) -> str:
+    """An `ARENA_MATCH_END` line, its fields invented (the winning team,
+    the length, two ratings)."""
+    return f"{stamp(seconds)}  ARENA_MATCH_END,1,300,0,0"
 
 
 def npc_hits_you(seconds: int, overkill: int | None = None) -> str:
