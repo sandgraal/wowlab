@@ -117,7 +117,7 @@ only.
    | Race icon | `UiTextureAtlasMember` `raceicon128-*`, crop from the client's own build; the race-to-name map is in `art_install.toml`. Classic builds: only 64 x 64 `raceicon-*` |
    | Faction crest | by file id or atlas member in `art_install.toml`; of the tables read, only `FactionGroup.HonorCurrencyTextureFileID` ties a faction to a picture (64 x 64), kept as the last fallback |
    | Background | `LoadingScreens.MainImageFileDataID` (`WideScreen169FileDataID` is 0 in every row); the row per faction is in `art_install.toml`, chosen by file name for the owner to review |
-   | Expansion logo | the game's logo, `logo-wow-forever-2x` atlas member, named in `art_install.toml` |
+   | Expansion logo | answered as the **game's** logo, not an expansion's: the slot shows the game's logo, and the only `logo-wow-*` atlas member named for Forever is the shop's `logo-wow-forever` (`-2x`, 640 x 640, first), named in `art_install.toml` |
 
 ## Visual design
 

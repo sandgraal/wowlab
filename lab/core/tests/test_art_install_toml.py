@@ -63,11 +63,54 @@ def test_ranges_are_well_formed_and_do_not_overlap(config: dict[str, Any]) -> No
         assert high <= low, "two ranges overlap"
 
 
-def test_the_file_names_no_flavor_folder_or_product(config: dict[str, Any]) -> None:
-    text = TOML.read_text(encoding="utf-8")
+# L6, as test_dressing.py and test_filemap.py check their data files: no flavor
+# folder, no product code, no build number. A `file:<id>` fallback names a file
+# id, which ADR-0041 (1) allows in this file, and an `evidence` value is the
+# repository path of the entry's provenance (a fixture's run folder is named for
+# its build), which no reader uses to choose anything; both are removed before
+# the checks. Version ranges (`from`, `below`) are dotted and never match.
+FOLDER = re.compile(r"(?<![A-Za-z0-9])_[a-z]+(?:_[a-z]+)*_(?![A-Za-z0-9])")
+PRODUCT = re.compile(r"wow_|wowt|wowf|wowz|wowxptr|wowlivetest")
+BUILD = re.compile(r"(?<![\d.])\d{5,6}(?![\d.])")
+FILE_ENTRY = re.compile(r"file:\d+")
+EVIDENCE = re.compile(r'^(\s*evidence\s*=\s*)"[^"\n]*"', re.M)
+
+
+def _l6_findings(text: str) -> list[str]:
     body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-    assert not re.search(r"_[a-z_]+_\b", body), "a flavor folder in art_install.toml (L6)"
-    assert "wowf" not in body
+    body = EVIDENCE.sub(r'\1""', body)
+    found = [m.group(0) for m in FOLDER.finditer(body)]
+    found += [m.group(0) for m in PRODUCT.finditer(body)]
+    found += [m.group(0) for m in BUILD.finditer(FILE_ENTRY.sub("file:", body))]
+    return found
+
+
+def test_the_file_names_no_flavor_folder_product_or_build() -> None:
+    assert _l6_findings(TOML.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    ("planted", "caught"),
+    [
+        ('label = "wow_classic"', "wow_"),
+        ('product = "wowt"', "wowt"),
+        ('product = "wowf"', "wowf"),
+        ('build = "71139"', "71139"),
+        ("build = 71139", "71139"),
+        ('logo = ["logo-wow-71139"]', "71139"),
+        ('folder = "_classic_beta_"', "_classic_beta_"),
+        ('folder = "_forever_"', "_forever_"),
+    ],
+    ids=lambda v: f"constructed-{v}",
+)
+def test_constructed_the_l6_guard_catches(planted: str, caught: str) -> None:
+    text = TOML.read_text(encoding="utf-8") + "\n" + planted + "\n"
+    assert caught in _l6_findings(text)
+
+
+def test_constructed_the_l6_guard_lets_file_ids_and_ranges_through() -> None:
+    text = 'from = "1.60"\nbelow = "2"\ncrest = ["file:516949", "file:2173919"]\nbackground = 647\n'
+    assert _l6_findings(text) == []
 
 
 def test_the_fixture_is_the_range_it_evidences(

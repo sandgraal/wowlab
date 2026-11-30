@@ -8,7 +8,8 @@ spec art (M23-02, ADR-0041 (1), ADR-0033).
 Reads, for the flavor's own build, the game tables `ChrClasses`,
 `ChrSpecialization`, `ChrRaces`, `UiTextureAtlas`, `UiTextureAtlasMember`,
 `LoadingScreens`, `ManifestInterfaceData`, `FactionGroup` (a faction's
-icon) and `Map` (which maps show a background) from wowlab's game-data cache
+icon), `Map` (which maps show a background) and `UiTextureAtlasElement`
+(recorded as served, not read) from wowlab's game-data cache
 (`--tables-dir`, holding `tables/<version>/`, as `gamedata` writes it; the
 script never downloads), and `art_install.toml`'s entry for the flavor's
 version. Every file those name is looked up in the install through `casc`
@@ -19,8 +20,9 @@ pixels that are not fully transparent and, for a background, the box its
 pixels of alpha at least 128 fill. No byte of a file, no pixel, no install path.
 
 `--other-build` records, for another build whose tables are in the cache,
-which of the atlas and art tables are there and their atlas rows for race
-icons and logos (what wago.tools serves; the install is not asked).
+which of the atlas and art tables are there, their atlas rows for race
+icons and logos, `raceicon-human-male`'s crop and the first specialization
+rows (what wago.tools serves; the install is not asked).
 
 Refusals (exit 1): `--out` that is a link, one inside a game install, one
 already there; a flavor not in the install, or with no version; a table
@@ -56,14 +58,17 @@ TABLES = (
     "ManifestInterfaceData",
     "FactionGroup",
     "Map",
+    "UiTextureAtlasElement",
 )
 OTHER_TABLES = (
     "ChrClasses",
     "ChrSpecialization",
     "UiTextureAtlas",
     "UiTextureAtlasMember",
+    "UiTextureAtlasElement",
     "LoadingScreens",
 )
+SAMPLE_MEMBER = "raceicon-human-male"  # one member whose crop is compared across builds
 LS_COLUMNS = (
     "NarrowScreenFileDataID",
     "WideScreenFileDataID",
@@ -218,6 +223,23 @@ def _int(text: str | None) -> int:
         return int(text or 0)
     except ValueError:
         return 0
+
+
+def _member_sample(atlases: dict[str, dict[str, str]], row: dict[str, str]) -> dict[str, Any]:
+    """One atlas member's ids, atlas size and crop, as its build's tables give them."""
+    a = atlases.get(row["UiTextureAtlasID"], {})
+    return {
+        "member_id": _int(row["ID"]),
+        "atlas_id": _int(row["UiTextureAtlasID"]),
+        "file_id": _int(a.get("FileDataID")),
+        "atlas_size": [_int(a.get("AtlasWidth")), _int(a.get("AtlasHeight"))],
+        "crop": [
+            _int(row["CommittedLeft"]),
+            _int(row["CommittedTop"]),
+            _int(row["CommittedRight"]),
+            _int(row["CommittedBottom"]),
+        ],
+    }
 
 
 def art_facts(
@@ -447,26 +469,26 @@ def art_facts(
             rec["logo_members"] = sorted(
                 m["CommittedName"] for n, m in low if n.startswith("logo-wow-")
             )
-            sample = next(
-                (m for m in o_members if m["CommittedName"].lower() == "raceicon-human-male"), None
-            )
+            sample = next((m for n, m in low if n == SAMPLE_MEMBER), None)
             if sample is not None:
-                a = o_atlases.get(sample["UiTextureAtlasID"], {})
-                rec["raceicon_human_male"] = {
-                    "atlas_id": _int(sample["UiTextureAtlasID"]),
-                    "file_id": _int(a.get("FileDataID")),
-                    "atlas_size": [_int(a.get("AtlasWidth")), _int(a.get("AtlasHeight"))],
-                    "crop": [
-                        _int(sample["CommittedLeft"]),
-                        _int(sample["CommittedTop"]),
-                        _int(sample["CommittedRight"]),
-                        _int(sample["CommittedBottom"]),
-                    ],
-                }
+                rec["raceicon_human_male"] = _member_sample(o_atlases, sample)
         if found["ChrClasses"]:
             rec["class_icon_files"] = {
                 r["Filename"]: _int(r["IconFileDataID"]) for r in other.rows("ChrClasses")
             }
+        if found["ChrSpecialization"]:
+            specs = list(other.rows("ChrSpecialization"))
+            rec["spec_rows"] = len(specs)
+            rec["spec_classes"] = len({r["ClassID"] for r in specs})
+            rec["spec_sample"] = [
+                {
+                    "spec_id": _int(r["ID"]),
+                    "class_id": _int(r["ClassID"]),
+                    "name": r["Name_lang"],
+                    "spell_icon_file_id": _int(r["SpellIconFileID"]),
+                }
+                for r in specs[:3]
+            ]
         if found["LoadingScreens"]:
             rec["LoadingScreens_columns"] = other.header("LoadingScreens")
         rec["tables"] = {name: other.record(name) for name, ok in found.items() if ok}
@@ -489,6 +511,9 @@ def art_facts(
         "spec_icons": spec_icons,
         "races": races,
         "raceicon128_members_not_mapped": unused,
+        "raceicon_human_male": (
+            _member_sample(atlases, members[SAMPLE_MEMBER]) if SAMPLE_MEMBER in members else None
+        ),
         "factions": factions,
         "logos": logos,
         "loading_screens_columns_used": columns_used,
