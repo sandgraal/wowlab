@@ -322,8 +322,17 @@ def test_a_file_changed_between_plan_and_confirm_is_refused_by_the_pin_construct
 
 # ─── no new endpoint ─────────────────────────────────────────────────────────
 
-# M22-05 adds the Live view's poll, `/api/live`.
-_ROUTES = {"/", "/favicon.svg", "/api/commands", "/api/run", "/api/looks-page", "/api/live"}
+# M22-05 adds the Live view's poll, `/api/live`; M23-09 the art route's
+# prefix, `/api/art/` (its full shape is a pattern, graded in test_ui_art.py).
+_ROUTES = {
+    "/",
+    "/favicon.svg",
+    "/api/commands",
+    "/api/run",
+    "/api/looks-page",
+    "/api/live",
+    "/api/art/",
+}
 
 
 def test_no_new_endpoint(crew_at: Any) -> None:

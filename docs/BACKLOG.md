@@ -4484,6 +4484,8 @@ ADR-0041 (accepted) and `docs/handoffs/M23-art-proposal.md`, and this section.
 - Review the drafted `art_picks.toml` (M23-08) and swap any pick.
 - Settle the defaults in the plan's "Defaults to settle" if any should change.
 
+*Amendment 2026-11-30 (conductor):* agents cannot read `.env` (a deny rule protects it), so M23-08 shipped `art_picks.toml` with its schema and no picks. Once M23-06 has merged and the owner has run `wowlab art key set`, a follow-up ticket drafts the picks through wowlab's own key store and records the SteamGridDB fixtures. The owner then reviews the picks.
+
 ---
 
 ## [ ] M23-02 — Spike: where the install keeps faction, race, class and spec art
@@ -4587,6 +4589,10 @@ Reviewed by `security-reviewer`. User-facing: no.
 - An `@live` test runs by hand.
 - `art key set` and `art key remove` are added to the UI's refusal list, with the parity test updated.
 
+*Amendment 2026-11-30 (conductor, from the M23-08 review):*
+- The store's `asset_id` for a SteamGridDB image is `<asset_type>-<id>`, built by `art.sgdb_asset_id` (M23-08), because ids in different lists can collide.
+- The client plugs into `_cmd_art`'s `_art_game_source()` and `_art_fillers()` through `art.GameArtSource` and `art.Filler`.
+
 *Amendment 2026-11-30 (conductor, from the M23-03, M23-04 and M23-05 reviews):*
 - Every download is held to 6 MiB by the fetcher before `imagesniff.sniff` sees it. The art store accepts up to 32 MiB from any caller, so the cap must be enforced here.
 - Each download has a total deadline (`time.monotonic()`) as well as httpsget's per-read timeout, so a server that trickles bytes is cut off.
@@ -4680,6 +4686,11 @@ In `page.css`:
 - calls `art fill` only under ADR-0041 (2)'s trigger;
 - awaits `img.decode()` before a swap.
 
+*Amendment 2026-11-30 (conductor, from the M23-08 and M23-10 reviews):*
+- **Slots:** the resolver has a seventh slot, `race_icon`. It comes from the install only, and cannot be pinned or picked.
+- **Shell imgs:** the art layer's two shell `<img>` turn visible with the class `on`.
+- **Image src:** the page sets their `src` only to the server's own `/api/art/<sha>.<ext>` address, and the existing `IMAGE_SRC` count grader in `test_ui_explorer.py` is extended to cover that assignment, not loosened.
+
 **Acceptance:** Node vm harness tests cover:
 - faction switching;
 - the fill rules: none at start, none off screen, none without a key or at level `off`;
@@ -4722,6 +4733,8 @@ Reviewed by `security-reviewer`. User-facing: yes.
 - a shell-size test: no image bytes, at most 6 KB more CSS and 15 KB more JS than before M23;
 - a timing script: the art route under 20 ms at p95 from the cache;
 - a fill at most 10 s cold per character and free when warm, with numbers in the report.
+
+*Amendment 2026-11-30 (conductor, from M23-10's merge):* Playwright is not installed in CI or locally, so every browser test in the suite skips. That includes the 320 px reflow test, which M23-10 extended to faction views. CI should install Playwright for Node and a Chromium so these tests run, with any newly visible failure fixed or filed.
 
 User-facing: no.
 
