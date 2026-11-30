@@ -168,6 +168,7 @@ _SIM_FILE = (
     "link or not a regular file; `wowlab ui` refuses --out"
 )
 _BNET = "lab/core/src/wowlab_core/bnet.py"
+_HTTPSGET = "lab/core/src/wowlab_core/httpsget.py"
 _BNET_FILES = (
     "Blizzard profiles (M22-11, ADR-0040 (2)): only <user config>/wowlab/blizzard/client.json "
     "(the player's API client, 0600) and <user data>/wowlab/blizzard/profiles/"
@@ -211,9 +212,9 @@ ALLOWED: dict[tuple[str, str], str] = {
     (_BNET, "path.unlink()"): _BNET_FILES + "; `blizzard logout`: client.json only",
     (_BNET, "old.unlink(missing_ok=True)"): _BNET_FILES
     + "; a saved fetch older than the newest KEEP_FETCHES of its character",
-    (_BNET, "with _opener().open(req, timeout=_TIMEOUT_S) as answer:"): (
-        "not a file: urllib's OpenerDirector.open sends one https request to Blizzard's API "
-        "(M22-11) and opens nothing on disk"
+    (_HTTPSGET, "with opener.open(req, timeout=timeout) as answer:"): (
+        "not a file: urllib's OpenerDirector.open sends one https request (Blizzard's API for "
+        "bnet, M22-11; SteamGridDB for the art client, M23-03) and opens nothing on disk"
     ),
     (_SIMEXPORT, "from wowlab_core.snapshot import make_private_dirs"): _SIM_FILE
     + "; imports the folder maker for the sim-exports folder only",
