@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import inspect
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -79,9 +80,11 @@ def test_the_table_row_names_the_downloads_it_used_to_leave_out() -> None:
     """M22-27: `char twink`'s item tables, the talent tables behind the
     talent link and the sim export, the Crew tab's map table and the Practice
     tab's spell timing table, each with what its request sends. The button
-    labels are the page's own, and the table names are the library's, so a
-    renamed button or table fails here."""
-    from wowlab_core import gamedata, practice, simexport, worldpvp
+    labels are the page's own. The row is player copy, which `doctor`'s
+    first-run text prints, so it names each table in plain words, never by
+    the game's table name; the library's table names are checked here, so a
+    table that is added or renamed is seen."""
+    from wowlab_core import gamedata, practice, simexport, talentlink, worldpvp
 
     tables = disclosure.ROWS[1]
     assert "`wowlab char twink` the item tables it scores with" in tables
@@ -95,11 +98,27 @@ def test_the_table_row_names_the_downloads_it_used_to_leave_out() -> None:
     ):
         assert f">{button}</button>" in page, button
         assert f"{button} button" in tables, button
-    talent = gamedata.TALENT_TABLES
-    assert f"({talent[0]}, {talent[1]} and {talent[2]})" in tables
-    assert f"names the talent table it reads ({simexport.TALENT_TABLE})" in tables
-    assert f"the map table ({worldpvp.MAP_TABLE})" in tables
-    assert f"the spell timing table ({practice.TIMING_TABLE})" in tables
+    # Each download in plain words, and the table names it stands for, as
+    # the library names them today.
+    plain = {
+        "downloads the talent tables,": (*gamedata.TALENT_TABLES,),
+        "names the talent table it reads for `wowlab db2 fetch`": (simexport.TALENT_TABLE,),
+        "downloads the game's map table": (worldpvp.MAP_TABLE,),
+        "downloads the spell timing table": (practice.TIMING_TABLE,),
+    }
+    assert talentlink.TABLES == gamedata.TALENT_TABLES
+    assert plain["downloads the talent tables,"] == (
+        "TraitNode",
+        "TraitNodeGroup",
+        "TraitNodeGroupXTraitNode",
+    )
+    assert plain["names the talent table it reads for `wowlab db2 fetch`"] == ("TraitNodeEntry",)
+    assert plain["downloads the game's map table"] == ("Map",)
+    assert plain["downloads the spell timing table"] == ("SpellCooldowns",)
+    for words, names in plain.items():
+        assert words in tables, words
+        for name in names:
+            assert not re.search(rf"\b{name}\b", tables), name
     assert "sends only the table's name and a build string" in tables
 
 
