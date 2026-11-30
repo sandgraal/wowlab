@@ -1054,6 +1054,47 @@ def test_content_disposition_refuses_any_other_filename_or_shape(
     assert _tree(h.cache) == set()
 
 
+# M22-10 review: the optional icon tables get one attempt, with no backoff.
+def test_constructed_single_attempt_makes_one_request_and_sleeps_not(tmp_path: Path) -> None:
+    calls: list[str] = []
+    slept: list[float] = []
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        raise httpx.ConnectError("constructed: no network", request=request)
+
+    with WagoSource(transport=httpx.MockTransport(refuse), sleep=slept.append) as source:
+        data = GameData(source, cache_dir=tmp_path / "gamedata")
+        with data.single_attempt(connect=1.0, deadline=2.0), pytest.raises(SourceUnavailable):
+            data.table(TABLE, BUILD)
+        assert len(calls) == 1 and slept == []
+        # Outside the block the usual schedule is back.
+        with pytest.raises(SourceUnavailable):
+            data.table(TABLE, BUILD)
+        assert len(calls) == 6 and len(slept) == 4
+    assert _tree(tmp_path / "gamedata") == set()
+
+
+def test_single_attempt_on_a_source_without_the_switch_is_the_source_as_it_is(
+    make: Callable[..., Harness],
+) -> None:
+    h = make(recorded)
+
+    class Plain:
+        name = "constructed"
+
+        def fetch_builds(self, dest: Any) -> str:
+            raise AssertionError("not asked")
+
+        def fetch_table(self, table: str, build: str, dest: Any) -> str:
+            dest.write(CSV_BYTES)
+            return "constructed"
+
+    data = GameData(Plain(), cache_dir=h.cache)
+    with data.single_attempt():
+        assert data.table(TABLE, BUILD).read_bytes() == CSV_BYTES
+
+
 # ─── fix round 1: Retry-After as an HTTP-date ────────────────────────────────
 
 

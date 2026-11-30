@@ -386,8 +386,10 @@ def test_the_panels_are_static_markup_with_no_link_or_picture() -> None:
 
 def test_the_csp_is_unchanged_by_the_panels(server: Any) -> None:
     csp = page_tab.first_stage._page(server).headers["Content-Security-Policy"]
-    assert "blizzard" not in csp.lower() and "worldofwarcraft" not in csp.lower()
-    assert "https:" not in csp and "zamimg" not in csp
+    # M22-10: the picture hosts are in `img-src` only (test_ui_pictures.py).
+    rest = re.sub(r"img-src [^;]*", "", csp)
+    assert "blizzard" not in csp.lower() and "worldofwarcraft" not in rest.lower()
+    assert "https:" not in rest and "zamimg" not in rest
     assert "connect-src 'self'" in csp and "default-src 'none'" in csp
 
 

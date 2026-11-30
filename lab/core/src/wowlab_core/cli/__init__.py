@@ -770,6 +770,9 @@ if TYPE_CHECKING:
         CharHistoryReport as CharHistoryReport,
     )
     from wowlab_core.cli._cmd_char import (
+        CharItemIcon as CharItemIcon,
+    )
+    from wowlab_core.cli._cmd_char import (
         CharItemLink as CharItemLink,
     )
     from wowlab_core.cli._cmd_char import (
@@ -911,6 +914,12 @@ if TYPE_CHECKING:
         _history_summary as _history_summary,
     )
     from wowlab_core.cli._cmd_char import (
+        _icon_tables_words as _icon_tables_words,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _item_icons as _item_icons,
+    )
+    from wowlab_core.cli._cmd_char import (
         _kept_head as _kept_head,
     )
     from wowlab_core.cli._cmd_char import (
@@ -1038,6 +1047,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _twink_config as _twink_config,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _twink_icons as _twink_icons,
     )
     from wowlab_core.cli._cmd_char import (
         _twink_item as _twink_item,
@@ -1236,6 +1248,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_crew import (
         NoLinksOpt as NoLinksOpt,
+    )
+    from wowlab_core.cli._cmd_crew import (
+        _crew_portrait as _crew_portrait,
     )
     from wowlab_core.cli._cmd_crew import (
         _crew_profile_links as _crew_profile_links,

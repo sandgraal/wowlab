@@ -272,7 +272,14 @@ def test_the_explorer_page_is_served_with_a_csp_that_hashes_it(server: Any) -> N
     assert directives["base-uri"] == ["'none'"]
     # M16-51 (ADR-0035): the fonts are `data:` URLs in the page's own style.
     assert directives["font-src"] == ["data:"]
-    flat = " ".join(" ".join(v) for v in directives.values())
+    # M22-10 (ADR-0040 (1)): `img-src` names the two picture hosts, and is
+    # the only directive that names a host (test_ui_pictures.py).
+    assert directives["img-src"] == [
+        "'self'",
+        "https://wow.zamimg.com",
+        "https://render.worldofwarcraft.com",
+    ]
+    flat = " ".join(" ".join(v) for k, v in directives.items() if k != "img-src")
     # `data:` appears only as the whole value of `font-src`.
     assert "unsafe" not in flat and flat.count("data:") == 1 and "http" not in flat
     # The page is the Account tab first (M17-01; it was the explorer): its
@@ -334,7 +341,8 @@ def test_no_external_url_appears_in_the_page(server: Any) -> None:
     # every entry of `_EXTERNAL` is checked on the rest of the page.
     body = without_font_faces(body)
     assert body.count(LOOKS_FRAME) == 1
-    assert body.count(DRESSING_PARSE) == 1 and body.count(ORIGIN_PARSE) == 1
+    # Twice each since M22-10: the outside links' check and the pictures'.
+    assert body.count(DRESSING_PARSE) == 2 and body.count(ORIGIN_PARSE) == 2
     body = body.replace(LOOKS_FRAME, "").replace(ORIGIN_PARSE, "")
     # Not an origin (M17-03): the SVG namespace the history charts are made
     # in, which `createElementNS` needs; nothing is fetched from it.
@@ -426,6 +434,10 @@ LOOKS_SRCDOC = "frame.srcdoc = read.page;"
 # dressing room's link and the saved links go through (test_ui_dressing.py
 # and test_ui_links.py drive it with hostile addresses).
 DRESSING_HREF = "link.href = checked;"
+# The one picture sink (M22-10): an `img`'s `src`, set only in `pointImage`
+# to an address `imageAddress` passed for one of the two picture origins
+# the server sends (test_ui_pictures.py drives it with hostile addresses).
+IMAGE_SRC = "img.src = checked;"
 # The SVG the history charts draw (M17-03): the namespace, named once, and
 # the closed sets of elements and attributes the harness also enforces. None
 # of the attributes is a URL, a handler or a style; none of the elements can
@@ -440,7 +452,8 @@ def test_the_script_writes_text_only(server: Any) -> None:
     script = _script()
     assert script.count(LOOKS_SRCDOC) == 1
     assert script.count(DRESSING_HREF) == 1
-    script = script.replace(LOOKS_SRCDOC, "").replace(DRESSING_HREF, "")
+    assert script.count(IMAGE_SRC) == 1
+    script = script.replace(LOOKS_SRCDOC, "").replace(DRESSING_HREF, "").replace(IMAGE_SRC, "")
     for sink in _HTML_SINKS:
         assert sink not in script, sink
     # No handler set as an `on<event>` property (security review, round 2
@@ -743,8 +756,23 @@ const traps = [];
 function trap(what) { traps.push(String(what)); throw new Error("harness trap: " + what); }
 const ALLOWED_ATTRS = scenario.allowed_attrs || ["aria-pressed", "aria-selected", "aria-expanded",
   "aria-label", "role"];
-const FORBIDDEN_TAGS = ["a", "area", "form", "iframe", "frame", "img", "image", "script", "link", "base",
+const FORBIDDEN_TAGS = ["a", "area", "form", "iframe", "frame", "image", "script", "link", "base",
   "meta", "object", "embed", "video", "audio", "source", "track", "svg", "use", "style"];
+// Pictures (M22-10): an `img` may be made, and its `src` set only to an
+// address on one of the two picture origins the server sent
+// (`image_origins`, the CSP's `img-src`), with a path and nothing after it;
+// any other `src`, `srcset` or `src` on another element is trapped. Each
+// picture the page asks the browser for is recorded in `images`.
+const IMAGE_ORIGINS = Object.values((scenario.commands && scenario.commands.image_origins) || {});
+const images = [];
+function imageSrc(tag, value) {
+  const text = String(value);
+  if (tag !== "img") trap("src on " + tag);
+  const ok = IMAGE_ORIGINS.some((o) => typeof o === "string" && text.startsWith(o + "/")) &&
+    /^https:\/\/[a-z.]+\/[A-Za-z0-9._\/-]+$/.test(text) && new URL(text).toString() === text;
+  if (!ok) trap("img src " + text);
+  images.push(text);
+}
 // The SVG the history charts draw (M17-03): these elements only, in the SVG
 // namespace, with these attributes only (none a URL, a handler or a style),
 // and no `className` assignment, which a browser refuses on an SVG element.
@@ -789,6 +817,8 @@ class El {
       set(target, key, value) {
         if (typeof key === "string" && /^on[a-z]+$/.test(key)) trap("property " + key);
         if (target.ns === SVG_NS && key === "className") trap("className on svg " + target.tagName);
+        if (key === "src") imageSrc(target.tagName, value);
+        if (key === "srcset" || key === "srcdoc" && target.tagName !== "iframe") trap(key + " on " + target.tagName);
         target[key] = value;
         return true;
       },
@@ -1187,6 +1217,7 @@ async function openAll() {
   out.events = events;
   out.pageStatus = ids.status ? ids.status.textContent : null;
   out.clipboard = clipboard;
+  out.images = images;
   out.traps = traps;
   process.stdout.write(JSON.stringify(out));
 })();

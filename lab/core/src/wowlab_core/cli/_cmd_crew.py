@@ -30,6 +30,7 @@ import pydantic
 import typer
 
 from wowlab_core import (
+    bnet,
     combatlog,
     crewbook,
     crewchat,
@@ -43,6 +44,7 @@ from wowlab_core import (
     links,
     luadata,
     nemesis,
+    pictures,
     region,
     snapshot,
     spy,
@@ -605,12 +607,50 @@ def _crew_profile_links(p: crewdb.CrewRow, version: str | None) -> list[crewdb.P
     return list(links.profiles(p.first_name or None, p.second_name, p.region, version=version))
 
 
-def _linked(rows: Sequence[crewdb.CrewRow], opened: _Opened) -> list[crewdb.CrewRow]:
-    """The rows a report shows, each with its profile links (M21-05). Built
-    for those rows only, and only for output that shows them: about a
-    third of a millisecond a player."""
+def _crew_portrait(p: crewdb.CrewRow, game: bnet.Game | None, saved: frozenset[str]) -> str | None:
+    """The player's portrait (M22-10): the address a saved Blizzard profile
+    of this player holds, or None when none is saved (nothing is fetched).
+    `saved` is `bnet.saved_profile_keys()`, read once for the whole list. A
+    row with no second name or no region has no saved profile."""
+    if not saved or game is None or p.second_name is None or p.region is None:
+        return None
+    if not p.first_name:
+        return None
+    try:
+        name = bnet.parse_name(f"{p.first_name}-{p.second_name}")
+        if bnet.profile_key(game.label, p.region, name) not in saved:
+            return None
+        profile, _ = bnet.load_profile(game.label, p.region, name)
+    except (bnet.BnetError, OSError, ValueError):
+        return None
+    return pictures.portrait_of(profile.portrait) if profile is not None else None
+
+
+def _linked(
+    rows: Sequence[crewdb.CrewRow],
+    opened: _Opened,
+    *,
+    links: bool = True,
+    portraits: bool = True,
+) -> list[crewdb.CrewRow]:
+    """The rows a report shows, each, unless `portraits` is False, with its
+    portrait from a saved Blizzard profile (M22-10) and, unless `links` is
+    False (`--no-links`), its profile links (M21-05). Built for those rows
+    only, and only for output that shows them: about a third of a
+    millisecond a player for the links, and one folder look-up for the
+    portraits of the whole list."""
     version = _crew_version(opened)
-    return [r.model_copy(update={"links": _crew_profile_links(r, version)}) for r in rows]
+    game = bnet.game_for_version(version) if portraits else None
+    saved = bnet.saved_profile_keys() if game is not None and rows else frozenset()
+    out: list[crewdb.CrewRow] = []
+    for r in rows:
+        update: dict[str, object] = {}
+        if portraits:
+            update["portrait"] = _crew_portrait(r, game, saved)
+        if links:
+            update["links"] = _crew_profile_links(r, version)
+        out.append(r.model_copy(update=update))
+    return out
 
 
 def _rereader(opened: _Opened) -> Callable[[], bytes] | None:
@@ -1000,7 +1040,7 @@ def crew_list(
         # The text lists no link, so only the JSON pays for building them;
         # the Crew tab's list asks for none (`--no-links`: it shows them only
         # for the player opened, from crew show).
-        players=_linked(shown, opened) if json_out and not no_links else shown,
+        players=_linked(shown, opened, links=not no_links) if json_out else shown,
         unread=_unread(book),
         places=opened.places,
         words=words,
@@ -1660,7 +1700,8 @@ def crew_matches(
     profiles = (
         [
             CrewProfile(key=r.key, game_name=r.game_name, region=r.region, links=r.links)
-            for r in (_linked(picked, opened) if not no_links else picked)
+            # `CrewProfile` carries no portrait: none is looked up.
+            for r in (_linked(picked, opened, portraits=False) if not no_links else picked)
         ]
         if json_out  # the text lists no link
         else []

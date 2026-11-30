@@ -140,7 +140,9 @@ def test_the_button_is_static_markup_and_its_one_link_names_no_origin() -> None:
 
 def test_the_csp_is_unchanged_by_the_export(server: Any) -> None:
     csp = page_tab.first_stage._page(server).headers["Content-Security-Policy"]
-    assert "wowsims" not in csp.lower() and "https:" not in csp
+    # M22-10: the picture hosts are in `img-src` only (test_ui_pictures.py).
+    rest = re.sub(r"img-src [^;]*", "", csp)
+    assert "wowsims" not in csp.lower() and "https:" not in rest
     assert "connect-src 'self'" in csp and "default-src 'none'" in csp
 
 

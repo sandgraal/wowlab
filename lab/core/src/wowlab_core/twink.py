@@ -682,6 +682,9 @@ class TwinkCandidate(_Model):
     worn: bool  # the character wears this item, with this suffix, in this slot
     binds_on_pickup: bool  # ItemSparse.Bonding 1: it binds to whoever picks it up [verify]
     stats_from: StatsFrom = "game tables"
+    # The item's icon on Wowhead's icon CDN (M22-10, `pictures`), filled by
+    # the caller from the cached game tables; None when it has none.
+    icon: str | None = None
 
 
 class TwinkWorn(_Model):
@@ -695,6 +698,7 @@ class TwinkWorn(_Model):
     above_cap: bool  # its required level is above the bracket's cap
     wowhead: str | None
     stats_from: StatsFrom | None = None  # None: not found in the tables
+    icon: str | None = None  # as `TwinkCandidate.icon`
 
 
 class TwinkSlot(_Model):

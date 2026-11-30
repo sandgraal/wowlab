@@ -70,10 +70,13 @@ def test_the_commands_carry_the_shipped_allowlist(server: Any) -> None:
 
 # The policy before M21-03, with the page's own script and style hashes
 # taken out: M21-03 changed the script, so its hash, and nothing else.
+# M22-10 (ADR-0040 (1)) adds the two picture hosts to `img-src`, and
+# nothing else; no link origin is in it (test_ui_pictures.py).
 _CSP_SHAPE = (
     "default-src 'none'; script-src <hash> <hash>; style-src <hash> <hash>; "
-    "font-src data:; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; "
-    "base-uri 'none'; form-action 'none'"
+    "font-src data:; connect-src 'self'; "
+    "img-src 'self' https://wow.zamimg.com https://render.worldofwarcraft.com; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 )
 
 

@@ -55,13 +55,13 @@ def test_the_first_run_intro_prints_the_block() -> None:
         assert text.count(row) == 1
 
 
-def test_the_block_has_the_four_rows() -> None:
-    doctor, tables, blizzard, link = disclosure.ROWS
+def test_the_block_has_the_five_rows() -> None:
+    doctor, tables, blizzard, pictures, link = disclosure.ROWS
     assert doctor.startswith("`wowlab doctor --check-builds` downloads")
     assert "`wowlab db2` and `wowlab looks` download" in tables and "`--build`" in tables
     assert "dressing room" in link and "opens in your own browser, and only when you click" in link
     assert "wowlab itself makes no request to it" in link
-    assert "Nothing is uploaded" in disclosure.HEAD and "these four" in disclosure.HEAD
+    assert "Nothing is uploaded" in disclosure.HEAD and "these five" in disclosure.HEAD
     # M22-11 (ADR-0040 (2)): the Blizzard profile fetch, what it sends, and
     # that nothing is asked without the player's own API client.
     assert blizzard.startswith("`wowlab blizzard fetch`")
@@ -74,6 +74,20 @@ def test_the_block_has_the_four_rows() -> None:
         "Without an API client nothing is asked",
     ):
         assert said in blizzard, said
+    # M22-10 (ADR-0040 (1)): the pictures, which hosts the browser asks, and
+    # what each request tells that host.
+    for said in (
+        "loaded by your browser from two sites only",
+        "(wow.zamimg.com)",
+        "(render.worldofwarcraft.com)",
+        "An icon's request names the icon",
+        "a portrait's request is the picture's path Blizzard's API gave",
+        "only for a player whose Blizzard profile you fetched",
+        "each request carries your IP address and any cookies your browser keeps for that site",
+        "wowlab itself sends nothing to either site",
+    ):
+        assert said in pictures, said
+    assert "`wowlab char twink`" in tables and "item icon tables" in tables
 
 
 def test_the_table_row_names_the_downloads_it_used_to_leave_out() -> None:

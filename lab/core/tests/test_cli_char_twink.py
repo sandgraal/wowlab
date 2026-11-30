@@ -34,7 +34,7 @@ import platformdirs
 import pytest
 from typer.testing import CliRunner
 
-from wowlab_core import cli, gamedata, install, twink
+from wowlab_core import cli, gamedata, install, pictures, twink
 from wowlab_core.gamedata import GameData
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -163,9 +163,17 @@ def test_the_default_bracket_is_the_first_at_or_above_the_level(served: Tables, 
 def test_the_tables_are_downloaded_once_for_the_version(served: Tables, root: Path) -> None:
     first = run("--json")
     assert first.exit_code == 0, first.stderr
-    assert sorted(served.asked) == sorted(twink.TABLES)
+    # M22-10: the item icon tables the panel's pictures are read from come
+    # with the panel's own, once (`Item` is one of both).
+    icon_tables = [t for t in pictures.ITEM_ICON_TABLES if t not in twink.TABLES]
+    assert icon_tables == ["ItemModifiedAppearance", "ItemAppearance", "ManifestInterfaceData"]
+    assert sorted(served.asked) == sorted([*twink.TABLES, *icon_tables])
     assert "downloading 8 game tables for 1.60.1.70888 from wago.tools" in first.stderr
-    assert cli.CharTwinkReport.model_validate_json(first.stdout).downloaded == list(twink.TABLES)
+    assert "downloading 3 item icon tables for 1.60.1.70888 from wago.tools" in first.stderr
+    assert cli.CharTwinkReport.model_validate_json(first.stdout).downloaded == [
+        *twink.TABLES,
+        *icon_tables,
+    ]
     served.asked.clear()
     second = report()
     assert served.asked == [] and second.downloaded == []
@@ -181,6 +189,57 @@ def test_a_source_that_is_down_is_an_error_constructed(served: Tables, root: Pat
     assert error["message"].startswith("the game tables could not be read: fixture:down")
     # Nothing was cached: the next run asks again.
     assert served.asked == []
+
+
+def test_each_worn_and_candidate_item_has_its_icon(served: Tables, root: Path) -> None:
+    """M22-10: every item of the panel gets the icon the recorded tables
+    give it (`pictures.item_icons`), the worn ones too; nothing else."""
+    r = report("--bracket", "29")
+    shown = [
+        item
+        for s in r.twink.slots
+        for item in (s.worn, *s.candidates)
+        if item is not None and item.item_id is not None
+    ]
+    assert shown
+    cache = platformdirs.user_data_path("wowlab") / "gamedata"
+    expected = pictures.item_icons([i.item_id for i in shown], BUILD, cache_dir=cache)
+    assert expected
+    for item in shown:
+        assert item.icon == expected.get(item.item_id), item.item_id
+        assert item.icon is None or item.icon.startswith(pictures.ICON_ORIGIN + "/")
+    # Sandgraal's worn chest (2578), and a Forever item whose own icon is 0,
+    # drawn with its appearance's (253937, the 29 list's legs).
+    worn = {s.worn.item_id: s.worn.icon for s in r.twink.slots if s.worn is not None}
+    assert worn.get(2578) == pictures.icon_url("inv_chest_fur")
+    candidates = {c.item_id: c.icon for s in r.twink.slots for c in s.candidates}
+    assert candidates[253937] == pictures.icon_url("inv_pants_01")
+
+
+def test_constructed_icon_tables_that_cannot_download_leave_the_panel_whole(
+    served: Tables, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = served.fetch_table
+
+    def no_manifest(table: str, build: str, dest: BinaryIO) -> str:
+        if table == "ManifestInterfaceData":
+            raise gamedata.SourceUnavailable("fixture:down", 3, "constructed: the source is down")
+        return real(table, build, dest)
+
+    monkeypatch.setattr(served, "fetch_table", no_manifest)
+    result = run("--bracket", "29", "--json")
+    assert result.exit_code == 0, (result.stdout, result.stderr, result.exception)
+    r = cli.CharTwinkReport.model_validate_json(result.stdout)
+    assert r.twink.slots and all(c.icon is None for s in r.twink.slots for c in s.candidates)
+    assert "ManifestInterfaceData" not in r.downloaded
+    # M22-10 review: the reason is in --json and the failure on stderr.
+    assert r.icons_absent is not None
+    assert r.icons_absent.startswith("the item icon tables could not be downloaded: fixture:down")
+    assert "the panel has no item pictures this time" in result.stderr
+
+
+def test_with_every_table_there_is_no_icon_reason(served: Tables, root: Path) -> None:
+    assert report().icons_absent is None
 
 
 # ─── the 29 list ─────────────────────────────────────────────────────────────
