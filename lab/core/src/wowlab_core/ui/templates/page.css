@@ -999,7 +999,8 @@ span.gear-name { cursor: auto; }
 .art-hero .art-icon { width: min(40px, 9%); }
 .card-art { display: flex; gap: var(--space-2); margin-left: auto; }
 /* the picker: a grid of thumbnails, each over its author's name */
-.art-pick { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); }
+.art-pick { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); min-width: 0; }
+.art-pick select { max-width: 100%; }
 .art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--space-2); }
 .art-tile { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-1); text-align: start; overflow-wrap: anywhere; cursor: pointer; }
 .art-tile.on { outline: 2px solid var(--faction-accent); }

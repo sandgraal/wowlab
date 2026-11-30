@@ -436,9 +436,59 @@ def test_a_hostile_entry_draws_no_picture(
     out = _drive(tmp_path / "node", scenario)
     tiles = _pickers(out)[-1]["picker"]["tiles"]
     if "author" in change:
-        assert [t["text"] for t in tiles] == ["Your game folder"] * 5
+        # Not a name: a SteamGridDB picture is said to be SteamGridDB's.
+        assert [t["text"] for t in tiles] == ["From SteamGridDB"] * 4 + ["Your game folder"]
     else:
         assert tiles == [] and out["images"] == []
+
+
+# Where a picture came from decides its label, never the author's absence.
+SOURCES: list[tuple[Any, Any, str]] = [
+    ("steamgriddb", None, "From SteamGridDB"),
+    ("steamgriddb", "Someone", "By Someone"),
+    ("install", None, "Your game folder"),
+    ("install", "Someone", "Your game folder"),
+    ("elsewhere", "Someone", ""),
+    (None, "Someone", ""),
+    ({"x": 1}, None, ""),
+]
+
+
+@pytest.mark.parametrize(
+    ("source", "author", "label"), SOURCES, ids=[f"{i}_constructed" for i in range(len(SOURCES))]
+)
+def test_the_label_follows_the_source_constructed(
+    server: Any,
+    home: Path,
+    timed: Path,
+    tmp_path: Path,
+    source: Any,
+    author: Any,
+    label: str,
+) -> None:
+    _stock(home)
+    scenario = _scene(server, OPEN)
+    report = _report(scenario, CHOICES, _one(NEWER))
+    report["images"] = report["images"][:1]
+    report["images"][0]["entry"].update({"source": source, "author": author})
+    _set(scenario, CHOICES, _one(NEWER), report)
+    out = _drive(tmp_path / "node", scenario)
+    [tile] = _pickers(out)[-1]["picker"]["tiles"]
+    assert tile["text"] == label
+
+
+def test_the_level_shows_full_when_the_art_is_not_known_constructed(
+    server: Any,
+    timed: Path,
+    tmp_path: Path,
+) -> None:
+    """Every `art show` fails: the character's level is not known, and the
+    picker shows the store's default, full."""
+    scenario = _scene(server, OPEN)
+    scenario["runs"] = [r for r in scenario["runs"] if r["command"] not in (SHOW, FILL)]
+    out = _drive(tmp_path / "node", scenario)
+    opened = _pickers(out)[-1]["picker"]
+    assert opened["pickHidden"] is False and opened["level"] == "full"
 
 
 # ─── the fill for the picker ─────────────────────────────────────────────────

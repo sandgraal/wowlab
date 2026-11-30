@@ -2211,9 +2211,12 @@
   // One `art show --all` covers the cards; the character page reads its
   // own character when the list did not hold it. A picture comes only from
   // the server's own `/api/art/<sha256>.<ext>`, built here from a checked
-  // hash and kind, never from an address a reply gives. `art fill` runs
-  // for the character whose page is shown, once a page session, when
-  // a slot is on its gradient and art is not off, and on "Choose art".
+  // hash and kind, never from an address a reply gives. Until a picture
+  // is ready its box shows the side's gradient, the same size either way.
+  // `art fill` runs only for the character whose page is shown, once a
+  // page session, when a slot is still on its gradient and art is not off:
+  // never at the start, on a timer or for a character not on screen. It
+  // also runs once on "Choose art" (M23-12), never while another runs.
   const ART_EXT = { png: "png", jpeg: "jpg", webp: "webp" };
   const ART_SIDES = ["alliance", "horde", "neutral"];
   const ART_PAGE = ["crest", "logo", "race_icon", "class_icon", "spec_icon"];
@@ -2495,15 +2498,25 @@
     if (!w || !artOffered()) return;
     art.pickFor = w.k;
     byId("art-pick").hidden = false;
-    byId("art-level").value = w.c.level;
+    byId("art-level").value = w.c.level || "full";
     byId("art-pin-side").hidden = byId("art-unpin-side").hidden = !w.c.faction;
     let got = await runJson(["art", "choices"], w.p, false, true);
     const r = got.data || {};
     const have = objects(r.images).map((i) => i.entry && i.entry.asset_id);
-    if (w.c.level == "full" && !art.picks.has(w.k) &&
+    // One fill at a time: none while the page's own fill runs.
+    if (w.c.level == "full" && !art.filling && !art.picks.has(w.k) &&
       objects(r.game).some((g) => !have.includes(g.asset_type + "-" + g.asset_id))) {
       art.picks.add(w.k);
-      await runJson(["art", "fill"], w.p, true, true);
+      art.filling = true;
+      try {
+        const done = (await runJson(["art", "fill"], w.p, true, true)).data;
+        if (done && done.character) {
+          artTake({ level: done.level, flavor_folder: done.flavor_folder, characters: [done.character] });
+        }
+      } finally {
+        art.filling = false;
+      }
+      artPaint();
       got = await runJson(["art", "choices"], w.p, false, true);
     }
     byId("art-grid").replaceChildren();
@@ -2517,10 +2530,17 @@
       tile.className = "art-tile";
       const box = artBox("art-thumb");
       artInto(box, c);
-      tile.append(box, make("span", typeof e.author == "string" ? "By " + visible(e.author) : "Your game folder"));
+      tile.append(box, make("span", artBy(e)));
       tile.addEventListener("click", () => artChosen(e, tile));
       byId("art-grid").appendChild(tile);
     }
+  }
+
+  // Who made a picture, by where the store says it came from.
+  function artBy(e) {
+    if (e.source === "install") return "Your game folder";
+    if (e.source !== "steamgriddb") return "";
+    return typeof e.author === "string" ? "By " + visible(e.author) : "From SteamGridDB";
   }
 
   function artChosen(e, tile) {

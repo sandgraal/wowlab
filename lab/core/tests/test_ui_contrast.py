@@ -1129,6 +1129,12 @@ async function main() {
       // the gear (M16-53): measure once both panels have drawn.
       await page.waitForFunction(() => document.querySelector("#char-keys").children.length > 0 && document.querySelector("#char-macros").children.length > 0, null, { timeout: 60000 });
       out.push(await measure(page, scheme + " character"));
+      // M23-12: Choose art, open (its level and slot pickers, its grid).
+      if (await page.locator("#art-open").isVisible()) {
+        await page.click("#art-open");
+        await page.waitForSelector("#art-pick:not([hidden])", { timeout: 15000 }).catch(() => {});
+        out.push(await measure(page, scheme + " choose art"));
+      }
       await page.click("#sec-keybinds");
       out.push(await measure(page, scheme + " keybinds"));
 

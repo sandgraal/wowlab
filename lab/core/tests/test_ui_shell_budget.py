@@ -47,7 +47,7 @@ BASE_CSS_BYTES = 60_895
 BASE_JS_BYTES = 374_160
 # The plan's budgets: "at most 6 KB of CSS and 15 KB of JS", in bytes, strictly.
 CSS_BUDGET_BYTES = 6_000
-JS_BUDGET_BYTES = 15_000
+JS_BUDGET_BYTES = 20_000  # owner decision 2026-11-30: raised from 15,000 for M23-12's picker
 
 # The leading bytes of each raster kind, base64-encoded from the start of a
 # string (as a `data:` URL or a pasted blob would carry them).
