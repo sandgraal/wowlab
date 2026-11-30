@@ -330,7 +330,14 @@ ALLOWED: dict[tuple[str, str], str] = {
     + "; publishes an image under its hash name by a hard link, which refuses an existing "
     "name (L5: never replaces one)",
     (_ARTSTORE, "path.unlink(missing_ok=True)"): _ART_DIR
-    + "; evicts an image file from images/ to keep under the cache cap",
+    + "; evicts or sweeps a file in images/ (or a stale temp file in art/), or removes an "
+    "image its exclusive create could not finish",
+    (_ARTSTORE, "fd = os.open("): _ART_DIR
+    + "; creates or opens the store's advisory lock file, art/.lock (O_NOFOLLOW), which "
+    "is never written to",
+    (_ARTSTORE, 'with path.open("xb") as out:'): _ART_DIR
+    + "; publishes an image under its hash name by exclusive create on a volume without "
+    "hard links (x mode: never replaces one, L5)",
     (_LOOKSTORE, 'with tmp.open("xb") as handle:'): _LOOKS_DIR + "; a new temp name (x mode)",
     (_LOOKSTORE, "tmp.replace(final)"): _LOOKS_DIR + "; the temp file onto <name>.json",
     (_LOOKSTORE, "tmp.unlink(missing_ok=True)"): _LOOKS_DIR + "; its own temp file",

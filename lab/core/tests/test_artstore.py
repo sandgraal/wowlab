@@ -9,8 +9,12 @@ is a plain dataclass, as the store takes it as data.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
+import os
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -324,7 +328,10 @@ def test_a_folder_in_place_of_a_file_is_refused_constructed(store: ArtStore) -> 
 
 
 def _three(store: ArtStore) -> list[str]:
-    return [store.put(_png(t, 100), Sniff(), source="steamgriddb").entry.sha256 for t in b"abc"]
+    return [
+        store.put(_png(t, 100), Sniff(), source="steamgriddb").entry.sha256
+        for t in (b"a", b"b", b"c")
+    ]
 
 
 def test_the_default_cap_is_200_mib() -> None:
@@ -469,3 +476,257 @@ def test_a_damaged_image_is_reported_when_read_constructed(store: ArtStore) -> N
 def test_an_install_key_is_bounded(field: dict[str, object]) -> None:
     with pytest.raises(ValueError):
         InstallKey.model_validate({**KEY.model_dump(), **field})
+
+
+# ─── review fixes (security review of 683b4e19) ──────────────────────────
+
+
+def test_install_rows_per_image_and_in_all_are_bounded(
+    store: ArtStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(artstore, "MAX_INSTALL_PER_IMAGE", 2)
+    monkeypatch.setattr(artstore, "MAX_INSTALL", 3)
+    same = _png(b"same texture every patch")
+    keys = [KEY.model_copy(update={"version": f"1.15.{n}.1"}) for n in range(5)]
+    for key in keys:
+        store.put_install(key, same, Sniff())
+    assert [a.key for a in store.index().install] == keys[-2:]
+    others = [KEY.model_copy(update={"file_id": n}) for n in range(4)]
+    for n, key in enumerate(others):
+        store.put_install(key, _png(b"other %d" % n), Sniff())
+    assert [a.key for a in store.index().install] == others[-3:]
+    assert store.install_entry(keys[0]) is None  # forgotten, never repointed
+
+
+def test_the_install_row_bound_holds_at_full_size() -> None:
+    sha = "a" * 64
+    rows = [
+        artstore.InstallArt(key=KEY.model_copy(update={"file_id": n}), sha256=f"{n:064x}")
+        for n in range(artstore.MAX_INSTALL)
+    ]
+    for n in range(artstore.MAX_INSTALL_PER_IMAGE + 3):
+        row = artstore.InstallArt(key=KEY.model_copy(update={"version": f"9.{n}"}), sha256=sha)
+        rows = artstore._with_install_row(rows, row)
+        assert len(rows) <= artstore.MAX_INSTALL
+    assert sum(a.sha256 == sha for a in rows) == artstore.MAX_INSTALL_PER_IMAGE
+    artstore.IndexFile(install=rows)  # still valid
+
+
+def test_a_file_past_a_bound_is_never_written_constructed(store: ArtStore) -> None:
+    store.put(_png(b"one"), Sniff(), source="steamgriddb")
+    before = (store.root / "index.json").read_bytes()
+    row = artstore.InstallArt(key=KEY, sha256="b" * 64)
+    too_many = store.index().model_copy(update={"install": [row] * (artstore.MAX_INSTALL + 1)})
+    with pytest.raises(ArtStoreError, match="would not be valid"):
+        store._write_json("index.json", too_many, artstore.MAX_INDEX_BYTES)
+    assert (store.root / "index.json").read_bytes() == before
+    store.index()  # still readable
+
+
+def test_eviction_by_count_keeps_the_index_within_its_bound(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(artstore, "MAX_IMAGES", 2)
+    store = ArtStore(tmp_path / "art")
+    shas = _three(store)
+    assert [e.sha256 for e in store.index().images] == shas[1:]
+
+
+def _worst_text(n: int) -> str:
+    return "\U0001f600" * n  # each one encodes as a 12-byte surrogate pair
+
+
+def test_a_full_index_at_every_maximum_fits_its_limit(tmp_path: Path) -> None:
+    crop = artstore.Crop(x=1 << 16, y=1 << 16, width=1 << 16, height=1 << 16)
+    key = InstallKey(product="P" * 32, version="9" * 48, file_id=(1 << 32) - 1, crop=crop)
+    full = artstore.IndexFile(
+        next_order=1 << 53,
+        images=[
+            artstore.ImageEntry(
+                sha256=f"{n:064x}",
+                kind="webp",
+                width=4096,
+                height=4096,
+                bytes=artstore.MAX_IMAGE_BYTES,
+                source="steamgriddb",
+                author=_worst_text(100),
+                asset_id="A" * 32,
+                added_at="2026-11-30T12:00:00Z",
+                order=1 << 53,
+            )
+            for n in range(artstore.MAX_IMAGES)
+        ],
+        install=[artstore.InstallArt(key=key, sha256="f" * 64)] * artstore.MAX_INSTALL,
+    )
+    store = ArtStore(tmp_path / "art")
+    store._write_json("index.json", full, artstore.MAX_INDEX_BYTES)
+    size = (store.root / "index.json").stat().st_size
+    assert size < artstore.MAX_INDEX_BYTES, size
+    assert store.index() == full
+
+
+def test_a_full_art_file_at_every_maximum_fits_its_limit(tmp_path: Path) -> None:
+    full = artstore.ArtFile(
+        level="install",
+        pins=[
+            artstore.Pin(scope=_worst_text(119) + str(n % 10), slot="class_icon", sha256="f" * 64)
+            for n in range(artstore.MAX_PINS)
+        ],
+    )
+    store = ArtStore(tmp_path / "art")
+    store._write_json("art.json", full, artstore.MAX_ART_BYTES)
+    assert (store.root / "art.json").stat().st_size < artstore.MAX_ART_BYTES
+    assert store.art() == full
+
+
+def _swap_after_check(
+    monkeypatch: pytest.MonkeyPatch, target: Path, swap: Callable[[], None]
+) -> None:
+    real = ArtStore._checked
+    calls = [0]
+
+    def checked(path: Path, *, folder: bool) -> os.stat_result | None:
+        result = real(path, folder=folder)
+        if path == target and not folder:
+            calls[0] += 1
+            # read_image checks the file, then _read_file checks it again
+            # just before its open: swap once, between that check and the open.
+            if calls[0] == 2:
+                swap()
+        return result
+
+    monkeypatch.setattr(ArtStore, "_checked", staticmethod(checked))
+
+
+def test_a_file_swapped_between_check_and_open_is_refused_constructed(
+    store: ArtStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = _png(b"x")
+    store.put(data, Sniff(), source="steamgriddb")
+    image = store.images_dir / f"{_sha(data)}.png"
+    keep = image.with_name("held")
+
+    def swap() -> None:
+        image.rename(keep)  # held open, so the new file cannot reuse its inode
+        image.write_bytes(data)  # the same bytes, another file
+
+    _swap_after_check(monkeypatch, image, swap)
+    with pytest.raises(ArtStoreError, match="changed while it was opened"):
+        store.read_image(_sha(data))
+
+
+def test_an_images_folder_swapped_between_check_and_open_is_refused_constructed(
+    store: ArtStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = _png(b"x")
+    store.put(data, Sniff(), source="steamgriddb")
+    image = store.images_dir / f"{_sha(data)}.png"
+
+    def swap() -> None:
+        store.images_dir.rename(tmp_path / "moved")
+        store.images_dir.mkdir()
+        image.write_bytes(data)
+
+    _swap_after_check(monkeypatch, image, swap)
+    with pytest.raises(ArtStoreError, match="changed while it was opened"):
+        store.read_image(_sha(data))
+
+
+@pytest.mark.parametrize("direction", ["store-to-outside", "outside-to-store"])
+def test_an_image_with_another_hard_link_is_not_served_constructed(
+    store: ArtStore, tmp_path: Path, direction: str
+) -> None:
+    data = _png(b"x")
+    store.put(data, Sniff(), source="steamgriddb")
+    image = store.images_dir / f"{_sha(data)}.png"
+    outside = tmp_path / "outside.png"
+    if direction == "outside-to-store":
+        outside.write_bytes(data)
+        image.unlink()
+        image.hardlink_to(outside)
+    else:
+        outside.hardlink_to(image)
+    with pytest.raises(ArtStoreError, match="another hard link"):
+        store.read_image(_sha(data))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the test holds the lock with flock")
+def test_a_change_waits_for_the_lock(store: ArtStore) -> None:
+    import fcntl
+
+    sha = store.put(_png(b"a"), Sniff(), source="steamgriddb").entry.sha256
+    done = threading.Event()
+
+    def pin() -> None:
+        store.pin("s", "hero", sha)
+        done.set()
+
+    fd = os.open(store.root / ".lock", os.O_RDWR)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        worker = threading.Thread(target=pin)
+        worker.start()
+        assert not done.wait(0.5)  # held off while another holds the lock
+        assert store.art().pins == []
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+    worker.join(10)
+    assert done.is_set()
+    assert [p.scope for p in store.art().pins] == ["s"]
+
+
+def test_changes_at_once_lose_nothing(store: ArtStore) -> None:
+    sha = store.put(_png(b"a"), Sniff(), source="steamgriddb").entry.sha256
+
+    def pins(prefix: str) -> None:
+        for n in range(15):
+            store.pin(f"{prefix}{n}", "hero", sha)
+
+    workers = [threading.Thread(target=pins, args=(p,)) for p in "abc"]
+    for w in workers:
+        w.start()
+    for w in workers:
+        w.join(60)
+    assert len(store.art().pins) == 45
+
+
+def test_evict_sweeps_unlisted_files_and_stale_temporaries_constructed(store: ArtStore) -> None:
+    data = _png(b"kept")
+    store.put(data, Sniff(), source="steamgriddb")
+    store.set_level("off")
+    (store.images_dir / f"{'e' * 64}.png").write_bytes(_png(b"orphan"))
+    (store.images_dir / f".{'e' * 64}.png.dead.tmp").write_bytes(b"partial")
+    (store.root / ".index.json.dead.tmp").write_bytes(b"partial")
+    (store.images_dir / "a-folder").mkdir()
+    assert store.evict() == []
+    assert sorted(p.name for p in store.images_dir.iterdir()) == sorted(
+        ["a-folder", f"{_sha(data)}.png"]
+    )
+    assert sorted(p.name for p in store.root.iterdir()) == [
+        ".lock",
+        "art.json",
+        "images",
+        "index.json",
+    ]
+    assert store.read_image(_sha(data)) is not None
+
+
+def test_a_volume_without_hard_links_publishes_exclusively_constructed(
+    store: ArtStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_links(src: object, dst: object) -> None:
+        raise OSError(errno.ENOTSUP, "Operation not supported")
+
+    monkeypatch.setattr(artstore, "_WINDOWS", False)
+    monkeypatch.setattr(artstore.os, "link", no_links)
+    data = _png(b"exfat")
+    got = store.put(data, Sniff(), source="steamgriddb")
+    assert got.added
+    assert store.read_image(_sha(data)) == (got.entry, data)
+    assert not [p for p in store.images_dir.iterdir() if p.name.endswith(".tmp")]
+    wrong = _png(b"other")
+    (store.images_dir / f"{_sha(wrong)}.png").write_bytes(b"not these bytes")
+    with pytest.raises(ArtStoreError, match="damaged"):
+        store.put(wrong, Sniff(), source="steamgriddb")
+    assert (store.images_dir / f"{_sha(wrong)}.png").read_bytes() == b"not these bytes"
