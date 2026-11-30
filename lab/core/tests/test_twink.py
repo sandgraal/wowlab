@@ -96,13 +96,12 @@ def test_a_file_over_the_shipped_one_replaces_what_it_sets(config: twink.TwinkCo
         ("[stats]\n" + '"' + "9" * 5000 + '" = "y"\n', "is not a whole number"),
         ("[slots]\n1 = [0]\n", "from 1 to"),
         ("[classes.WARLOCK]\narmor = [1]\n", "needs armor and weapons"),
-        # M22-28: `[planner]` origin and path are ignored (a test below), any
-        # other key is still refused, and a word the link builder would
-        # refuse is refused at load.
+        # M22-28: `[planner]` origin and path are ignored and a digit word
+        # loads (tests below); any other key, and a word v0.4.0 refused, is
+        # still refused.
         ('[planner]\nquery = "x"\n', "[planner]: unknown key query"),
         ('[planner.races]\n5 = "Un dead"\n', "is not allowed here"),
         ('[planner.classes]\nWARLOCK = "war&lock"\n', "is not allowed here"),
-        ('[planner.classes]\nWARLOCK = "warlock2"\n', "is not allowed here"),
         ('[planner.races]\n5 = "' + "u" * 33 + '"\n', "is not allowed here"),
         ("[filters]\nno_level_margin = -1\n", "from 0 to"),
         ('[filters]\nskip_words = ["a b"]\n', "is not allowed here"),
@@ -265,6 +264,27 @@ def test_the_planner_address_is_the_link_builders(config: twink.TwinkConfig) -> 
     assert link is not None and link.startswith(links.origins()["forevertwinking"] + "/")
     link, why = twink.planner_link(config, "WARLOCK", 5, 29, version="9.9.9.1")
     assert link is None and why == "ForeverTwinking has no pages wowlab knows for this game version"
+
+
+@pytest.mark.parametrize(
+    ("text", "which"),
+    [
+        ('[planner.classes]\nWARLOCK = "warlock2"\n', "class"),
+        ('[planner.races]\n5 = "undead4"\n', "race"),
+        ('[planner.races]\n5 = "4"\n', "race"),
+    ],
+    ids=lambda v: f"constructed: {v!r}"[:40],
+)
+def test_a_digit_word_loads_and_gets_no_link_constructed(
+    config: twink.TwinkConfig, text: str, which: str
+) -> None:
+    """Owner ruling, 2026-11-30 (M22-28): a word v0.4.0 loaded still loads,
+    so the panel stays whole; the link builder refuses the digit, so there
+    is no planner link, with its reason."""
+    mine = twink.parse_config(text, config)
+    link, why = twink.planner_link(mine, "WARLOCK", 5, 29, version=VERSION)
+    assert link is None
+    assert why == f"the planner's word for the {which} holds a character a name never has"
 
 
 def test_sources_are_not_known_yet() -> None:

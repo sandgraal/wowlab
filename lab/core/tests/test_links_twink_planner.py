@@ -138,14 +138,19 @@ def test_a_hostile_word_gets_no_link_constructed(which: str, word: str) -> None:
 @pytest.mark.parametrize("word", _HOSTILE_WORDS, ids=lambda w: f"constructed: {w[:24]!r}")
 def test_a_hostile_word_in_a_players_config_gets_no_link_constructed(word: str) -> None:
     """`parse_config` refuses each of these words at load, naming the key
-    (its check is the builder's `planner_word` rule: ASCII letters and
-    hyphens, 1 to 32); and one that reaches the configuration past that
-    check still gets no link, because the builder's check decides."""
+    (v0.4.0's check: lowercase ASCII letters, digits and hyphens, 1 to 32),
+    except a digit word, which loads (owner ruling, 2026-11-30); and every
+    one, loaded or put into the configuration past that check, gets no
+    link, because the builder's `planner_word` rule decides."""
     shipped = twink.shipped_config()
     for text in (
         f"[planner.classes]\nWARLOCK = {json.dumps(word)}\n",
         f"[planner.races]\n5 = {json.dumps(word)}\n",
     ):
+        if word == "war4":
+            loaded = twink.parse_config(text, shipped)
+            assert twink.planner_link(loaded, "WARLOCK", 5, 29, version=FOREVER)[0] is None
+            continue
         with pytest.raises(twink.TwinkConfigError, match="is not allowed here"):
             twink.parse_config(text, shipped)
     for update in (
