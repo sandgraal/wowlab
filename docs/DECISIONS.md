@@ -819,11 +819,11 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
    - The runner's own Node; no new third-party action.
    - The browser revision is the one the pinned `playwright-core` names, downloaded from Playwright's CDN. We do not hash-check that archive ourselves, and we accept that.
    - No Actions cache: the repository's no-cache rule (M13-42) stands, so the browser is downloaded on every run.
-3. **Failing loudly.** A CI step launches Chromium through Playwright and fails the job if it cannot, so the browser tests cannot skip quietly in CI.
+3. **Failing loudly.** A CI step launches Chromium through Playwright and fails the job if it cannot. CI also sets `WOWLAB_REQUIRE_BROWSER=1`, under which the browser tests fail instead of skipping, so they cannot skip quietly in CI.
 4. **Updates.** Dependabot gains the npm ecosystem for `.github/playwright` only.
 
 **Consequences:**
 - About a minute is added to the test job. The UI's browser behaviour is graded in CI.
-- One more supply-chain input, the npm packages plus a browser archive, is pinned but not hash-checked by us. `security-reviewer` reviews every change to it.
+- One more supply-chain input. The npm packages are pinned with sha512. The browser archive is pinned by revision but not hash-checked by us. `security-reviewer` reviews every change to it.
 - AGENTS.md's list of admitted languages and toolchains gains this entry. Any other use of Node or npm still needs its own ADR.
 - Ticket: M23-14.
