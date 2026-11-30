@@ -81,7 +81,6 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import urlencode, urlsplit
 
 import platformdirs
 from pydantic import BaseModel, ConfigDict
@@ -91,7 +90,6 @@ from wowlab_core import gear, hotfix, links, snapshot
 __all__ = [
     "CONFIG_FILE",
     "HOTFIX_TABLES",
-    "PLANNER_SITE",
     "TABLES",
     "ClassGear",
     "Planner",
@@ -135,8 +133,6 @@ TABLES: tuple[str, ...] = (
 HOTFIX_TABLES: tuple[str, ...] = ("Item", "ItemSparse")
 """Of `TABLES`, those the game's hotfix cache is laid over (M22-23)."""
 
-PLANNER_SITE = "forevertwinking"
-"""The `link_sites.toml` site the planner's origin must be (M21-03)."""
 TOP_DEFAULT = 5
 TOP_MAX = 20
 LEVEL_MAX = 1000
@@ -146,7 +142,9 @@ _SKIP = re.compile(r"[\x21-\x7e]{1,32}")
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
 _CLASS = re.compile(r"[A-Z]{1,32}")
 _WORD = re.compile(r"[a-z0-9-]{1,32}")
-_PATH = re.compile(r"(?:/[a-z0-9-]{1,64}){1,4}")
+# Keys `[planner]` held up to M22-28, when its address moved to
+# `link_sites.toml`: refused with words that say so.
+_PLANNER_MOVED = frozenset({"origin", "path"})
 _ID_MAX = 2_147_483_647
 _WEIGHT_MAX = 1000.0
 
@@ -212,8 +210,9 @@ def _level(where: str, value: object) -> int:
 
 
 class Planner(_Model):
-    origin: str
-    path: str
+    """The planner's words. Its address is `link_sites.toml`'s
+    `twink_planner` (M22-28), which no `twink.toml` changes."""
+
     classes: dict[str, str]  # class token: the planner's word
     races: dict[int, str]  # race id: the planner's word
 
@@ -328,25 +327,18 @@ def _filters(data: dict[str, Any], base: Filters | None) -> Filters:
 
 
 def _planner(data: dict[str, Any], base: Planner | None) -> Planner:
-    origin = base.origin if base is not None else None
-    path = base.path if base is not None else None
     classes = dict(base.classes) if base is not None else {}
     races = dict(base.races) if base is not None else {}
-    unknown = sorted(set(data) - {"origin", "path", "classes", "races"})
+    moved = sorted(_PLANNER_MOVED & set(data))
+    if moved:
+        raise TwinkConfigError(
+            f"[planner]: {' and '.join(moved)} can no longer be set here: the planner's "
+            "address is wowlab's own list of sites (link_sites.toml); remove "
+            f"{'it' if len(moved) == 1 else 'them'} from your {CONFIG_FILE}"
+        )
+    unknown = sorted(set(data) - {"classes", "races"})
     if unknown:
         raise TwinkConfigError(f"[planner]: unknown key {', '.join(unknown)}")
-    if "origin" in data:
-        origin = data["origin"]
-        parts = urlsplit(origin) if isinstance(origin, str) else None
-        if (
-            parts is None
-            or parts.scheme != "https"
-            or not parts.hostname
-            or f"https://{parts.hostname}" != origin
-        ):
-            raise TwinkConfigError(f"[planner] origin: {origin!r} is not https://<host>")
-    if "path" in data:
-        path = _word("[planner] path", data["path"], _PATH)
     for key, word in _table("[planner.classes]", data.get("classes", {})).items():
         classes[_word("[planner.classes]", key, _CLASS)] = _word(
             f"[planner.classes] {key}", word, _WORD
@@ -355,9 +347,7 @@ def _planner(data: dict[str, Any], base: Planner | None) -> Planner:
         races[_number_key("[planner.races]", key, LEVEL_MAX)] = _word(
             f"[planner.races] {key}", word, _WORD
         )
-    if not isinstance(origin, str) or not isinstance(path, str):
-        raise TwinkConfigError("[planner] needs an origin and a path")
-    return Planner(origin=origin, path=path, classes=classes, races=races)
+    return Planner(classes=classes, races=races)
 
 
 def parse_config(text: str, base: TwinkConfig | None = None) -> TwinkConfig:
@@ -838,9 +828,18 @@ def wowhead_link(item_id: int, bonus: int | None, version: str | None) -> str | 
 
 
 def planner_link(
-    config: TwinkConfig, class_file: str, race_id: int | None, bracket: int
+    config: TwinkConfig,
+    class_file: str,
+    race_id: int | None,
+    bracket: int,
+    *,
+    version: str | None,
 ) -> tuple[str | None, str | None]:
-    """The "Plan on ForeverTwinking" address, or None and why."""
+    """The "Plan on ForeverTwinking" address, or None and why. The words
+    are this configuration's; the address is the shared link builder's
+    (`links.twink_planner`, M22-28), which checks each word as a name and
+    the whole address as every outside link's, in the room of the client's
+    `version`."""
     planner = config.planner
     klass = planner.classes.get(class_file)
     if klass is None:
@@ -849,17 +848,10 @@ def planner_link(
     if race is None:
         which = "the record has no race" if race_id is None else f"race id {race_id}"
         return None, f"{CONFIG_FILE} has no planner word for {which}"
-    # The origin must be one the page may link to (M21-03): the shipped
-    # `link_sites.toml`'s ForeverTwinking site. A player's own twink.toml
-    # may change the path and the words, not where the link goes.
-    try:
-        allowed = links.origins()
-    except links.LinkSitesError:
-        allowed = {}
-    if planner.origin != allowed.get(PLANNER_SITE):
-        return None, f"{planner.origin} is not a site wowlab links to"
-    query = urlencode({"class": klass, "race": race, "bracket": f"l{bracket}"})
-    return f"{planner.origin}{planner.path}?{query}", None
+    made = links.twink_planner(klass, race, bracket, version=version)
+    if isinstance(made, links.Link):
+        return made.url, None
+    return None, made.why
 
 
 def item_sources(item_ids: Iterable[int]) -> dict[int, str]:
@@ -1047,7 +1039,7 @@ def build_panel(
     hotfix_cache: hotfix.OverlayReport | None = None,
 ) -> TwinkPanel:
     """The panel. `filled` is `gear.rows`' first list; `version` the client's
-    (it picks the Wowhead room); `hotfix_cache` what the game's hotfix cache
+    (it picks the Wowhead and planner room); `hotfix_cache` what the game's hotfix cache
     did to `tables` (the notes and a worn item's words say it). Raises `TwinkError` for a class or weight
     set the configuration does not know, or a bracket it does not list."""
     gear_types = config.classes.get(class_file)
@@ -1170,7 +1162,7 @@ def build_panel(
                 gap_words=_gap_words(best, worn, gap),
             )
         )
-    planner, planner_absent = planner_link(config, class_file, race_id, bracket)
+    planner, planner_absent = planner_link(config, class_file, race_id, bracket, version=version)
     notes = _notes(
         tables,
         level,
