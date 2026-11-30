@@ -4441,6 +4441,38 @@ M22-06's clause "each candidate names its source (a quest or drop, via M22-08)" 
 
 ---
 
+## [ ] M22-31 — Releases ship PyPI only: remove the Mac and Windows apps
+**Size:** M · **Depends on:** — · **Sources:** ADR-0031 and ADR-0038 amendments of 2026-11-30 (owner: "drop both apps and ship PyPI only")
+
+**Remove:**
+- `packaging/`.
+- `.github/workflows/macos-app.yml` and `windows-app.yml`.
+- From `release.yml`: the app build, smoke-test and attach jobs, keeping the wheel, sdist, `SHA256SUMS`, attestation, GitHub release and PyPI jobs unchanged.
+- The PyInstaller dependency group in `pyproject.toml`, then `uv lock`.
+- `tests/packaging/`.
+- Any app reference in `tests/repo` and `tests/scripts` (`test_release.py`, `test_readme.py`, `test_workflows_use_no_cache.py`), `scripts/release_check.py` and `scripts/bootstrap-github.sh`. The ruleset's required checks are listed there too: drop any app job name.
+
+**Rewrite** the README, `docs/INSTALL.md`, `SECURITY.md`, `lab/core/README.md` and `.github/release-notes.md` so that:
+- install is PyPI (`uv tool install wowlab` / `pipx install wowlab`), with the GitHub wheel line, which carries the hash, as the alternative;
+- no Mac app or Windows app section remains, nor any sentence that promises one;
+- Windows still says "not supported for now";
+- the next release's notes say once, in plain words, that the apps are gone and to install from PyPI.
+
+Update the pins to the new exact text; never loosen them. Also update:
+- `docs/LAB_PLAN.md`'s distribution text (§19 CW-5 and §6) and `docs/AGENT_WORKFLOW.md`'s release checklist, with a dated note;
+- `lab/core/src/wowlab_core/bnet.py`, if its app mention is player text.
+
+Out of scope: `macos.yml` (the Lab suite on macOS), the paused Windows suite, the Windows code paths in the library, and any `docs/handoffs/` record (history stays as written).
+
+**Acceptance:**
+- `grep -riE "pyinstaller|macos-app|windows-app|macos-arm64|windows-x64"` finds nothing outside `docs/DECISIONS.md`, `docs/BACKLOG.md`, `docs/handoffs/`, `uv.lock` history and the harness.
+- `make lint`, `tests/scripts`, `tests/repo` and `release_check.py` pass.
+- `actionlint` (or the repo's workflow test) is clean on `release.yml`.
+
+Reviewed by `code-reviewer` and `security-reviewer` (the release workflow). User-facing: yes (README, INSTALL, release notes, wiki).
+
+---
+
 ## [x] M22-14 — Wave review
 **Size:** S · **Depends on:** M22-01 to M22-12, M22-15 to M22-29, M22-H1, M22-O1 (Coach is carried to a later wave, owner 2026-11-29)
 
