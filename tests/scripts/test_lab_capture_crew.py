@@ -334,8 +334,15 @@ def test_constructed_chat_in_another_spelling_is_refused(data: bytes) -> None:
     assert lab_capture.crew_chat_problems(data, "WowLab.lua", ["WowLab.lua"]) == []
 
 
-def test_constructed_a_book_that_does_not_parse_is_refused() -> None:
-    data = _lua("WowLabCrewDB = {", '["schema"] = 4,', "whispers = function() end,", "}")
+def test_constructed_a_key_whose_escape_cannot_be_read_is_refused() -> None:
+    """The tool stays on the standard library (it cannot load `luadata`),
+    so it reads keys by bytes; a table key it cannot read counts as chat."""
+    data = _lua("WowLabCrewDB = {", '["schema"] = 4,', '["whisp\\qrs"] = {', '"x",', "},", "}")
+    assert lab_capture.crew_chat_problems(data, "WowLab.lua") == [lab_capture.CREW_CHAT_LABEL]
+
+
+def test_constructed_a_long_bracket_key_is_read() -> None:
+    data = _lua("WowLabCrewDB = {", "[ [[trades]] ] = {", '"x",', "},", "}")
     assert lab_capture.crew_chat_problems(data, "WowLab.lua") == [lab_capture.CREW_CHAT_LABEL]
 
 

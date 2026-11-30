@@ -2911,39 +2911,107 @@ _CREW_CHAT_LIST_RE = re.compile(rb'\[\s*"(?:whispers|trades)"\s*\]\s*=\s*\{(?!\s
 _CHAT_LISTS = ("whispers", "trades")
 
 
+# A table key followed by `= {` and something other than its `}`: a
+# bracketed short string in either quote (escapes decoded below), a
+# bracketed long string, or a bare name.
+_KEYED_TABLE_RE = re.compile(
+    rb"""(?:\[\s*(?P<q>["'])(?P<s>(?:\\.|(?!(?P=q))[^\\\n])*)(?P=q)\s*\]"""
+    rb"""|\[\s*\[(?P<eq>=*)\[(?P<l>.*?)\](?P=eq)\]\s*\]"""
+    rb"""|(?<![\w.])(?P<n>[A-Za-z_]\w*))\s*=\s*\{(?!\s*\})""",
+    re.S,
+)
+_LUA_ESCAPES = {
+    ord("n"): 10,
+    ord("t"): 9,
+    ord("r"): 13,
+    ord("a"): 7,
+    ord("b"): 8,
+    ord("f"): 12,
+    ord("v"): 11,
+    ord("\\"): 92,
+    ord('"'): 34,
+    ord("'"): 39,
+    ord("\n"): 10,
+}
+
+
+def _lua_short_string(body: bytes) -> bytes | None:
+    """The bytes a Lua short string's body stands for (`\\ddd`, `\\xNN`,
+    `\\z`, `\\u{...}` and the letter escapes), as data; None for an escape
+    this does not know, which the caller takes as a refusal."""
+    out = bytearray()
+    i = 0
+    while i < len(body):
+        c = body[i]
+        if c != 0x5C:
+            out.append(c)
+            i += 1
+            continue
+        i += 1
+        if i >= len(body):
+            return None
+        e = body[i]
+        if 0x30 <= e <= 0x39:
+            j = i
+            while j < len(body) and j < i + 3 and 0x30 <= body[j] <= 0x39:
+                j += 1
+            value = int(body[i:j])
+            if value > 255:
+                return None
+            out.append(value)
+            i = j
+        elif e == ord("x") and i + 2 < len(body):
+            try:
+                out.append(int(body[i + 1 : i + 3], 16))
+            except ValueError:
+                return None
+            i += 3
+        elif e == ord("z"):
+            i += 1
+            while i < len(body) and body[i] in b" \t\r\n\f\v":
+                i += 1
+        elif e == ord("u"):
+            close = body.find(b"}", i)
+            if close < 0 or body[i + 1 : i + 2] != b"{":
+                return None
+            try:
+                out += chr(int(body[i + 2 : close], 16)).encode("utf-8", "surrogatepass")
+            except (ValueError, OverflowError):
+                return None
+            i = close + 1
+        elif e in _LUA_ESCAPES:
+            out.append(_LUA_ESCAPES[e])
+            i += 1
+        else:
+            return None
+    return bytes(out)
+
+
 def _book_holds_chat(data: bytes) -> bool:
-    """Whether the crew book in `data`, read as data (`luadata`, which runs
-    nothing, L3), holds a whisper or a Trade line: a `whispers` or `trades`
-    list that is not empty, whatever its spelling (a hand-written
-    `['whispers']`, an escaped `"whisp\\101rs"`, a bare `whispers = {`), or
-    entries `crewchat` reads. True too when the file cannot be read so, or
-    the package is not installed: wowlab would rather refuse than miss chat
-    (fix round 2, security review). Only the decision is taken from the
-    parse; the bytes written are never re-serialized."""
-    try:
-        from wowlab_core import crewchat, luadata
-    except ImportError:
-        return True
-    try:
-        values = luadata.parse(data.removeprefix(b"\xef\xbb\xbf")).to_python()
-    except Exception:
-        return True
-    book = values.get("WowLabCrewDB")
-    if book is None:
-        return False
-    if not isinstance(book, dict):
-        return True
-    if any(book.get(name) for name in _CHAT_LISTS):
-        return True
-    chat = crewchat.read_chat(book)
-    return bool(chat.whispers or chat.trades)
+    """Whether a file that names `WowLabCrewDB` has a `whispers` or `trades`
+    table that is not empty, in any spelling of its key: `["whispers"]`, a
+    hand-written `['whispers']`, an escaped `"whisp\\101rs"`, a long
+    bracket, or a bare `whispers = {` (fix round 2, security review). By
+    bytes, as the rest of this tool works: nothing is parsed into a value
+    or written back. A key whose escapes cannot be read counts as chat:
+    wowlab would rather refuse than miss it."""
+    for m in _KEYED_TABLE_RE.finditer(data):
+        if m.group("n") is not None:
+            key: bytes | None = m.group("n")
+        elif m.group("l") is not None:
+            key = m.group("l")
+        else:
+            key = _lua_short_string(m.group("s"))
+        if key is None or key in (b"whispers", b"trades"):
+            return True
+    return False
 
 
 def crew_chat_problems(data: bytes, name: str, confirmed: Collection[str] = ()) -> list[str]:
     """Why `data` (a file named `name`) may not be captured for the crew
     book's chat; empty when it holds none, or when `confirmed` (the run's
     `--confirm-free-text` names) names the file. The byte check, then, for
-    any file that assigns `WowLabCrewDB`, the book read as data."""
+    any file that names `WowLabCrewDB`, every spelling of the two keys."""
     if not _CREW_BOOK_RE.search(data) and b"WowLabCrewDB" not in data:
         return []
     if not _CREW_CHAT_LIST_RE.search(data) and not _book_holds_chat(data):
