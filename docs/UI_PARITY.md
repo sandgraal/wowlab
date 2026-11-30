@@ -103,13 +103,13 @@ it), *refused* (with the reason), or *not offered*.
 | `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
 | `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
 | `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Art on each card (class and spec icons); Characters > Character > Hero banner, crest, logo, icons and background |
-| `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Hero banner, crest, logo, icons and background |
-| `art choices` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
-| `art pin` | `IMAGE`, `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
-| `art unpin` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
-| `art level` | `LEVEL`, `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
-| `art list` | `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
-| `art clear` | `--pins` (refused: dropping every pin is offered on the command line only), `--json` (always given) | Commands form only: the page shows art and fills it on its own; choosing, pinning and clearing pictures and the art level are reached from the form |
+| `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Hero banner, crest, logo, icons and background; Characters > Character > Choose art (opens the picker) |
+| `art choices` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art (opens the picker) |
+| `art pin` | `IMAGE`, `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art: Pin for this character, Pin for its side |
+| `art unpin` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art: Unpin for this character, Unpin for its side |
+| `art level` | `LEVEL`, `--json` (always given) | Characters > Character > Choose art: Art level |
+| `art list` | `--json` (always given) | Commands form only: the page shows art, fills it and chooses it with Choose art; listing and clearing the art folder are reached from the form |
+| `art clear` | `--pins` (refused: dropping every pin is offered on the command line only), `--json` (always given) | Commands form only: the page shows art, fills it and chooses it with Choose art; listing and clearing the art folder are reached from the form |
 | `art key set` | `--json` | Command line only: the SteamGridDB key is typed in a terminal, not into a page |
 | `art key remove` | `--json` | Command line only: removing the SteamGridDB key is offered on the command line only |
 | `share show` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--rows`, `--json` (always given), `--notes` | Addons > Share strings: What is this? |
@@ -135,6 +135,10 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Character picker | `char-picker` | `char list` |
 | Characters > Character | Gear | `char-gear-panel` | `char gear` |
 | Characters > Character | Hero banner, crest, logo, icons and background | `char-art` | `art show`, `art fill` |
+| Characters > Character | Choose art (opens the picker) | `art-open` | `art choices`, `art fill` |
+| Characters > Character | Choose art: Pin for this character, Pin for its side | `art-pin-me` | `art pin` |
+| Characters > Character | Choose art: Unpin for this character, Unpin for its side | `art-unpin-me` | `art unpin` |
+| Characters > Character | Choose art: Art level | `art-level` | `art level` |
 | Characters > Character | A character kept only in a backup | `char-kept` | `char kept` |
 | Characters > Character | Saved addresses: save, forget | `char-saved-address` | `char link set`, `char link forget` |
 | Characters > Character | Copy for WoWSims, Open in WoWSims | `char-sim-button` | `char sim-export` |

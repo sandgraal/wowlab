@@ -1042,8 +1042,16 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # wowlab's game-table cache, never the game folder (test_ui_talents.py).
     # Since M22-11, the Blizzard profile panel's two buttons, which run
     # `blizzard show` and `blizzard fetch` and change nothing in the game
-    # folder (test_ui_bnet.py).
+    # folder (test_ui_bnet.py). Since M23-12, Choose art, its pin and unpin
+    # buttons and its level and slot pickers, which run `art choices`,
+    # `art fill`, `art pin`, `art unpin` and `art level`, changing only
+    # wowlab's art folder (test_ui_art_picker.py).
     assert named == [
+        ("button", "art-open", "button"),
+        ("button", "art-pin-me", "button"),
+        ("button", "art-pin-side", "button"),
+        ("button", "art-unpin-me", "button"),
+        ("button", "art-unpin-side", "button"),
         ("button", "bnet-char-fetch", "button"),
         ("button", "bnet-char-show", "button"),
         ("button", "char-back", "button"),
@@ -1059,6 +1067,8 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("input", "char-keys-filter", "search"),
         ("input", "char-macros-findings", "checkbox"),
         ("input", "char-saved-address", "text"),
+        ("select", "art-level", ""),
+        ("select", "art-slot", ""),
         ("select", "char-picker", ""),
         ("select", "char-twink-bracket", ""),
         ("select", "char-twink-weights", ""),

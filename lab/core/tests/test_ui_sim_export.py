@@ -133,8 +133,9 @@ def test_the_button_is_static_markup_and_its_one_link_names_no_origin() -> None:
     # M22-06 the Twink panel's planner and Wowhead links, and since M21-04
     # the Profiles row's four, the guild's and the gear rows' twenty.
     # M21-06 added See my look, M21-07 Open my talents, M21-05 the Crew
-    # tab's and Spy's six, and M22-17 Open in WoWSims in this panel.
-    assert len(re.findall(r"<a\b", page)) == 40
+    # tab's and Spy's six, M22-17 Open in WoWSims in this panel, and
+    # M23-12 Choose art's SteamGridDB link (test_ui_art_picker.py).
+    assert len(re.findall(r"<a\b", page)) == 41
     assert page.count('<a id="char-sim-open"') == 1
 
 

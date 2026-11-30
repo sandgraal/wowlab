@@ -151,6 +151,36 @@ CONTROLS: tuple[Control, ...] = (
         "art (M23-11",
         ("art show", "art fill"),
     ),
+    # M23-12: Choose art, on the character page. Its click reads the
+    # choices and may run one fill; pins and the level go through the CLI.
+    Control(
+        "Characters > Character",
+        "Choose art (opens the picker)",
+        "art-open",
+        "choose art (M23-12",
+        ("art choices", "art fill"),
+    ),
+    Control(
+        "Characters > Character",
+        "Choose art: Pin for this character, Pin for its side",
+        "art-pin-me",
+        "choose art (M23-12",
+        ("art pin",),
+    ),
+    Control(
+        "Characters > Character",
+        "Choose art: Unpin for this character, Unpin for its side",
+        "art-unpin-me",
+        "choose art (M23-12",
+        ("art unpin",),
+    ),
+    Control(
+        "Characters > Character",
+        "Choose art: Art level",
+        "art-level",
+        "choose art (M23-12",
+        ("art level",),
+    ),
     Control(
         "Characters > Character",
         "A character kept only in a backup",
@@ -343,8 +373,8 @@ _PROFILES = "profiles have no panel yet; a change goes through the form's plan a
 _STORE = "Backups shows each game version's newest backup; the store's own listing and checks have no panel"
 _WRITE = "a change to the game folder with no panel yet; the form shows its plan before Confirm"
 _ART = (
-    "the page shows art and fills it on its own; choosing, pinning and clearing pictures and "
-    "the art level are reached from the form"
+    "the page shows art, fills it and chooses it with Choose art; listing and clearing the "
+    "art folder are reached from the form"
 )
 
 FORM_ONLY: Mapping[str, str] = {
@@ -382,10 +412,6 @@ FORM_ONLY: Mapping[str, str] = {
     "casc stat": _GAME_TABLES,
     "casc cat": _GAME_TABLES,
     "blizzard status": "the Blizzard profile panels say whether a client is kept, and how to add one, from blizzard show",
-    "art choices": _ART,
-    "art pin": _ART,
-    "art unpin": _ART,
-    "art level": _ART,
     "art list": _ART,
     "art clear": _ART,
 }
@@ -521,6 +547,10 @@ _BOUND = r"\bconst\s+{name}\s*=\s*(\[[^\]]*\])\s*;"
 _NAME = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 
 DYNAMIC_RUNS: Mapping[tuple[str, str], str] = {
+    ("choose art (M23-12", "runJson(command"): (
+        "`artChange` runs the command its caller names, and each caller names `art pin`, "
+        "`art unpin` or `art level` as a literal array"
+    ),
     ("the detail pane", "runJson(command"): (
         "the Explorer's Preview runs the view `explain` reported for the path (its "
         "`view.command`), which the Preview control lists from `_cmd_filemap._VIEWS`"
