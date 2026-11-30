@@ -158,6 +158,40 @@ jobs:
           enable-cache: false
       - name: Install
         run: uv sync --frozen
+      # The browser tests (test_ui_contrast's 320 px reflow, test_ui_icon's
+      # page load, test_ui_local_exposure's link and second tab) run their
+      # own Node script, which loads Playwright and launches Chromium; without
+      # either they skip (M23-14). Playwright is pinned, with its sha512, by
+      # .github/playwright/package-lock.json and installed outside the
+      # checkout, so no test that walks the tree sees it; the Chromium build is
+      # the one that Playwright version names, headless shell only. The
+      # runner's own Node runs it (Playwright needs 20 or later). Nothing is
+      # cached (M13-42, above): both are downloaded on every run. CI only:
+      # never a runtime dependency and never in the package.
+      - name: Install Playwright for Node and Chromium (browser tests)
+        if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
+        run: |
+          node --version
+          pw="$RUNNER_TEMP/playwright"
+          browsers="$RUNNER_TEMP/ms-playwright"
+          mkdir -p "$pw"
+          cp .github/playwright/package.json .github/playwright/package-lock.json "$pw/"
+          npm ci --prefix "$pw" --ignore-scripts --no-audit --no-fund
+          PLAYWRIGHT_BROWSERS_PATH="$browsers" "$pw/node_modules/.bin/playwright" install --only-shell chromium
+          {
+            echo "NODE_PATH=$pw/node_modules"
+            echo "PLAYWRIGHT_BROWSERS_PATH=$browsers"
+            echo "WOWLAB_REQUIRE_BROWSER=1"
+          } >> "$GITHUB_ENV"
+      # A browser test skips where Node, Playwright or Chromium is missing;
+      # WOWLAB_REQUIRE_BROWSER=1 (lab/core/tests/_browser.py, ADR-0042) makes
+      # each such skip a failure here, and this step fails first when
+      # Chromium does not launch at all, so the browser tests cannot go quiet.
+      - name: Chromium launches through Playwright
+        if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
+        run: >-
+          node -e 'require("playwright").chromium.launch().then(async (b) =>
+          { console.log("chromium " + b.version()); await b.close(); })'
       - name: Lua lint (selene, lab/addon)
         if: needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true'
         run: |

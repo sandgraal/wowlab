@@ -32,8 +32,8 @@ scheme is graded without a change here; a container whose children are not
 its descendant selectors needs a row in `_CHILDREN`.
 
 A browser check of the reflow at 320 CSS px is at the end; it runs only when
-Node can load Playwright and launch Chromium (CI has neither, and a browser
-in CI needs an ADR: outside evaluation §5, row 8).
+Node can load Playwright and launch Chromium (CI's "Lint, typecheck, tests"
+job installs both since M23-14, pinned in `.github/playwright/`).
 """
 
 from __future__ import annotations
@@ -52,6 +52,7 @@ from typing import Any
 
 import pytest
 import test_ui_explorer as first_stage
+from _browser import no_browser
 
 from wowlab_core import ui
 
@@ -1178,7 +1179,7 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
     Playwright and launch Chromium."""
     node = shutil.which("node")
     if node is None:
-        pytest.skip("node is not on PATH")
+        no_browser("node is not on PATH")
     script = tmp_path / "m16-30-reflow.js"
     script.write_text(_REFLOW_JS, encoding="utf-8")
     # A second server for the second scheme, so each scheme has its own page.
@@ -1201,7 +1202,7 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
     assert done.returncode == 0, done.stderr
     out: dict[str, Any] = json.loads(done.stdout.strip().splitlines()[-1])
     if "skip" in out:
-        pytest.skip(out["skip"])
+        no_browser(out["skip"])
     assert "error" not in out, out["error"]
     states = out["states"]
     # Nine states per scheme since M18-03 (backups, addons and keybinds
