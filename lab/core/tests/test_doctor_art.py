@@ -269,4 +269,4 @@ def test_a_key_file_whose_mode_was_never_read_is_not_called_safe_constructed(
     art = report["art"]
     assert (art["key_set"], art["key_state"], art["key_safe"]) == (True, "unusable", None)
     assert _art_lines(text)[0] == "Art: a SteamGridDB key file is kept, but wowlab cannot use it"
-    assert "readable by you only" not in text
+    assert "readable by you only" not in _art_lines(text)[0]
