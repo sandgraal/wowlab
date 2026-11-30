@@ -17,15 +17,18 @@ above it holds ``.build.info`` or ``.flavor.info``. It holds:
   (L5): a second decode of the same key keeps the first.
 - ``art.json``: the player's pins and the art level (``full``, ``install``,
   ``off``).
-- ``.lock``: an advisory lock, held around every change, so two changes at
+- ``.lock``: an advisory lock between processes, with a reentrant lock per
+  store folder within one, held around every change, so two changes at
   once (a pin and an eviction, two fills) never lose one another's update.
+  A put indexes its image in the index as it is when the put ends, read
+  again under the lock, so even a change made inside another is kept.
 
 Both JSON files are written whole, under a temporary name beside them, then
 renamed over them, as `linkstore` writes: the old file or the new one, never
 half of either. Each is validated again before it is written, so a file the
 store wrote is always one it can read back.
 
-The images are capped at ``CACHE_CAP_BYTES`` (200 MiB) and ``MAX_IMAGES``.
+The images are capped at ``CACHE_CAP_BYTES`` (200 MB) and ``MAX_IMAGES``.
 After each new image the oldest are evicted first until both fit, and an
 image any pin names is never evicted, even when the pinned images alone pass
 the byte cap (``MAX_PINS`` is below ``MAX_IMAGES``, so the count always
@@ -34,8 +37,9 @@ oldest row is dropped, and one image keeps at most ``MAX_INSTALL_PER_IMAGE``
 keys (the same texture across many patches), its oldest dropped first. A
 dropped row forgets a key; it never points the key at another image. Every
 field is bounded, so a full index stays under ``MAX_INDEX_BYTES``.
-`evict()` also sweeps any file in ``images/`` the index does not list and
-any temporary file left by a write that was interrupted.
+Every put and `evict()`, holding the lock outermost, also sweep any file in
+``images/`` the index does not list and any temporary file left by a write
+that was interrupted, so nothing outside the index escapes the cap.
 
 A link is refused wherever the store would follow one: the art folder, its
 ``images/`` folder, either JSON file, the lock and an image file. A file is
@@ -61,6 +65,7 @@ import os
 import re
 import stat
 import sys
+import threading
 import uuid
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
@@ -123,7 +128,7 @@ __all__ = [
     "default_root",
 ]
 
-CACHE_CAP_BYTES = 200 * 1024 * 1024
+CACHE_CAP_BYTES = 200_000_000  # ADR-0041 (4): 200 MB
 # A decoded install image (a 4096 x 4096 PNG at worst) can be larger than
 # ADR-0041 (3)'s 6 MiB for a fetched one; the fetcher keeps its own cap.
 MAX_IMAGE_BYTES = 32 * 1024 * 1024
@@ -281,6 +286,19 @@ def _check_bytes(data: bytes, sniffed: Sniffed) -> ImageKind:
     return kind
 
 
+class _Held:
+    """This process's hold on one store folder's lock."""
+
+    def __init__(self) -> None:
+        self.rlock = threading.RLock()
+        self.depth = 0
+        self.fd: int | None = None
+
+
+_REGISTRY = threading.Lock()
+_HELD: dict[str, _Held] = {}
+
+
 def _is_link(st: os.stat_result) -> bool:
     reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
     return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & reparse)
@@ -356,10 +374,32 @@ class ArtStore:
         self._checked_folders()
 
     @contextlib.contextmanager
-    def _locked(self) -> Iterator[None]:
-        """Hold the store's advisory lock (blocking) for one change."""
+    def _locked(self) -> Iterator[bool]:
+        """Hold the store's lock (blocking) for one change; yields True for
+        the outermost hold. Between processes it is an advisory lock on
+        ``.lock``; within this process, a reentrant lock per store folder,
+        shared by every `ArtStore` on it, so threads take turns and a thread
+        already holding it (a change made inside another) goes on."""
         self._make_folders()
         path = self._root / _LOCK
+        with _REGISTRY:
+            held = _HELD.setdefault(os.path.normcase(str(self._root.resolve())), _Held())
+        with held.rlock:
+            if held.depth == 0:
+                held.fd = self._open_lock(path)
+            held.depth += 1
+            try:
+                yield held.depth == 1
+            finally:
+                held.depth -= 1
+                if held.depth == 0 and held.fd is not None:
+                    fd, held.fd = held.fd, None
+                    try:
+                        _unlock_fd(fd)
+                    finally:
+                        os.close(fd)
+
+    def _open_lock(self, path: Path) -> int:
         self._checked(path, folder=False)
         try:
             fd = os.open(
@@ -370,16 +410,11 @@ class ArtStore:
         except OSError as exc:
             raise ArtStoreError(f"{path}: {exc.strerror or exc}") from exc
         try:
-            try:
-                _lock_fd(fd)
-            except OSError as exc:
-                raise ArtStoreError(f"{path}: cannot lock ({exc.strerror or exc})") from exc
-            try:
-                yield
-            finally:
-                _unlock_fd(fd)
-        finally:
+            _lock_fd(fd)
+        except OSError as exc:
             os.close(fd)
+            raise ArtStoreError(f"{path}: cannot lock ({exc.strerror or exc})") from exc
+        return fd
 
     # ─── bounded reads ─────────────────────────────────────────────────────
 
@@ -591,11 +626,11 @@ class ArtStore:
         """Store ``data``, an image the sniffer passed as ``sniffed``. An
         image already stored is kept as it is. Evicts to the cap after."""
         kind = _check_bytes(data, sniffed)
-        with self._locked():
-            index, entry, added = self._put(
+        with self._locked() as outermost:
+            entry, added = self._put(
                 self.index(), data, kind, sniffed, source, author, asset_id, now
             )
-            return self._finish(index, entry, added)
+            return self._finish(entry, added, None, outermost)
 
     def put_install(
         self,
@@ -607,22 +642,23 @@ class ArtStore:
     ) -> Stored:
         """Store a piece of decoded install art under ``key``. A key already
         stored keeps the image it has (L5): ``added`` is False and ``data``
-        is not written."""
+        is not written, except that when ``data`` is the very image the key
+        names and its file is gone, the file is put back (which replaces
+        nothing)."""
         kind = _check_bytes(data, sniffed)
-        with self._locked():
+        with self._locked() as outermost:
             current = self.index()
             existing = next((a.sha256 for a in current.install if a.key == key), None)
             if existing is not None:
                 kept = next((e for e in current.images if e.sha256 == existing), None)
                 if kept is not None:
+                    if kept.kind == kind and hashlib.sha256(data).hexdigest() == kept.sha256:
+                        self._publish(self.images_dir / kept.file_name, data)
                     return Stored(entry=kept, added=False, evicted=[])
-            index, entry, added = self._put(
+            entry, added = self._put(
                 current, data, kind, sniffed, "install", None, str(key.file_id), now
             )
-            others = [a for a in index.install if a.key != key]
-            row = InstallArt(key=key, sha256=entry.sha256)
-            index = index.model_copy(update={"install": _with_install_row(others, row)})
-            return self._finish(index, entry, added)
+            return self._finish(entry, added, key, outermost)
 
     def _put(
         self,
@@ -634,14 +670,16 @@ class ArtStore:
         author: str | None,
         asset_id: str | None,
         now: datetime | None,
-    ) -> tuple[IndexFile, ImageEntry, bool]:
+    ) -> tuple[ImageEntry, bool]:
+        """Publish the image's file; the entry for it, and whether it is new.
+        The index is changed in `_finish`, from a fresh read."""
         sha = hashlib.sha256(data).hexdigest()
         kept = next((e for e in index.images if e.sha256 == sha), None)
         if kept is not None:
             if kept.kind != kind:
                 raise ArtStoreError(f"image {sha} is stored as {kept.kind}, not {kind}")
             self._publish(self.images_dir / kept.file_name, data)  # restores a lost file
-            return index, kept, False
+            return kept, False
         try:
             entry = ImageEntry(
                 sha256=sha,
@@ -660,15 +698,32 @@ class ArtStore:
                 f"the image's record is refused: {exc.errors()[0]['msg']}"
             ) from None
         self._publish(self.images_dir / entry.file_name, data)
-        index = index.model_copy(
-            update={"images": [*index.images, entry], "next_order": index.next_order + 1}
-        )
-        return index, entry, True
+        return entry, True
 
-    def _finish(self, index: IndexFile, entry: ImageEntry, added: bool) -> Stored:
+    def _finish(
+        self, entry: ImageEntry, added: bool, key: InstallKey | None, outermost: bool
+    ) -> Stored:
+        """Index the published image (and ``key``, when it is install art)
+        in the index as it is now, evict to the cap, write the index, and,
+        for the outermost hold of the lock, sweep what it does not list."""
+        index = self.index()
+        present = next((e for e in index.images if e.sha256 == entry.sha256), None)
+        if present is None:
+            entry = entry.model_copy(update={"order": index.next_order})
+            index = index.model_copy(
+                update={"images": [*index.images, entry], "next_order": index.next_order + 1}
+            )
+        else:
+            added = added and present == entry
+            entry = present
+        if key is not None and not any(a.key == key for a in index.install):
+            row = InstallArt(key=key, sha256=entry.sha256)
+            index = index.model_copy(update={"install": _with_install_row(index.install, row)})
         index, evicted = self._evicted(index, self._pinned())
         self._write_json(_INDEX, index, MAX_INDEX_BYTES)
         self._remove(evicted)
+        if outermost:
+            self._sweep(index)
         gone = [e.sha256 for e in evicted]
         if entry.sha256 in gone:  # only when the cap is smaller than the image
             added = False
@@ -743,12 +798,13 @@ class ArtStore:
         index does not list; the names of the images evicted."""
         if not self._checked_folders():
             return []
-        with self._locked():
+        with self._locked() as outermost:
             index, evicted = self._evicted(self.index(), self._pinned())
             if evicted:
                 self._write_json(_INDEX, index, MAX_INDEX_BYTES)
                 self._remove(evicted)
-            self._sweep(index)
+            if outermost:
+                self._sweep(index)
             return [e.sha256 for e in evicted]
 
     # ─── pins and the level ────────────────────────────────────────────────

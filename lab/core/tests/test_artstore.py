@@ -334,8 +334,8 @@ def _three(store: ArtStore) -> list[str]:
     ]
 
 
-def test_the_default_cap_is_200_mib() -> None:
-    assert artstore.CACHE_CAP_BYTES == 200 * 1024 * 1024
+def test_the_default_cap_is_200_mb() -> None:
+    assert artstore.CACHE_CAP_BYTES == 200_000_000
     assert ArtStore(Path("unused"))._cap == artstore.CACHE_CAP_BYTES
 
 
@@ -730,3 +730,63 @@ def test_a_volume_without_hard_links_publishes_exclusively_constructed(
     with pytest.raises(ArtStoreError, match="damaged"):
         store.put(wrong, Sniff(), source="steamgriddb")
     assert (store.images_dir / f"{_sha(wrong)}.png").read_bytes() == b"not these bytes"
+
+
+# ─── review fixes (code review of 683b4e19) ──────────────────────────────
+
+
+def test_a_lost_install_file_is_put_back_from_the_same_bytes(store: ArtStore) -> None:
+    data = _png(b"class")
+    entry = store.put_install(KEY, data, Sniff()).entry
+    index_before = (store.root / "index.json").read_bytes()
+    (store.images_dir / entry.file_name).unlink()
+    again = store.put_install(KEY, data, Sniff())
+    assert not again.added and again.entry == entry
+    assert store.read_image(entry.sha256) == (entry, data)
+    assert (store.root / "index.json").read_bytes() == index_before
+
+
+def test_a_lost_install_file_is_never_replaced_by_other_bytes(store: ArtStore) -> None:
+    entry = store.put_install(KEY, _png(b"first"), Sniff()).entry
+    (store.images_dir / entry.file_name).unlink()
+    other = _png(b"second decode")
+    got = store.put_install(KEY, other, Sniff())
+    assert not got.added and got.entry == entry  # the key still names the first (L5)
+    assert list(store.images_dir.iterdir()) == []
+    assert store.read_image(entry.sha256) is None
+
+
+def test_every_put_sweeps_what_the_index_does_not_list_constructed(store: ArtStore) -> None:
+    store.put(_png(b"first"), Sniff(), source="steamgriddb")
+    orphan = store.images_dir / f"{'d' * 64}.png"
+    orphan.write_bytes(_png(b"left by a put that lost its index write"))
+    stale = store.root / ".art.json.dead.tmp"
+    stale.write_bytes(b"partial")
+    second = store.put(_png(b"second"), Sniff(), source="steamgriddb").entry
+    assert not orphan.exists() and not stale.exists()
+    listed = {e.file_name for e in store.index().images}
+    assert {p.name for p in store.images_dir.iterdir()} == listed
+    assert second.file_name in listed
+
+
+def test_a_put_made_inside_another_is_kept_by_both(
+    store: ArtStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inner = ArtStore(store.root)
+    real = ArtStore._finish
+    calls: list[str] = []
+
+    def finish(self: ArtStore, *args: object) -> artstore.Stored:
+        if self is store and not calls:
+            calls.append("inner")
+            inner.put_install(KEY, _png(b"inner"), Sniff())
+        return real(self, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ArtStore, "_finish", finish)
+    outer = store.put(_png(b"outer"), Sniff(), source="steamgriddb").entry
+    monkeypatch.undo()
+    index = store.index()
+    assert [e.order for e in index.images] == [0, 1]
+    assert {e.sha256 for e in index.images} == {outer.sha256, _sha(_png(b"inner"))}
+    assert store.install_entry(KEY) is not None
+    assert {p.name for p in store.images_dir.iterdir()} == {e.file_name for e in index.images}
