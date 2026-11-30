@@ -2195,7 +2195,8 @@ def _print_doctor(report: DoctorReport, show_notes: bool = False) -> None:
         else f"{_STORE_VERIFY_NOTE} {_STORE_MODES_NOTE}"
     )
     _say_prose(_art_key_line(report.art), hang="  ", keep=[_ART_KEY_AGAIN])
-    _say_prose(_art_store_line(report.art), hang="    ", keep=[report.art.store_path])
+    # One line, as the snapshot store's: a path is never broken across lines.
+    _say(_art_store_line(report.art))
     # Why the command exits 1, as `problems` says it in `--json` (M13-56):
     # without this, a run that skips the first run said nothing.
     if report.problems:
