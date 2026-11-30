@@ -596,6 +596,7 @@ span.gear-name { cursor: auto; }
 .twink-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
 .twink-worn { overflow-wrap: anywhere; unicode-bidi: isolate; }
 .twink-gap { color: var(--muted); font-size: 14px; }
+.twink-from { margin: var(--space-1) 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; unicode-bidi: isolate; }
 .twink-cands { margin: var(--space-2) 0 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
 .twink-cand { min-width: 0; }
 .twink-facts { flex: none; color: var(--muted); font-size: 13px; }

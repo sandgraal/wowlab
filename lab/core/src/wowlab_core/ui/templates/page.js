@@ -3175,7 +3175,10 @@
     }
     const list = make("ul");
     list.className = "twink-slots";
-    for (const slot of objects(panel.slots)) list.appendChild(twinkSlot(slot));
+    // Each worn item's source shows only when QuestieDB was read; otherwise
+    // the panel's note on sources says why once (M22-30).
+    const sourced = panel.sources_read === true;
+    for (const slot of objects(panel.slots)) list.appendChild(twinkSlot(slot, sourced));
     byId("char-twink").replaceChildren(list);
     const notes = byId("char-twink-notes");
     notes.replaceChildren();
@@ -3196,7 +3199,7 @@
     return typeof value === "number" && Number.isFinite(value) ? String(value) : "not scored";
   }
 
-  function twinkSlot(slot) {
+  function twinkSlot(slot, sourced) {
     const li = make("li");
     li.className = "twink-slot";
     const head = make("div");
@@ -3218,6 +3221,12 @@
     gap.className = "twink-gap";
     head.append(name, wornLine, gap);
     li.appendChild(head);
+    // Where the worn item comes from (M22-30), when the report says.
+    if (sourced && worn && typeof worn.source === "string" && worn.source) {
+      const from = make("p", "Worn item: " + visible(worn.source));
+      from.className = "twink-from";
+      li.appendChild(from);
+    }
     const candidates = objects(slot.candidates);
     if (candidates.length) {
       const list = make("ol");
@@ -3260,7 +3269,8 @@
     for (const other of objects(c.other_suffixes)) {
       fact("Also rolls", visible(String(other.name || "suffix " + other.id)) + ": score " + twinkScore(other.score) + " (" + twinkStats(other.stats) + ")");
     }
-    fact("Where to get it", typeof c.source === "string" && c.source ? visible(c.source) : "not known yet");
+    // The report's words (M22-30): its quests, drops and vendors, or why none is known.
+    fact("Where to get it", typeof c.source === "string" && c.source ? visible(c.source) : "not known");
     detail.appendChild(list);
     li.appendChild(detail);
     button.addEventListener("click", () => {
