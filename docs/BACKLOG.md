@@ -80,6 +80,7 @@ Two criteria were met by close equivalents, not literally:
 
 
 *Note 2026-11-12:* the owner turned immutable releases off so the macOS app and Windows binary can be attached after publishing (ADR-0031 amendment of 2026-11-12, M17-08); the `immutable-releases` step above no longer applies.
+
 ---
 
 ## [x] M13-04 — First-run flow
@@ -3916,6 +3917,7 @@ The hero panel (`page.html` around lines 86–154) gains a "Profiles" row: Armor
 
 
 *Amendment 2026-11-24 (conductor, from the code review):* the clause "the spellbook view links spells" is not built: no spellbook view exists in the UI. `links.wowhead_spell` is ready for whichever ticket adds one. The URLs are on `char gear` and `char list --summary`, not `char show`, which prints the raw record.
+
 ---
 
 ## [x] M21-05 — Crew and PvP rows link out
@@ -3945,6 +3947,7 @@ A Purist link beside the dressing-room button, built in `links` from the record:
 
 
 *Amendment 2026-11-24 (conductor, from the implementation and the domain review):* the `Talent` and `TalentTab` tables at 1.60.1.70888 are classic's 1.x layout, not Forever's. The three-tree layout is read from `TraitNode`, `TraitNodeGroup` and `TraitNodeGroupXTraitNode` instead (the tree split is wowlab's inference, checked against the site for nine classes, [verify]). The site prunes an illegal build in an address rather than refusing it, so the owner's M21-O2 check is: after the page loads, the address still reads `b=022` and the panel shows 2/5 Suppression and 2/5 Improved Corruption.
+
 ---
 
 ## [x] M21-08 — "Copy for WoWSims"
@@ -3981,6 +3984,7 @@ Click each new link on one of your characters and on one opponent; copy one wowf
 
 
 *Owner, 2026-11-24:* done in one session with M22-O1's batched check, once v0.4 is ready.
+
 ---
 
 ## [x] M21-11 — Addon fixes from the launch-build API list
@@ -4064,6 +4068,7 @@ The Crew tab gains:
 
 
 *Amendment 2026-11-24 (conductor, from M21-12's domain review):* Spy-only rows take their region from the crew book's recorded region, then the settings, with `region_from`, and get their own `names_from` value (`spy`). Spy keys every player by `<First>-<Second>`; build on M21-12's naming rules (game > log > borrowed > key) and its GUID aliases.
+
 ---
 
 ## [x] M22-03 — Nemesis: the record against each opponent
