@@ -238,7 +238,7 @@ def test_the_platform_claims_match_ci() -> None:
     assert set(_windows_triggers()) == {"workflow_dispatch"}
     assert (
         "| Windows | **Paused.** The Windows test suite and the Windows app are paused for now: "
-        "CI no longer runs the suite on Windows on its own, and v0.4.0 has no Windows app."
+        "CI no longer runs the suite on Windows on its own, and v0.5.0 has no Windows app."
     ) in screen
     assert "CI runs the test suite on Windows" not in _readme()
 

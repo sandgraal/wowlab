@@ -46,6 +46,7 @@ import subprocess
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -274,6 +275,8 @@ _REGIONS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 # page with its own style sheet, graded with that page.
 _NOT_TEXT_SURFACES = (".looks-frame",)
 _BACKGROUND = ("background", "background-color")
+# A picture can be any colour: what sits over one is graded over both ends.
+_ART_EXTREMES: list[Rgb] = [(255.0, 255.0, 255.0), (0.0, 0.0, 0.0)]
 
 
 def _region(selector: str) -> str:
@@ -355,7 +358,10 @@ def _surfaces(rules: list[Rule], scheme: dict[str, str]) -> dict[str, list[Rgb]]
                 continue
             if _state_text(rules, selector) is not None:
                 continue
-            found += _flatten(_background(rule, scheme), base)
+            # A panel over the art layer (M23-10) may sit on any picture: its
+            # scrim is laid over the two extremes too.
+            unders = base + _ART_EXTREMES if selector.startswith("[data-faction") else base
+            found += _flatten(_background(rule, scheme), unders)
         out[name] = sorted(set(found))
     return out
 
@@ -458,10 +464,13 @@ def _grounds(
     return out
 
 
-def _text_pairs(rules: list[Rule] | None = None) -> list[Pair]:
+def _text_pairs(
+    rules: list[Rule] | None = None, schemes: dict[str, dict[str, str]] | None = None
+) -> list[Pair]:
     rules = _rules() if rules is None else rules
+    schemes = _schemes(rules) if schemes is None else schemes
     pairs: list[Pair] = []
-    for scheme_name, scheme in _schemes(rules).items():
+    for scheme_name, scheme in schemes.items():
         surfaces = _surfaces(rules, scheme)
         for rule in rules:
             if _forced(rule) or "color" not in rule.decls:
@@ -667,6 +676,274 @@ def test_constructed_the_token_grader_fails_a_bad_pair() -> None:
     assert _failures([Pair("dark", "--line-strong on --surface", "token", strong, card, 4.5)])
 
 
+# ─── the faction themes and the art layer (M23-10) ──────────────────────────
+
+# `<html data-faction="…">` (ADR-0041) sets the faction tokens; each block is
+# a scheme of its own: the dark `:root` with the block's properties over it.
+_FACTION = re.compile(r'^(?::root|html)?\[data-faction="([a-z]+)"\]$')
+_FACTIONS = {"alliance", "horde", "neutral"}
+# A rule paints art when it styles the art layer or an art box, or anything
+# inside one: text never sits on a picture (COMPANION.md, Art).
+_ART = re.compile(r"\.art-[\w-]+")
+_TEXT_COLOUR = ("color", "-webkit-text-fill-color")
+
+
+def _faction_schemes(rules: list[Rule]) -> dict[str, dict[str, str]]:
+    (base,) = _schemes(rules).values()
+    out: dict[str, dict[str, str]] = {}
+    for rule in rules:
+        for selector in rule.selectors:
+            found = _FACTION.match(selector)
+            if found:
+                assert not rule.media, f"a faction block under @media {rule.media}"
+                out[found.group(1)] = {**out.get(found.group(1), base), **rule.decls}
+    return out
+
+
+def _art_text(rules: list[Rule]) -> list[str]:
+    """Every rule that paints art and also sets a text colour."""
+    return [
+        f"{rule.media} {selector} {{ {name}: {rule.decls[name]} }}"
+        for rule in rules
+        for selector in rule.selectors
+        if _ART.search(selector)
+        for name in _TEXT_COLOUR
+        if name in rule.decls
+    ]
+
+
+def test_each_faction_block_is_graded_as_a_scheme_at_aa() -> None:
+    """Every text colour on every surface, as in the dark scheme, in each
+    faction's scheme: the no-art gradient and its motif are chrome surfaces,
+    and the scrim of a panel over art is laid over white and over black."""
+    rules = _rules()
+    schemes = _faction_schemes(rules)
+    assert set(schemes) == _FACTIONS
+    for name, scheme in schemes.items():
+        for token in ("faction-accent", "faction-ground", "faction-scrim", "faction-motif"):
+            assert scheme[f"--{token}"] != _schemes(rules)["dark"][f"--{token}"], (name, token)
+    pairs = _text_pairs(rules, schemes)
+    assert {p.scheme for p in pairs} == _FACTIONS
+    assert len(pairs) > 300
+    assert _failures(pairs) == []
+
+
+def test_each_faction_token_meets_aa_on_its_grounds() -> None:
+    """The faction accent is readable as text on its own ground and on a
+    scrim over any picture, so the page may draw words in it; the body text
+    tokens likewise."""
+    pairs: list[Pair] = []
+    for name, scheme in _faction_schemes(_rules()).items():
+        (ground, alpha), *rest = _colours("var(--faction-ground)", scheme)
+        assert alpha == 1.0 and not rest, name
+        (scrim,) = _colours("var(--faction-scrim)", scheme)
+        backs = [ground, *_flatten([scrim], [ground, *_ART_EXTREMES])]
+        for fore in ("faction-accent", "text", "muted", "faint", "link"):
+            ((front, opaque),) = _colours(f"var(--{fore})", scheme)
+            assert opaque == 1.0, (name, fore)
+            for back in backs:
+                pairs.append(Pair(name, f"--{fore}", "faction token", front, back, 4.5))
+    assert len(pairs) == 3 * 5 * 4
+    assert _failures(pairs) == []
+
+
+def test_panels_over_art_are_at_least_92_percent_opaque() -> None:
+    """Every ground a faction rule paints, and every scrim, is at least 0.92
+    opaque in every faction, and the cards and panels are among them."""
+    rules = _rules()
+    over = [r for r in rules if any(s.startswith("[data-faction") for s in r.selectors)]
+    painted = {s for r in over if any(n in r.decls for n in _BACKGROUND) for s in r.selectors}
+    assert {
+        "[data-faction] .banner",
+        "[data-faction] .tabs",
+        "[data-faction] main > section",
+        "[data-faction] .panel",
+        "[data-faction] .parchment",
+        "[data-faction] .char-card",
+    } <= painted
+    for name, scheme in _faction_schemes(rules).items():
+        (scrim,) = _colours("var(--faction-scrim)", scheme)
+        assert scrim[1] >= 0.92, name
+        for rule in over:
+            for _rgb, alpha in _background(rule, scheme):
+                assert alpha >= 0.92, (name, rule.selectors, alpha)
+
+
+_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}  # fmt: skip
+_SIMPLE = re.compile(r"[a-z][a-z0-9]*|\.[\w-]+")
+
+
+@dataclass
+class _Element:
+    tag: str
+    classes: tuple[str, ...]
+    parent: _Element | None
+    text: str = ""
+    children: list[_Element] | None = None
+
+
+class _Shell(HTMLParser):
+    """The page shell as a tree of elements, with each one's own text."""
+
+    def __init__(self, html: str) -> None:
+        super().__init__()
+        self.root = _Element("#document", (), None, children=[])
+        self._open = self.root
+        self.feed(html)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        classes = tuple((dict(attrs).get("class") or "").split())
+        element = _Element(tag, classes, self._open, children=[])
+        assert self._open.children is not None
+        self._open.children.append(element)
+        if tag not in _VOID:
+            self._open = element
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in _VOID:
+            return
+        while self._open.tag != tag:
+            assert self._open.parent is not None, tag
+            self._open = self._open.parent
+        assert self._open.parent is not None
+        self._open = self._open.parent
+
+    def handle_data(self, data: str) -> None:
+        self._open.text += data
+
+
+def _simple(part: str, element: _Element | None) -> bool:
+    """`tag`, `.class` or `tag.class`, nothing else (a new form fails)."""
+    words = _SIMPLE.findall(part)
+    assert "".join(words) == part, f"the shell grade cannot read {part!r}"
+    return element is not None and all(
+        word[1:] in element.classes if word.startswith(".") else word == element.tag
+        for word in words
+    )
+
+
+def _matches(selector: str, element: _Element) -> bool:
+    """A scrim selector after `[data-faction]`: `x` or `x > y`."""
+    parts = [p.strip() for p in selector.split(">")]
+    assert len(parts) in (1, 2) and all(parts), f"the shell grade cannot read {selector!r}"
+    if len(parts) == 2:
+        return _simple(parts[1], element) and _simple(parts[0], element.parent)
+    return _simple(parts[0], element)
+
+
+def _on_raw_art(rules: list[Rule], html: str) -> list[str]:
+    """Under `[data-faction]` the page's ground is the art layer unless a
+    faction rule gives `html` or `body` a ground at least 0.92 opaque. Then
+    each element of the shell from `body` down holds no text of its own until
+    a faction rule gives it a scrim (every ground it paints at least 0.92
+    opaque, in every faction): the elements whose own text would be drawn
+    on a picture. The art layer itself and the visually hidden are skipped."""
+    schemes = _faction_schemes(rules)
+    scrims: list[str] = []
+    for rule in rules:
+        for selector in rule.selectors:
+            plain = re.sub(r"^\[data-faction\]\s+", "", selector)
+            if rule.media or plain == selector or not any(n in rule.decls for n in _BACKGROUND):
+                continue
+            paints = [_background(rule, scheme) for scheme in schemes.values()]
+            if all(p and all(alpha >= 0.92 for _rgb, alpha in p) for p in paints):
+                scrims.append(plain)
+    if any(page in scrims for page in ("html", "body")):
+        return []
+    shell = _Shell(html)
+    (top,) = [e for e in shell.root.children or [] if e.tag == "html"]
+    (body,) = [e for e in top.children or [] if e.tag == "body"]
+    found: list[str] = []
+
+    def walk(element: _Element, path: str) -> None:
+        for child in element.children or []:
+            where = f"{path} > {child.tag}{''.join('.' + c for c in child.classes)}"
+            if child.tag == "script" or {"art-ground", "unseen"} & set(child.classes):
+                continue
+            if any(_matches(s, child) for s in scrims):
+                continue
+            if child.text.strip():
+                found.append(f"{where}: {child.text.strip()[:40]!r}")
+            walk(child, where)
+
+    walk(body, "body")
+    return found
+
+
+def test_no_text_of_the_shell_sits_on_raw_art() -> None:
+    """The structural half of "text never sits on a picture": the faction
+    scheme's text grade above sees only grounds, so it cannot tell a page
+    title on the bare page ground (the art) from one in a panel."""
+    html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    assert _on_raw_art(_rules(), html) == []
+
+
+def test_constructed_text_on_the_bare_page_ground_is_caught() -> None:
+    """With the view's scrim taken away, the page titles and intros are on
+    the picture; a line of text loose in `main` is too."""
+    html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    rules = _rules()
+    bare = [
+        Rule(
+            r.media, tuple(s for s in r.selectors if s != "[data-faction] main > section"), r.decls
+        )
+        for r in rules
+    ]
+    found = _on_raw_art(bare, html)
+    assert any("h2.page-title" in f for f in found) and any("p.intro" in f for f in found)
+    loose = html.replace("<main>", "<main><p>loose words</p>", 1)
+    assert any("loose words" in f for f in _on_raw_art(rules, loose))
+    # an opaque page ground under the faction puts nothing on the art
+    opaque = [*rules, Rule("", ("[data-faction] body",), {"background": "var(--bg)"})]
+    assert _on_raw_art(opaque, loose) == []
+
+
+def test_no_rule_that_paints_art_sets_a_text_colour() -> None:
+    rules = _rules()
+    assert sum(1 for r in rules for s in r.selectors if _ART.search(s)) >= 10
+    assert _art_text(rules) == []
+
+
+def test_constructed_a_text_colour_on_art_is_refused() -> None:
+    for rule in (
+        ".art-hero { color: var(--text); }",
+        ".art-hero .name { color: var(--text); }",
+        "@media (min-width: 1px) { .x, .art-logo { -webkit-text-fill-color: var(--text); } }",
+    ):
+        assert _art_text(_parse(_sheet() + rule)), rule
+
+
+def test_constructed_a_thin_scrim_fails_the_faction_grade() -> None:
+    """A scrim at 0.6 lets a white picture through: a faction's muted text
+    on it fails, which the dark ground alone would hide."""
+    rules = _rules()
+    thin = [
+        Rule(r.media, r.selectors, {**r.decls, "--faction-scrim": "#0c132299"})
+        if '[data-faction="alliance"]' in "".join(r.selectors)
+        else r
+        for r in rules
+    ]
+    assert any("alliance:" in f for f in _failures(_text_pairs(thin, _faction_schemes(thin))))
+
+
+def test_the_art_layer_crossfades_and_its_boxes_hold_their_shape() -> None:
+    """Two stacked pictures crossfade over 400 ms, at once under reduced
+    motion; the hero is 1920/620 and the logo, crest and icon boxes have a
+    fixed ratio, so nothing shifts when a picture arrives. The motifs are
+    gradients, never a picture (the sheet names no `url(`)."""
+    assert _declared(".art-ground")["position"] == "fixed"
+    assert _declared(".art-ground img")["transition"] == "opacity 400ms ease"
+    assert _declared(".art-ground img", "prefers-reduced-motion: reduce")["transition"] == "none"
+    assert _declared(".art-hero")["aspect-ratio"] == "1920 / 620"
+    for box in (".art-logo", ".art-crest", ".art-icon"):
+        assert re.fullmatch(r"\d+( / \d+)?", _declared(box)["aspect-ratio"]), box
+    assert "url(" not in (_TEMPLATES / "page.css").read_text(encoding="utf-8")
+    html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    layer = re.search(r'<div class="art-ground" aria-hidden="true">(.*?)</div>', html)
+    assert layer, "no art layer in the shell"
+    assert layer.group(1) == '<img alt="" decoding="async" fetchpriority="low">' * 2
+
+
 # ─── reflow, forced colours, headings ────────────────────────────────────────
 
 
@@ -859,6 +1136,28 @@ async function main() {
       out.push(await measure(page, scheme + " looks"));
       await context.close();
     }
+    // M23-10: under a faction each view is a padded pane; the Crew view (a
+    // player's note row when the crew book has one) and the Commands form
+    // still fit.
+    const context = await browser.newContext({ viewport: { width: 320, height: 800 }, colorScheme: "dark" });
+    const page = await context.newPage();
+    await page.goto(urls.dark);
+    await page.waitForSelector("#hub-table table", { timeout: 60000 });
+    await page.evaluate(() => { document.documentElement.dataset.faction = "horde"; });
+    await page.click("#tab-crew");
+    await page.waitForSelector("#crew-table .hub-open", { timeout: 15000 }).catch(() => {});
+    const player = page.locator("#crew-table .hub-open");
+    if (await player.count()) {
+      await player.first().click();
+      await page.waitForFunction(() => !document.querySelector("#crew-player").hidden, null, { timeout: 10000 }).catch(() => {});
+    }
+    out.push(await measure(page, "horde crew"));
+    await page.click("#sec-advanced");
+    await page.click("#tab-commands");
+    await page.waitForSelector("#commands button:enabled", { timeout: 60000 });
+    await page.locator("#commands button:enabled").first().click();
+    out.push(await measure(page, "horde commands"));
+    await context.close();
   } finally {
     await browser.close();
   }
@@ -905,15 +1204,16 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
         pytest.skip(out["skip"])
     assert "error" not in out, out["error"]
     states = out["states"]
-    # Nine states per scheme since M18-03 (backups, addons and keybinds added).
-    assert len(states) == 18
+    # Nine states per scheme since M18-03 (backups, addons and keybinds
+    # added), and two under a faction since M23-10.
+    assert len(states) == 20
     wide = [s for s in states if s["scrollWidth"] != s["clientWidth"]]
     assert wide == [], wide
     assert all(s["clientWidth"] == 320 for s in states), states
     # The Commands form sits under the list at its full width, not in a
     # 40 px column beside it.
     commands = [s for s in states if s["state"].endswith(" commands")]
-    assert len(commands) == 2 and all(s["detailWidth"] >= 250 for s in commands), commands
+    assert len(commands) == 3 and all(s["detailWidth"] >= 250 for s in commands), commands
 
 
 def test_constructed_a_container_ground_does_not_hang_on_another_rule() -> None:
