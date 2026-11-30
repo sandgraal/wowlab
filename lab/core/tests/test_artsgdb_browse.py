@@ -223,28 +223,72 @@ def test_a_pick_past_the_kept_pages_is_not_reported_gone(
     assert source.gone() == frozenset({"hero-1"})
 
 
-def test_a_list_kept_before_pages_reads_as_a_whole_page_0(folders: tuple[Path, Path]) -> None:
-    """A list kept by an earlier wowlab has no `page`, `total` or `more`:
-    it reads as page 0 with nothing after it, as it was used then."""
-    _, data = folders
-    cache = artsgdb.SgdbCache()
-    cache.keep_game(artsgdb.SEARCH_TERM, artsgdb.GameHit(id=GAME, name="World of Warcraft"))
+def _keep_legacy(data: Path, kind: art.AssetType, name: str) -> None:
+    """A list file as an earlier wowlab kept it: no `page`, `total` or
+    `more` (constructed from a recording's items)."""
+    artsgdb.SgdbCache().keep_game(
+        artsgdb.SEARCH_TERM, artsgdb.GameHit(id=GAME, name="World of Warcraft")
+    )
     old = {
         "format": 1,
         "game_id": GAME,
-        "asset_type": "hero",
+        "asset_type": kind,
         "fetched_at": "2026-11-30T12:00:00Z",
-        "assets": [
-            a.model_dump() for a in artsgdb.parse_assets(_recorded(RECORDED_LISTS["hero"]), "hero")
-        ],
+        "assets": [a.model_dump() for a in artsgdb.parse_assets(_recorded(name), kind)],
     }
-    path = data / "steamgriddb" / "lists" / f"{GAME}-hero.json"
+    path = data / "steamgriddb" / "lists" / f"{GAME}-{kind}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(old))
-    kept = cache.assets(GAME, "hero")
-    assert kept is not None and (kept.page, kept.total, kept.more) == (0, None, False)
+
+
+def test_a_list_kept_before_pages_reads_as_page_0(folders: tuple[Path, Path]) -> None:
+    """A list kept by an earlier wowlab reads as page 0. A full one (50
+    heroes) may have a page after it, so no pick is taken as gone from it;
+    a short one (33 logos) is the whole list."""
+    _, data = folders
+    _keep_legacy(data, "hero", RECORDED_LISTS["hero"])
+    _keep_legacy(data, "logo", RECORDED_LISTS["logo"])
+    cache = artsgdb.SgdbCache()
+    heroes, logos = cache.assets(GAME, "hero"), cache.assets(GAME, "logo")
+    assert heroes is not None and (heroes.page, heroes.total, heroes.more) == (0, None, False)
+    assert heroes.may_have_more is True
+    assert logos is not None and logos.may_have_more is False
     assert cache.assets(GAME, "hero", 1) is None
-    assert len(artsgdb.SgdbGameSource().choices("hero")) >= 50
+    assert len(artsgdb.SgdbGameSource().choices("hero")) == 50
+    kept_now = artsgdb.AssetList(
+        game_id=GAME, asset_type="hero", fetched_at="2026-11-30T12:00:00Z", assets=heroes.assets
+    )
+    assert artsgdb.AssetList.model_validate_json(kept_now.model_dump_json()).may_have_more is False
+
+
+def test_a_page_1_pick_is_not_gone_after_an_upgrade(
+    folders: tuple[Path, Path],
+    serve: Callable[[dict[str, Answer]], Server],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review (M23-17): with a full list kept by an earlier wowlab, a pick
+    on page 1 is ``missing``, not ``stale``, and a fill finds it there."""
+    _, data = folders
+    _keep_legacy(data, "hero", RECORDED_LISTS["hero"])
+    picks = art.Picks(
+        pick=[
+            art.Pick.model_validate(
+                {
+                    "for": "game:any",
+                    "slot": "hero",
+                    "asset_type": "hero",
+                    "asset_id": PAGE1_HERO,
+                    "reason": "constructed",
+                }
+            )
+        ]
+    )
+    monkeypatch.setattr(art, "load_picks", lambda text=None: picks)
+    assert artsgdb.SgdbGameSource().gone() == frozenset()
+    server = serve(_recorded_routes())
+    asset = _client().find(GAME, "hero", PAGE1_HERO)
+    assert asset is not None and asset.id == PAGE1_HERO
+    assert [u for u, _ in server.seen] == [artsgdb.list_url(GAME, "hero", 1)]
 
 
 # ─── browsing ────────────────────────────────────────────────────────────────

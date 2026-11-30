@@ -685,7 +685,8 @@ class AssetList(_Model):
     """One kept page of a list: the game, the kind, when it was fetched,
     its pictures, which page it is, the list's `total` and whether a page
     follows (`more`). A list kept before pages were read (M23-17) reads as
-    page 0 with no page after it, as it was used then."""
+    page 0; whether a page follows it is unknown when it is full
+    (`may_have_more`)."""
 
     format: Literal[1] = 1
     game_id: int = _ID
@@ -699,6 +700,14 @@ class AssetList(_Model):
     def age(self, now: datetime) -> timedelta:
         fetched = datetime.fromisoformat(self.fetched_at)  # "Z": UTC
         return now - fetched
+
+    @property
+    def may_have_more(self) -> bool:
+        """Whether a page may follow: `more`, or, for a list kept before
+        pages were read (no `page` in its file), a full page, so a pick on
+        the page after it is looked for there and not taken as gone."""
+        legacy = "page" not in self.model_fields_set
+        return self.more or (legacy and len(self.assets) >= API_PAGE_SIZE)
 
 
 def _stamp(now: datetime) -> str:
@@ -1068,7 +1077,7 @@ class SgdbClient:
         for page in range(MAX_LIST_PAGES):
             kept = self.list_page(game_id, asset_type, page)
             found = next((a for a in kept.assets if a.id == asset_id), None)
-            if found is not None or not kept.more:
+            if found is not None or not kept.may_have_more:
                 return found
         return None
 
@@ -1152,7 +1161,7 @@ class SgdbGameSource:
                 if a.id not in seen:
                     seen.add(a.id)
                     out.append(a)
-            if not kept.more:
+            if not kept.may_have_more:
                 return out, True
         return out, False
 
@@ -1396,24 +1405,24 @@ def _browse_item(
 
 
 def _listing(
-    client: SgdbClient, game_id: int, slot: Slot, end: int
-) -> tuple[list[SgdbAsset], bool]:
-    """The slot's pictures (its lists in `_SLOT_ORDER`, page after page),
-    read until there are more than ``end``; and whether any follow."""
-    listed: list[SgdbAsset] = []
+    client: SgdbClient, game_id: int, slot: Slot, end: int, listed: list[SgdbAsset]
+) -> bool:
+    """Put the slot's pictures (its lists in `_SLOT_ORDER`, page after
+    page) into ``listed`` until there are more than ``end``; whether any
+    follow. What was listed before a page could not be read stays."""
     seen: set[str] = set()
     for kind in _slot_kinds(slot):
         for page in range(MAX_LIST_PAGES):
             if len(listed) > end:
-                return listed, True
+                return True
             kept = client.list_page(game_id, kind, page)
             for a in kept.assets:
                 if a.store_id not in seen:
                     seen.add(a.store_id)
                     listed.append(a)
-            if not kept.more:
+            if not kept.may_have_more:
                 break
-    return listed, len(listed) > end
+    return len(listed) > end
 
 
 def browse(
@@ -1459,9 +1468,10 @@ def browse(
         if game is None:
             problem = f"SteamGridDB has no game named {term}"
         else:
-            listed, more = _listing(sgdb, game.id, slot, end)
+            more = _listing(sgdb, game.id, slot, end, listed)
     except (SgdbError, httpsget.HttpsGetError) as exc:
         problem = problem or str(exc)
+        more = len(listed) >= end  # a page could not be read: more may follow
     copies = _stored_copies(store)
     items: list[BrowseItem] = []
     fetching = api_key is not None and problem is None
