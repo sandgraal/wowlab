@@ -11,6 +11,7 @@ wowlab {{VERSION}} runs on your own machine against your own World of Warcraft i
 
 ## New in v0.5
 
+- **Fixed: table downloads from wago.tools.** Since 2026-11-29 wago names the file in its `Content-Disposition` header without quotes, and wowlab refused every table as an unexpected response, so `db2 fetch`, `names fetch`, `lookup --fetch`, `char model`, `char twink` and the explorer's Download names failed, in v0.4.0 too. The check that the file is exactly the table and build asked for stays.
 - **Your record on a player's tooltip.** Hovering a player in game adds a line under the crew book's: how often you fought them, the killing blows between you, the matches your side won against theirs, and the Nemesis, Rival team and "on a Spy KOS list" marks, with the day wowlab last sent them. The game counts the matches the crew book records as you play; the rest is what `wowlab crew send` (or **Send records to the game** on the Crew tab) writes into the WowLab addon's saved file while the game is closed, read when you next log in. It shows only while the crew book is on and you are out of combat. Run `wowlab addon install lab` for the new lab-addon: an older one does not keep these records, and `crew send` refuses until it is updated. `crew forget` takes a player out of these records too.
 
 ## New in v0.4
@@ -137,6 +138,18 @@ Scripts that read `wowlab … --json` depend on the models behind it. Each relea
 - New: `ShareShowReport` (`share show --json`): what a pasted addon share string is and what it holds: `kind`, `addon`, `prefix`, `what`, `state` (`decoded`, `protected`, `recognised` or `unknown`), `length`, `sha256`, `compressed_bytes`, `inflated_bytes`, `values`, `facts`, `rows` (each `path`, `type`, `value`, `cut` and `length`), `rows_left_out`, `protected_why`, `words`, `caveat` and `notes`.
 - New: `ShareDiffReport` (`share diff --json`): two share strings compared (`comparison`: each side, `same_string`, `comparable`, `why`, `changes` and `changes_left_out`), or a GRIP-EMS CVar profile against Config.wtf (`config`: the profile, its `cvars` with both values, the line and `state`, and the counts), with `against`, `config_file`, `words`, `caveat` and `notes`.
 - New: `ShareSaveReport` (`share save --json`): the copy kept in wowlab's data folder: `path`, `name`, `kind`, `addon`, `state`, `sha256`, `saved`, `bytes`, `words` and `notes`.
+- `CrewReport` (`crew list --json`) and `CrewShowReport` (`crew show --json`) carry what the Spy addon saved, taken into wowlab's crew database while the crew book is on:
+  - `spy_sync`: what taking Spy's saved data did. It holds `state` (`synced`, `unchanged`, `none`, `skipped` or `elsewhere`), `words`, `database`, `characters`, `files_unread`, and the counts `sightings_added`, `sightings_updated`, `fights_added`, `players_added`, `marks_changed`, `left_out` and `players_left_out`. It is null when it did not run.
+  - Each player gains `spy`, null for a player Spy never saw:
+    - `source` (always `spy`);
+    - the latest sighting: `last_seen`, `seen_by`, `zone`, `sub_zone`, `map_id`, `map_x`, `map_y`, `level`, `level_guessed`, `class_token`, `race`, `faction`, `guild`, `is_enemy`;
+    - `sightings`, `kos`, `kos_added`, `wins`, `losses`, `in_spy`;
+    - `fights`, `losses_guessed` and `fights_in_matches`.
+  - Each player also gains `never_in_game_list`.
+  - `names_from` may be `spy`, a record's `sources` may hold `spy`, and `fights[].source` may be `spy`. A match's fight may now carry `kills` and `deaths`, from the Spy fights within it.
+  - `CrewReport` gains the filter `spy`, and its `sort` may be `spy`.
+- `CrewSyncReport` (`crew sync --json`) gains `spy`, shaped as `spy_sync` above.
+- `CrewEditReport` (`crew forget --json`) gains `spy_keeps`: the players forgotten whom the Spy addon's own saved data still holds.
 
 **Since v0.3.0**, every change adds something; nothing was removed or renamed:
 
