@@ -49,7 +49,7 @@ Radii: cards 14 px, buttons and rows 10 px, icon tiles 12 px. Spacing: 16 px bet
 
 Added 2026-11-30 (M23-10, ADR-0041). The page can wear the current character's faction, and pictures sit behind and beside the text, never under it.
 
-**Faction tokens.** `<html data-faction="alliance|horde|neutral">` sets four tokens beside the class colours. With no `data-faction` the page looks as it did before M23.
+**Faction tokens.** `<html data-faction="alliance|horde|neutral">` sets four tokens beside the class colours. With no `data-faction` the page keeps the colours it had before M23. Each view's padding (16 px, 8 px in a narrow window) is the same with or without a side, so a side arriving after the first paint moves nothing (M23-11).
 
 | Faction | `faction-accent` | `faction-ground` | `faction-scrim` | `faction-motif` |
 |---|---|---|---|---|
@@ -59,7 +59,7 @@ Added 2026-11-30 (M23-10, ADR-0041). The page can wear the current character's f
 
 - `faction-accent` is the header's bottom rule. It passes 4.5:1 on its ground and on a scrim over any picture, so words may be drawn in it.
 - `faction-ground` is the top of the page's gradient. The gradient fades to `bg`.
-- `faction-scrim` is the ground of the header, the tab strip, each view (a pane with the card radius and 16 px padding), the panels, the detail pane and the character cards while a faction is set.
+- `faction-scrim` is the ground of the header, the tab strip, each view (a pane with the card radius; its padding does not depend on the side), the panels, the detail pane and the character cards while a faction is set.
 
 **The look with no art.** Each faction has a gradient and its own motif, drawn in CSS from lines and rings: a square diamond lattice for the Alliance, a slanted rhombus lattice (lines at 60° and 120°) for the Horde, and rings for neutral. They are original geometry. No Blizzard emblem, crest or logo is redrawn.
 
