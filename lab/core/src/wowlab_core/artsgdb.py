@@ -33,8 +33,10 @@ anything read from an install.
   only, with nsfw, humor and epilepsy off, as PNG, JPEG or WebP (the ones
   of those the list's kind can have), and is kept for 30 days. A JSON
   answer is read up to 1 MiB. SteamGridDB answers a list 50 items a page
-  (`limit`, with `total` counting every page); only the first page is
-  asked for, so a pick must be on it.
+  (`limit`, with `total` counting every page). Each page is kept on its
+  own. A fill reads page 0 for the game's top picture, and the pages after
+  it (`SgdbClient.find`) only for a pick that is not on page 0, so a pick
+  that slides off the first page is not reported gone.
 - An image address from a list must be `https://cdn2.steamgriddb.com/` and
   a plain path: no port, no user name, no query, no fragment, no `..`
   (`check_image_url`); a list item whose address is not is dropped. An image
@@ -52,6 +54,14 @@ anything read from an install.
   (`Budget`). Separate processes share `requests.lock`, so two fills at
   once are serialized and spaced too. The searches and lists kept on disk
   cost nothing.
+- Browsing (`browse`, `art fill --choices`, M23-17; ADR-0041's amendment
+  of 2026-11-30): the art picker's click fetches the small copies of one
+  slot's pictures, `BROWSE_PAGE` at a time (the picker's "More" asks for
+  the next), within a budget of its own, `BROWSE_MAX_REQUESTS` requests
+  (the lists it reads included), on the same lock and spacing. Each is
+  stored as a thumbnail (`ImageEntry.thumb`) under its `asset_id`, so it
+  never shows in a large slot; a picture with no small copy is fetched
+  full size. Nothing is fetched without a key.
 
 What is kept of a list item: its id, score, style, size, type, addresses
 and the author's name. The author's Steam id and avatar are not read.
@@ -83,19 +93,24 @@ import platformdirs
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from wowlab_core import __version__, art, httpsget, imagesniff
-from wowlab_core.artstore import ArtStore, ArtStoreError, Slot
+from wowlab_core.artstore import ArtStore, ArtStoreError, ImageEntry, Slot
 from wowlab_core.errors import WowlabError
 from wowlab_core.lookstore import LookLocationError, refuse_install
 from wowlab_core.snapshot import make_private_dirs
 
 __all__ = [
     "API_HOST",
+    "API_PAGE_SIZE",
     "API_ROOT",
+    "BROWSE_MAX_REQUESTS",
+    "BROWSE_PAGE",
     "CDN_HOST",
     "DOWNLOAD_DEADLINE_S",
     "LIST_TTL",
+    "MAX_BROWSE_PAGES",
     "MAX_IMAGE_BYTES",
     "MAX_JSON_BYTES",
+    "MAX_LIST_PAGES",
     "MAX_REQUESTS",
     "MIN_INTERVAL_S",
     "SEARCH_TERM",
@@ -103,18 +118,24 @@ __all__ = [
     "USER_AGENT",
     "ApiKey",
     "AssetList",
+    "BrowseItem",
+    "BrowseResult",
+    "BrowseState",
     "Budget",
     "BudgetSpentError",
     "GameHit",
+    "ListPage",
     "SgdbAsset",
     "SgdbCache",
     "SgdbClient",
     "SgdbError",
     "SgdbFiller",
     "SgdbGameSource",
+    "SgdbImageError",
     "SgdbKeyError",
     "SgdbKeyExposedError",
     "SgdbReplyError",
+    "browse",
     "cache_dir",
     "check_image_url",
     "config_dir",
@@ -122,6 +143,7 @@ __all__ = [
     "key_path",
     "list_url",
     "parse_assets",
+    "parse_page",
     "parse_search",
     "read_key",
     "remove_key",
@@ -140,12 +162,16 @@ USER_AGENT = f"wowlab/{__version__}"
 MAX_JSON_BYTES = 1024 * 1024  # ADR-0041 (3)
 MAX_IMAGE_BYTES = 6 * 1024 * 1024  # ADR-0041 (3); the store takes up to 32 MiB
 MAX_REQUESTS = 12  # per fill, ADR-0041 (2)
+BROWSE_MAX_REQUESTS = 20  # per art-picker click, ADR-0041's amendment of 2026-11-30
+BROWSE_PAGE = 20  # pictures per browse page: the picker's first view, then each "More"
 MIN_INTERVAL_S = 1.0  # between the starts of two requests
 REQUEST_TIMEOUT_S = 15.0  # per read
 API_DEADLINE_S = 20.0  # a whole JSON answer
 DOWNLOAD_DEADLINE_S = 30.0  # a whole image
 LIST_TTL = timedelta(days=30)
 MAX_LIST_ITEMS = 500
+API_PAGE_SIZE = 50  # SteamGridDB's `limit` (seen 2026-11-30); a reply's own wins
+MAX_LIST_PAGES = MAX_LIST_ITEMS // API_PAGE_SIZE  # pages 0 to 9 of a list, no further
 
 SMALL_SLOTS: frozenset[Slot] = art.THUMB_SLOTS
 """Slots shown small, which take a list item's `thumb`, stored apart from
@@ -442,16 +468,22 @@ def search_url(term: str) -> str:
     return f"{API_ROOT}/search/autocomplete/{urllib.parse.quote(term, safe='')}"
 
 
-def list_url(game_id: int, asset_type: art.AssetType) -> str:
-    query = urllib.parse.urlencode(
-        {
-            "types": "static",
-            "nsfw": "false",
-            "humor": "false",
-            "epilepsy": "false",
-            "mimes": ",".join(_MIMES[asset_type]),
-        }
-    )
+def list_url(game_id: int, asset_type: art.AssetType, page: int = 0) -> str:
+    """The address of one page of a list. Page 0 is asked for without a
+    `page` field, as it always was; pages 0 to `MAX_LIST_PAGES` - 1 only."""
+    page = int(page)
+    if not 0 <= page < MAX_LIST_PAGES:
+        raise SgdbError(f"wowlab reads pages 0 to {MAX_LIST_PAGES - 1} of a list, not {page}")
+    fields = {
+        "types": "static",
+        "nsfw": "false",
+        "humor": "false",
+        "epilepsy": "false",
+        "mimes": ",".join(_MIMES[asset_type]),
+    }
+    if page:
+        fields["page"] = str(page)
+    query = urllib.parse.urlencode(fields)
     return f"{API_ROOT}/{_PATHS[asset_type]}/game/{int(game_id)}?{query}"
 
 
@@ -492,17 +524,22 @@ class SgdbAsset(_Model):
         return art.sgdb_asset_id(self.asset_type, self.id)
 
 
-def _data(body: bytes) -> list[Any]:
-    """The `data` list of an API v2 answer whose `success` is true."""
+def _reply(body: bytes) -> dict[str, Any]:
+    """An API v2 answer whose `success` is true and whose `data` is a list."""
     try:
         reply = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         raise SgdbReplyError("SteamGridDB's answer is not JSON") from None
     if not isinstance(reply, dict) or reply.get("success") is not True:
         raise SgdbReplyError("SteamGridDB's answer does not say it succeeded")
-    data = reply.get("data")
-    if not isinstance(data, list):
+    if not isinstance(reply.get("data"), list):
         raise SgdbReplyError("SteamGridDB's answer has no list of results")
+    return reply
+
+
+def _data(body: bytes) -> list[Any]:
+    """The `data` list of an API v2 answer whose `success` is true."""
+    data: list[Any] = _reply(body)["data"]
     return data
 
 
@@ -555,8 +592,46 @@ def parse_assets(body: bytes, asset_type: art.AssetType) -> list[SgdbAsset]:
     `check_image_url`, its type is not PNG, JPEG or WebP, or it says it is
     nsfw, humor or epilepsy; a `thumb` that fails the check is dropped and
     the item kept."""
+    return _assets_of(_data(body), asset_type)
+
+
+class ListPage(_Model):
+    """One page of a list answer: its pictures (`parse_assets`'s), the
+    whole list's `total` when the answer says it, and whether a page after
+    this one is there to read (`more`)."""
+
+    page: int = Field(ge=0, lt=MAX_LIST_PAGES)
+    assets: list[SgdbAsset]
+    total: int | None = Field(default=None, ge=0)
+    more: bool = False
+
+
+def parse_page(body: bytes, asset_type: art.AssetType, page: int) -> ListPage:
+    """Page ``page`` of a list answer. There is ``more`` when the answer's
+    `total` counts items past this page (its `limit`, else
+    `API_PAGE_SIZE`, a page), or, with no `total`, when the page is full;
+    never past page `MAX_LIST_PAGES` - 1."""
+    reply = _reply(body)
+    data: list[Any] = reply["data"]
+    total = _whole(reply.get("total"))
+    limit = _whole(reply.get("limit"))
+    size = limit if limit is not None and limit > 0 else API_PAGE_SIZE
+    if total is not None and total >= 0:
+        more = (page + 1) * size < total
+    else:
+        total = None
+        more = len(data) >= size
+    return ListPage(
+        page=page,
+        assets=_assets_of(data, asset_type),
+        total=total,
+        more=more and page + 1 < MAX_LIST_PAGES,
+    )
+
+
+def _assets_of(data: list[Any], asset_type: art.AssetType) -> list[SgdbAsset]:
     out: list[SgdbAsset] = []
-    for item in _data(body)[:MAX_LIST_ITEMS]:
+    for item in data[:MAX_LIST_ITEMS]:
         if not isinstance(item, dict):
             continue
         if any(
@@ -607,13 +682,19 @@ class _Failed(_Model):
 
 
 class AssetList(_Model):
-    """One kept list: the game, the kind, when it was fetched, its pictures."""
+    """One kept page of a list: the game, the kind, when it was fetched,
+    its pictures, which page it is, the list's `total` and whether a page
+    follows (`more`). A list kept before pages were read (M23-17) reads as
+    page 0 with no page after it, as it was used then."""
 
     format: Literal[1] = 1
     game_id: int = _ID
     asset_type: art.AssetType
     fetched_at: str = Field(pattern=r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
     assets: list[SgdbAsset] = Field(default=[], max_length=MAX_LIST_ITEMS)
+    page: int = Field(default=0, ge=0, lt=MAX_LIST_PAGES)
+    total: int | None = Field(default=None, ge=0)
+    more: bool = False
 
     def age(self, now: datetime) -> timedelta:
         fetched = datetime.fromisoformat(self.fetched_at)  # "Z": UTC
@@ -666,18 +747,21 @@ class SgdbCache:
             self.root / _GAMES_FILE, kept.model_dump_json().encode(), self._WHAT, outside=False
         )
 
-    def _list_path(self, game_id: int, asset_type: art.AssetType) -> Path:
-        return self.root / _LISTS / f"{int(game_id)}-{asset_type}.json"
+    def _list_path(self, game_id: int, asset_type: art.AssetType, page: int = 0) -> Path:
+        # Page 0 keeps the name it had before pages were read.
+        tail = f"-{int(page)}" if page else ""
+        return self.root / _LISTS / f"{int(game_id)}-{asset_type}{tail}.json"
 
-    def assets(self, game_id: int, asset_type: art.AssetType) -> AssetList | None:
-        data = self._read(self._list_path(game_id, asset_type))
+    def assets(self, game_id: int, asset_type: art.AssetType, page: int = 0) -> AssetList | None:
+        """The kept page ``page`` of a list, or None."""
+        data = self._read(self._list_path(game_id, asset_type, page))
         if data is None:
             return None
         try:
             kept = AssetList.model_validate_json(data)
         except ValidationError:
             return None
-        if kept.game_id != game_id or kept.asset_type != asset_type:
+        if kept.game_id != game_id or kept.asset_type != asset_type or kept.page != page:
             return None
         if any(a.asset_type != asset_type for a in kept.assets):
             return None
@@ -685,7 +769,7 @@ class SgdbCache:
 
     def keep_assets(self, kept: AssetList) -> None:
         _write_private(
-            self._list_path(kept.game_id, kept.asset_type),
+            self._list_path(kept.game_id, kept.asset_type, kept.page),
             kept.model_dump_json().encode(),
             self._WHAT,
             outside=False,
@@ -814,9 +898,11 @@ class Budget:
         clock: Callable[[], float] | None = None,
         wall: Callable[[], float] | None = None,
         sleep: Callable[[float], None] | None = None,
+        per: str = "fill",
     ) -> None:
         self.limit = limit
         self.interval = interval
+        self.per = per
         self.used = 0
         self.shared = shared
         self._clock = clock if clock is not None else _monotonic
@@ -832,8 +918,8 @@ class Budget:
         with self._lock:
             if self.used >= self.limit:
                 raise BudgetSpentError(
-                    f"wowlab asks SteamGridDB at most {self.limit} times per fill; "
-                    "the rest waits for the next fill"
+                    f"wowlab asks SteamGridDB at most {self.limit} times per {self.per}; "
+                    f"the rest waits for the next {self.per}"
                 )
             if self.shared is None:
                 self._wait(None)
@@ -883,7 +969,9 @@ class SgdbClient:
     an `SgdbCache`. `key` may be None: then only the kept searches and
     lists are read, and a request that would need the API raises
     `SgdbKeyError` without asking. `opener` is for tests (urllib's
-    opener interface); by default `httpsget` makes one per request."""
+    opener interface); by default `httpsget` makes one per request.
+    `browsing` gives the default budget the art picker's limit
+    (`BROWSE_MAX_REQUESTS` per click) instead of a fill's."""
 
     def __init__(
         self,
@@ -893,15 +981,27 @@ class SgdbClient:
         budget: Budget | None = None,
         opener: urllib.request.OpenerDirector | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        browsing: bool = False,
     ) -> None:
         self._key = key
         self.cache = cache if cache is not None else SgdbCache()
-        self.budget = budget if budget is not None else Budget(shared=self.cache.root / _LOCK_FILE)
+        if budget is None:
+            shared = self.cache.root / _LOCK_FILE
+            budget = (
+                Budget(BROWSE_MAX_REQUESTS, shared=shared, per="click")
+                if browsing
+                else Budget(shared=shared)
+            )
+        self.budget = budget
         self._opener = opener
         self._now = now
 
     def now(self) -> datetime:
         return self._now()
+
+    @property
+    def has_key(self) -> bool:
+        return self._key is not None
 
     def _api(self, url: str) -> bytes:
         if self._key is None:
@@ -936,19 +1036,41 @@ class SgdbClient:
             self.cache.keep_game(term, hit)
         return hit
 
-    def assets(self, game_id: int, asset_type: art.AssetType) -> list[SgdbAsset]:
-        """The game's pictures of one kind: the kept list when under 30
-        days old, else asked for and kept."""
-        kept = self.cache.assets(game_id, asset_type)
+    def list_page(self, game_id: int, asset_type: art.AssetType, page: int = 0) -> AssetList:
+        """Page ``page`` of the game's pictures of one kind: the kept page
+        when under 30 days old (or, with no key, of any age), else asked
+        for and kept."""
+        kept = self.cache.assets(game_id, asset_type, page)
         now = self._now()
-        if kept is not None and kept.age(now) < LIST_TTL:
-            return kept.assets
-        found = parse_assets(self._api(list_url(game_id, asset_type)), asset_type)
+        if kept is not None and (self._key is None or kept.age(now) < LIST_TTL):
+            return kept
+        read = parse_page(self._api(list_url(game_id, asset_type, page)), asset_type, page)
         fresh = AssetList(
-            game_id=game_id, asset_type=asset_type, fetched_at=_stamp(now), assets=found
+            game_id=game_id,
+            asset_type=asset_type,
+            fetched_at=_stamp(now),
+            assets=read.assets,
+            page=page,
+            total=read.total,
+            more=read.more,
         )
         self.cache.keep_assets(fresh)
-        return found
+        return fresh
+
+    def assets(self, game_id: int, asset_type: art.AssetType) -> list[SgdbAsset]:
+        """The first page of the game's pictures of one kind (`list_page`)."""
+        return self.list_page(game_id, asset_type, 0).assets
+
+    def find(self, game_id: int, asset_type: art.AssetType, asset_id: int) -> SgdbAsset | None:
+        """The picture ``asset_id`` of a list, looked for page by page
+        (each kept or asked for, as `list_page`) while the list has more;
+        None when no page has it."""
+        for page in range(MAX_LIST_PAGES):
+            kept = self.list_page(game_id, asset_type, page)
+            found = next((a for a in kept.assets if a.id == asset_id), None)
+            if found is not None or not kept.more:
+                return found
+        return None
 
     def download(
         self, asset: SgdbAsset, *, small: bool = False
@@ -1012,27 +1134,53 @@ class SgdbGameSource:
         self.cache = cache if cache is not None else SgdbCache()
         self.term = term
 
-    def _kept(self, asset_type: art.AssetType) -> list[SgdbAsset] | None:
+    def _pages(self, asset_type: art.AssetType) -> tuple[list[SgdbAsset], bool] | None:
+        """The kept pages of a list, from page 0 on while each says more
+        follows and the next is kept, each picture once; and whether they
+        are the whole list (the last kept page says none follows). None
+        when page 0 is not kept."""
         game = self.cache.game(self.term)
         if game is None:
             return None
-        kept = self.cache.assets(game.id, asset_type)
-        return None if kept is None else kept.assets
+        out: list[SgdbAsset] = []
+        seen: set[int] = set()
+        for page in range(MAX_LIST_PAGES):
+            kept = self.cache.assets(game.id, asset_type, page)
+            if kept is None:
+                return (out, False) if page else None
+            for a in kept.assets:
+                if a.id not in seen:
+                    seen.add(a.id)
+                    out.append(a)
+            if not kept.more:
+                return out, True
+        return out, False
+
+    def _kept(self, asset_type: art.AssetType) -> list[SgdbAsset] | None:
+        pages = self._pages(asset_type)
+        return None if pages is None else pages[0]
+
+    def _first_page(self, asset_type: art.AssetType) -> list[SgdbAsset]:
+        game = self.cache.game(self.term)
+        kept = None if game is None else self.cache.assets(game.id, asset_type, 0)
+        return [] if kept is None else kept.assets
 
     def top(self, slot: Slot, facts: art.CharacterFacts) -> art.GameAsset | None:
         for kind in _slot_kinds(slot):
-            best = _top(self._kept(kind) or [])
+            best = _top(self._first_page(kind))
             if best is not None:
                 return art.GameAsset(asset_type=kind, asset_id=best.id, author=best.author)
         return None
 
     def gone(self) -> frozenset[str]:
-        """The picks of a kind whose list is kept that the list no longer has."""
+        """The picks of a kind whose whole list is kept (every page) that
+        the list no longer has. A pick not on the pages kept so far is not
+        gone: a fill looks for it on the pages after them."""
         lists: dict[art.AssetType, set[int]] = {}
         for kind in _PATHS:
-            kept = self._kept(kind)
-            if kept is not None:
-                lists[kind] = {a.id for a in kept}
+            pages = self._pages(kind)
+            if pages is not None and pages[1]:
+                lists[kind] = {a.id for a in pages[0]}
         try:
             picks = art.load_picks().pick
         except art.ArtError:
@@ -1135,11 +1283,10 @@ class SgdbFiller:
             else:
                 kinds = _slot_kinds(store_slot)
             for kind in kinds:
-                listed = client.assets(game.id, kind)
                 if cand.asset_id is not None:
-                    asset = next((a for a in listed if a.id == cand.asset_id), None)
+                    asset = client.find(game.id, kind, cand.asset_id)
                 else:
-                    asset = _top(listed)
+                    asset = _top(client.assets(game.id, kind))
                 if asset is None:
                     if cand.asset_id is not None:
                         gone.append(art.sgdb_asset_id(kind, cand.asset_id))
@@ -1171,3 +1318,199 @@ class SgdbFiller:
             said.append(f"refused in the last day, not asked again yet: {', '.join(skipped)}")
         detail = "; ".join(said) or "SteamGridDB lists no picture for this slot"
         return self._outcome(slot, "nothing", detail)
+
+
+# ─── browsing, for the art picker (M23-17) ───────────────────────────────────
+
+BrowseState = Literal["stored", "fetched", "failed", "not_fetched"]
+MAX_BROWSE_PAGES = 2 * MAX_LIST_ITEMS // BROWSE_PAGE  # two lists of 500, 20 a page
+
+
+class BrowseItem(_Model):
+    """One picture of a browse page, in its list's order.
+
+    ``state``: ``stored`` (a copy was in the art store already),
+    ``fetched`` (this call stored one), ``failed`` (refused now or in the
+    last day; ``detail`` says why) or ``not_fetched`` (no key, the art
+    level, or the call's requests were spent; ``BrowseResult.problem``
+    says which). ``sha256``, ``url`` and ``thumb`` describe the stored
+    copy (``thumb``: a small copy). ``slots`` are the slots the picture's
+    list serves; ``fits`` those its stored copy shows in as it is (a small
+    copy only the small slots; pinned to a large one it stands for the
+    full-size picture, which `art fill` then gets)."""
+
+    asset_type: art.AssetType
+    asset_id: int = _ID
+    store_id: str
+    author: str | None = None
+    state: BrowseState
+    sha256: str | None = None
+    url: str | None = None
+    thumb: bool = False
+    slots: list[Slot]
+    fits: list[Slot] = []
+    detail: str | None = None
+
+
+class BrowseResult(_Model):
+    """One browse page of a slot's SteamGridDB pictures: ``page`` (0
+    first), up to ``page_size`` ``items``, whether a page follows
+    (``more``), the requests this call made (``requests``) against its
+    ``limit``, and why nothing or not everything was fetched
+    (``problem``)."""
+
+    slot: Slot
+    page: int = Field(ge=0)
+    page_size: int = BROWSE_PAGE
+    items: list[BrowseItem]
+    more: bool
+    requests: int = Field(ge=0)
+    limit: int = BROWSE_MAX_REQUESTS
+    problem: str | None = None
+
+
+def _stored_copies(store: ArtStore) -> dict[tuple[str, bool], ImageEntry]:
+    out: dict[tuple[str, bool], ImageEntry] = {}
+    for e in sorted(store.index().images, key=lambda e: e.order):
+        if e.source == "steamgriddb" and e.asset_id is not None:
+            out.setdefault((e.asset_id, e.thumb), e)
+    return out
+
+
+def _browse_item(
+    asset: SgdbAsset, entry: ImageEntry | None, state: BrowseState, detail: str | None = None
+) -> BrowseItem:
+    return BrowseItem(
+        asset_type=asset.asset_type,
+        asset_id=asset.id,
+        store_id=asset.store_id,
+        author=asset.author,
+        state=state,
+        sha256=entry.sha256 if entry else None,
+        url=art.art_url(entry) if entry else None,
+        thumb=entry.thumb if entry else False,
+        slots=art.slots_for_asset(asset.asset_type),
+        fits=art.fits(entry) if entry else [],
+        detail=detail,
+    )
+
+
+def _listing(
+    client: SgdbClient, game_id: int, slot: Slot, end: int
+) -> tuple[list[SgdbAsset], bool]:
+    """The slot's pictures (its lists in `_SLOT_ORDER`, page after page),
+    read until there are more than ``end``; and whether any follow."""
+    listed: list[SgdbAsset] = []
+    seen: set[str] = set()
+    for kind in _slot_kinds(slot):
+        for page in range(MAX_LIST_PAGES):
+            if len(listed) > end:
+                return listed, True
+            kept = client.list_page(game_id, kind, page)
+            for a in kept.assets:
+                if a.store_id not in seen:
+                    seen.add(a.store_id)
+                    listed.append(a)
+            if not kept.more:
+                break
+    return listed, len(listed) > end
+
+
+def browse(
+    store: ArtStore,
+    slot: Slot,
+    page: int = 0,
+    *,
+    refused: str | None = None,
+    key: Callable[[], ApiKey | None] = read_key,
+    client: Callable[[ApiKey | None], SgdbClient] | None = None,
+    term: str = SEARCH_TERM,
+) -> BrowseResult:
+    """Browse page ``page`` of a slot's SteamGridDB pictures for the art
+    picker: the pictures ``page * BROWSE_PAGE`` on, at most `BROWSE_PAGE`,
+    from the slot's lists (read page by page, kept as a fill keeps them),
+    each one's small copy fetched into the art store when none is there
+    (as a thumbnail, under its `asset_id`; the full size when the list
+    has no small copy), through the sniffer, the 6 MiB cap, the deadline
+    and the failure cache. One call makes at most `BROWSE_MAX_REQUESTS`
+    requests, lists included, one at a time, a second apart, on the lock
+    every wowlab process shares. With ``refused`` (why nothing may be
+    fetched: the art level) or no key, the key is not read or not there and
+    nothing is asked: the kept lists and the store answer alone."""
+    page = int(page)
+    if not 0 <= page < MAX_BROWSE_PAGES:
+        raise SgdbError(f"wowlab browses pages 0 to {MAX_BROWSE_PAGES - 1}, not {page}")
+    problem: str | None = refused
+    api_key: ApiKey | None = None
+    if refused is None:
+        try:
+            api_key = key()
+        except SgdbError as exc:
+            problem = str(exc)
+        else:
+            problem = None if api_key is not None else NO_KEY
+    made = client if client is not None else (lambda k: SgdbClient(k, browsing=True))
+    sgdb = made(api_key)
+    start, end = page * BROWSE_PAGE, (page + 1) * BROWSE_PAGE
+    listed: list[SgdbAsset] = []
+    more = False
+    try:
+        game = sgdb.game(term)
+        if game is None:
+            problem = f"SteamGridDB has no game named {term}"
+        else:
+            listed, more = _listing(sgdb, game.id, slot, end)
+    except (SgdbError, httpsget.HttpsGetError) as exc:
+        problem = problem or str(exc)
+    copies = _stored_copies(store)
+    items: list[BrowseItem] = []
+    fetching = api_key is not None and problem is None
+    for asset in listed[start:end]:
+        entry = copies.get((asset.store_id, True)) or copies.get((asset.store_id, False))
+        if entry is not None:
+            items.append(_browse_item(asset, entry, "stored"))
+            continue
+        tried = _failure_key(asset, thumb=bool(asset.thumb))
+        now = sgdb.now()
+        why = sgdb.cache.failed(tried, now)
+        if why is not None:
+            items.append(_browse_item(asset, None, "failed", why))
+            continue
+        if not fetching:
+            items.append(_browse_item(asset, None, "not_fetched"))
+            continue
+        try:
+            data, sniffed, thumb = sgdb.download(asset, small=True)
+        except (SgdbImageError, httpsget.HttpsRefusedError) as exc:
+            sgdb.cache.keep_failure(tried, str(exc), now)
+            items.append(_browse_item(asset, None, "failed", str(exc)))
+            continue
+        except (SgdbError, httpsget.HttpsGetError) as exc:
+            # The requests are spent, or SteamGridDB is busy or refuses
+            # the key: the rest waits for the next click.
+            problem, fetching = str(exc), False
+            items.append(_browse_item(asset, None, "not_fetched"))
+            continue
+        try:
+            stored = store.put(
+                data,
+                sniffed,
+                source="steamgriddb",
+                author=asset.author,
+                asset_id=asset.store_id,
+                thumb=thumb,
+            )
+        except ArtStoreError as exc:
+            problem, fetching = str(exc), False
+            items.append(_browse_item(asset, None, "not_fetched"))
+            continue
+        items.append(_browse_item(asset, stored.entry, "fetched"))
+    return BrowseResult(
+        slot=slot,
+        page=page,
+        items=items,
+        more=more,
+        requests=sgdb.budget.used,
+        limit=sgdb.budget.limit,
+        problem=problem,
+    )

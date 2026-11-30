@@ -34,6 +34,11 @@ asset that SteamGridDB no longer serves), and one the art level turns off is
 candidate but the gradient; at level ``install``, every SteamGridDB picture,
 pinned ones included.
 
+A SteamGridDB small copy (`ImageEntry.thumb`) is shown only in a small
+slot (`THUMB_SLOTS`), pinned or not: a pin of one in a large slot stands
+for the full-size picture it names, ``missing`` until a fill gets it
+(M23-17).
+
 The faction comes from the race's `ChrRaces.Alliance` (0 Alliance, 1 Horde,
 anything else neutral; a Pandaren who has not chosen a side, race 24 on the
 builds read, is 2), never from a race id named here (L6).
@@ -88,8 +93,11 @@ __all__ = [
     "faction_for_alliance",
     "faction_of",
     "faction_scope",
+    "fits",
+    "listed_for",
     "load_picks",
     "needs_fill",
+    "parse_sgdb_asset_id",
     "pick_keys",
     "pin_scopes",
     "race_facts",
@@ -97,6 +105,7 @@ __all__ = [
     "resolve_all",
     "sex_for_unit_sex",
     "sgdb_asset_id",
+    "slots_for_asset",
     "store_slot_of",
 ]
 
@@ -329,6 +338,45 @@ def sgdb_asset_id(asset_type: AssetType, asset_id: int) -> str:
     return f"{asset_type}-{asset_id}"
 
 
+_ASSET_TYPES: tuple[AssetType, ...] = get_args(AssetType)
+
+
+def parse_sgdb_asset_id(store_id: str | None) -> tuple[AssetType, int] | None:
+    """The list and id an art store ``asset_id`` names (`sgdb_asset_id`'s
+    inverse), or None when it names no SteamGridDB picture."""
+    if store_id is None:
+        return None
+    kind, sep, number = store_id.partition("-")
+    if not sep or not number.isascii() or not number.isdigit() or len(number) > 10:
+        return None
+    for asset_type in _ASSET_TYPES:
+        if kind == asset_type:
+            value = int(number)
+            return (asset_type, value) if 1 <= value < (1 << 31) else None
+    return None
+
+
+def slots_for_asset(asset_type: AssetType) -> list[Slot]:
+    """The slots whose SteamGridDB lists hold a picture of ``asset_type``."""
+    return [s for s in SLOTS if asset_type in SLOT_ASSET_TYPES[s]]
+
+
+def listed_for(entry: ImageEntry) -> list[Slot]:
+    """The slots a stored image is offered for: a SteamGridDB picture the
+    slots its list serves, any other image every slot."""
+    named = parse_sgdb_asset_id(entry.asset_id) if entry.source == "steamgriddb" else None
+    return list(SLOTS) if named is None else slots_for_asset(named[0])
+
+
+def fits(entry: ImageEntry) -> list[Slot]:
+    """The slots a stored image shows in as it is: a small copy
+    (`ImageEntry.thumb`) only the small ones (`THUMB_SLOTS`) of those it
+    is offered for; pinned to a large slot, it stands for the full-size
+    picture, which a fill gets."""
+    listed = listed_for(entry)
+    return [s for s in listed if s in THUMB_SLOTS] if entry.thumb else listed
+
+
 # ─── the two sources ─────────────────────────────────────────────────────────
 
 
@@ -490,6 +538,24 @@ def _sgdb_candidate(
     return Candidate.model_validate({"source": source, "state": state, **named})
 
 
+def _pinned_thumb(
+    entry: ImageEntry,
+    slot: Slot,
+    level: ArtLevel,
+    found: _Lookup,
+    gone: frozenset[str],
+    scope: str,
+) -> Candidate:
+    """A pin of a small copy in a large slot (M23-17): the small copy is
+    never shown there (as `_Lookup.sgdb` keeps it from a pick); the pin
+    stands for the full-size picture it names, ready when that is stored,
+    else ``missing`` (a SteamGridDB fill gets it) or ``stale``."""
+    named = parse_sgdb_asset_id(entry.asset_id)
+    if named is None:
+        return Candidate(source="pin", state="missing", key=scope, sha256=entry.sha256)
+    return _sgdb_candidate("pin", slot, named[0], named[1], level, found, gone, key=scope)
+
+
 def store_slot_of(slot: ArtSlot) -> Slot | None:
     """``slot`` as the store's slot (one that can be pinned and picked),
     or None for `race_icon`."""
@@ -538,6 +604,8 @@ def _resolve(
             entry = found.by_sha.get(pin.sha256)
             if entry is None:
                 out.append(Candidate(source="pin", state="missing", key=scope, sha256=pin.sha256))
+            elif entry.thumb and store_slot is not None and store_slot not in THUMB_SLOTS:
+                out.append(_pinned_thumb(entry, store_slot, level, found, gone, scope))
             else:
                 out.append(_stored("pin", entry, _allowed(level, entry.source), key=scope))
 
@@ -609,14 +677,15 @@ def resolve_all(
 
 def better_missing(resolved: SlotArt) -> list[Candidate]:
     """The ``missing`` candidates ranked above the one the slot shows, that
-    a fill could get (a pin whose image is gone cannot be fetched): the
-    slot's own install art or pick, say, while a picture shared with other
-    characters (the game's top asset) is shown in their place."""
+    a fill could get (a pin whose image is gone cannot be fetched, but the
+    full-size picture a pinned small copy stands for can): the slot's own
+    install art or pick, say, while a picture shared with other characters
+    (the game's top asset) is shown in their place."""
     out: list[Candidate] = []
     for c in resolved.candidates:
         if c is resolved.chosen or c == resolved.chosen:
             break
-        if c.state == "missing" and c.source != "pin":
+        if c.state == "missing" and (c.source != "pin" or c.asset_id is not None):
             out.append(c)
     return out
 
