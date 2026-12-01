@@ -893,7 +893,7 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 
 ## ADR-0045 — Linked sites' own icons, shipped as small image files
 
-**Status:** Proposed (2026-12-01). Drafted by the conductor from the owner's review of 2026-12-01, which asked for the character page's outbound links to "use icons from the actual site being linked if possible". Not covered by the owner's acceptance of ADR-0043 and ADR-0044.
+**Status:** Accepted (2026-12-01). Drafted by the conductor from the owner's review of 2026-12-01, which asked for the character page's outbound links to "use icons from the actual site being linked if possible". Owner decision in session ("Accept ADR-0045"); the status edit was made by the conductor on the owner's explicit instruction.
 
 **Context:** The character page links out to the Armory, Raider.IO, Wowhead, ForeverTwinking, Journey Companion, Purist, WoWSims and wowforeverbuilds (`link_sites.toml`). They render as a row of text links that the owner called ugly. Each site has a small favicon that identifies it. Loading the favicon from each site in the browser would add an `img-src` host per site and tell each site the page was opened; ADR-0040 (1) admits only two image hosts. ADR-0035 shipped font files as data, not a language.
 
@@ -901,4 +901,4 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 
 **Consequences:**
 - A few kilobytes of third-party marks in the repository and the release, used only to name the link target. A site that objects has its icon removed.
-- Ticket: M25-05; until this ADR is accepted, M25-05 ships the neutral glyphs only.
+- Ticket: M25-05. A site with no shipped icon shows the neutral glyph.

@@ -224,8 +224,8 @@ addon-audit, keybind-coach apply, macro-doctor proposals, wow-as-code.
 - Start with M25a, the look.
 - A4 and A5 not asked; proceed as proposed unless the owner objects.
 - The owner then accepted the ADRs ("i accept all adrs"): A1 is ADR-0043
-  and A2 is ADR-0044, both Accepted. A5 is ADR-0045, Proposed (it was
-  drafted after that answer). The first part's tickets are M25-01 to
+  and A2 is ADR-0044, both Accepted. A5 is ADR-0045, accepted
+  separately ("Accept ADR-0045"). The first part's tickets are M25-01 to
   M25-11 in `docs/BACKLOG.md`.
 
 ## Suggested order
