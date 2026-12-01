@@ -114,16 +114,64 @@ def test_each_change_inside_a_real_key_folder_is_recorded(tmp_path: Path) -> Non
 
 
 def test_a_relative_path_is_placed_against_the_working_folder(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Only `os.getcwd` is patched (`os.path.abspath` reads it): the working
-    folder never moves into the real one."""
-    _, old = _real_key_folders()
-    monkeypatch.setattr(os, "getcwd", lambda: old)
+    """A stand-in folder under `tmp_path` is added to the real ones for this
+    test, and the working folder moves there, never into a real one."""
+    stand_in = Path(os.path.realpath(tmp_path)) / "steamgriddb"
+    stand_in.mkdir()
+    monkeypatch.setattr(
+        _user_dirs, "_REAL_SGDB_FOLDERS", [*_user_dirs._REAL_SGDB_FOLDERS, str(stand_in)]
+    )
+    monkeypatch.chdir(stand_in)
     opens = _user_dirs.SGDB_OPENS
     try:
         _user_dirs.audit_sgdb_opens("os.remove", ("key.json", None))
+        _user_dirs.audit_sgdb_opens("os.remove", (str(Path("..", "other.json")), None))
         assert opens == ["os.remove key.json"]
+    finally:
+        del opens[:]
+
+
+def test_a_parent_of_a_real_key_folder_counts() -> None:
+    """Removing, renaming, or changing the mode of a folder the real key
+    folders lie in, or opening it (how a `dir_fd` route starts), is
+    recorded; a rename into it, or an open of a file beside it, is not."""
+    new, old = _real_key_folders()
+    parent = str(Path(new).parent)
+    assert parent == str(Path(old).parent)
+    beside = str(Path(parent) / "lists.json")
+    opens = _user_dirs.SGDB_OPENS
+    try:
+        _user_dirs.audit_sgdb_opens("shutil.rmtree", (parent, None))
+        _user_dirs.audit_sgdb_opens("os.rename", (parent, parent + "-gone", None, None))
+        _user_dirs.audit_sgdb_opens("os.rmdir", (parent, None))
+        _user_dirs.audit_sgdb_opens("os.chmod", (parent, 0o000, None))
+        _user_dirs.audit_sgdb_opens("open", (parent, None, 0))
+        _user_dirs.audit_sgdb_opens("os.rename", (beside, parent, None, None))
+        _user_dirs.audit_sgdb_opens("open", (beside, "r", 0))
+        _user_dirs.audit_sgdb_opens("os.remove", (parent, None))
+        assert opens == [
+            f"shutil.rmtree {parent}",
+            f"os.rename {parent}",
+            f"os.rmdir {parent}",
+            f"os.chmod {parent}",
+            parent,
+        ]
+    finally:
+        del opens[:]
+
+
+def test_the_rest_of_the_watched_events_are_recorded() -> None:
+    _, old = _real_key_folders()
+    inside = str(Path(old) / "key.json")
+    names = ["os.truncate", "os.utime", "os.chown", "os.chflags", "os.setxattr"]
+    names.append("os.removexattr")
+    opens = _user_dirs.SGDB_OPENS
+    try:
+        for name in names:
+            _user_dirs.audit_sgdb_opens(name, (inside, 0, 0, None))
+        assert opens == [f"{name} {inside}" for name in names]
     finally:
         del opens[:]
 
@@ -178,13 +226,54 @@ def test_an_open_recorded_before_the_fixture_is_reported(tmp_path: Path) -> None
     plugin, whose test module feeds each hook a path inside a real folder at
     collection. Before M24-08 the fixtures emptied the record and every test
     passed; now the first tests fail at setup, naming both paths."""
-    (tmp_path / "test_early.py").write_text(_EARLY, encoding="utf-8")
+    returncode, output = _child_run(tmp_path, _EARLY)
+    assert returncode == 1, output
+    assert "1 passed, 2 errors" in output, output
+    assert output.count("before this test began") >= 2, output
+    assert "key.json" in output and "os.remove" in output and "records.json" in output, output
+
+
+_LATE = """
+from pathlib import Path
+
+import _user_dirs
+import pytest
+
+
+@pytest.fixture(scope="session")
+def late():
+    yield
+    # After the last test's own check: the hook is fed directly with a path
+    # inside the real folder. Nothing is opened.
+    (key, *_) = _user_dirs.note_real_sgdb_folder()
+    _user_dirs.audit_sgdb_opens("open", (str(Path(key) / "late.json"), "r", 0))
+
+
+def test_one(late):
+    pass
+"""
+
+
+@pytest.mark.parametrize("workers", [(), ("-n", "1")], ids=["one-process", "xdist"])
+def test_an_open_recorded_after_the_last_test_fails_the_run(
+    tmp_path: Path, workers: tuple[str, ...]
+) -> None:
+    """Also under pytest-xdist: the worker hands it to the controller."""
+    returncode, output = _child_run(tmp_path, _LATE, *workers)
+    assert "1 passed" in output and returncode == 1, output
+    assert "after the last test" in output and "late.json" in output, output
+
+
+def _child_run(tmp_path: Path, source: str, *extra: str) -> tuple[int, str]:
+    """A separate pytest run of `source`, with the root `conftest.py` as its
+    plugin; its exit code and its output."""
+    (tmp_path / "test_child.py").write_text(source, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "WOWLAB_WOW"))}
     env["PYTHONPATH"] = str(Path(__file__).resolve().parents[3])
     done = subprocess.run(
         [
             *(sys.executable, "-m", "pytest", "-p", "conftest", "-p", "no:cacheprovider"),
-            *("-q", "--rootdir", str(tmp_path), str(tmp_path / "test_early.py")),
+            *("-q", *extra, "--rootdir", str(tmp_path), str(tmp_path / "test_child.py")),
         ],
         cwd=tmp_path,
         env=env,
@@ -193,8 +282,4 @@ def test_an_open_recorded_before_the_fixture_is_reported(tmp_path: Path) -> None
         timeout=120,
         check=False,
     )
-    output = done.stdout + done.stderr
-    assert done.returncode == 1, output
-    assert "1 passed, 2 errors" in output, output
-    assert output.count("before this test began") >= 2, output
-    assert "key.json" in output and "os.remove" in output and "records.json" in output, output
+    return done.returncode, done.stdout + done.stderr

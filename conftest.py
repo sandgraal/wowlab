@@ -347,7 +347,14 @@ def pytest_runtest_call(item: pytest.Item) -> None:
 # audit hook records any open inside a real one, and any rename, removal,
 # new folder, mode change or link there (`_user_dirs.WATCHED_EVENTS`), which
 # fails the test. What it recorded before a test began (at collection, or
-# between tests) fails that test rather than being dropped (M24-08). An
+# between tests) fails that test rather than being dropped (M24-08), and
+# what it recorded after the last test fails the run (`pytest_sessionfinish`
+# below). A rename, removal or mode change of a folder a real one lies in
+# counts too, and so does an open of such a folder (`_user_dirs.PARENT_EVENTS`).
+# An audit hook sees only this process: a child process a test starts (a
+# `subprocess` run of `wowlab`, the `wowlab ui` server's child runs) is not
+# audited and inherits the real config folder unless the test moved it with
+# `_user_dirs.redirect_user_dirs`. An
 # `@live` test, run by hand against the owner's machine, is exempt. The
 # helpers live in `lab/core/tests/_user_dirs.py`, loaded here by path and
 # under the name the tests import it by, so both share one copy.
@@ -456,3 +463,41 @@ def _no_real_sgdb_key(
         ),
         "this test opened or changed a path in a real SteamGridDB key folder of the user's: ",
     )
+
+
+# ─── what the audit hooks recorded after the last test (M24-08) ──────────────
+
+# A session-scoped fixture's teardown, or anything else run after the last
+# test's own check, would otherwise go unreported. Under pytest-xdist each
+# worker hands what it holds to the controller (`workeroutput`), which fails
+# the run.
+
+_LEFTOVER: list[str] = []
+_LEFTOVER_KEY = "wowlab_audit_leftover"
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: object, error: object) -> None:
+    """pytest-xdist, on the controller: keep what a worker's hooks still held."""
+    output = getattr(node, "workeroutput", None)
+    if isinstance(output, dict):
+        _LEFTOVER.extend(output.get(_LEFTOVER_KEY, ()))
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Fail the run when an audit hook still holds a path after the last test."""
+    if _USER_DIRS is None:
+        return
+    found = sorted(set(_LEFTOVER) | set(_USER_DIRS.leftover()))  # type: ignore[attr-defined]
+    del _LEFTOVER[:]
+    if not found:
+        return
+    output = getattr(session.config, "workeroutput", None)
+    if isinstance(output, dict):
+        output[_LEFTOVER_KEY] = found  # the controller reports it
+    sys.stderr.write(
+        "\nafter the last test, this test process opened or changed a path in a real "
+        "user folder that no test may touch: " + "; ".join(found) + "\n"
+    )
+    if session.exitstatus == pytest.ExitCode.OK:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED

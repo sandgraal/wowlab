@@ -91,11 +91,37 @@ WATCHED_EVENTS: dict[str, tuple[int, ...]] = {
     "os.link": (0, 1),
     "os.symlink": (0, 1),
     "shutil.rmtree": (0,),
+    "os.truncate": (0,),
+    "os.utime": (0,),
+    "os.chown": (0,),
+    "os.chflags": (0,),
+    "os.setxattr": (0,),
+    "os.removexattr": (0,),
+}
+
+# The path arguments that also count when they name a folder a real one
+# lies in: renaming, removing or changing the mode of a parent moves or
+# loses the folder inside it, and opening a parent is how a `dir_fd` route
+# (`shutil.rmtree`'s own walk, `os.unlink(name, dir_fd=...)`) starts. For an
+# open only the parent folders themselves count, which ordinary opens of
+# other files never name.
+PARENT_EVENTS: dict[str, tuple[int, ...]] = {
+    "open": (0,),
+    "os.rename": (0,),
+    "os.rmdir": (0,),
+    "shutil.rmtree": (0,),
+    "os.chmod": (0,),
 }
 
 
-def _inside(path: object, folders: list[str]) -> str | None:
-    """`path` as text when it names one of `folders` or a path inside one."""
+def _under(child: str, parent: str) -> bool:
+    """`child` is `parent` or a path inside it."""
+    return child == parent or child.startswith(parent.rstrip(os.sep) + os.sep)
+
+
+def _inside(path: object, folders: list[str], *, parents: bool = False) -> str | None:
+    """`path` as text when it names one of `folders` or a path inside one,
+    or, with `parents`, a folder one of them lies in."""
     if not isinstance(path, (str, bytes, os.PathLike)):
         return None  # a descriptor, or nothing
     text = os.fsdecode(path)
@@ -106,22 +132,36 @@ def _inside(path: object, folders: list[str]) -> str | None:
     with contextlib.suppress(OSError):
         candidates.append(os.path.abspath(text))  # noqa: PTH100
     for candidate in candidates:
+        if not candidate:
+            continue
         for real in folders:
-            if candidate == real or candidate.startswith(real + os.sep):
+            if _under(candidate, real) or (parents and _under(real, candidate)):
                 return text
     return None
 
 
 def _record(event: str, args: tuple[object, ...], folders: list[str], seen: list[str]) -> None:
-    """Add to `seen` each path argument of `event` inside one of `folders`:
-    an open as its bare path, a change as `<event> <path>`."""
-    if event == "open":
-        if args and (text := _inside(args[0], folders)) is not None:
-            seen.append(text)
+    """Add to `seen` each path argument of `event` that reaches one of
+    `folders`: an open as its bare path, a change as `<event> <path>`."""
+    watched = (0,) if event == "open" else WATCHED_EVENTS.get(event, ())
+    if not watched:
         return
-    for index in WATCHED_EVENTS.get(event, ()):
-        if index < len(args) and (text := _inside(args[index], folders)) is not None:
-            seen.append(f"{event} {text}")
+    parents = PARENT_EVENTS.get(event, ())
+    for index in watched:
+        if index >= len(args):
+            continue
+        text = _inside(args[index], folders, parents=index in parents)
+        if text is not None:
+            seen.append(text if event == "open" else f"{event} {text}")
+
+
+def leftover() -> list[str]:
+    """What either hook still holds (after the last test: nothing should),
+    emptied once read."""
+    found = sorted(set(SGDB_OPENS) | set(MANAGER_OPENS))
+    del SGDB_OPENS[:]
+    del MANAGER_OPENS[:]
+    return found
 
 
 # ─── the addon managers' own folders (M22-25) ────────────────────────────────
