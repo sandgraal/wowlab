@@ -975,7 +975,7 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 
 ## ADR-0049 — lab-mcp: the player's own Claude Code may read the player's data through a local MCP server
 
-**Status:** Proposed (2026-12-01). Drafted by the conductor for M25-40, from the owner's pick of lab-mcp from the ideas menu on 2026-12-01.
+**Status:** Accepted (2026-12-01). Drafted by the conductor for M25-40, from the owner's pick of lab-mcp from the ideas menu on 2026-12-01. Owner decision in session ("Accept ADR-0049"); the conductor made the status edit on the owner's explicit instruction.
 
 **Context:** An MCP server on stdio would let the player's own Claude Code read their install inventory, characters, gear, binds, macros, crew book and snapshots. Claude Code sends what it reads to its model provider. ADR-0040 (4) allows a model to see the player's data only with "the packet shown before it is sent", and ADR-0036's note of 2026-11-23 lets recorded names of other players travel only in the `advise --send` packet and in player-clicked links. MCP has no preview step: the agent chooses which tools to call.
 

@@ -4955,7 +4955,7 @@ Reinstall the addon, play one battleground to its end, `/dump C_PvP.GetScoreInfo
 
 # Milestone M25 — The UI review of 2026-12-01
 
-*Owner decision, 2026-12-01, in session:* the owner reviewed every page of `wowlab ui` and asked for a rework; the conductor's proposal is `docs/handoffs/M25-ui-review-proposal.md`. The owner chose to start with "the look" (the tickets below) and accepted ADR-0043 (addon downloads from GitHub, Wago and CurseForge) and ADR-0044 (guarded patches to third-party addons). The owner accepted ADR-0045 (shipped site icons) later the same day, and confirmed A1 to A5 of the proposal in session ("A1 yes do it. A2 yes allow it. A3 yes revive it. A4 yes drop it. A5 yes do it"). The owner then accepted ADR-0046 (`wowlab art add` and its upload route), ADR-0047 (addon error, resource and intent records) and ADR-0048 (running the player's SimulationCraft) in session ("i accept ADR-0046, ADR-0047 and ADR-0048"). ADR-0049 (lab-mcp) is Proposed and gates M25-40 through M25-O2. Later parts of M25, filed when this part is reviewed: the twink gap panel, the Progress timeline and Practice; the Keybinds tab with the bindings writer and proposal validator (LAB_PLAN §16.5 F2, F3) and then the Coach (M22-13, revived for binds and macros); and the addon manager under ADR-0043 and ADR-0044.
+*Owner decision, 2026-12-01, in session:* the owner reviewed every page of `wowlab ui` and asked for a rework; the conductor's proposal is `docs/handoffs/M25-ui-review-proposal.md`. The owner chose to start with "the look" (the tickets below) and accepted ADR-0043 (addon downloads from GitHub, Wago and CurseForge) and ADR-0044 (guarded patches to third-party addons). The owner accepted ADR-0045 (shipped site icons) later the same day, and confirmed A1 to A5 of the proposal in session ("A1 yes do it. A2 yes allow it. A3 yes revive it. A4 yes drop it. A5 yes do it"). The owner then accepted ADR-0046 (`wowlab art add` and its upload route), ADR-0047 (addon error, resource and intent records) and ADR-0048 (running the player's SimulationCraft) in session ("i accept ADR-0046, ADR-0047 and ADR-0048"). The owner accepted ADR-0049 (lab-mcp) the same day ("Accept ADR-0049"). Later parts of M25, filed when this part is reviewed: the twink gap panel, the Progress timeline and Practice; the Keybinds tab with the bindings writer and proposal validator (LAB_PLAN §16.5 F2, F3) and then the Coach (M22-13, revived for binds and macros); and the addon manager under ADR-0043 and ADR-0044.
 
 Every ticket below is template work in `ui/templates/` (`page.html`, `page.js`, `page.css`) on data the CLI already gives, unless it says otherwise. Each keeps the UI parity tests, the 320 px reflow test (ADR-0042) and the shell budget green, and is reviewed by `code-reviewer` and `security-reviewer` (the UI). User-facing: yes, for all.
 
@@ -5356,10 +5356,10 @@ The conductor writes one checklist (`docs/handoffs/M25-O1.md`) that folds in eve
 
 **Acceptance:** each item answered or carried with a reason.
 
-## [ ] M25-O2 — Owner: accept or decline ADR-0049 (lab-mcp)
+## [x] M25-O2 — Owner: accept or decline ADR-0049 (lab-mcp)
 **Size:** XS · **owner**
 
-Gates M25-40. If the owner declines ADR-0049, M25-40 is closed as declined and M25-32 does not wait for it.
+Gates M25-40. If the owner declines ADR-0049, M25-40 is closed as declined and M25-32 does not wait for it. *Done 2026-12-01:* the owner accepted ADR-0049 in session ("Accept ADR-0049").
 
 ## [ ] M25-32 — Wave review
 **Size:** S · **Depends on:** M25-01 to M25-50, M25-17T, M25-O1
