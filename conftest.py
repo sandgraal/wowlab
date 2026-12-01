@@ -68,6 +68,8 @@ SERIAL_FILES: frozenset[str] = frozenset(
         "lab/core/tests/parser/test_wtfconfig_budget_rss_constructed.py",
         # RSS of a child parsing two-line macro records at MACROS_BUDGET (VmHWM).
         "lab/core/tests/review/test_review_m16_25_macros_record_density.py",
+        # CPU time of a proposal's line rules on a long unclosed rank (M25-17).
+        "lab/core/tests/review/test_review_m25_17_rank_regex_is_quadratic.py",
         # RSS of a child decoding a 4096 x 4096 DXT5 of random blocks (M15-07).
         "lab/core/tests/parser/test_blp_peak_rss_constructed.py",
         # A CPU clock read by a helper of the scan-time probe (M22-08).
