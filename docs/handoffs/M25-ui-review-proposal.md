@@ -253,3 +253,8 @@ M22-13 revived), the addon manager (M25-21 to M25-26, with ADR-0047
 Proposed for error and resource records), deferred and follow-ups
 (M25-27 to M25-31), one batched owner session (M25-O1) and the wave review
 (M25-32).
+
+Later the same day the owner accepted ADR-0046, ADR-0047 and ADR-0048
+("i accept ADR-0046, ADR-0047 and ADR-0048"), and picked eight ideas from
+the menu (M25-33 to M25-40). ADR-0049 (lab-mcp) is Proposed and gates
+M25-40.

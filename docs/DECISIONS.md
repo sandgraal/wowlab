@@ -245,6 +245,8 @@ When all three hold, the record keeps the command, the action slot number and th
 
 **Amended by (2026-12-01, ADR-0044; accepted with it on 2026-12-01):** wowlab may write a patch into a third-party addon's Lua file through guard, as text the player approves. The patch is data kept in the user data directory, never Lab source; the Lab's own Lua still lives only under `lab/addon/`, and nothing in the Lab runs Lua.
 
+**Amended by (2026-12-01, ADR-0047; accepted the same day):** the lab-addon may record addon errors (default on), per-addon memory and CPU, and macro or button intent counts (both default off), each behind its own switch, on ADR-0047's terms.
+
 ## ADR-0027 — Generated local pages are self-contained static HTML
 
 **Status:** Accepted (2026-09-28; proposed 2026-09-28) — owner decision; the status edit was made by the conductor on the owner's explicit instruction
@@ -359,7 +361,7 @@ The decision itself is unchanged. This amendment only stages it, so that the fir
 
 **Note (2026-11-19, M19-09; owner decision in session, recorded in `docs/LAB_PLAN.md` §20.8 decision 9):** the owner ruled that `wowlab snap rm` is built on the command line only and that `wowlab ui` does not offer it. So the Parity bullet's "every `--yes` command goes through the confirm step" has one stated exception: a `--yes` leaf may be kept out of the UI by an owner ruling, listed in the parity test's `EXCLUDED_YES` with its reason, and refused by the server (403) for a plan run, a confirm and any request that sets `--yes`. The decision is otherwise unchanged.
 
-**Amended by (2026-12-01, ADR-0045; accepted the same day):** one keyless read-only route, `GET /site-icon/<site>.<png|ico>`, serves the shipped site icons. ADR-0046 (Proposed) would add a write route, `POST /api/art/add`, that runs `wowlab art add -` with the request body as standard input.
+**Amended by (2026-12-01, ADR-0045; accepted the same day):** one keyless read-only route, `GET /site-icon/<site>.<png|ico>`, serves the shipped site icons. ADR-0046 (accepted the same day) adds one write route, `POST /api/art/add`, that runs `wowlab art add -` with the request body as standard input; it is the first route to pass a body to a command, and no other command may be given standard input this way without a new decision.
 
 ---
 
@@ -919,7 +921,7 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 
 ## ADR-0046 — `wowlab ui` may hand an uploaded image to `wowlab art add`
 
-**Status:** Proposed (2026-12-01). Drafted by the conductor for M25-04 ("Use my image"), from the owner's review of 2026-12-01 ("pull more from my custom character images").
+**Status:** Accepted (2026-12-01). Drafted by the conductor for M25-04 ("Use my image"), from the owner's review of 2026-12-01 ("pull more from my custom character images"). Owner decision in session ("i accept ADR-0046, ADR-0047 and ADR-0048"); the conductor made the status edit on the owner's explicit instruction.
 
 **Context:** ADR-0029 lets the UI run CLI commands only, and its 2026-09-30 amendment makes every change the UI causes to an install or to the store a CLI write command. A picture the player chooses in the browser exists only as bytes in the page: the server cannot be given a path to it, and a CLI argument cannot carry 6 MiB. ADR-0041 decision 4 added a read-only art route; nothing yet lets the page send bytes.
 
@@ -928,13 +930,13 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 2. The UI gains one write route, `POST /api/art/add`, with the session key, the Host and Origin checks, and a body of at most 6 MiB. It does nothing itself but run `wowlab art add - --slot … [--character …]` as any other UI command runs, with the body as the command's standard input and the slot and character checked against the page's known values. The command does the sniffing and the write, so ADR-0029's rule that every change is a CLI command stands.
 
 **Consequences:**
-- ADR-0029 gains one write route, the first to pass a body to a command; no other command may be given standard input this way without a new decision.
+- ADR-0029 gains an "Amended by" line: one write route, the first to pass a body to a command.
 - `security-reviewer` reviews the route and the command.
 - Ticket: M25-04.
 
 ## ADR-0047 — The lab-addon may record addon errors and per-addon resource use
 
-**Status:** Proposed (2026-12-01). Drafted by the conductor for M25-23, from the owner's review of 2026-12-01 ("identify errors produced by the addons and fix them"; "tell me if any addons … use too much system resources").
+**Status:** Accepted (2026-12-01). Owner decision in session ("i accept ADR-0046, ADR-0047 and ADR-0048"); the conductor made the status edit on the owner's explicit instruction. Drafted by the conductor for M25-23, from the owner's review of 2026-12-01 ("identify errors produced by the addons and fix them"; "tell me if any addons … use too much system resources").
 
 **Context:** The Lab reads the install offline and cannot see an addon's runtime errors or its memory and CPU. The client gives addons both: an error handler (`seterrorhandler`, chained so BugSack and the default UI still see errors) and the per-addon counters `GetAddOnMemoryUsage` and, when the `scriptProfile` CVar is on, `GetAddOnCPUUsage`. ADR-0026 and its amendments name each kind of record the lab-addon may keep; ADR-0040 (3) lets it read more, each kind behind its own switch.
 
@@ -947,22 +949,40 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 3. Records stay in the lab-addon's SavedVariables on the player's machine (ADR-0019); the Lab reads them as data (L3). Secret values are never read (ADR-0026's rule stands).
 
 **Consequences:**
-- ADR-0026 gains an "Amended by" line on acceptance. The lab-addon's schema grows; its reader is graded on constructed records and an owner capture (L8).
+- ADR-0026 gains an "Amended by" line. The lab-addon's schema grows; its reader is graded on constructed records and an owner capture (L8).
 - `domain-reviewer` reviews the addon side; `security-reviewer` the reader.
 - Tickets: M25-23, M25-34.
 
 ## ADR-0048 — `wowlab` may run the player's own SimulationCraft
 
-**Status:** Proposed (2026-12-01). Drafted by the conductor for M25-36, from the owner's pick of simc-bridge from the ideas menu on 2026-12-01.
+**Status:** Accepted (2026-12-01). Drafted by the conductor for M25-36, from the owner's pick of simc-bridge from the ideas menu on 2026-12-01. Owner decision in session ("i accept ADR-0046, ADR-0047 and ADR-0048"); the conductor made the status edit on the owner's explicit instruction. Review the same day tightened decision 1 and added decision 4 (each narrows what the accepted text allowed; nothing is widened).
 
 **Context:** SimulationCraft (`simc`) is a separate open-source program the player may install. The Lab runs only itself and, under ADR-0040 (4), the player's own Claude Code CLI. ADR-0030 admits languages and toolchains in the repository; it says nothing about running a program the player installed.
 
 **Decision:**
-1. With the player's `simc` path set (`wowlab char simc --set-path`, a terminal or UI setting kept in the user config directory), `wowlab char simc` runs that executable as a child process on the player's click: a profile file written under the user data directory as its only input, a time limit, no shell, an environment stripped of secrets, and its output read as text. wowlab never downloads, ships or updates `simc`.
+1. With the player's `simc` path set (`wowlab char simc --set-path`, **in a terminal only**: the UI refuses it, as it refuses `art key set`, so the page can never choose a program to run; the path must be a regular file outside any install, and is kept in the user config directory), `wowlab char simc` runs that executable as a child process on the player's click: a profile file written under the user data directory as its only input, a time limit, no shell, an environment stripped of secrets, and its output read as text. wowlab never downloads, ships or updates `simc`.
 2. The result is data, stored beside the character; it is never written into the install.
 3. No test or CI job runs a real `simc`; the runner is tested with a stub executable.
+4. **simc's own writes stay out of the install.** simc runs with its working directory under the user data directory. Every output option (`output=`, `html=`, `json2=`, `save=` and any other that names a file) is set only by wowlab, to a path in that directory. The profile writer refuses or escapes a newline, `=` at the start of a line, or any control character in a string read from the install (character, realm, item names), so no such string can add an option (L1).
 
 **Consequences:**
 - A second player-installed program the Lab may start, after Claude Code. Any other needs its own decision.
 - `security-reviewer` reviews the runner.
 - Ticket: M25-36.
+
+## ADR-0049 — lab-mcp: the player's own Claude Code may read the player's data through a local MCP server
+
+**Status:** Proposed (2026-12-01). Drafted by the conductor for M25-40, from the owner's pick of lab-mcp from the ideas menu on 2026-12-01.
+
+**Context:** An MCP server on stdio would let the player's own Claude Code read their install inventory, characters, gear, binds, macros, crew book and snapshots. Claude Code sends what it reads to its model provider. ADR-0040 (4) allows a model to see the player's data only with "the packet shown before it is sent", and ADR-0036's note of 2026-11-23 lets recorded names of other players travel only in the `advise --send` packet and in player-clicked links. MCP has no preview step: the agent chooses which tools to call.
+
+**Decision:**
+1. `wowlab mcp` is started only by the player (it is configured in their own Claude Code), never by wowlab, a test or a workflow. It listens on stdio only, never on a network socket.
+2. **What it may hand over.** Read-only tools, each a thin call into an existing `--json` report: install inventory, characters, gear, binds, macros, matches, snapshots. The crew book (other players' names, notes, ratings) is behind its own switch, off by default, set in a terminal (`wowlab mcp allow crew`). Account-level identifiers stay redacted as in ADR-0032 (account folder, email, BattleTag, home path).
+3. **In place of a preview,** every tool call is logged to a local file the player can open (`wowlab mcp log`): the tool, its arguments and the size of what was returned, never the content.
+4. **No writes.** The one write-shaped tool writes a proposal file (F3) under the user data directory for the player to review and apply in the UI. Nothing it does reaches `guard`.
+
+**Consequences:**
+- ADR-0040 (4)'s preview rule gains this exception: the player turns the channel on in their own agent, and the log is the record. ADR-0036's note gains the crew switch as a third channel for other players' names.
+- `security-reviewer` reviews the server and the switches.
+- Ticket: M25-40.
