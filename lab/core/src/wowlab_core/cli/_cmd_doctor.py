@@ -759,8 +759,8 @@ def _probe_run_summary(
     fields = _probe_fields(run)
     expected = crewbook.PROBE_SCORE_FIELDS
     present = sum(1 for f in expected if f in fields)
-    believed = f"the {len(expected)} fields wowlab believes a row holds"
-    held = f"all {believed}" if present == len(expected) else f"{present} of {believed}"
+    known = f"the {len(expected)} fields wowlab knows a row holds"
+    held = f"all {known}" if present == len(expected) else f"{present} of {known}"
     unnamed = sum(1 for i in run if i.name == "fields.?")
     more = f", and {unnamed} more wowlab does not name" if unnamed else ""
     # The side clause follows `_probe_side_known`, a stand-in that can rule
@@ -794,7 +794,7 @@ def _crew_probe_lines(book: CrewBookSummary) -> list[str]:
 def _crew_probe_note(book: CrewBookSummary) -> str | None:
     """The scoreboard probe's raw record for --notes: each run's names and
     values as `crewbook` gives them (fixed names, whole numbers, true or
-    false, Lua's type names; `?` for anything else), and the believed row
+    false, Lua's type names; `?` for anything else), and the known row
     fields that run did not see. Nothing else from the file is printed.
     None when the book holds no probe record."""
     from wowlab_core import crewbook
@@ -806,12 +806,13 @@ def _crew_probe_note(book: CrewBookSummary) -> str | None:
         values = ", ".join(f"{i.name} {_probe_shown(i.value)}" for i in run) or "nothing"
         fields = _probe_fields(run)
         missing = [f for f in crewbook.PROBE_SCORE_FIELDS if f not in fields]
-        gap = f" (believed fields not seen: {', '.join(missing)})" if fields and missing else ""
+        gap = f" (known fields not seen: {', '.join(missing)})" if fields and missing else ""
         runs.append(f"{_probe_when(n)}: {values}{gap}")
     return (
         f"Battleground scoreboard check of game account {book.account}, as the lab-addon "
-        f"recorded it in your latest match: {'; '.join(runs)}. The fields wowlab believes a "
-        "scoreboard row holds are a list [verify]."
+        f"recorded it in your latest match: {'; '.join(runs)}. The fields wowlab knows a "
+        "scoreboard row holds are those one held in a battleground played on 2026-11-30; "
+        "another version of the game may add or drop one."
     )
 
 

@@ -772,9 +772,13 @@ PROBE_RUN_FIELDS = (
     "own_side",
     "winner",
 )
-# The fields a scoreboard row table is believed to hold (§21.2, [verify]
-# until the owner's battleground): the game's own vocabulary, not anyone's
-# data.
+# The fields a scoreboard row table holds (§21.2): the game's own
+# vocabulary, not anyone's data. Seen in the owner's Arathi Basin of
+# 2026-11-30 (M20-06, M24-02): these 22 on the first row the probe read
+# after the winner, `gender` (a number) the one the list lacked until
+# then; name, guid, raceName, className, classToken and talentSpec are
+# strings, stats a table, the rest numbers. Another client version may
+# add or drop one, which `doctor` counts.
 PROBE_SCORE_FIELDS = (
     "name",
     "guid",
@@ -797,6 +801,7 @@ PROBE_SCORE_FIELDS = (
     "honorLevel",
     "roleAssigned",
     "stats",
+    "gender",
 )
 # At most this many runs (the probe stores two) and this many values per
 # run are given; the rest of a larger block is not.

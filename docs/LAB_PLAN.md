@@ -7105,6 +7105,21 @@ now with "with you N times, against you M". Whether the client lists the
 other team before the match ends is **[verify]**; if it does not, there is
 no warning about an opponent at the start, and the README says so.
 
+*Seen 2026-11-30 (M20-06, the owner's Arathi Basin played to its end;
+written into the code by M24-02).* Settled: a scoreboard row table holds
+the 21 fields listed in the code (`crewbook.PROBE_SCORE_FIELDS`) and one
+more, `gender`, a number; `name`, `guid`, `raceName`, `className`,
+`classToken` and `talentSpec` are strings, `stats` is a table and every
+other field is a number. The scoreboard had 0 rows before
+`RequestBattlefieldScoreData` and 30 after it, so the data is asked for and
+arrives later. A row's `faction` is on the same 0/1 scale as
+`GetBattlefieldWinner`. Still **[verify]**: whether `PVP_MATCH_COMPLETE`
+fires on this client (the probe counted 0), the exact form of a row's
+`name` (on Forever it has no `-` and `GetNormalizedRealmName()` gives an
+empty string, so every row but the player's own was counted in
+`rows_unkeyed`; M24-01 keys such a row by its GUID), and whether the other
+team is listed during the match.
+
 *Owner decision, 2026-11-21 (in session, to "what should the next piece of new work be": "World PvP from the combat log"): world PvP is in, read at the desk from the client's own combat-log file, with no addon change. M20-18 builds it; what it builds is written below that ticket's as-built note. The paragraph that follows is history.*
 
 **World PvP is out** (owner, 2026-11-19): no target reading beyond §20.1's
@@ -8108,6 +8123,20 @@ values is secret.
   every dash as `-` when it looks for a name, and prefilters with that fold.
 - The database rows are held to the book's bounds again when read.
 - The term-2 sentence names the chat switches.
+
+*As built (2026-11-30, M24-02): the scoreboard rows not kept.* The book's
+`rows_unkeyed` on a match (the scoreboard rows the lab-addon gave no key,
+the player's own row left out; absent when none) goes into database schema
+11, after the `.before-schema-10` copy: one column, `matches.rows_unkeyed`
+(a whole number of 0 or more), NULL for every match synced before. A later
+sync that reads one of those matches in the book again fills the count; a
+stored count is never changed. A book match counting more than 200
+(`ROWS_UNKEYED_MAX`, both sides' limit) is not synced, as other entries out
+of bounds are; a stored value out of bounds reads as unknown. `crew
+matches` adds one line under a match's sides when the count is above 0
+("29 players on the scoreboard were not kept: the game gave no name wowlab
+could store them under"), the Crew tab shows that line, and `--json` gives
+`rows_unkeyed` on each match (null when not known).
 
 ### 21.4 The terms of ADR-0036, for the new store
 

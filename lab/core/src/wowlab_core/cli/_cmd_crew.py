@@ -1562,7 +1562,10 @@ class CrewMatchesReport(_Out):
     won; null when the game gave no winner, and always for a shuffle), and
     the stored keys `team` (with you) and `foes` (against you); a solo
     shuffle has no sides, so everyone in it is in `team` and `foes` is
-    empty. `total` counts the matches listed. `lines`
+    empty. `rows_unkeyed` counts the players on its scoreboard
+    that were not kept because the game gave no name wowlab could store
+    them under (0 when every one was; null for a match synced before
+    wowlab kept the count). `total` counts the matches listed. `lines`
     are the lines the text output prints, `words` the one it opens with."""
 
     flavor_folder: str | None
@@ -1598,16 +1601,31 @@ class CrewMatchesReport(_Out):
 _MATCH_KIND_WORDS = {"bg": "battleground", "arena": "arena", "shuffle": "solo shuffle"}
 
 
+def _unkeyed_line(m: crewdb.CrewMatchRow) -> list[str]:
+    """The line under a match's sides that says how many players on its
+    scoreboard were not kept (M24-02), so a match whose sides are empty
+    because no name could be stored is told from one with no one in it.
+    Nothing when every row was kept, or the count is not known (a match
+    synced before wowlab kept it)."""
+    n = m.rows_unkeyed
+    if not n:
+        return []
+    who = "1 player on the scoreboard was" if n == 1 else f"{n} players on the scoreboard were"
+    return [f"    {who} not kept: the game gave no name wowlab could store them under"]
+
+
 def _match_lines(m: crewdb.CrewMatchRow) -> list[str]:
-    """One match as `crew matches` prints it: when, where, the result, and
-    the players on each side by stored key. A solo shuffle has no sides and
-    no result: its players change sides each round."""
+    """One match as `crew matches` prints it: when, where, the result, the
+    players on each side by stored key, and how many players on the
+    scoreboard were not kept. A solo shuffle has no sides and no result:
+    its players change sides each round."""
     where = m.map if m.map else "map not recorded"
     if m.kind == "shuffle":
         return [
             f"  {_date(m.at)} {where} ({_MATCH_KIND_WORDS[m.kind]}): sides change each round, "
             "so there is no one result",
             "    In it with you: " + (", ".join(m.team) if m.team else "none kept"),
+            *_unkeyed_line(m),
         ]
     result = (
         "no winner recorded" if m.won is None else "your side won" if m.won else "your side lost"
@@ -1616,6 +1634,7 @@ def _match_lines(m: crewdb.CrewMatchRow) -> list[str]:
         f"  {_date(m.at)} {where} ({_MATCH_KIND_WORDS[m.kind]}): {result}",
         "    With you: " + (", ".join(m.team) if m.team else "none kept"),
         "    Against you: " + (", ".join(m.foes) if m.foes else "none kept"),
+        *_unkeyed_line(m),
     ]
 
 
