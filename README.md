@@ -38,7 +38,7 @@ The same backup from the command line is `wowlab snap create`. Take one before p
 Level, class, gear and the rest appear once wowlab's small in-game addon has recorded them: run `wowlab addon install lab`, then log out or `/reload` once. Action bars and talents are kept on Blizzard's servers, not in your game folder, so a snapshot cannot put those back, and a bar button that holds a macro runs whichever macro is now at that place in your macro list.
 
 > [!NOTE]
-> v0.6.0 is the current release, and the two PyPI lines below install it; the line that installs the release's own file from GitHub names v0.5.0 until v0.6.0's fingerprint is added to it. Everything marked 🆕 on this page is new since v0.1.0. There is no Mac app and no Windows app any more: install wowlab from PyPI, with the lines below. Windows is not supported for now. Updating? Run `wowlab addon install lab` once (game closed) for the new lab-addon. Installed v0.1.0 (`wowlab-core`)? Run `uv tool uninstall wowlab-core` first.
+> The install lines below install v0.6.0, the current release. Everything marked 🆕 on this page is new since v0.1.0. There is no Mac app and no Windows app any more: install wowlab from PyPI, with the lines below. Windows is not supported for now. Updating? Run `wowlab addon install lab` once (game closed) for the new lab-addon. Installed v0.1.0 (`wowlab-core`)? Run `uv tool uninstall wowlab-core` first.
 
 **📦 Install** (you need [uv](https://docs.astral.sh/uv/); it brings Python 3.12):
 
@@ -60,7 +60,7 @@ Or install the release's own file from GitHub, named by its fingerprint:
 
 <!-- not-run: an install, from the network -->
 ```bash
-uv tool install --python 3.12 https://github.com/sandgraal/wowlab/releases/download/v0.5.0/wowlab-0.5.0-py3-none-any.whl#sha256=c136c18d40876b54d9196fcd8531225e8e8349263f4ecd566eb208aa5c749421
+uv tool install --python 3.12 https://github.com/sandgraal/wowlab/releases/download/v0.6.0/wowlab-0.6.0-py3-none-any.whl#sha256=09ac46f00fb1dd256d75bc8be6d5ed109df2dd54fe445b8e424bd00162148cb2
 ```
 
 PyPI holds the same two files as the release, byte for byte. The `#sha256=` part is the download's fingerprint, the same as its line in the release's `SHA256SUMS`. `uv tool install` does not check it for you: [the install guide](docs/INSTALL.md) shows how to check the download and install that very file, how to compare PyPI's copy with the release, and what to do when your game is not in the usual place.

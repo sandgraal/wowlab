@@ -3,12 +3,12 @@
 The first screen is everything above the marker comment the README carries
 (`FIRST_SCREEN_END`). These tests pin, against the repository as it is:
 
-- the one wheel install line is byte for byte the v0.5.0 line `test_release.py`
-  pins as `INSTALL_V050`, the line `scripts/release_check.py` prints for
-  v0.5.0 with the published wheel's hash, as the release notes carry it
-  (2026-11-30, as M18-09 did for v0.3.0; the v0.1.0, v0.2.1, v0.3.0 and
-  v0.4.0 lines, `INSTALL_V010`, `INSTALL_V021`, `INSTALL_V030` and
-  `INSTALL_V040`, are history);
+- the one wheel install line is byte for byte the v0.6.0 line `test_release.py`
+  pins as `INSTALL_V060`, the line `scripts/release_check.py` prints for
+  v0.6.0 with the published wheel's hash, as the release notes carry it
+  (2026-12-01, as M18-09 did for v0.3.0; the v0.1.0, v0.2.1, v0.3.0,
+  v0.4.0 and v0.5.0 lines, `INSTALL_V010`, `INSTALL_V021`, `INSTALL_V030`,
+  `INSTALL_V040` and `INSTALL_V050`, are history);
   beside it are the
   PyPI lines, `uvx` to try and `uv tool install wowlab` to install, added
   after the first PyPI upload (v0.2.1, 2026-11-14), and the upgrade note;
@@ -39,7 +39,7 @@ import yaml
 # The modules those test files already loaded: loading them again would replace
 # them in sys.modules and break identity checks elsewhere.
 from test_check_wiki import cw, gen
-from test_release import INSTALL_V050, WHEEL_V050_SHA256, rc
+from test_release import INSTALL_V060, WHEEL_V060_SHA256, rc
 
 ROOT = Path(__file__).resolve().parents[2]
 README = ROOT / "README.md"
@@ -89,15 +89,15 @@ INSTALL_PYPI = "uv tool install --python 3.12 wowlab"
 UPGRADE_NOTE = "Installed v0.1.0 (`wowlab-core`)? Run `uv tool uninstall wowlab-core` first."
 
 
-def test_one_wheel_install_line_and_it_is_the_v050_line() -> None:
-    release = rc.parse_version("0.5.0")
-    assert rc.install_line("sandgraal/wowlab", release, WHEEL_V050_SHA256) == INSTALL_V050
-    assert _install_lines(_readme()) == [INSTALL_PYPI, INSTALL_V050], (
-        "two install lines: PyPI's, then the v0.5.0 wheel's"
+def test_one_wheel_install_line_and_it_is_the_v060_line() -> None:
+    release = rc.parse_version("0.6.0")
+    assert rc.install_line("sandgraal/wowlab", release, WHEEL_V060_SHA256) == INSTALL_V060
+    assert _install_lines(_readme()) == [INSTALL_PYPI, INSTALL_V060], (
+        "two install lines: PyPI's, then the v0.6.0 wheel's"
     )
     wheels = [line for line in _install_lines(_readme()) if ".whl" in line]
-    assert wheels == [INSTALL_V050], "exactly one wheel install line, the v0.5.0 one"
-    assert INSTALL_V050 + "\n" in _first_screen(), "on the first screen, on a line of its own"
+    assert wheels == [INSTALL_V060], "exactly one wheel install line, the v0.6.0 one"
+    assert INSTALL_V060 + "\n" in _first_screen(), "on the first screen, on a line of its own"
 
 
 def test_the_pypi_lines_come_first_with_the_upgrade_note() -> None:
@@ -109,7 +109,7 @@ def test_the_pypi_lines_come_first_with_the_upgrade_note() -> None:
     ], "one uvx line, the PyPI one"
     for line in (TRY_PYPI, INSTALL_PYPI):
         assert f"\n{line}\n" in screen, f"{line} on the first screen, on a line of its own"
-    assert screen.index(TRY_PYPI) < screen.index(INSTALL_PYPI) < screen.index(INSTALL_V050)
+    assert screen.index(TRY_PYPI) < screen.index(INSTALL_PYPI) < screen.index(INSTALL_V060)
     assert CHECK_PYPI in screen
     assert screen.index(CHECK_PYPI) < screen.index(INSTALL_PYPI)
     assert UPGRADE_NOTE in screen
@@ -339,7 +339,7 @@ LEADS = (
 
 def test_the_first_screen_leads_with_the_player_features() -> None:
     screen = _first_screen()
-    install = screen.index(INSTALL_V050)
+    install = screen.index(INSTALL_V060)
     for phrase in LEADS:
         assert phrase in screen, phrase
         assert screen.index(phrase) < install, f"{phrase} comes before the install line"

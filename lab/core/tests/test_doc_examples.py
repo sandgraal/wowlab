@@ -80,8 +80,8 @@ SKIPS: tuple[tuple[str, str, str], ...] = (
     (
         "README.md",
         "uv tool install --python 3.12 https://github.com/sandgraal/wowlab/releases/download/"
-        "v0.5.0/wowlab-0.5.0-py3-none-any.whl#sha256="
-        "c136c18d40876b54d9196fcd8531225e8e8349263f4ecd566eb208aa5c749421",
+        "v0.6.0/wowlab-0.6.0-py3-none-any.whl#sha256="
+        "09ac46f00fb1dd256d75bc8be6d5ed109df2dd54fe445b8e424bd00162148cb2",
         "an install, from the network",
     ),
     (
