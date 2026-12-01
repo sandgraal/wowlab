@@ -221,7 +221,6 @@ def test_constructed_whole_snap_restore_with_a_journaled_temp_commits_control(
     _assert_commits(root, flavor, other_skipped=False)
 
 
-@pytest.mark.xfail(strict=True, reason=FIX)
 def test_constructed_whole_snap_restore_with_a_journaled_temp_and_a_skipped_bak_commits(
     root: Path, flavor: Path
 ) -> None:
@@ -231,7 +230,6 @@ def test_constructed_whole_snap_restore_with_a_journaled_temp_and_a_skipped_bak_
     _assert_commits(root, flavor, other_skipped=True)
 
 
-@pytest.mark.xfail(strict=True, reason=FIX)
 @pytest.mark.parametrize(
     "other_skipped",
     [pytest.param(False, id="constructed-alone"), pytest.param(True, id="constructed-with-bak")],
@@ -262,7 +260,6 @@ def test_constructed_whole_snap_restore_reports_the_held_back_temp_as_skipped(
 # ─── 2. held back means journaled and temp-named ─────────────────────────────
 
 
-@pytest.mark.xfail(strict=True, reason=FIX)
 @pytest.mark.parametrize(
     "field", [pytest.param(f, id=f"constructed-{f}") for f in ("temps", "temps_left")]
 )
@@ -299,7 +296,6 @@ def test_constructed_a_journaled_path_not_named_like_a_temp_is_restored(
 # ─── 3. into: the source flavor's journal counts ─────────────────────────────
 
 
-@pytest.mark.xfail(strict=True, reason=FIX)
 @pytest.mark.parametrize(
     "account",
     [

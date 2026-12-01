@@ -39,6 +39,7 @@ from wowlab_core.cli._changes import (
     _detail_lines,
     _disk_now,
     _executable_note,
+    _held_back_skipped,
     _left_alone_lines,
     _names_for_whole,
     _not_restored_lines,
@@ -279,6 +280,7 @@ def snap_restore(
     names: list[str] | None = None
     executables: list[SkippedPath] = []
     left_alone: tuple[str, ...] = ()  # a whole restore's added files, never touched
+    held_back: tuple[str, ...] = ()  # journaled temps a whole restore never writes (M16-87)
     with guard.transaction(chosen, label=label, dry_run=True) as tx:
         if target is not None:
             # The gate maps the account folders, or refuses, before anything
@@ -304,6 +306,9 @@ def snap_restore(
             # The gate's snapshot checks (another install, another flavor)
             # come before anything here reads the disk.
             tx.restore(manifest.id, [], into=target)
+            # The temps the journal names, which the gate's whole restore
+            # leaves out (M16-87): never named below, reported as skipped.
+            held_back = tx.held_back
             # Screenshots, which the gate never writes, are set aside; the
             # gate would otherwise refuse the whole restore.
             rest, aside = _set_aside(lay, manifest, inst.root, folder)
@@ -323,6 +328,7 @@ def snap_restore(
                     # alone: the same list, by the same rule, read here.
                     left_alone = _added_since(store, manifest, inst.root, folder)
                     names, left = _names_for_whole(rest, inst.root, folder)
+                    names = [n for n in names if n not in held_back]
                     tx.restore(manifest.id, by_name(names), into=target)
             except guard.PathNotAllowedError as exc:
                 # An executable the gate still refuses (its bytes are the
@@ -338,7 +344,14 @@ def snap_restore(
     plan = list(whole_plan)
     if named is None:
         plan, skipped = _client_managed(lay, whole_plan)
-        skipped = sorted([*skipped, *executables], key=lambda s: s.path)
+        skipped = sorted(
+            [
+                *skipped,
+                *executables,
+                *_held_back_skipped(lay, held_back, manifest, inst.root, folder),
+            ],
+            key=lambda s: s.path,
+        )
     # With something left out, the rest is restored by name: every entry the
     # gate would check in a whole restore but the skipped ones, so the gate
     # writes exactly the kept paths and a later change still shows in its
@@ -349,7 +362,7 @@ def snap_restore(
         if names is None:
             names, left = _names_for_whole(rest, inst.root, folder)
         left_out = left
-        skipped_paths = {s.path for s in skipped}
+        skipped_paths = {s.path for s in skipped} | set(held_back)
         wanted = [n for n in names if n not in skipped_paths]
 
     def report(*, applied: bool, transaction: str | None = None) -> RestoreReport:

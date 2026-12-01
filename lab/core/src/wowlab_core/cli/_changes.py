@@ -603,6 +603,35 @@ def _client_managed(
     return kept, skipped
 
 
+def _held_back_skipped(
+    lay: layout.Layout,
+    held: Sequence[str],
+    manifest: snapshot.Manifest,
+    install_root: Path,
+    folder: str,
+) -> list[SkippedPath]:
+    """The temps a whole restore holds back (`guard`'s `held_back`, M16-87)
+    that the disk does not hold as the snapshot does, reported as skipped by
+    their file-map row, as before the gate held them back: wowlab's own
+    leftover temp files, Edit "no". `manifest` spells paths as this flavor
+    does; the disk is read as `profiles.disk_state` reads it."""
+    skipped: list[SkippedPath] = []
+    for rel in held:
+        entry = manifest.entry(f"{folder}/{rel}")
+        if entry is not None and profiles.disk_state(install_root, folder, entry) == "same":
+            continue  # unchanged: a whole restore would not have written it
+        found = lay.classify(rel, is_dir=False)
+        if isinstance(found, layout.Classified):
+            skipped.append(
+                SkippedPath(path=rel, entry_id=found.entry.id, what=_plain(found.entry.what))
+            )
+        else:  # outside every row's folders: still the gate's own temp
+            skipped.append(
+                SkippedPath(path=rel, entry_id="wowlab-temp", what="wowlab's leftover temp file")
+            )
+    return skipped
+
+
 # The file-map row of `Screenshots/`, which `snap create --screenshots`
 # captures and the write gate never writes (Edit `n/a`).
 _SCREENSHOTS_ROW = "screenshots"

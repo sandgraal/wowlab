@@ -2080,8 +2080,9 @@ class _Transaction:
         "_dry_run",
         "_flavor",
         "_given_locks",
+        "_held_back",
         "_journal",
-        "_journaled_temps",
+        "_journal_read",
         "_label",
         "_last",
         "_left_alone",
@@ -2166,10 +2167,11 @@ class _Transaction:
         self._temps_removed: list[str] = []
         self._temps_left: list[str] = []
         self._cleanup_finished = False
-        # Every temp path an earlier record of this flavor names (M16-87): a
-        # whole restore never writes one. Read with the journal on enter, or
-        # by the first whole restore of a dry run.
-        self._journaled_temps: frozenset[str] | None = None
+        # The journal as read on enter, or by the first restore of a dry run:
+        # a whole restore never writes a temp its records name (M16-87).
+        self._journal_read: list[_JournalRecord] | None = None
+        # What a whole restore of the last snapshot `restore` read holds back.
+        self._held_back: tuple[str, ...] = ()
 
     # -- public surface ----------------------------------------------------
 
@@ -2190,6 +2192,19 @@ class _Transaction:
         The listing reads directory entries and `lstat` only: it opens no
         file and follows no link, and a FIFO is never listed."""
         return self._left_alone
+
+    @property
+    def held_back(self) -> tuple[str, ...]:
+        """The entries of the snapshot the last `restore` call read that a
+        whole restore of it leaves out (§6.10 as amended 2026-12-01, M16-87):
+        each named like a guard temp (`.wowlab-<32 hex>.tmp`) at a path a
+        record of this flavor, or with `into` of the snapshot's own flavor,
+        names in `temps`, `temps_removed` or `temps_left`. Flavor-relative as
+        this flavor spells them, sorted, once each. Set by every `restore`
+        call, whatever its `paths`, so a caller restoring a whole snapshot
+        by name can leave them out; a restore by name writes what it is
+        named. Empty before the first `restore`."""
+        return self._held_back
 
     def write(self, rel_path: str, data: bytes) -> None:
         """Replace or create the file at `rel_path` (relative to the flavor
@@ -2220,10 +2235,11 @@ class _Transaction:
         and the disk before anything is written, so a refused entry leaves
         nothing behind. With `paths=None` any entry the gate refuses stops the
         whole restore, even an unchanged one; an unchanged link is the one
-        exception, since leaving it needs no write. With `paths=None` an
-        entry at a temp path an earlier record of this flavor names (in
-        `temps`, `temps_removed` or `temps_left`) is left out, judged by the
-        journal and never by the name (§6.10 as amended 2026-11-30, M16-87).
+        exception, since leaving it needs no write. With `paths=None` the
+        entries in `held_back` are left out: named like a guard temp, at a
+        path a record of this flavor (with `into`, also of the snapshot's
+        flavor) names as a temp (§6.10 as amended 2026-11-30 and 2026-12-01,
+        M16-87).
         A failure after a path has changed makes the transaction roll back
         on exit.
 
@@ -2239,6 +2255,7 @@ class _Transaction:
         self._alive()
         if not isinstance(snapshot_id, str):
             raise GuardError(f"a snapshot id is a str, not {type(snapshot_id).__name__}")
+        self._held_back = ()
         store = SnapshotStore(self._store_path)
         try:
             manifest = store.show(snapshot_id)
@@ -2264,21 +2281,21 @@ class _Transaction:
                 }
             mapping = _account_mapping(manifest, prefix, into, place, touched=touched)
         wanted: list[tuple[str, Entry | None]] = []
-        held: set[str] = set()
+        held_back = self._held_back_of(manifest, prefix, mapping, place, source=into is not None)
+        self._held_back = tuple(sorted(held_back))
+        covered: set[str] = set()
         if paths is None:
-            temps = self._temps_journaled(place)
             for entry in manifest.entries:
                 if not entry.path.startswith(prefix):
                     raise PathNotAllowedError(
                         f"snapshot {manifest.id} holds {entry.path!r}, which is not in this flavor"
                     )
                 rel = _mapped(entry.path.removeprefix(prefix), mapping)
-                held.add(rel)
-                # A temp an earlier record of this flavor names is never
-                # brought back: no later cleanup would consider it again
-                # (§6.10 as amended 2026-11-30, M16-87). Judged by the
-                # journal, never by the name; the snapshot keeps it.
-                if rel not in temps:
+                covered.add(rel)
+                # A temp the journal names is never brought back: no later
+                # cleanup would consider it again (§6.10 as amended
+                # 2026-11-30 and 2026-12-01, M16-87). The snapshot keeps it.
+                if rel not in held_back:
                     wanted.append((rel, entry))
         else:
             if isinstance(paths, str | bytes):
@@ -2293,7 +2310,9 @@ class _Transaction:
                 wanted.append((_mapped(rel, mapping), named))
         ops = self._restore_ops(store, manifest, wanted, named=paths is not None)
         left_alone = (
-            None if paths is not None else self._added_since(store, manifest, prefix, mapping, held)
+            None
+            if paths is not None
+            else self._added_since(store, manifest, prefix, mapping, covered)
         )
         self._run_all(store, ops)
         if left_alone is not None:
@@ -2433,28 +2452,59 @@ class _Transaction:
             records = _load_journal(self._store_path)
         except GuardError as exc:
             raise GuardError(f"{exc}; nothing was written or journaled") from exc
+        self._journal_read = records
         mine = [r for r in records if _record_is_of(r, place)]
-        self._journaled_temps = _temps_named(mine)
         start = max((i for i, r in enumerate(mine) if r.cleanup_finished), default=0)
         return list(dict.fromkeys(p for r in mine[start:] for p in (*r.temps, *r.temps_left)))
 
-    def _temps_journaled(self, place: _Place) -> frozenset[str]:
-        """Every temp path this flavor's records name, in `temps`,
-        `temps_removed` or `temps_left`, whatever their cleanup did (M16-87).
-        Read on enter with the leftover candidates; a dry run, which skips
-        that, reads the journal here, under the same locks. A dry run whose
-        journal cannot be read in full plans as if no record named a temp:
-        it writes nothing, `doctor` offers it when a record is damaged
+    def _journal_records(self) -> list[_JournalRecord]:
+        """The journal, as read on enter with the leftover candidates; a dry
+        run, which skips that, reads it here, under the same locks. A dry run
+        whose journal cannot be read in full plans as if no record named a
+        temp: it writes nothing, `doctor` offers it when a record is damaged
         (M16-109), and the commit it plans would be refused on enter."""
-        if self._journaled_temps is None:
+        if self._journal_read is None:
             try:
-                records = _load_journal(self._store_path)
+                self._journal_read = _load_journal(self._store_path)
             except GuardError:
                 if not self._dry_run:  # unreachable: enter read it
                     raise
-                records = []
-            self._journaled_temps = _temps_named(r for r in records if _record_is_of(r, place))
-        return self._journaled_temps
+                self._journal_read = []
+        return self._journal_read
+
+    def _held_back_of(
+        self,
+        manifest: Manifest,
+        prefix: str,
+        mapping: dict[str, str],
+        place: _Place,
+        *,
+        source: bool,
+    ) -> set[str]:
+        """The entries a whole restore of `manifest` leaves out (`held_back`),
+        mapped into this flavor. An entry is held back when its last component
+        is named like a guard temp and its path, as the snapshot spells it or
+        as mapped here, is a temp path a record of this flavor names, or with
+        `into` (`source`) one of the snapshot's own flavor names. Judged by
+        the journal and the name together, never by the name alone (§6.10 as
+        amended 2026-12-01, M16-87)."""
+        records = self._journal_records()
+        temps = _temps_named(r for r in records if _record_is_of(r, place))
+        if source:
+            temps |= _temps_named(r for r in records if _record_is_of_snapshot(r, manifest))
+        held: set[str] = set()
+        if not temps:
+            return held
+        for entry in manifest.entries:
+            if not entry.path.startswith(prefix):
+                continue  # a whole restore refuses it; a named one never names it
+            own = entry.path.removeprefix(prefix)
+            if not _TEMP_NAME.fullmatch(own.rsplit("/", 1)[-1]):
+                continue
+            rel = _mapped(own, mapping)
+            if own in temps or rel in temps:
+                held.add(rel)
+        return held
 
     def _clean_up(self, place: _Place, candidates: Sequence[str]) -> None:
         """Remove the leftover temp files `candidates` name (item 2). Nothing
@@ -2971,6 +3021,30 @@ class _Transaction:
 def _temps_named(records: Iterable[_JournalRecord]) -> frozenset[str]:
     """The temp paths `records` name, in any of their three lists (M16-87)."""
     return frozenset(p for r in records for p in (*r.temps, *r.temps_removed, *r.temps_left))
+
+
+def _record_is_of_snapshot(record: _JournalRecord, manifest: Manifest) -> bool:
+    """The record's install root and flavor folder are those `manifest` was
+    taken of: the same spelling once case and separators are normalized as
+    the platform does, or, for local absolute paths, the same directory. A
+    path that is not local and absolute is never looked up."""
+    folder = manifest.flavor_folder
+    if not isinstance(folder, str) or not _local_absolute(manifest.install_root):
+        return False
+    if not (_local_absolute(record.flavor_path) and _local_absolute(record.install_root)):
+        return False
+
+    def norm(text: str) -> str:
+        return os.path.normcase(os.path.normpath(text))
+
+    root = Path(manifest.install_root)
+    if norm(record.install_root) == norm(str(root)) and norm(record.flavor_path) == norm(
+        str(root / folder)
+    ):
+        return True
+    return _same_dir(Path(record.install_root), root) and _same_dir(
+        Path(record.flavor_path), root / folder
+    )
 
 
 def _record_is_of(record: _JournalRecord, place: _Place) -> bool:
