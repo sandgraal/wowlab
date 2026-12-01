@@ -21,6 +21,7 @@ resolves inside it.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -74,6 +75,55 @@ def no_wowup_list(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
     )
 
 
+# ─── the audit hooks' shared check (M22-25, M23-13, M24-08) ──────────────────
+
+# The audit events, besides `open`, that change something at a path, and the
+# positions of their path arguments (Python's audit events table). `os.rename`
+# is also raised by `os.replace` and `os.renames`, `os.remove` by `os.unlink`.
+# A relative path is placed against the working folder; one relative to a
+# `dir_fd` cannot be placed, so it is checked only as written.
+WATCHED_EVENTS: dict[str, tuple[int, ...]] = {
+    "os.rename": (0, 1),
+    "os.remove": (0,),
+    "os.rmdir": (0,),
+    "os.mkdir": (0,),
+    "os.chmod": (0,),
+    "os.link": (0, 1),
+    "os.symlink": (0, 1),
+    "shutil.rmtree": (0,),
+}
+
+
+def _inside(path: object, folders: list[str]) -> str | None:
+    """`path` as text when it names one of `folders` or a path inside one."""
+    if not isinstance(path, (str, bytes, os.PathLike)):
+        return None  # a descriptor, or nothing
+    text = os.fsdecode(path)
+    candidates = [text]
+    # Not `Path.resolve`: inside an audit hook, only string work and
+    # `os.getcwd`. An exception here would fail the audited call, so a working
+    # folder that is gone leaves the path as written.
+    with contextlib.suppress(OSError):
+        candidates.append(os.path.abspath(text))  # noqa: PTH100
+    for candidate in candidates:
+        for real in folders:
+            if candidate == real or candidate.startswith(real + os.sep):
+                return text
+    return None
+
+
+def _record(event: str, args: tuple[object, ...], folders: list[str], seen: list[str]) -> None:
+    """Add to `seen` each path argument of `event` inside one of `folders`:
+    an open as its bare path, a change as `<event> <path>`."""
+    if event == "open":
+        if args and (text := _inside(args[0], folders)) is not None:
+            seen.append(text)
+        return
+    for index in WATCHED_EVENTS.get(event, ()):
+        if index < len(args) and (text := _inside(args[index], folders)) is not None:
+            seen.append(f"{event} {text}")
+
+
 # ─── the addon managers' own folders (M22-25) ────────────────────────────────
 
 # `wowlab addons list` reads WowUp's and the CurseForge app's records from
@@ -82,7 +132,7 @@ def no_wowup_list(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
 # (autouse) answers each folder rule with a folder that does not exist
 # whenever the rule would name the real folder of the user running the tests,
 # and `audit_manager_opens` (an audit hook) records any open of a path inside
-# one, which fails the test. Only an `@live` test, run by hand, is exempt.
+# one, or a change there (`WATCHED_EVENTS`), which fails the test. Only an `@live` test, run by hand, is exempt.
 
 _REAL_MANAGER_FOLDERS: list[str] = []
 MANAGER_OPENS: list[str] = []
@@ -107,17 +157,10 @@ def note_real_manager_folders() -> tuple[str, ...]:
 
 
 def audit_manager_opens(event: str, args: tuple[object, ...]) -> None:
-    """An audit hook: record an open of any path inside a real manager folder."""
-    if event != "open" or not args or not _REAL_MANAGER_FOLDERS:
-        return
-    path = args[0]
-    if not isinstance(path, (str, bytes, os.PathLike)):
-        return  # a descriptor, or nothing
-    text = os.fsdecode(path)
-    for real in _REAL_MANAGER_FOLDERS:
-        if text == real or text.startswith(real + os.sep):
-            MANAGER_OPENS.append(text)
-            return
+    """An audit hook: record an open, or a change listed in `WATCHED_EVENTS`,
+    of any path inside a real manager folder."""
+    if _REAL_MANAGER_FOLDERS:
+        _record(event, args, _REAL_MANAGER_FOLDERS, MANAGER_OPENS)
 
 
 def keep_manager_folders_out(monkeypatch: pytest.MonkeyPatch, blocked: Path) -> None:
@@ -204,15 +247,24 @@ def keep_sgdb_key_out(monkeypatch: pytest.MonkeyPatch, blocked: Path) -> None:
 
 
 def audit_sgdb_opens(event: str, args: tuple[object, ...]) -> None:
-    """An audit hook: record an open of any path inside the real SteamGridDB
-    key folder (the root `conftest.py` fails the test that made it)."""
-    if event != "open" or not args or not _REAL_SGDB_FOLDERS:
-        return
-    path = args[0]
-    if not isinstance(path, (str, bytes, os.PathLike)):
-        return  # a descriptor, or nothing
-    text = os.fsdecode(path)
-    for real in _REAL_SGDB_FOLDERS:
-        if text == real or text.startswith(real + os.sep):
-            SGDB_OPENS.append(text)
-            return
+    """An audit hook: record an open, or a change listed in `WATCHED_EVENTS`,
+    of any path inside either real SteamGridDB key folder (the root
+    `conftest.py` fails the test that made it)."""
+    if _REAL_SGDB_FOLDERS:
+        _record(event, args, _REAL_SGDB_FOLDERS, SGDB_OPENS)
+
+
+def early_opens(seen: list[str]) -> str | None:
+    """What an audit hook recorded before a test's own fixture began (at
+    import, at collection, in another test's teardown or between tests), as
+    a failure message for the test about to run, or None. The record is
+    emptied once reported, so one stray open fails one test, not every test
+    after it. Before M24-08 the fixtures emptied it without a word."""
+    if not seen:
+        return None
+    found = sorted(set(seen))
+    del seen[:]
+    return (
+        "before this test began, this test process opened or changed a path in "
+        "a real user folder that no test may touch: " + "; ".join(found)
+    )
