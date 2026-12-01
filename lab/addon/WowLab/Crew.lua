@@ -1564,6 +1564,75 @@ local function scoreRows()
     return rows
 end
 
+-- M24-01: the book's players by GUID, for the match pass: each kept
+-- player's `guid` to its key, or false when two players hold the same GUID
+-- (which one is meant cannot be told, so neither is taken). Built once per
+-- match pass, at the first row that needs it, into `guidKeys`, which
+-- recordMatch empties before and after its rows.
+local guidKeys = nil
+local function keysByGuid()
+    if not crewOn() then
+        return
+    end
+    if crewBlocked() then
+        return
+    end
+    local byGuid = {}
+    for key, entry in pairs(WowLabCrewDB.players) do
+        if type(key) == "string" and type(entry) == "table" and type(entry.guid) == "string" then
+            if byGuid[entry.guid] == nil then
+                byGuid[entry.guid] = ns.String(key)
+            else
+                byGuid[entry.guid] = false
+            end
+        end
+    end
+    return byGuid
+end
+
+-- M24-01: a scoreboard row's key by its GUID, for a row whose name has no
+-- `-` while no home realm was found (Forever: GetNormalizedRealmName() gave
+-- an empty string in game on 2026-11-30, and every row came back unkeyed).
+-- First the book's player with that GUID (keysByGuid: the roster keys a
+-- member `<First>-<Second>` and keeps their GUID); else GetPlayerInfoByGUID's
+-- sixth value, "<First> <Second>" on Forever (the owner's check of
+-- 2026-11-23), turned into `<First>-<Second>` at its one space; else nil.
+-- A name with no space, two spaces, any other blank or a `-` gives nil. The
+-- key is always the row's own player's, never built from the owner's own
+-- second name (M21-11's rule). Out of combat only (the gate). [verify] in
+-- a battleground on Forever (M24-O1).
+local function rowKeyByGuid(guid)
+    if not crewOn() then
+        return
+    end
+    if crewBlocked() then
+        return
+    end
+    if type(guid) ~= "string" or string.find(guid, "^Player%-") == nil then
+        return nil
+    end
+    if guidKeys == nil then
+        guidKeys = keysByGuid()
+    end
+    if type(guidKeys) == "table" and type(guidKeys[guid]) == "string" then
+        return ns.String(guidKeys[guid])
+    end
+    if type(GetPlayerInfoByGUID) ~= "function" then
+        return nil
+    end
+    local _, _, _, _, _, name = GetPlayerInfoByGUID(guid)
+    if secret(name) then
+        addSkipped()
+    end
+    if not secret(name) and type(name) == "string" and name ~= UNKNOWNOBJECT then
+        local first, second = string.match(name, "^([^%s%-]+) ([^%s%-]+)$")
+        if type(first) == "string" and type(second) == "string" then
+            return first .. "-" .. second
+        end
+    end
+    return nil
+end
+
 -- One finished match (§21.2, as built by M20-11): read once a winner is
 -- reported and the player is out of combat. Everything that can fail is read
 -- and built first; then, with nothing fallible between, the `matched` marker
@@ -1639,8 +1708,11 @@ local function recordMatch()
     local ownAt = nil
     -- M21-11: rows whose name has no second part while no home realm was
     -- found get no key; counted in the match record as `rows_unkeyed`, the
-    -- player's own row (known by its GUID) left out of the count.
+    -- player's own row (known by its GUID) left out of the count. M24-01:
+    -- such a row is keyed by its GUID first (rowKeyByGuid), and counted only
+    -- when that gives none.
     local unkeyed = 0
+    guidKeys = nil
     for i = 1, #rows do
         local score = rows[i]
         local name = score.name
@@ -1652,7 +1724,10 @@ local function recordMatch()
             elseif home ~= nil then
                 key = name .. "-" .. home
             elseif not ownGuid then
-                unkeyed = unkeyed + 1
+                key = rowKeyByGuid(score.guid)
+                if key == nil then
+                    unkeyed = unkeyed + 1
+                end
             end
         end
         local isOwn = (ownKey ~= nil and key == ownKey) or ownGuid
@@ -1666,6 +1741,7 @@ local function recordMatch()
             resolveSeen[score.guid] = true
         end
     end
+    guidKeys = nil
     local ownSide = nil
     if ownAt ~= nil then
         ownSide = ns.Number(rows[ownAt].faction)

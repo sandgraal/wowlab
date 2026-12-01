@@ -7037,7 +7037,15 @@ call between, for the desk (M20-12) to read:
   too except in a shuffle. A key may have no player entry (the book full
   of rated and noted players refused it). Oldest dropped at 500.
 - per row player, keyed `name` when it holds a `-`, else
-  `name-<GetNormalizedRealmName()>`, added as §20.1 adds (`{ met = 0 }`;
+  `name-<GetNormalizedRealmName()>`; *2026-11-30 (M24-01):* when that gives
+  no realm (Forever: an empty string in game that day, so every row but the
+  own was counted in `rows_unkeyed` and `team` and `foes` stayed empty), by
+  the row's `guid`: the key of the book's player with that `guid` (none when
+  two hold it), else, out of combat, `GetPlayerInfoByGUID(guid)`'s sixth
+  value `"<First> <Second>"` turned into `<First>-<Second>` at its one space
+  (no space, two spaces, another blank or a `-`: no key); else no key and
+  counted in `rows_unkeyed`, as before. Never the owner's own second name
+  (M21-11). The GUID path is **[verify]** until M24-O1. Added as §20.1 adds (`{ met = 0 }`;
   the drop order uses `pvp_last` when `last` is unset and never drops a
   player of the match being written; the book is counted once per match):
   `allied` or `faced` +1; `allied_won` or `faced_won` +1 when your side

@@ -133,8 +133,10 @@ NO_SECOND_LINE = (
 ROWS_UNKEYED = (
     "local unkeyed = 0",
     "local ownGuid = mine ~= nil and score . guid == mine",
+    # M24-01: such a row is keyed by its GUID first, counted only when that
+    # gives none (test_m24_01_bg_teams.py pins rowKeyByGuid).
     'elseif home ~= nil then key = name .. "-" .. home elseif not ownGuid then '
-    "unkeyed = unkeyed + 1 end",
+    "key = rowKeyByGuid ( score . guid ) if key == nil then unkeyed = unkeyed + 1 end",
     "local isOwn = ( ownKey ~= nil and key == ownKey ) or ownGuid",
     "if unkeyed > 0 then record . rows_unkeyed = unkeyed end",
 )
@@ -878,7 +880,8 @@ def score_keys(
 ) -> tuple[list[str | None], int | None]:
     """The match pass's row keys and `rows_unkeyed` (None when none); `own`
     is the index of the row whose GUID is the player's (fix round 2: left
-    out of the count, and of the keys)."""
+    out of the count, and of the keys). Rows here carry no GUID, so M24-01's
+    GUID keys (test_m24_01_bg_teams.py) give none and the counts stand."""
     keys: list[str | None] = []
     unkeyed = 0
     for i, name in enumerate(names):
