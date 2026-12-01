@@ -557,6 +557,17 @@ app.add_typer(
     name="share",
     short_help="Addon share strings: show, compare and keep a copy.",
 )
+talents_app = typer.Typer(
+    help="Class talent plans: the trees from a build's tables, and plans saved as JSON in "
+    "wowlab's data folder, checked against those tables. Data only: nothing here changes the "
+    "game folder or reaches the game; a plan is applied in the game's talent window.",
+    no_args_is_help=True,
+)
+app.add_typer(
+    talents_app,
+    name="talents",
+    short_help="Class talent trees, and talent plans checked against them.",
+)
 
 # The modules of this package in the order they register their commands when
 # all are imported, which is the order `wowlab --help` lists them in. Each
@@ -592,6 +603,7 @@ _PART_NAMES = (
     "_cmd_blizzard",
     "_cmd_art",
     "_cmd_share",
+    "_cmd_talents",
     "_cmd_ui",
 )
 # The modules to import before a root command or group is looked up (M15-22):
@@ -626,6 +638,7 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "blizzard": ("_cmd_blizzard",),
     "art": ("_cmd_art",),
     "share": ("_cmd_share",),
+    "talents": ("_cmd_talents",),
 }
 
 

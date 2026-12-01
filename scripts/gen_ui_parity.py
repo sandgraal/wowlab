@@ -381,6 +381,7 @@ _LOOKS = "the saved-looks tools have no panel yet; Advanced > Looks shows the lo
 _PROFILES = "profiles have no panel yet; a change goes through the form's plan and Confirm"
 _STORE = "Backups shows each game version's newest backup; the store's own listing and checks have no panel"
 _WRITE = "a change to the game folder with no panel yet; the form shows its plan before Confirm"
+_TALENTS = "the talent plans have no panel yet; their page comes in a later change"
 _ART = (
     "the page shows art, fills it and chooses it with Choose art; listing and clearing the "
     "art folder are reached from the form"
@@ -417,6 +418,13 @@ FORM_ONLY: Mapping[str, str] = {
     "looks show": _LOOKS,
     "looks compare": _LOOKS,
     "looks import-char": _LOOKS,
+    # M25-45: the talents command line; the character page's talents section is M25-47's.
+    "talents trees": _GAME_TABLES,
+    "talents tree": _GAME_TABLES,
+    "talents save": _TALENTS,
+    "talents show": _TALENTS,
+    "talents compare": _TALENTS,
+    "talents import-char": _TALENTS,
     "char show": "the Character tab's panels draw what this record holds",
     "char model": "it makes a 3D model file for a model viewer; no panel draws a model",
     "char link list": (
