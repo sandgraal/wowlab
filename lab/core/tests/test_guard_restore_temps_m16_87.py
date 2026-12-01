@@ -35,7 +35,13 @@ removed; and S really holds the leftover, so the hazard is live.
 Two routes to the leftover's removal before the restore are graded:
 `later-change` (a change after S removes it, then a separate restore) and
 `restoring-enter` (the restoring transaction's own cleanup removes it
-before its snapshot, then its whole restore of S).
+before its snapshot, then its whole restore of S). A third pair grades the
+`temps` half of the ticket: temps named only in a dead record's `temps`, held
+by a manual snapshot taken while they were on disk, one removed by cleanup
+and one deleted by hand (which the cleanup finds absent and lists nowhere),
+then a whole restore of that manual snapshot. Every grader also checks that
+the stored snapshot still holds what it held: the fix is in what a restore
+writes, never in what a snapshot keeps.
 
 Everything is constructed, as in the M16-69T graders: the install is a tree
 under `tmp_path`, the user data directory is redirected, the process table
@@ -45,6 +51,7 @@ is injected.
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import types
 from pathlib import Path
@@ -200,6 +207,20 @@ def test_constructed_a_whole_restore_leaves_the_leftover_out_or_lists_it_as_left
     after = content(world)
     after.pop(flavor_key(lo.b_rel), None)
     assert after == expected, "the restore otherwise puts first's snapshot back exactly"
+    # The fix is in what the restore writes, never in what is stored: first's
+    # snapshot keeps both files with their bytes (lossless, M16-69T).
+    stored = SnapshotStore(store).show(first.snapshot_id)
+    (held,) = _entries_for(stored, lo.b_rel)
+    assert held.sha256 == sha(lo.b_bytes), "first's stored snapshot still holds the leftover"
+    (theirs,) = _entries_for(stored, LOOKALIKE)
+    assert theirs.sha256 == sha(LOOKALIKE_BYTES), "and the player's file"
+    if route == "restoring-enter":
+        pre = SnapshotStore(store).show(back.snapshot_id)
+        (mine,) = _entries_for(pre, LOOKALIKE)
+        assert mine.sha256 == sha(LOOKALIKE_BYTES), (
+            "the restoring record's pre-write snapshot holds the player's file: temp "
+            "names are not filtered out of snapshots"
+        )
 
 
 @pytest.mark.xfail(strict=True, reason="M16-87 not implemented")
@@ -234,6 +255,143 @@ def test_constructed_after_a_whole_restore_the_next_change_leaves_no_leftover(
     if brought_back:
         assert lo.b_rel in back.temps_left
         assert lo.b_rel in last.temps_removed, "the removal is journaled"
+    assert (flavor.path / LOOKALIKE).read_bytes() == LOOKALIKE_BYTES, (
+        "the cleanup never deletes a file no record names"
+    )
+    assert LOOKALIKE not in last.temps_removed and LOOKALIKE not in last.temps_left
+
+
+# ─── the `temps` half: a temp named only in a dead record's `temps` ──────────
+
+FLAVOR_FOLDER = G.FLAVOR_FOLDER
+
+
+def _restore_a_manual_snapshot(
+    guard: Any, tmp_path: Path, world: Path, install_root: Path, flavor: Flavor, children: list[Any]
+) -> tuple[Path, Any, Any, Any, dict[str, bytes | str]]:
+    """The dead child leaves temps a and b, named only in its record's
+    `temps`. A manual snapshot of the flavor is taken while both are on disk
+    (with the player's temp-like file). b is deleted by hand, so the next
+    change's cleanup removes a, finds b absent and lists it nowhere. Then a
+    whole restore of the manual snapshot. Returns the store, the leftovers,
+    the manual snapshot's manifest, the restoring record, and what the
+    restore should leave on disk, the two temps aside."""
+    store = tmp_path / "store"
+    lo = leave_temps(children, tmp_path, flavor, store)
+    lookalike = flavor.path / LOOKALIKE
+    lookalike.write_bytes(LOOKALIKE_BYTES)
+    dead = record_for(guard, SnapshotStore(store), "child-died")
+    raw = json.loads((store / "journal" / f"{dead.id}.json").read_bytes().decode("ascii"))
+    assert {lo.a_rel, lo.b_rel} <= set(raw["temps"]), "both temps are in the dead record's temps"
+    assert lo.a_rel not in dead.temps_left and lo.b_rel not in dead.temps_left
+    assert lo.a_rel not in dead.temps_removed and lo.b_rel not in dead.temps_removed
+
+    manual = SnapshotStore(store).create(
+        install_root.resolve(),
+        [f"{FLAVOR_FOLDER}/{top}" for top in ("WTF", "Interface", "Fonts")],
+        label="m16-87t constructed: a manual snapshot with the temps on disk",
+        flavor_folder=FLAVOR_FOLDER,
+        flavor_version=flavor.version,
+        client_running=False,
+    )
+    for rel, data in ((lo.a_rel, lo.a_bytes), (lo.b_rel, lo.b_bytes)):
+        (held,) = _entries_for(manual, rel)
+        assert held.sha256 == sha(data), f"positive control: the manual snapshot holds {rel}"
+    (theirs,) = _entries_for(manual, LOOKALIKE)
+    assert theirs.sha256 == sha(LOOKALIKE_BYTES), "positive control: the player's file is held"
+    expected = content(world)
+    del expected[flavor_key(lo.a_rel)]
+    del expected[flavor_key(lo.b_rel)]
+
+    lo.b.unlink()  # by hand
+    with guard.transaction(flavor, label="cleaning", store=store) as tx:
+        tx.write(CONFIG, NEWER_CONFIG)
+    cleaning = record_for(guard, SnapshotStore(store), "cleaning")
+    assert cleaning.state == "committed"
+    assert lo.a_rel in cleaning.temps_removed and not lo.a.exists()
+    assert lo.b_rel not in cleaning.temps_removed and lo.b_rel not in cleaning.temps_left, (
+        "positive control (§6.10): a temp the walk finds absent is listed nowhere"
+    )
+    lookalike.unlink()  # the player removes their own file by hand
+
+    with guard.transaction(flavor, label="back", store=store) as tx:
+        tx.restore(manual.id)
+    back = record_for(guard, SnapshotStore(store), "back")
+    assert back.state == "committed"
+    return store, lo, manual, back, expected
+
+
+@pytest.mark.xfail(strict=True, reason="M16-87 not implemented")
+def test_constructed_a_whole_restore_of_a_manual_snapshot_leaves_journaled_temps_out_or_left(
+    guard: Any,
+    tmp_path: Path,
+    world: Path,
+    install_root: Path,
+    flavor: Flavor,
+    idle: None,
+    children: list[Any],
+) -> None:
+    """A path an earlier record lists only in `temps` (never in `temps_left`
+    or `temps_removed`) counts too: right after the whole restore, each of
+    the dead child's temps is absent or named in the restoring record's
+    `temps_left`. The rest of the snapshot, the player's file included, is
+    restored, and the stored snapshot keeps all of it."""
+    store, lo, manual, back, expected = _restore_a_manual_snapshot(
+        guard, tmp_path, world, install_root, flavor, children
+    )
+
+    assert (flavor.path / CONFIG).read_bytes() != NEWER_CONFIG, "positive control: restored"
+    assert (flavor.path / LOOKALIKE).read_bytes() == LOOKALIKE_BYTES, (
+        "judged by the journal, not by the name: the player's temp-like file is restored"
+    )
+    assert LOOKALIKE not in back.temps_left and LOOKALIKE not in back.temps_removed
+    for path, rel in ((lo.a, lo.a_rel), (lo.b, lo.b_rel)):
+        assert not path.exists() or rel in back.temps_left, (
+            f"the whole restore brought back {rel}, a path the dead record lists in "
+            "temps, and the restoring record does not list it in temps_left"
+        )
+    after = content(world)
+    after.pop(flavor_key(lo.a_rel), None)
+    after.pop(flavor_key(lo.b_rel), None)
+    assert after == expected, "the restore otherwise puts the manual snapshot back exactly"
+    stored = SnapshotStore(store).show(manual.id)
+    for rel, data in ((lo.a_rel, lo.a_bytes), (lo.b_rel, lo.b_bytes)):
+        (held,) = _entries_for(stored, rel)
+        assert held.sha256 == sha(data), f"the stored manual snapshot still holds {rel}"
+
+
+@pytest.mark.xfail(strict=True, reason="M16-87 not implemented")
+def test_constructed_after_a_whole_restore_of_a_manual_snapshot_no_journaled_temp_is_left(
+    guard: Any,
+    tmp_path: Path,
+    world: Path,
+    install_root: Path,
+    flavor: Flavor,
+    idle: None,
+    children: list[Any],
+) -> None:
+    """After that restore and one more change whose unlinks work, neither of
+    the dead child's temps is on disk; a removal is journaled; the player's
+    file is never removed."""
+    store, lo, _, back, _ = _restore_a_manual_snapshot(
+        guard, tmp_path, world, install_root, flavor, children
+    )
+    brought_back = {rel for path, rel in ((lo.a, lo.a_rel), (lo.b, lo.b_rel)) if path.exists()}
+
+    with guard.transaction(flavor, label="after", store=store) as tx:
+        tx.write(FONT, LAST_FONT)
+    last = record_for(guard, SnapshotStore(store), "after")
+
+    assert last.state == "committed"
+    assert (flavor.path / FONT).read_bytes() == LAST_FONT, "positive control: the change ran"
+    for path, rel in ((lo.a, lo.a_rel), (lo.b, lo.b_rel)):
+        assert not path.exists(), (
+            f"{rel}, a temp the dead record lists in temps, is still on disk after the "
+            "whole restore and the next change: no cleanup considered it again"
+        )
+    for rel in brought_back:
+        assert rel in back.temps_left
+        assert rel in last.temps_removed, "the removal is journaled"
     assert (flavor.path / LOOKALIKE).read_bytes() == LOOKALIKE_BYTES, (
         "the cleanup never deletes a file no record names"
     )
