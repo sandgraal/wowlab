@@ -19,6 +19,7 @@ that it does).
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import stat
@@ -165,6 +166,90 @@ def test_no_old_folder_moves_nothing_and_makes_nothing_constructed(layout: str) 
     assert artsgdb.move_old_key() is None
     assert artsgdb.read_key() is None
     assert not artsgdb.config_dir().exists()
+
+
+# ─── races with another wowlab ───────────────────────────────────────────────
+
+posix_only = pytest.mark.skipif(not POSIX, reason="the hard-link move is POSIX's")
+NEWER = "f" * 32  # made up
+
+
+def _keep_newer() -> None:
+    """Another wowlab's `art key set`, as it lands on disk (written here
+    directly: the real one would move first)."""
+    path = artsgdb.key_path()
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as handle:
+        handle.write(json.dumps({"api_key": NEWER}) + "\n")
+
+
+@posix_only
+def test_a_key_saved_between_the_check_and_the_move_wins_constructed(
+    layout: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = _old_key()
+    real_link = os.link
+
+    def link(src: object, dst: object, **kw: object) -> None:
+        _keep_newer()  # lands after the check that the key's folder is empty
+        real_link(src, dst, **kw)  # type: ignore[arg-type]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "link", link)
+        assert artsgdb.move_old_key() is None
+    assert not os.path.lexists(old)
+    assert artsgdb.read_key().value() == NEWER  # type: ignore[union-attr]
+
+
+@posix_only
+@pytest.mark.parametrize("code", ["EPERM", "ENOTSUP", "EMLINK"])
+def test_a_file_system_without_hard_links_falls_back_to_a_rename_constructed(
+    layout: str, monkeypatch: pytest.MonkeyPatch, code: str
+) -> None:
+    old = _old_key()
+    before = _same(old)
+
+    def link(*a: object, **k: object) -> None:
+        raise OSError(getattr(errno, code), os.strerror(getattr(errno, code)))
+
+    monkeypatch.setattr(os, "link", link)
+    assert artsgdb.move_old_key() == artsgdb.key_path()
+    assert not os.path.lexists(old) and _same(artsgdb.key_path()) == before
+
+
+@posix_only
+def test_a_key_another_wowlab_moved_meanwhile_is_found_constructed(
+    layout: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = _old_key()
+    real_link = os.link
+
+    def link(src: object, dst: object, **kw: object) -> None:
+        Path(str(src)).rename(Path(str(dst)))  # the other one moved it first
+        real_link(src, dst, **kw)  # type: ignore[arg-type]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "link", link)
+        assert artsgdb.move_old_key() == artsgdb.key_path()
+    assert not os.path.lexists(old)
+    assert artsgdb.read_key().value() == KEY  # type: ignore[union-attr]
+
+
+@posix_only
+def test_an_old_key_gone_meanwhile_with_none_moved_is_nothing_constructed(
+    layout: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _old_key()
+    real_link = os.link
+
+    def link(src: object, dst: object, **kw: object) -> None:
+        Path(str(src)).unlink()  # another wowlab removed it (`art key remove`)
+        real_link(src, dst, **kw)  # type: ignore[arg-type]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "link", link)
+        assert artsgdb.move_old_key() is None
+    assert artsgdb.read_key() is None
 
 
 # ─── refusals ────────────────────────────────────────────────────────────────

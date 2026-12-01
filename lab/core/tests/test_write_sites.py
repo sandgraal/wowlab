@@ -247,14 +247,24 @@ ALLOWED: dict[tuple[str, str], str] = {
         "a pipe) and writes nothing"
     ),
     (_ARTSGDB, "path.unlink()"): _ARTSGDB_FILES + "; `art key remove`: key.json only",
-    (_ARTSGDB, "old.rename(path)"): _ARTSGDB_FILES
+    (_ARTSGDB, "old.rename(new)"): _ARTSGDB_FILES
     + "; M24-05: <user config>/wowlab/steamgriddb/key.json renamed to "
-    "<user config>/wowlab/steamgriddb-key/key.json, both folders refused first",
+    "<user config>/wowlab/steamgriddb-key/key.json, both folders refused first (Windows, or "
+    "a POSIX file system without hard links)",
+    (_ARTSGDB, "os.link(old, new, follow_symlinks=False)  # linkat(2): a link is not followed"): (
+        _ARTSGDB_FILES + "; M24-05: <user config>/wowlab/steamgriddb/key.json hard-linked as "
+        "<user config>/wowlab/steamgriddb-key/key.json, never replacing one there, both "
+        "folders refused first"
+    ),
+    (_ARTSGDB, "old.unlink()"): _ARTSGDB_FILES
+    + "; M24-05: the old <user config>/wowlab/steamgriddb/key.json, once hard-linked into "
+    "the key's own folder",
     (_ARTSGDB, "old.unlink(missing_ok=True)"): _ARTSGDB_FILES
     + "; M24-05: the old <user config>/wowlab/steamgriddb/key.json only, when the key's own "
     "folder already holds one",
     (_ARTSGDB, "folder.chmod(0o700)"): _ARTSGDB_FILES
-    + "; the steamgriddb folder itself, made 0700 when it was there already (POSIX)",
+    + "; the steamgriddb folder or the steamgriddb-key folder itself, made 0700 when it was "
+    "there already (POSIX)",
     (
         _ARTSGDB,
         "fd = os.open(path, os.O_RDWR | os.O_CREAT | _O_NOFOLLOW | _O_BINARY, 0o600)",

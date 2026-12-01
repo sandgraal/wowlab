@@ -85,6 +85,7 @@ kept lists alone: it needs no key and asks nothing.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -426,20 +427,49 @@ def move_old_key() -> Path | None:
     _private_folder(path.parent, _KEY_WHAT, outside=True)
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise SgdbKeyError(f"{path} is not a plain file; the key in {old} was not moved")
-    if not path.exists():
-        try:
-            old.rename(path)
-        except FileExistsError:
-            pass  # Windows: one was kept meanwhile; it is the one kept
-        except OSError as exc:
-            why = f" ({exc.strerror})" if exc.strerror else ""
-            raise SgdbKeyError(
-                f"{old} could not be moved to {path.parent}{why}; it was left where it is"
-            ) from None
-        else:
-            return path
-    old.unlink(missing_ok=True)
-    return None
+    if path.exists():
+        old.unlink(missing_ok=True)
+        return None
+    try:
+        _move_no_clobber(old, path)
+    except FileExistsError:
+        # Another wowlab kept a key meanwhile: that newer key is the one kept.
+        old.unlink(missing_ok=True)
+        return None
+    except FileNotFoundError:
+        # Another wowlab moved it meanwhile.
+        return path if path.is_file() and not path.is_symlink() else None
+    except OSError as exc:
+        why = f" ({exc.strerror})" if exc.strerror else ""
+        raise SgdbKeyError(
+            f"{old} could not be moved to {path.parent}{why}; it was left where it is"
+        ) from None
+    return path
+
+
+# Where a file system has no hard links (or no more of them), the move
+# falls back to a rename.
+_NO_HARD_LINK = frozenset({errno.EPERM, errno.ENOTSUP, errno.EMLINK})
+
+
+def _move_no_clobber(old: Path, new: Path) -> None:
+    """Move `old` to `new` without ever replacing a `new` that is there:
+    on POSIX a hard link (which refuses an existing `new`), then the old name
+    removed; a file system without hard links gets a rename instead. On
+    Windows a rename, which refuses an existing `new` itself. Raises
+    `FileExistsError` when `new` is there, `FileNotFoundError` when `old`
+    is gone."""
+    if os.name != "posix":
+        old.rename(new)
+        return
+    try:
+        os.link(old, new, follow_symlinks=False)  # linkat(2): a link is not followed
+    except OSError as exc:
+        if exc.errno not in _NO_HARD_LINK:
+            raise
+        old.rename(new)
+        return
+    old.unlink()
 
 
 def save_key(key: ApiKey) -> Path:
