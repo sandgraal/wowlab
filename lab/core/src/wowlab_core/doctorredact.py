@@ -442,6 +442,15 @@ DOCTOR_FIELDS: dict[str, Treatment] = {
     "art.key_folder": REDACT,
     "art.store_path": REDACT,
     "art.store_error": REDACT,
+    # Each addon site's key (M25-24): the site's id and name come from the
+    # packaged list but are text, so redacted by pattern like any; whether it
+    # needs a key and the state are closed literals (the key is never in the
+    # report); the folder is a path.
+    "addon_keys.source": REDACT,
+    "addon_keys.name": REDACT,
+    "addon_keys.key": AS_IS,
+    "addon_keys.key_state": AS_IS,
+    "addon_keys.key_folder": REDACT,
     "problems": REDACT,
     # What to do next (M16-37): the item and its state are closed literals;
     # the flavor folder, the reason and the fix (which can name the flavor

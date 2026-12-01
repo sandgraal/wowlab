@@ -24,7 +24,7 @@ BEGIN = "<!-- network:begin -->"
 END = "<!-- network:end -->"
 
 HEAD = (
-    "What leaves your machine. Nothing is uploaded: these seven are wowlab's only"
+    "What leaves your machine. Nothing is uploaded: these seven are wowlab's only "
     "network traffic, and no other command makes a request."
 )
 
@@ -94,7 +94,7 @@ ROWS: tuple[str, ...] = (
     "the page loads every art picture from wowlab itself, never from another site.",
     "`wowlab addons updates` asks GitHub's API (api.github.com) for the latest releases of "
     "the addons you name, or of every addon folder with a known GitHub repository with "
-    "`--all`, only when you run it; never at start, on a timer or in the background. One "
+    "`--all`, only when you run it, or click it in `wowlab ui`; never at start, on a timer or in the background. One "
     "request per repository, one at a time, at most 30 in a run, and a redirect is followed "
     "only to another GitHub address wowlab lists. Each request names the repository (its "
     "owner and name, which may come from the addon's TOC file or from an addon app's "

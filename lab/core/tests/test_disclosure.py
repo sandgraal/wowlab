@@ -61,7 +61,8 @@ def test_the_block_has_the_seven_rows() -> None:
     # each request sends, and where the token goes and is kept.
     assert addons.startswith("`wowlab addons updates` asks GitHub's API (api.github.com)")
     for said in (
-        "only when you run it; never at start, on a timer or in the background",
+        "only when you run it, or click it in `wowlab ui`; never at start, on a timer or in "
+        "the background",
         "at most 30 in a run",
         "a redirect is followed only to another GitHub address wowlab lists",
         "`wowlab addons key set github`",

@@ -388,6 +388,7 @@ def get_json(
         )
     try:
         data = json.loads(reply.body.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        # RecursionError: a reply nested deeper than the decoder recurses.
         raise AddonFetchError(f"{src.name}'s answer was not JSON; it was not used") from None
     return SourceReply(status=200, data=data)

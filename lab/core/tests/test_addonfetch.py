@@ -309,6 +309,16 @@ def test_an_answer_that_is_not_json_is_refused_constructed(
         addonfetch.get_json(_github(), API)
 
 
+def test_a_deeply_nested_answer_is_refused_not_a_traceback_constructed(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    depth = 200_000  # within the size cap, deeper than the decoder recurses
+    assert 2 * depth < addonfetch.MAX_JSON_BYTES
+    serve({API: (200, {}, b"[" * depth + b"]" * depth)})
+    with pytest.raises(addonfetch.AddonFetchError, match="not JSON"):
+        addonfetch.get_json(_github(), API)
+
+
 def test_an_error_status_is_a_reply_with_no_data(
     serve: Callable[[dict[str, Answer]], Server],
 ) -> None:
