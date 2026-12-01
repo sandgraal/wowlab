@@ -2228,7 +2228,7 @@
     tried: new Set(), // characters the page read on their own
     filled: new Set(), // characters `art fill` ran for this page session
     filling: false, // one fill at a time; artPaint after it looks again
-    cards: [], // [row, class box, spec box] of every card drawn
+    cards: [], // [row, class box, race box, spec box] of every card drawn
     boxes: null, // the character page's boxes, by slot
     pics: new WeakMap(), // a box: its picture and that picture's address
     ground: "", // the background's address, "" for the gradient
@@ -2273,12 +2273,18 @@
     for (const c of objects(report.characters)) {
       if (typeof c.account !== "string" || typeof c.character !== "string") continue;
       const slots = new Map();
+      // Each slot's own picture from the game folder, ready, whatever is
+      // chosen (a pin may stand before it): the spec rule compares it too.
+      const own = new Map();
       for (const s of objects(c.slots)) {
-        if (typeof s.slot === "string" && s.chosen && typeof s.chosen === "object") slots.set(s.slot, s.chosen);
+        if (typeof s.slot !== "string") continue;
+        if (s.chosen && typeof s.chosen === "object") slots.set(s.slot, s.chosen);
+        const found = objects(s.candidates).find((k) => k.source === "install" && k.state === "ready");
+        if (found) own.set(s.slot, found);
       }
       const facts = c.facts && typeof c.facts === "object" ? c.facts : {};
       const row = { account: c.account, character: c.character, flavor: flavor, level: level, slots: slots,
-        faction: ART_SIDES.includes(facts.faction) ? facts.faction : null };
+        own: own, faction: ART_SIDES.includes(facts.faction) ? facts.faction : null };
       art.chars = art.chars.filter((o) => !(o.account === row.account && o.character === row.character &&
         o.flavor === row.flavor));
       art.chars.push(row);
@@ -2317,22 +2323,38 @@
     return box;
   }
 
-  // A card's class and spec icons, in their tiles at the end of its foot
-  // (never beside the name), drawn with the card.
+  // Whether the spec's picture is the class's own file: the same stored
+  // image (its content hash), never a name, as the class shows it or as the
+  // game folder gives it (a pinned class icon does not bring the game's
+  // back as the spec). A game whose spec rows carry the class icon (one
+  // spec per class) would show it twice (M25-01).
+  function artSpecIsClass(c) {
+    if (!c) return false;
+    const spec = artAddress(c.slots.get("spec_icon"));
+    if (spec === null) return false;
+    const own = c.own ? c.own.get("class_icon") : null;
+    return spec === artAddress(c.slots.get("class_icon")) || spec === artAddress(own);
+  }
+
+  // A card's class, race and spec icons, one per meaning, in their tiles
+  // at the end of its foot (never beside the name), drawn with the card.
+  // The spec tile is left out when it is the class icon's file.
   function artTiles(foot, row) {
-    const tiles = [artBox("art-icon"), artBox("art-icon")];
+    const tiles = [artBox("art-icon"), artBox("art-icon"), artBox("art-icon")];
     const box = artBox("card-art");
     box.append(...tiles);
     foot.appendChild(box);
     art.cards.push([row, ...tiles]);
-    artCard(row, tiles[0], tiles[1]);
+    artCard(row, ...tiles);
   }
 
-  function artCard(row, cls, spec) {
+  function artCard(row, cls, race, spec) {
     const c = artOf(row.account, row.realm_folder + "/" + row.label, hubStr(row.flavor));
     const slots = c ? c.slots : new Map();
     artInto(cls, slots.get("class_icon"));
+    artInto(race, slots.get("race_icon"));
     artInto(spec, slots.get("spec_icon"));
+    spec.hidden = artSpecIsClass(c);
   }
 
   // The character on the page: picked from the game folder, not a backup.
@@ -2391,11 +2413,12 @@
       else delete root.dataset.faction;
       artGround(c ? c.slots.get("background") : null);
     }
-    for (const [row, cls, spec] of art.cards) artCard(row, cls, spec);
+    for (const [row, cls, race, spec] of art.cards) artCard(row, cls, race, spec);
     const picked = artPicked();
     const shown = picked ? artOf(picked.account, picked.character, picked.flavor) : null;
     const boxes = artPage();
     for (const slot of Object.keys(boxes)) artInto(boxes[slot], shown ? shown.slots.get(slot) : null);
+    if (boxes.spec_icon) boxes.spec_icon.hidden = artSpecIsClass(shown);
     const w = artWho();
     byId("art-open").hidden = !w || !artOffered();
     if (!w || w.k != art.pickFor) byId("art-pick").hidden = true;
@@ -4633,73 +4656,29 @@
     byId("bnet-" + where + "-fetch").addEventListener("click", () => runBnet(where, "fetch"));
   }
 
-  // ─── the account hub (M17-01, §19 CW-1) ───
-  // The home tab: one row per character folder in every flavor, from one
-  // run of `char list --summary --json`, which reads every flavor folder
-  // whatever the header's flavor says. Every value, and every word about a
-  // folder without a lab record (`advice`, `fix_command`), is the report's;
-  // this script sorts, filters and lays the rows out, and says "not
-  // recorded" for a value the record leaves out (the report's reason is the
-  // cell's title). A recorded row opens the Character tab on that
-  // character. Nothing here edits anything.
+  // ─── the account hub (M17-01, §19 CW-1; M25-01) ───
+  // The home tab: one run of `char list --summary --json`, which reads
+  // every flavor folder whatever the header's flavor says, feeds the cards
+  // (the roster) and "Where this comes from": one line per source, the
+  // file's path as copyable text and when the page read it. The cards are
+  // the roster; there is no table (M25-01). Every value is the report's.
+  // Nothing here edits anything.
 
   const hub = {
     asked: null, // the one `char list --summary` run; asked again after a failure
     report: null, // its CharSummaryReport
     note: "", // what the run said on stderr when it exited with an error
-    sort: { key: "saved", descending: true },
+    readAt: null, // when the page got the report, in nanoseconds since the epoch
   };
   const NOT_RECORDED = "not recorded";
 
+  // The roster's status line is the cards' own.
   function hubSay(text, isError) {
-    const node = byId("hub-status");
-    announce(node, text, Boolean(isError));
-    node.classList.toggle("error", Boolean(isError));
+    cardsSay(text, isError);
   }
 
   const hubNum = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   const hubStr = (v) => (typeof v === "string" && v !== "" ? v : null);
-
-  function hubClass(row) {
-    if (hubStr(row.class_name)) return row.class_name;
-    if (hubStr(row.class_file)) return row.class_file;
-    return hubNum(row.class_id) !== null ? "class " + row.class_id : null;
-  }
-
-  function hubNamed(name, id, word) {
-    if (hubStr(name)) return name;
-    return hubNum(id) !== null ? word + " " + id : null;
-  }
-
-  function hubProfession(p) {
-    if (!p || typeof p !== "object") return "";
-    const name = hubNamed(p.name, p.skill_line, "skill line") || "skill line " + NOT_RECORDED;
-    const rank = hubNum(p.rank) === null ? NOT_RECORDED : String(p.rank);
-    return name + " " + rank + (hubNum(p.max_rank) === null ? "" : "/" + p.max_rank);
-  }
-
-  function hubProfessions(row) {
-    if (!Array.isArray(row.professions)) return null;
-    return row.professions.length ? row.professions.map(hubProfession).join(", ") : "none";
-  }
-
-  // The columns: what each shows (null: not recorded, `why` gives the
-  // report's reason) and the value it sorts by (null sorts last).
-  const HUB_COLUMNS = [
-    { key: "name", label: "Character", value: (r) => r.label },
-    { key: "realm", label: "Realm folder", value: (r) => r.realm_folder },
-    { key: "flavor", label: "Flavor", value: (r) => hubStr(r.flavor) || "" },
-    { key: "level", label: "Level", value: (r) => hubNum(r.level), why: (r) => r.level_absent },
-    { key: "class", label: "Class", value: hubClass, why: (r) => r.class_absent },
-    { key: "race", label: "Race", value: (r) => hubNamed(r.race_name, r.race_id, "race"), why: (r) => r.race_absent },
-    { key: "spec", label: "Spec", value: (r) => hubNamed(r.spec_name, r.spec_id, "spec"), why: (r) => r.spec_absent },
-    {
-      key: "ilvl", label: "Item level", value: (r) => hubNum(r.item_level), why: (r) => r.item_level_absent,
-      text: (v) => v.toFixed(1), title: (v) => "equipped average, rounded to one decimal; exact: " + String(v),
-    },
-    { key: "professions", label: "Professions", value: hubProfessions, why: (r) => r.professions_absent },
-    { key: "saved", label: "Last logout or /reload", value: (r) => hubNum(r.mtime_ns), text: localTime },
-  ];
 
   const recorded = (row) => row.state === "recorded";
 
@@ -4730,6 +4709,7 @@
           hubSay(reply.error ? shown(reply.error) : "wowlab char list printed something this page does not know.", true);
           return;
         }
+        hub.readAt = Date.now() * 1e6;
         hub.report = {
           rows: report.rows.filter(
             (r) => r && typeof r === "object" && typeof r.label === "string" && typeof r.account === "string" &&
@@ -4741,14 +4721,11 @@
           flavors: objects(report.flavors).map((f) => f.folder).filter((f) => typeof f === "string" && f !== ""),
         };
         hub.note = reply.error ? shown(reply.error) : "";
-        // Each card fails on its own: an error in one is said in that card,
-        // and the others, and the rest of the page, still load.
-        alone(hubSay, () => {
-          fillHubFilters();
-          drawHub();
-        });
+        // Each part fails on its own: an error in one is said in its own
+        // line, and the others, and the rest of the page, still load.
         alone(hubSay, () => takeVersions(report));
         alone(cardsSay, () => takeHome(report));
+        alone(hubSay, () => drawRoster());
         // A character page drawn before this report came gets its card's
         // professions and name now.
         alone(charSay, () => drawCharHeader());
@@ -4764,233 +4741,41 @@
     return hub.asked;
   }
 
-  function hubOption(select, value, text) {
-    const option = make("option", text);
-    option.value = value;
-    select.appendChild(option);
+  // One source line: the character, its file's path from the game folder
+  // (the report's path, under its flavor folder) with a Copy button, and
+  // when the game wrote the file (its modification time: the character's
+  // last logout or /reload). A file wowlab could not read says so. The
+  // page's own read time is said once, above the list.
+  function rosterSource(row) {
+    const item = make("li");
+    item.className = "roster-source";
+    const path = hubStr(row.flavor) ? row.flavor + "/" + row.file : row.file;
+    item.appendChild(make("span", cardName(row) + ", path from your game folder: "));
+    item.appendChild(make("code", shown(path)));
+    item.appendChild(copyButton(path, "Copy the path of " + cardName(row) + "'s file"));
+    const parts = [];
+    if (hubNum(row.mtime_ns) !== null) parts.push("written " + localTime(row.mtime_ns) + " (last logout or /reload)");
+    if (!recorded(row)) parts.push("could not be read");
+    if (parts.length) item.appendChild(make("span", " " + parts.join("; ")));
+    return item;
   }
 
-  // The filters list only what the rows hold: each flavor with a row, and
-  // each class a row names, plus "not recorded" when a row names none.
-  function fillHubFilters() {
-    const rows = hub.report.rows;
-    // A report read again keeps the filters picked, when it still lists them.
-    const keep = (picker, value) => {
-      // `options` is an HTMLOptionsCollection, not an Array: no `.some`.
-      picker.value = Array.from(picker.options).some((o) => o.value === value) ? value : "";
-    };
-    const pickedFlavor = byId("hub-flavor").value;
-    const pickedClass = byId("hub-class").value;
-    const flavors = [...new Set(rows.map((r) => hubStr(r.flavor)).filter(Boolean))];
-    const flavorPicker = byId("hub-flavor");
-    flavorPicker.replaceChildren();
-    hubOption(flavorPicker, "", "All");
-    for (const folder of flavors) hubOption(flavorPicker, "f:" + folder, visible(folder));
-    byId("hub-flavor-box").hidden = flavors.length < 2;
-    const classPicker = byId("hub-class");
-    classPicker.replaceChildren();
-    hubOption(classPicker, "", "All");
-    const classes = [...new Set(rows.map(hubClass).filter((c) => c !== null))].sort();
-    for (const name of classes) hubOption(classPicker, "c:" + name, visible(name));
-    if (rows.some((r) => hubClass(r) === null)) hubOption(classPicker, "none", NOT_RECORDED);
-    keep(flavorPicker, pickedFlavor);
-    keep(classPicker, pickedClass);
-  }
-
-  function hubShown() {
-    const flavor = byId("hub-flavor").value;
-    const klass = byId("hub-class").value;
-    return hub.report.rows.filter((r) => {
-      if (flavor && "f:" + hubStr(r.flavor) !== flavor) return false;
-      if (klass === "none") return hubClass(r) === null;
-      return !klass || "c:" + hubClass(r) === klass;
-    });
-  }
-
-  // Sorted by the chosen column; a value not recorded sorts last either
-  // way, and a tie goes by the folder name.
-  function hubSorted(rows) {
-    const column = HUB_COLUMNS.find((c) => c.key === hub.sort.key) || HUB_COLUMNS[0];
-    const key = (r, c) => {
-      const v = recorded(r) || c.key === "name" || c.key === "realm" || c.key === "flavor" ? c.value(r) : null;
-      return typeof v === "string" ? v.toLowerCase() : v;
-    };
-    const order = hub.sort.descending ? -1 : 1;
-    const compare = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
-    return rows.slice().sort((a, b) => {
-      const x = key(a, column);
-      const y = key(b, column);
-      if (x !== y) {
-        if (x === null) return 1;
-        if (y === null) return -1;
-        const by = compare(x, y);
-        if (by) return by * order;
-      }
-      return compare(key(a, HUB_COLUMNS[0]), key(b, HUB_COLUMNS[0]));
-    });
-  }
-
-  function sortWords() {
-    const column = HUB_COLUMNS.find((c) => c.key === hub.sort.key) || HUB_COLUMNS[0];
-    return column.label.toLowerCase() + (hub.sort.descending ? ", descending" : ", ascending");
-  }
-
-  // The header: a sort button per column. The sorted column says so as
-  // `aria-sort` (set as a property) and with an arrow the eye sees.
-  function hubHead() {
-    const head = make("thead");
-    const tr = make("tr");
-    for (const column of HUB_COLUMNS) {
-      const th = make("th");
-      th.scope = "col";
-      const on = column.key === hub.sort.key;
-      th.ariaSort = on ? (hub.sort.descending ? "descending" : "ascending") : null;
-      const button = make("button", column.label);
-      button.type = "button";
-      button.className = "hub-sort";
-      button.title = "Sort by " + column.label.toLowerCase();
-      if (on) {
-        const mark = make("span", hub.sort.descending ? " ▼" : " ▲");
-        mark.ariaHidden = "true";
-        button.appendChild(mark);
-      }
-      button.addEventListener("click", () => {
-        if (hub.sort.key === column.key) hub.sort.descending = !hub.sort.descending;
-        else hub.sort = { key: column.key, descending: column.key === "saved" };
-        drawHub(column.key);
-      });
-      th.appendChild(button);
-      tr.appendChild(th);
-    }
-    head.appendChild(tr);
-    return head;
-  }
-
-  // One cell: the value, or "not recorded" with the report's reason as its title.
-  function hubCell(column, row) {
-    const td = make("td");
-    const value = column.value(row);
-    if (value === null || value === undefined) {
-      td.textContent = NOT_RECORDED;
-      td.className = "hub-none";
-      const why = column.why ? column.why(row) : null;
-      if (typeof why === "string" && why) td.title = shown(why);
-    } else {
-      td.textContent = column.text ? column.text(value) : visible(String(value));
-      if (column.title) td.title = column.title(value);
-    }
-    return td;
-  }
-
-  // The advice is the CLI's text, which marks a command with backticks
-  // (M17-14): each marked part is drawn as code, never the backticks as
-  // text, and the fix command, where the advice names it, gets its Copy
-  // button there. A fix command the advice does not name follows it, once.
-  function hubAdvice(td, advice, command) {
-    let named = false;
-    const fix = () => {
-      td.appendChild(make("code", visible(command)));
-      td.appendChild(copyButton(command, "Copy " + command));
-      named = true;
-    };
-    // split() with one capture group: the odd entries are the marked parts.
-    const parts = (advice || "").split(/`([^`\n]+)`/);
-    parts.forEach((part, i) => {
-      if (i % 2 === 0) {
-        if (part) td.appendChild(make("span", visible(part)));
-      } else if (command && part === command && !named) {
-        fix();
-      } else {
-        td.appendChild(make("code", visible(part)));
-      }
-    });
-    if (command && !named) {
-      if (advice) td.appendChild(make("span", " "));
-      fix();
-    }
-  }
-
-  // A folder with no lab record, or a file that could not be read: the
-  // report's words across the columns after the folders.
-  function hubSpan(row) {
-    const td = make("td");
-    td.colSpan = HUB_COLUMNS.length - 3;
-    td.className = "hub-advice";
-    if (row.state === "no_lab_record") {
-      td.appendChild(make("span", "No lab record: "));
-      hubAdvice(td, hubStr(row.advice), hubStr(row.fix_command));
-      const held = heldRow(row);
-      if (held) {
-        td.appendChild(make("span", " "));
-        td.appendChild(heldButton(held));
-      }
-    } else {
-      td.textContent = "Not read: " + (hubStr(row.error) ? shown(row.error) : "no reason given");
-    }
-    return td;
-  }
-
-  function hubRow(row) {
-    const tr = make("tr");
-    tr.className = "hub-row";
-    if (!recorded(row)) {
-      tr.classList.add("hub-row-bare");
-      for (const column of HUB_COLUMNS.slice(0, 3)) tr.appendChild(hubCell(column, row));
-      tr.appendChild(hubSpan(row));
-      return tr;
-    }
-    // The name is a button, so a keyboard reaches the row; a click anywhere
-    // on the row opens the character too.
-    const name = make("td");
-    const open = make("button", visible(row.label));
-    open.type = "button";
-    open.className = "hub-open";
-    open.title = "Open in the Character tab";
-    name.appendChild(open);
-    tr.appendChild(name);
-    for (const column of HUB_COLUMNS.slice(1)) tr.appendChild(hubCell(column, row));
-    tr.addEventListener("click", () => openCharacter(row));
-    return tr;
-  }
-
-  // Draws the table; `focusKey`, when given, puts focus back on that
-  // column's sort button, which the redraw replaced.
-  function drawHub(focusKey) {
-    const box = byId("hub-table");
-    const all = hub.report.rows.length;
-    if (!all) {
-      box.replaceChildren();
+  // "Where this comes from": every file a card was read from, newest first,
+  // then each card a backup holds. A folder with no lab record has no file
+  // to name. With no character folder at all, or a run that exited with an
+  // error, the status line says so.
+  function drawRoster() {
+    const rows = hub.report.rows.filter((r) => r.state !== "no_lab_record" && hubStr(r.file));
+    const lines = cardOrder(rows).map(rosterSource);
+    for (const row of keptRows()) lines.push(make("li", cardName(row) + ": " + keptWords(row)));
+    byId("roster-sources").replaceChildren(...lines);
+    byId("roster-read").textContent = "Read " + localTime(hub.readAt) + ".";
+    if (!hub.report.rows.length) {
       hubSay(hub.note || "wowlab char list found no character folder. Run wowlab char list in a terminal for what to do.", Boolean(hub.note));
-      return;
+    } else if (hub.note) {
+      hubSay(hub.note, true);
     }
-    const rows = hubShown();
-    const table = make("table");
-    table.className = "char-table hub";
-    const caption = make("caption", "Characters, sorted by " + sortWords());
-    caption.className = "unseen";
-    table.appendChild(caption);
-    table.appendChild(hubHead());
-    const body = make("tbody");
-    for (const row of hubSorted(rows)) body.appendChild(hubRow(row));
-    table.appendChild(body);
-    box.replaceChildren(table);
-    if (focusKey) {
-      const at = HUB_COLUMNS.findIndex((c) => c.key === focusKey);
-      const button = table.querySelectorAll("button.hub-sort")[at];
-      if (button) button.focus();
-    }
-    const counted = rows.length === all
-      ? (all === 1 ? "1 character folder." : all + " character folders.")
-      : "Showing " + rows.length + " of " + all + " character folders.";
-    hubSay(hub.note ? counted + " " + hub.note : counted, Boolean(hub.note));
   }
-
-  byId("hub-flavor").addEventListener("change", () => {
-    if (hub.report) drawHub();
-  });
-  byId("hub-class").addEventListener("change", () => {
-    if (hub.report) drawHub();
-  });
 
   // Opens the Character tab on `row`: the header's flavor moves to the
   // row's (with several flavors), and the picker takes that character once
@@ -7103,7 +6888,8 @@
     } else {
       const why = row.state === "no_lab_record"
         ? "No details yet. Log in with this character once with the wowlab addon installed, then log out."
-        : "wowlab could not read what the addon saved for this character. The table below says why.";
+        : "wowlab could not read what the addon saved for this character: " +
+          (hubStr(row.error) ? shown(row.error) : "no reason given");
       const note = make("p", why);
       note.className = "card-note";
       body.appendChild(note);
@@ -7219,7 +7005,7 @@
   // A character folder still in the game folder whose WowLab.lua is gone,
   // or never came, while one of this install's backups holds its record:
   // `char list --summary` lists that record in `records_in_backups`, named
-  // as the folder is. Its card and table row say so in one line, which
+  // as the folder is. Its card says so in one line, which
   // opens the page a kept character opens (`char kept`). Nothing is
   // restored.
 
@@ -7734,17 +7520,12 @@
     return item;
   }
 
-  // The flavors the hub's flavor filter shows.
+  // Every flavor read (the roster's flavor filter went with its table, M25-01).
   function drawPatchDay() {
-    const flavor = byId("hub-flavor").value;
     const several = patchDay.flavors.length > 1;
     const card = { unconfirmed: false };
-    byId("patch-day-lines").replaceChildren(
-      ...patchDay.flavors.filter((r) => !flavor || "f:" + r.flavor === flavor).map((r) => patchDayBlock(r, several, card)),
-    );
+    byId("patch-day-lines").replaceChildren(...patchDay.flavors.map((r) => patchDayBlock(r, several, card)));
   }
-
-  byId("hub-flavor").addEventListener("change", () => drawPatchDay());
 
   // Opens the Explorer on a path from the install root; before its tree is
   // read, once it is.
@@ -7887,19 +7668,14 @@
     return item;
   }
 
-  // The lines of the flavors the hub's flavor filter shows.
+  // One line per flavor.
   function drawBackups() {
     const box = byId("backup-lines");
-    const flavor = byId("hub-flavor").value;
     const several = backup.lines.length > 1;
-    box.replaceChildren(
-      ...backup.lines.filter((b) => !flavor || "f:" + b.flavor === flavor).map((b) => backupLine(b, several)),
-    );
+    box.replaceChildren(...backup.lines.map((b) => backupLine(b, several)));
     drawUndo();
     drawHomeStatus();
   }
-
-  byId("hub-flavor").addEventListener("change", () => drawBackups());
 
   async function backUp(line) {
     if (backup.busy) return;
@@ -8303,14 +8079,9 @@
   }
 
   function drawSources() {
-    const flavor = byId("hub-flavor").value;
     const several = sources.flavors.length > 1;
-    byId("sources-lines").replaceChildren(
-      ...sources.flavors.filter((r) => !flavor || "f:" + r.flavor === flavor).map((r) => sourcesBlock(r, several)),
-    );
+    byId("sources-lines").replaceChildren(...sources.flavors.map((r) => sourcesBlock(r, several)));
   }
-
-  byId("hub-flavor").addEventListener("change", () => drawSources());
 
   // ─── the confirm step (M14-02) ───
 
