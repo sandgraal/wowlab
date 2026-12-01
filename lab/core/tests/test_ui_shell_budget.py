@@ -9,23 +9,21 @@ Two things are pinned:
   are src-less until `page.js` sets one to an `/api/art/` path), and no SVG
   `<image>`. Art reaches the page only through the art route, after first
   paint.
-- **The wave's growth.** `page.css` grows by at most 6,000 bytes and
-  `page.js` by at most 20,000 over their sizes before the wave (the plan's
-  "6 KB", read strictly; its "15 KB" of JS was raised to 20,000 by the
-  owner on 2026-11-30 for M23-12's picker). The baseline is the two files at
-  443aafff (`git show 443aafff:lab/core/src/wowlab_core/ui/templates/page.css`),
-  the parent of 3cd52597, M23-10's merge (#754), the first M23 change to
-  either. The sizes are the files' bytes on disk, which is what the shell
-  inlines; the colour and font rules the server appends are not M23's and
-  are not counted.
+- **The growth since the last wave.** `page.css` grows by at most 6,000
+  bytes and `page.js` by at most 20,000 over the baseline (M23's budgets:
+  the plan's "6 KB", read strictly, and its "15 KB" of JS raised to 20,000
+  by the owner on 2026-11-30 for M23-12's picker). M23 used 4,458 and
+  18,415 bytes of them over 443aafff, the parent of its first change to
+  either file (#754). At the wave's close (M23-15) the baseline moved to
+  the two files at d3fa8125, main after M23-17 (#781), and the same budgets
+  carry on until a wave sets its own. The sizes are the files' bytes on
+  disk, which is what the shell inlines; the colour and font rules the
+  server appends are not counted.
 
-The baseline is fixed, so the growth counts every change to the two files
-since 443aafff, not only M23's: M22, which runs beside M23, edits `page.js`
-too, and its bytes use this budget. When M23's wave review (M23-15) closes
-the wave, move the baseline: set `BASE_CSS_BYTES` and `BASE_JS_BYTES` to the
-two files' sizes on `main` at that merge, name the commit in the comment
-above them, and set each budget to the next wave's, or delete these two
-tests if the next wave sets none.
+When the next wave that sets a budget closes, move the baseline again:
+set `BASE_CSS_BYTES` and `BASE_JS_BYTES` to the two files' sizes on `main`
+at that merge, name the commit in the comment above them, and set each
+budget to the wave after's, or delete these two tests if none sets one.
 
 Each failure says how much of the budget is used and how much is left, so a
 ticket adding to either file (the picker, M23-12) can see its headroom.
@@ -42,10 +40,12 @@ from wowlab_core import ui
 
 TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
 
-# `git show 443aafff:lab/core/src/wowlab_core/ui/templates/<file> | wc -c`,
-# 2026-11-30 (M23-14): the parent of M23-10's merge commit 3cd52597 (#754).
-BASE_CSS_BYTES = 60_895
-BASE_JS_BYTES = 374_160
+# `git show d3fa8125:lab/core/src/wowlab_core/ui/templates/<file> | wc -c`,
+# 2026-11-30 (M23-15): main at the wave's close, after M23-17's merge (#781).
+# M23 grew them from 443aafff's 60,895 and 374,160 bytes. The budgets below
+# carry on for whatever edits the two files next, until a wave sets its own.
+BASE_CSS_BYTES = 65_353
+BASE_JS_BYTES = 392_575
 # The budgets in bytes, strictly: the plan's "at most 6 KB of CSS", and 20,000
 # of JS (the plan's 15 KB, raised by the owner on 2026-11-30 for M23-12).
 CSS_BUDGET_BYTES = 6_000
