@@ -5210,6 +5210,66 @@ A Spells section (or tab) from the character's recorded spellbook: icon, name, r
 
 **Acceptance:** UI and CLI tests on the fixtures' spellbook. Reviewed also by `domain-reviewer`.
 
+### Part 6 — Picked from the ideas menu
+
+*Owner decision, 2026-12-01, in session:* from the ideas menu the owner picked deep-diff, intent-log, market-memory, simc-bridge, wow-as-code, addon-ready-link, codex and lab-mcp.
+
+## [ ] M25-33 — deep-diff: your gear against an opponent's
+**Size:** S · **Depends on:** M25-08 · **Sources:** LAB_IDEAS deep-diff; M22-11
+
+From a Crew entry or a Live opponent with a saved Blizzard profile: both paperdolls side by side, slot by slot, with item level and stat differences and the slots where they out-gear you. Uses the opponent's saved profile equipment (fetched on the player's click under ADR-0040 (2)); nothing new is fetched by the comparison itself.
+
+**Acceptance:** tests on constructed, labelled profile replies (as `test_bnet.py`'s are) for a full match, missing slots and a two-hander against a pair; a UI test. Reviewed also by `domain-reviewer`.
+
+## [ ] M25-34 — intent-log: how often a macro or button fails
+**Size:** M · **Depends on:** the owner's acceptance of ADR-0047 (its intent records)
+
+The lab-addon records, behind its own switch, whether a key or macro press led to the intended cast (from the client's cast events, never in a combat-sensitive path and never a secret value), aggregated per macro or action slot: presses, successes, and the most common failure reason. The Keybinds tab shows "this macro fails 30% of the time: out of range" beside the key.
+
+**Acceptance:** addon tests with the stub client; a reader graded on constructed records and an owner capture; a UI test. Reviewed also by `domain-reviewer` and `security-reviewer`.
+
+## [ ] M25-35 — market-memory: your own price history
+**Size:** M · **Sources:** LAB_IDEAS market-memory
+
+Read Auctionator's saved price data on each run (luadata, read-only) into a price store under the user data directory, one row per item and scan day, so the history outlives Auctionator's own window. An Economy view: price charts for items you hold or watch, and sudden moves flagged. Whether the scan data holds seller names is [verify]; none are kept in any case. The build-diff link ("a recipe change in a patch moved this price") waits for build-diff and is not part of this ticket.
+
+**Acceptance:** tests on a real Auctionator SavedVariables capture through `scripts/lab_capture.py` with a provenance row (L8); the store's dedup and atomic writes; a UI test. Reviewed also by `domain-reviewer`.
+
+## [ ] M25-36 — simc-bridge: a SimulationCraft run from the character page
+**Size:** M · **Depends on:** the owner's acceptance of ADR-0048
+
+Step one is a spike: does SimulationCraft support Forever's classes and items (the class data simc ships)? Report before building. If it does: `wowlab char simc` writes a simc profile from the character's gear and talents, runs the player's own installed `simc` as a child process per ADR-0048, and stores the result beside the character; the character page shows DPS and the stat weights, and the twink gap panel can use those weights.
+
+**Acceptance:** the spike's report; profile-writer golden tests on the fixtures' character; the runner tested with a stub executable (no simc in CI); an owner `@live` run. Reviewed also by `domain-reviewer` and `security-reviewer`.
+
+## [ ] M25-37 — wow-as-code: one desired-state file
+**Size:** M · **Depends on:** M25-18 · **Sources:** LAB_IDEAS wow-as-code; LAB_PLAN §16.5
+
+A TOML desired-state file (the Lab's data format; no YAML dependency) for CVars, binds, macros and enabled addons per character. `wowlab state import` writes the current state; `state plan` shows the drift; `state apply` builds proposals and applies them through the existing writers and one guard transaction; `wowlab undo` rolls back. The UI shows drift on the Home page.
+
+**Acceptance:** import, plan and apply round-trips on the real WTF fixtures (L4); refusal while the client runs; UI test for drift. Reviewed also by `security-reviewer` and `domain-reviewer`.
+
+## [ ] M25-38 — addon-ready-link: Forever compatibility per addon
+**Size:** XS · **Depends on:** M25-21
+
+Beside each addon in the Addons table, a link to readycheck.fyi's Forever compatibility page for it, added to `link_sites.toml` with its provenance row, built by `links.py` like the other sites, once the site has a stable per-addon address ([verify] first; if it has none, report and close).
+
+**Acceptance:** builder tests with recorded examples; the link only appears for an addon the site lists. Reviewed also by `security-reviewer` (a new outbound site).
+
+## [ ] M25-39 — codex: a printable book of a character
+**Size:** M · **Depends on:** M25-06, M25-13
+
+A "Codex" page per character, made for the browser's print to PDF (print CSS, no new dependency): the banner and portrait, the paperdoll, professions, talents (when M25-27 lands), the timeline's milestones written as a short journal (firsts, levels, notable fights from the crew book), and the PvP record. Nothing is generated by a model; the journal is assembled from recorded facts.
+
+**Acceptance:** UI and print-layout tests on a constructed character; the page holds at A4 and Letter. Reviewed also by `security-reviewer` (the UI).
+
+## [ ] M25-40 — lab-mcp: an MCP server over the player's own data
+**Size:** M · **Sources:** LAB_IDEAS lab-mcp
+
+`wowlab mcp` runs a local MCP server on stdio (stdlib JSON-RPC; any new runtime dependency is named in the PR body, LAB_PLAN §6) for the player's own Claude Code: read-only tools over the install inventory, characters, gear, binds, macros, crew book, matches and snapshots, each a thin call into an existing CLI report. The one write-shaped tool writes a proposal file (M25-17) for the player to apply in the UI; it never applies anything and never calls guard. No network listener.
+
+**Acceptance:** protocol tests with a stub client; every tool's output equals the matching `--json` report; the proposal tool refuses what the validator refuses. Reviewed also by `security-reviewer`.
+
 ## Carried, waiting on the owner
 - **M16-46** (bar-addon binds): its bar half waits on the `GetBinding` check in M25-O1, then folds into M25-19.
 - **M22-17** "Open in WoWSims" without pasting: waits on the owner's oracle (a share link made by the sim).

@@ -942,10 +942,27 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 1. The lab-addon may record, each behind its own `/wowlab` switch:
    - **Errors:** message, stack, the addon it names, a count, first and last seen. At most 200 distinct errors and 4 KiB per stack; older ones dropped first. Default on.
    - **Resource use:** per-addon memory, and CPU only where `scriptProfile` is already on, sampled out of combat at most once a minute and kept as a short history (at most 60 samples per addon). Default off. The addon never turns `scriptProfile` on by itself; the page explains what it costs and how to turn it on.
+   - **Intent (M25-34):** per macro or action slot, how many presses led to the intended cast and the most common failure reason, from the client's cast events, aggregated in memory and saved as counts only; never a per-press log, never read in a path the client protects in combat. Default off.
 2. The handler is chained: the previous handler is always called, and a failure in wowlab's own code never hides the original error.
 3. Records stay in the lab-addon's SavedVariables on the player's machine (ADR-0019); the Lab reads them as data (L3). Secret values are never read (ADR-0026's rule stands).
 
 **Consequences:**
 - ADR-0026 gains an "Amended by" line on acceptance. The lab-addon's schema grows; its reader is graded on constructed records and an owner capture (L8).
 - `domain-reviewer` reviews the addon side; `security-reviewer` the reader.
-- Ticket: M25-23.
+- Tickets: M25-23, M25-34.
+
+## ADR-0048 — `wowlab` may run the player's own SimulationCraft
+
+**Status:** Proposed (2026-12-01). Drafted by the conductor for M25-36, from the owner's pick of simc-bridge from the ideas menu on 2026-12-01.
+
+**Context:** SimulationCraft (`simc`) is a separate open-source program the player may install. The Lab runs only itself and, under ADR-0040 (4), the player's own Claude Code CLI. ADR-0030 admits languages and toolchains in the repository; it says nothing about running a program the player installed.
+
+**Decision:**
+1. With the player's `simc` path set (`wowlab char simc --set-path`, a terminal or UI setting kept in the user config directory), `wowlab char simc` runs that executable as a child process on the player's click: a profile file written under the user data directory as its only input, a time limit, no shell, an environment stripped of secrets, and its output read as text. wowlab never downloads, ships or updates `simc`.
+2. The result is data, stored beside the character; it is never written into the install.
+3. No test or CI job runs a real `simc`; the runner is tested with a stub executable.
+
+**Consequences:**
+- A second player-installed program the Lab may start, after Claude Code. Any other needs its own decision.
+- `security-reviewer` reviews the runner.
+- Ticket: M25-36.
