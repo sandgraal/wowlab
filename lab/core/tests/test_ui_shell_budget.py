@@ -14,7 +14,7 @@ Two things are pinned:
   the plan's "6 KB", read strictly, and its "15 KB" of JS raised to 20,000
   by the owner on 2026-11-30 for M23-12's picker). The two files grew
   4,458 and 18,415 bytes over 443aafff (M22-30's #777 included, 130 and
-  574), the parent of its first change to
+  574), the parent of M23's first change to
   either file (#754). At the wave's close (M23-15) the baseline moved to
   the two files at d3fa8125, main after M23-17 (#781), and the same budgets
   carry on until a wave sets its own. The sizes are the files' bytes on
