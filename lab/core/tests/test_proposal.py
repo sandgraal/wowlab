@@ -329,7 +329,6 @@ def _nothing_is_run(monkeypatch: pytest.MonkeyPatch) -> None:
 # ─── a valid proposal, on the real character ─────────────────────────────────
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_valid_proposal_plans_every_change_in_order_real() -> None:
     data = _doc(
         _bind("CTRL-F11", "ITEMTREE_OPEN"),
@@ -348,7 +347,6 @@ def test_valid_proposal_plans_every_change_in_order_real() -> None:
     )
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "line",
     [b for b in _REAL_BINDS.bindings if b.action in COMMANDS],
@@ -360,7 +358,6 @@ def test_every_real_bind_line_is_accepted_as_a_proposal(line: wtfconfig.Binding)
     _accepted(_validate(_doc(_bind(line.key, line.action))), ["bind"])
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize("key", REAL_KEYS, ids=lambda k: f"real-{k}")
 def test_every_key_the_client_wrote_is_accepted(key: str) -> None:
     """Every key name in the captures, `;`, `-` and `CTRL--` included, is
@@ -369,7 +366,6 @@ def test_every_key_the_client_wrote_is_accepted(key: str) -> None:
     _accepted(_validate(_doc(_unbind(key))), ["unbind"])
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_spells_from_the_real_spellbook_are_accepted_real() -> None:
     data = _doc(
         _add(
@@ -382,12 +378,10 @@ def test_spells_from_the_real_spellbook_are_accepted_real() -> None:
     _accepted(_validate(data), ["macro add"])
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_an_account_macro_may_be_added_real() -> None:
     _accepted(_validate(_doc(_add("lab account", "/dance", scope="account"))), ["macro add"])
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize("macro", BLANK, ids=lambda m: f"real-{m.macro.macro_id}")
 def test_a_blank_named_macro_set_to_its_own_body_is_accepted(
     macro: macrocheck.SourceMacro,
@@ -398,13 +392,11 @@ def test_a_blank_named_macro_set_to_its_own_body_is_accepted(
     _accepted(_validate(_doc(_set(macro, *macro.macro.body_lines))), ["macro set"])
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize("macro", BLANK[:3], ids=lambda m: f"real-{m.macro.macro_id}")
 def test_a_blank_named_macro_may_be_removed_by_its_id(macro: macrocheck.SourceMacro) -> None:
     _accepted(_validate(_doc(_remove(macro))), ["macro remove"])
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     ("spell", "lines"),
     [
@@ -448,7 +440,6 @@ HOSTILE_KEYS = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize("op", ["bind", "unbind"])
 @pytest.mark.parametrize("key", HOSTILE_KEYS)
 def test_a_key_the_client_does_not_accept_is_refused(op: str, key: str) -> None:
@@ -472,13 +463,11 @@ HOSTILE_COMMANDS = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize("command", HOSTILE_COMMANDS)
 def test_a_command_the_record_does_not_list_is_refused(command: str) -> None:
     _refused(_validate(_doc(_bind("F5", command))), ("command", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_shell_text_in_a_proposal_is_never_run_constructed(tmp_path: Path) -> None:
     """The autouse fixture fails on any process start; the marker file
     proves no shell saw the text either."""
@@ -492,7 +481,6 @@ def test_shell_text_in_a_proposal_is_never_run_constructed(tmp_path: Path) -> No
     assert not marker.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_one_key_bound_twice_in_a_proposal_is_refused_constructed() -> None:
     data = _doc(_bind("F5", "JUMP"), _bind("F5", "MOVEFORWARD"))
     _refused(_validate(data), (frozenset({"conflict", "key"}), 1))
@@ -501,7 +489,6 @@ def test_one_key_bound_twice_in_a_proposal_is_refused_constructed() -> None:
 # ─── macros: addressing, length, names, bodies, brackets, spells ─────────────
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "change",
     [
@@ -532,7 +519,6 @@ WRONG_SCOPE = macrocheck.SourceMacro(
 )
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize("op", ["macro set", "macro remove"])
 @pytest.mark.parametrize(
     "target",
@@ -548,13 +534,11 @@ def test_a_macro_the_player_does_not_have_is_refused(
     _refused(_validate(_doc(change)), (frozenset({"macro-missing", "macro-address"}), 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_set_and_remove_of_one_macro_in_a_proposal_is_refused_constructed() -> None:
     data = _doc(_set(EXISTING, "/kneel"), _remove(EXISTING))
     _refused(_validate(data), (frozenset({"conflict", "macro-missing", "macro-address"}), 1))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "lines",
     [
@@ -571,7 +555,6 @@ def test_a_body_of_255_characters_is_accepted(lines: tuple[str, ...]) -> None:
     _accepted(_validate(_doc(_add("lab long", *lines))), ["macro add"])
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "lines",
     [
@@ -588,7 +571,6 @@ def test_a_body_over_255_characters_is_refused(op: str, lines: tuple[str, ...]) 
     _refused(_validate(_doc(change)), ("macro-length", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "line",
     [
@@ -601,7 +583,6 @@ def test_unbalanced_brackets_are_refused(line: str) -> None:
     _refused(_validate(_doc(_add("lab brackets", line))), ("unbalanced-brackets", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "line",
     [
@@ -618,7 +599,6 @@ def test_a_spell_not_in_the_spellbook_in_a_new_line_is_refused(op: str, line: st
     _refused(_validate(_doc(change)), ("spell", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "name",
     [
@@ -636,7 +616,6 @@ def test_a_macro_name_that_could_break_the_file_is_refused(name: str) -> None:
     _refused(_validate(_doc(_add(name, "/dance"))), ("macro-name", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "name",
     [
@@ -649,7 +628,6 @@ def test_an_empty_long_or_escaped_macro_name_is_refused(name: str) -> None:
     _refused(_validate(_doc(_add(name, "/dance"))), (frozenset({"macro-name", "escape"}), 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "body",
     [
@@ -669,7 +647,6 @@ def test_a_body_that_could_break_the_file_is_refused(op: str, body: str) -> None
     _refused(_validate(_doc(change)), ("macro-body", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "char",
     ["\t", "\x0b", "\x0c", "\x1c", "\x7f", "\x85", "\u2028", "\u2029"],
@@ -682,7 +659,6 @@ def test_a_control_character_in_a_body_is_refused(op: str, char: str) -> None:
     _refused(_validate(_doc(change)), (frozenset({"macro-body", "code"}), 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "line",
     [
@@ -723,7 +699,6 @@ CODE_LINES = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize("line", CODE_LINES)
 @pytest.mark.parametrize("op", ["macro add", "macro set"])
 def test_a_new_code_line_is_refused(op: str, line: str) -> None:
@@ -732,7 +707,6 @@ def test_a_new_code_line_is_refused(op: str, line: str) -> None:
     _refused(_validate(_doc(change), extra=CODE_MACROS), ("code", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize("text", SCRIPT_TEXTS, ids=lambda t: f"client-list-{t}")
 def test_every_client_spelling_of_a_lua_or_console_command_is_code(text: str) -> None:
     """The client's own slash-command list (shipped, read from its interface
@@ -742,13 +716,11 @@ def test_every_client_spelling_of_a_lua_or_console_command_is_code(text: str) ->
     _refused(_validate(_doc(_add("lab code", f"{text} print(1)"))), ("code", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize("text", CLICK_TEXTS, ids=lambda t: f"client-list-{t}")
 def test_every_client_spelling_of_click_on_an_unlisted_frame_is_code(text: str) -> None:
     _refused(_validate(_doc(_add("lab code", f"{text} EvilFrame"))), ("code", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "line",
     [
@@ -761,7 +733,6 @@ def test_click_on_a_frame_the_record_lists_is_accepted(line: str) -> None:
     _accepted(_validate(_doc(_add("lab click", line))), ["macro add"])
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "lines",
     [
@@ -776,12 +747,10 @@ def test_a_code_line_kept_byte_for_byte_from_the_same_macro_is_accepted(
     _accepted(_validate(_doc(_set(CODE_MACRO, *lines)), extra=CODE_MACROS), ["macro set"])
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_removing_a_macro_with_a_code_line_is_accepted_constructed() -> None:
     _accepted(_validate(_doc(_remove(CODE_MACRO)), extra=CODE_MACROS), ["macro remove"])
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "change",
     [
@@ -802,7 +771,6 @@ def test_a_code_line_not_byte_identical_to_one_in_the_same_macro_is_refused(
 # ─── the proposal as a whole ─────────────────────────────────────────────────
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_failing_proposal_gives_every_reason_and_plans_nothing_constructed() -> None:
     """One good change and four bad ones: refused, each bad change named,
     the good one not planned either."""
@@ -825,12 +793,10 @@ def test_a_failing_proposal_gives_every_reason_and_plans_nothing_constructed() -
     assert not any(change == 0 for _, change in got), got
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_proposal_for_another_character_is_refused_constructed() -> None:
     _refused(_validate(_doc(_bind("F5", "JUMP"), character="Someone-Else")), ("character", None))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_toml_syntax_error_is_refused_with_its_line_constructed() -> None:
     data = b'character = "Sandgraal-Rizzen"\n[[change]]\nop = = "bind"\n'
     verdict = _validate(data)
@@ -889,7 +855,6 @@ FORMAT_CASES = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(("data", "expected"), FORMAT_CASES)
 def test_a_proposal_not_in_the_format_is_refused(
     data: bytes, expected: tuple[str, int | None]
@@ -897,13 +862,11 @@ def test_a_proposal_not_in_the_format_is_refused(
     _refused(_validate(data), expected)
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_huge_proposal_is_refused_for_its_size_constructed() -> None:
     data = _doc(_bind("F5", "JUMP")) + b'pad = "' + b"a" * (16 * 1024 * 1024) + b'"\n'
     _refused(_validate(data), ("size", None))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "data",
     [
@@ -1012,7 +975,6 @@ def _symlink(link: Path, target: Path) -> None:
         pytest.skip(f"cannot make a symlink here: {e}")
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_patch_that_applies_is_planned_with_what_it_changes_constructed(
     addons: Path,
 ) -> None:
@@ -1027,7 +989,6 @@ def test_a_patch_that_applies_is_planned_with_what_it_changes_constructed(
     assert "lupa" not in sys.modules
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_crlf_file_and_diff_give_the_exact_bytes_after_constructed(addons: Path) -> None:
     crlf, crlf_patched = CORE.replace(b"\n", b"\r\n"), PATCHED.replace(b"\n", b"\r\n")
     (addons / "FooBar" / "Core.lua").write_bytes(crlf)
@@ -1039,7 +1000,6 @@ def test_a_crlf_file_and_diff_give_the_exact_bytes_after_constructed(addons: Pat
     assert verdict.changes[0].after == crlf_patched
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_file_with_no_final_newline_is_patched_exactly_constructed(addons: Path) -> None:
     old, new = b"one\ntwo\nthree", b"one\ntwo\nTHREE"
     (addons / "FooBar" / "Core.lua").write_bytes(old)
@@ -1055,7 +1015,6 @@ def test_a_file_with_no_final_newline_is_patched_exactly_constructed(addons: Pat
 SIX = b"one\ntwo\nthree\nfour\nfive\nsix\n"
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_hunk_at_its_stated_lines_applies_constructed(addons: Path) -> None:
     """The positive control for the next test: the same hunk, right lines."""
     (addons / "FooBar" / "Core.lua").write_bytes(SIX)
@@ -1065,7 +1024,6 @@ def test_a_hunk_at_its_stated_lines_applies_constructed(addons: Path) -> None:
     assert verdict.changes[0].after == SIX.replace(b"three", b"THREE")
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_hunk_with_the_right_context_at_the_wrong_lines_is_refused_constructed(
     addons: Path,
 ) -> None:
@@ -1079,7 +1037,6 @@ def test_a_hunk_with_the_right_context_at_the_wrong_lines_is_refused_constructed
     )
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_hash_mismatch_is_refused_not_merged_constructed(addons: Path) -> None:
     """The file changed since the diff was made; the diff would still apply,
     but the hash says it is not the file the patch was written for."""
@@ -1089,7 +1046,6 @@ def test_a_hash_mismatch_is_refused_not_merged_constructed(addons: Path) -> None
     assert _tree(addons) == before
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "sha",
     [
@@ -1106,7 +1062,6 @@ def test_a_hash_that_is_not_the_files_digest_is_refused(addons: Path, sha: str) 
     )
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_version_that_is_not_the_tocs_is_refused_constructed(addons: Path) -> None:
     _refused(
         _validate_patch(addons, _patch("FooBar", "Core.lua", version="9.9.9")),
@@ -1114,19 +1069,16 @@ def test_a_version_that_is_not_the_tocs_is_refused_constructed(addons: Path) -> 
     )
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_diff_that_does_not_apply_cleanly_is_refused_constructed(addons: Path) -> None:
     other = b"local x = 1\nlocal y = 2\nreturn x + y\n"
     diff = _diff(other, other.replace(b"x + y", b"x * y"), "Core.lua")
     _refused(_validate_patch(addons, _patch("FooBar", "Core.lua", diff=diff)), ("patch-apply", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_patch_without_an_addons_folder_is_refused_constructed() -> None:
     _refused(_validate_patch(None, _patch("FooBar", "Core.lua")), (PATCH_RULES, 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "file",
     [
@@ -1146,7 +1098,6 @@ def test_a_patch_file_outside_the_addon_folder_is_refused(addons: Path, file: st
     assert _tree(addons) == before
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "file",
     [
@@ -1168,7 +1119,6 @@ def test_a_patch_file_name_that_is_not_one_plain_file_is_refused(addons: Path, f
     _refused(_validate_patch(addons, _patch("FooBar", file)), (PATCH_RULES, 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     ("file", "data"),
     [
@@ -1183,7 +1133,6 @@ def test_a_binary_target_is_refused(addons: Path, file: str, data: bytes) -> Non
     _refused(_validate_patch(addons, change), ("patch-path", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "addon",
     [
@@ -1241,7 +1190,6 @@ HEADER_CASES = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize("diff", HEADER_CASES)
 def test_a_diff_that_is_not_one_plain_edit_of_the_named_file_is_refused(
     addons: Path, diff: str
@@ -1254,7 +1202,6 @@ def test_a_diff_that_is_not_one_plain_edit_of_the_named_file_is_refused(
     assert _tree(addons) == before
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "addon",
     [
@@ -1269,7 +1216,6 @@ def test_the_lab_addon_or_one_not_installed_is_refused(addons: Path, addon: str)
     assert _tree(addons) == before
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 @pytest.mark.parametrize(
     "addon",
     [
@@ -1283,19 +1229,16 @@ def test_a_windows_alias_of_the_lab_addon_is_refused(addons: Path, addon: str) -
     _refused(_validate_patch(addons, _patch(addon, "Core.lua")), (PATCH_RULES, 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_file_symlinked_out_of_the_addon_is_refused_constructed(addons: Path) -> None:
     _symlink(addons / "FooBar" / "Link.lua", addons / "Other" / "Secret.lua")
     _refused(_validate_patch(addons, _patch("FooBar", "Link.lua")), ("patch-path", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_folder_symlinked_to_a_sibling_addon_is_refused_constructed(addons: Path) -> None:
     _symlink(addons / "FooBar" / "Lib", addons / "Other")
     _refused(_validate_patch(addons, _patch("FooBar", "Lib/Secret.lua")), ("patch-path", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_an_alias_folder_symlinked_to_the_lab_addon_is_refused_constructed(
     addons: Path,
 ) -> None:
@@ -1303,7 +1246,6 @@ def test_an_alias_folder_symlinked_to_the_lab_addon_is_refused_constructed(
     _refused(_validate_patch(addons, _patch("Alias", "Core.lua")), ("patch-path", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_an_addon_folder_symlinked_out_of_addons_is_refused_constructed(
     addons: Path, tmp_path: Path
 ) -> None:
@@ -1313,7 +1255,6 @@ def test_an_addon_folder_symlinked_out_of_addons_is_refused_constructed(
     _refused(_validate_patch(addons, _patch("Evil", "Core.lua")), ("patch-path", 0))
 
 
-@pytest.mark.xfail(strict=True, reason="M25-17 not implemented")
 def test_a_bad_patch_beside_good_changes_plans_nothing_constructed(addons: Path) -> None:
     verdict = _validate_patch(
         addons,
