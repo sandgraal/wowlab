@@ -1,4 +1,5 @@
-"""The `wtfconfig` writers (M25-18): `edit_bindings` and `edit_macros`.
+"""The bindings and macros writers in `wtfedit` (M25-18): `edit_bindings` and
+`edit_macros`.
 
 L4 for a writer: only the lines an edit names change, and every other byte
 of the file is kept. Graded on every real `bindings` and `macros` row of the
@@ -17,16 +18,8 @@ from pathlib import Path
 import pytest
 
 from wowlab_core import wtfconfig
-from wowlab_core.wtfconfig import (
-    UNBOUND,
-    BindLine,
-    NewMacro,
-    WtfEditError,
-    edit_bindings,
-    edit_macros,
-    parse_bindings,
-    parse_macros,
-)
+from wowlab_core.wtfconfig import BindLine, parse_bindings, parse_macros
+from wowlab_core.wtfedit import UNBOUND, EditError, NewMacro, edit_bindings, edit_macros
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 INDEX = FIXTURES / "README.md"
@@ -73,7 +66,7 @@ def test_an_edit_and_its_reverse_give_the_file_back(name: str) -> None:
     for b in doc.bindings:
         edit = edit_bindings(doc, [(b.key, UNBOUND if b.action != UNBOUND else "JUMP")])
         assert edit.changed and [k.key for k in edit.keys] == [b.key]
-        assert edit.keys[0].lines == [b.index + 1]
+        assert [c.line for c in edit.changes] == [b.index + 1]
         back = edit_bindings(parse_bindings(edit.data), [(b.key, b.action)])
         assert back.data == data, b.key
 
@@ -206,7 +199,8 @@ def test_constructed_every_line_of_a_repeated_key_is_rewritten() -> None:
     doc = parse_bindings(b"bind Q JUMP\r\nbind E JUMP\r\nbind Q MOVEFORWARD\r\n")
     edit = edit_bindings(doc, [("Q", UNBOUND)])
     assert edit.data == b"bind Q NONE\r\nbind E JUMP\r\nbind Q NONE\r\n"
-    assert edit.keys[0].before == ["JUMP", "MOVEFORWARD"] and edit.keys[0].lines == [1, 3]
+    assert edit.keys[0].before == ["JUMP", "MOVEFORWARD"]
+    assert [c.line for c in edit.changes] == [1, 3]
 
 
 @pytest.mark.parser
@@ -223,7 +217,7 @@ def test_constructed_an_action_with_a_space_is_quoted() -> None:
     [("Q", 'A"B'), ("Q", "A\r\nbind X Y"), ("Q W", "JUMP"), ("", "JUMP"), ("Q", " JUMP")],
 )
 def test_constructed_a_bind_line_that_cannot_hold_it_is_refused(key: str, action: str) -> None:
-    with pytest.raises(WtfEditError):
+    with pytest.raises(EditError):
         edit_bindings(parse_bindings(b"bind Q JUMP\r\n"), [(key, action)])
 
 
@@ -231,7 +225,7 @@ def test_constructed_a_bind_line_that_cannot_hold_it_is_refused(key: str, action
 @pytest.mark.parametrize("body", ["/cast X\nEND", "/cast X\rEND", "a\r"])
 def test_constructed_a_body_line_the_file_would_misread_is_refused(body: str) -> None:
     doc = parse_macros(b'VER 3 0100000000000001 " " "134400"\r\n/sit\r\nEND\r\n')
-    with pytest.raises(WtfEditError):
+    with pytest.raises(EditError):
         edit_macros(doc, sets={"0100000000000001": body})
 
 
@@ -243,16 +237,16 @@ def test_constructed_an_unknown_repeated_or_open_record_is_refused() -> None:
         b'VER 3 0100000000000002 " " "134400"\r\n/dance\r\n'
     )
     for macro_id in ("0100000000000001", "0100000000000002", "0100000000000009"):
-        with pytest.raises(WtfEditError):
+        with pytest.raises(EditError):
             edit_macros(doc, sets={macro_id: "/wave"})
-        with pytest.raises(WtfEditError):
+        with pytest.raises(EditError):
             edit_macros(doc, removes=[macro_id])
 
 
 @pytest.mark.parser
 def test_constructed_a_new_macro_with_a_quote_or_a_taken_id_is_refused() -> None:
     doc = parse_macros(b'VER 3 0100000000000001 " " "134400"\r\n/sit\r\nEND\r\n')
-    with pytest.raises(WtfEditError):
+    with pytest.raises(EditError):
         edit_macros(
             doc,
             adds=[
@@ -261,7 +255,7 @@ def test_constructed_a_new_macro_with_a_quote_or_a_taken_id_is_refused() -> None
                 )
             ],
         )
-    with pytest.raises(WtfEditError):
+    with pytest.raises(EditError):
         edit_macros(
             doc,
             adds=[

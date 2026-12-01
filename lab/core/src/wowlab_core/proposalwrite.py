@@ -4,7 +4,7 @@ The plan between `wowlab_core.proposal` (which validates a proposal and is
 load-bearing: called here, never changed) and `guard` (which writes): from
 the changes of an `ok` verdict and the files as read, the new bytes of the
 character's `bindings-cache.wtf` and of each `macros-cache.txt` a change
-names, through the lossless writers in `wtfconfig` (L4: only the lines a
+names, through the lossless writers in `wtfedit` (L4: only the lines a
 change names are rewritten). Pure: nothing here opens or writes a file
 (L1, L2). `wowlab binds coach --apply` and `wowlab macros fix --apply` hand
 the bytes to one `guard` transaction.
@@ -13,7 +13,7 @@ What a change becomes:
 
 - `bind KEY COMMAND`: every `bind` line of KEY says COMMAND, or one is
   appended. `unbind KEY`: the same with `NONE`, as the client writes a
-  cleared key (`wtfconfig.UNBOUND`), so the game's default for that key is
+  cleared key (`wtfedit.UNBOUND`), so the game's default for that key is
   not put back. Both go to the one bindings file the caller chose.
 - `macro set`: the record keeps its `VER` line, its place and its `END`; its
   body becomes the new text (unchanged lines keep their bytes).
@@ -45,7 +45,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from wowlab_core import labaddon, macrocheck, proposal, wtfconfig
+from wowlab_core import labaddon, macrocheck, proposal, wtfconfig, wtfedit
 
 __all__ = [
     "ACCOUNT_FIRST_ID",
@@ -220,7 +220,7 @@ def plan(
         if isinstance(change, proposal.BindChange):
             binds.append((change.key, change.command))
         elif isinstance(change, proposal.UnbindChange):
-            binds.append((change.key, wtfconfig.UNBOUND))
+            binds.append((change.key, wtfedit.UNBOUND))
         elif isinstance(change, proposal.MacroSetChange):
             sets[change.scope][change.id] = change.body
         elif isinstance(change, proposal.MacroRemoveChange):
@@ -239,8 +239,8 @@ def plan(
             )
         bdoc = wtfconfig.parse_bindings(bindings.data)
         try:
-            bedit = wtfconfig.edit_bindings(bdoc, binds)
-        except wtfconfig.WtfEditError as exc:
+            bedit = wtfedit.edit_bindings(bdoc, binds)
+        except wtfedit.EditError as exc:
             raise PlanError(str(exc)) from exc
         had = {k.key: k.before for k in bedit.keys}
         current: dict[str, list[str]] = {}
@@ -268,14 +268,14 @@ def plan(
         ids = _next_ids(doc, scope, len(adds[scope]))
         version = _version(doc)
         new = [
-            wtfconfig.NewMacro(
+            wtfedit.NewMacro(
                 version=version, macro_id=i, name=a.name, icon=NEW_MACRO_ICON, body=a.body
             )
             for i, a in zip(ids, adds[scope], strict=True)
         ]
         try:
-            edit = wtfconfig.edit_macros(doc, sets=sets[scope], removes=removes[scope], adds=new)
-        except wtfconfig.WtfEditError as exc:
+            edit = wtfedit.edit_macros(doc, sets=sets[scope], removes=removes[scope], adds=new)
+        except wtfedit.EditError as exc:
             raise PlanError(f"{source.path}: {exc}") from exc
         by_id = {m.macro_id: m for m in doc.macros}
         for macro_id, body in sets[scope].items():

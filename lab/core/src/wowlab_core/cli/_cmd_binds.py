@@ -22,6 +22,7 @@ from wowlab_core import (
     proposalwrite,
     snapshot,
     wtfconfig,
+    wtfedit,
 )
 from wowlab_core.cli._cmd_cvar import (
     _ACCOUNT_BINDINGS,
@@ -1183,7 +1184,7 @@ def _apply_proposal(
     notes: list[str] = []
     if planned.binds:
         notes.append(_APPLY_BINDS_KEPT)
-        if any(b.after == wtfconfig.UNBOUND for b in planned.binds):
+        if any(b.after == wtfedit.UNBOUND for b in planned.binds):
             notes.append(_APPLY_UNBIND)
     if planned.macros:
         notes.append(_APPLY_MACROS_KEPT)
