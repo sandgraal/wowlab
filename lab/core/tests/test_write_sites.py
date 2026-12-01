@@ -202,7 +202,22 @@ _SHARE_FILES = (
     "(or the folder a test gives), whose folder save() refuses, before and after creating it, "
     "when it or any folder above it holds .build.info or .flavor.info"
 )
+_ADVICE = "lab/core/src/wowlab_core/advice.py"
+_ADVICE_FILES = (
+    "advice packets (M25-20, ADR-0032 stage one): only <user data>/wowlab/advice/<flavor>/"
+    "<account>/<realm>/<character>.txt (or the folder a test gives), each part one folder "
+    "name checked by packet_path, whose folder save() refuses, before and after creating "
+    "it, when it or any folder above it holds .build.info or .flavor.info"
+)
 ALLOWED: dict[tuple[str, str], str] = {
+    (_ADVICE, "from wowlab_core.snapshot import make_private_dirs"): _ADVICE_FILES
+    + "; imports the folder maker for the advice folder only",
+    (_ADVICE, "make_private_dirs(where)"): _ADVICE_FILES
+    + "; the packet's folder and its missing parents (0700 under the user data directory)",
+    (_ADVICE, 'with temporary.open("xb") as handle:'): _ADVICE_FILES
+    + "; a new temp name beside the packet (x mode)",
+    (_ADVICE, "temporary.replace(target)"): _ADVICE_FILES + "; the temp file onto it, whole",
+    (_ADVICE, "temporary.unlink(missing_ok=True)"): _ADVICE_FILES + "; its own temp file",
     (_SHARE, "from wowlab_core.snapshot import make_private_dirs"): _SHARE_FILES
     + "; imports the folder maker for the shares folder only",
     (_SHARE, "make_private_dirs(folder)"): _SHARE_FILES

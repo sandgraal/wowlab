@@ -458,6 +458,12 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         # left out and the line says how to get them.
         ["char", "sim-export"],
         ["char", "sim-export", "--notes"],
+        # M25-20: the packet is written into the sandbox's data folder.
+        ["char", "advise"],
+        ["char", "advise", "--notes"],
+        # A proposal written here (constructed): refused, every reason said.
+        ["char", "proposal", 'character = "Nobody-Here"\n[[change]]\nop = "unbind"\nkey = "?"\n'],
+        ["char", "proposal", 'character = "Nobody-Here"', "--notes"],
         # M21-03: nothing saved in the sandbox, so it says so.
         ["char", "link", "list"],
         *[

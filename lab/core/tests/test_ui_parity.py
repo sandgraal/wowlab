@@ -134,6 +134,10 @@ REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, str]] = {
     ("share", "show"): {"file": "from the UI a share string is pasted, not read from a file"},
     ("share", "diff"): {"file": "from the UI a share string is pasted, not read from a file"},
     ("share", "save"): {"file": "from the UI a share string is pasted, not read from a file"},
+    # M25-20: from the UI a proposal is dropped into the page, never read from a file.
+    ("char", "proposal"): {
+        "file": "from the UI a proposal is dropped into the page, not read from a file"
+    },
     # M23-08 (security review): dropping every pin has no confirm step.
     ("art", "clear"): {"pins": "dropping every pin is offered on the command line only"},
 }

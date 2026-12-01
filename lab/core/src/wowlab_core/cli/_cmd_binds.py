@@ -561,30 +561,14 @@ LogNameOpt = Annotated[
 ]
 
 
-@binds_app.command(
-    "coach", short_help="Spells you cast often on costly keys, and keys you never use."
-)
-@_handled
-def binds_coach(
-    account: AccountOpt = None,
-    character: CharacterOpt = None,
-    log: LogNameOpt = None,
-    root: RootOpt = None,
-    flavor: FlavorOpt = None,
-    json_out: JsonOpt = False,
-    notes_out: NotesOpt = False,
-) -> None:
-    """Coach your key bindings from a combat log: spells you cast often on
-    high-cost keys, spells you cast with no key, and keys bound to spells you did not
-    cast in that log (only from a stated number of your casts up). Keys reach spells
-    through the lab-addon's record of the action bars and bindings of one character:
-    --character, or the one whose record has the newest schema, then the one written
-    last. The log is --log, or the newest with that character's casts. Combat logging
-    must be on (/combatlog) for a log to exist. What a key costs is an opinion, from a
-    table you can override. Reads only.
-
-    \f
-    JSON: BindsCoachReport."""
+def _binds_coach_run(
+    account: str | None,
+    character: str | None,
+    log: str | None,
+    root: Path | None,
+    flavor: str | None,
+) -> tuple[BindsCoachReport, layout.Account]:
+    """`binds coach`'s report and the account it read (for `char advise` too)."""
     _, chosen, lay = _open(root, flavor)
     acct = _select_account(lay, account)
     how: Literal["--character", "newest schema"] | None
@@ -639,6 +623,34 @@ def binds_coach(
         caveats=result.caveats,
         notes=[_COMBATLOG_ON, f"{_BATCHES[:1].upper()}{_BATCHES[1:]}.", *_COACH_NOTES],
     )
+    return report, acct
+
+
+@binds_app.command(
+    "coach", short_help="Spells you cast often on costly keys, and keys you never use."
+)
+@_handled
+def binds_coach(
+    account: AccountOpt = None,
+    character: CharacterOpt = None,
+    log: LogNameOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes_out: NotesOpt = False,
+) -> None:
+    """Coach your key bindings from a combat log: spells you cast often on
+    high-cost keys, spells you cast with no key, and keys bound to spells you did not
+    cast in that log (only from a stated number of your casts up). Keys reach spells
+    through the lab-addon's record of the action bars and bindings of one character:
+    --character, or the one whose record has the newest schema, then the one written
+    last. The log is --log, or the newest with that character's casts. Combat logging
+    must be on (/combatlog) for a log to exist. What a key costs is an opinion, from a
+    table you can override. Reads only.
+
+    \f
+    JSON: BindsCoachReport."""
+    report, acct = _binds_coach_run(account, character, log, root, flavor)
     if json_out:
         _emit(report)
         return

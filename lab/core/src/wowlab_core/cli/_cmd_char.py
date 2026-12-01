@@ -5,7 +5,7 @@ import os
 from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 import typer
 from pydantic import Field
@@ -1934,25 +1934,24 @@ def _purist_look(
     )
 
 
-@char_app.command("gear", short_help="One character's equipped gear and item levels.")
-@_handled
-def char_gear(
-    character: CharacterOpt = None,
-    account: AccountOpt = None,
-    root: RootOpt = None,
-    flavor: FlavorOpt = None,
-    json_out: JsonOpt = False,
-    notes_out: NotesOpt = False,
-) -> None:
-    """The equipped gear the lab-addon recorded for one character, slot by slot
-    in the client's order, with the item levels and averages the client gave.
-    Without --character, the character whose WowLab.lua was written last. Names
-    are the links' own text; nothing is fetched. Slot names and quality words
-    come from a table you can override. A record without gear exits 1. Reads
-    only.
+class _GearRun(NamedTuple):
+    """What `char gear` read and reported, for its text and for `char advise`."""
 
-    \f
-    JSON: CharGearReport."""
+    report: CharGearReport
+    acct: layout.Account
+    target: layout.SavedVariablesFile
+    how: Literal["--character", "latest"]
+    tie: str
+    record: labaddon.CharDB
+    table: gear.SlotTableSource
+
+
+def _char_gear_run(
+    character: str | None, account: str | None, root: Path | None, flavor: str | None
+) -> _GearRun:
+    """`char gear`'s report and what its text needs: the character's
+    WowLab.lua as `char show` chooses it. A record without gear is a
+    CliError (exit 1)."""
     _, chosen, lay = _open_char(root, flavor, account)
     acct = _select_account(lay, account)
     files = [f for f in lay.saved_variables() if f.account == acct.folder and _is_lab_file(f)]
@@ -1990,6 +1989,29 @@ def char_gear(
     report = report.model_copy(
         update={"saved_links": saved, "notes": [*report.notes, *([unread] if unread else [])]}
     )
+    return _GearRun(report, acct, target, how, tie, record, table)
+
+
+@char_app.command("gear", short_help="One character's equipped gear and item levels.")
+@_handled
+def char_gear(
+    character: CharacterOpt = None,
+    account: AccountOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes_out: NotesOpt = False,
+) -> None:
+    """The equipped gear the lab-addon recorded for one character, slot by slot
+    in the client's order, with the item levels and averages the client gave.
+    Without --character, the character whose WowLab.lua was written last. Names
+    are the links' own text; nothing is fetched. Slot names and quality words
+    come from a table you can override. A record without gear exits 1. Reads
+    only.
+
+    \f
+    JSON: CharGearReport."""
+    report, acct, target, how, tie, record, table = _char_gear_run(character, account, root, flavor)
     section = record.gear
     assert isinstance(section, labaddon.Gear)  # _gear_report said so
     filled = report.slots
@@ -2725,27 +2747,10 @@ def _char_binds_file(
     )
 
 
-@char_app.command("binds", short_help="What each key does for one character.")
-@_handled
-def char_binds(
-    character: CharacterOpt = None,
-    account: AccountOpt = None,
-    root: RootOpt = None,
-    flavor: FlavorOpt = None,
-    json_out: JsonOpt = False,
-    notes_out: NotesOpt = False,
-) -> None:
-    """What each key does for one character: the account and character
-    bindings-cache.wtf and the keys the lab-addon recorded, each key
-    with the action slot its command presses (the main bar at page 1, the page
-    shown with no form, stance or stealth active) and what the record says
-    that slot holds, the game's own name for any other command (or that it
-    is an addon's), where the files and the record
-    disagree, and the filled slots no key reaches. Without --character, the
-    character whose WowLab.lua was written last. Reads only.
-
-    \f
-    JSON: CharBindsReport."""
+def _char_binds_run(
+    character: str | None, account: str | None, root: Path | None, flavor: str | None
+) -> tuple[CharBindsReport, layout.Account]:
+    """`char binds`'s report and the account it read (for `char advise` too)."""
     _, chosen, lay = _open_char(root, flavor, account)
     acct = _select_account(lay, account)
     target, how, record, record_error = _coach_record(lay, acct, character)
@@ -2803,6 +2808,31 @@ def char_binds(
         cannot_compare=found.cannot_compare,
         notes=[*found.notes, _CHAR_NOTES[0]],
     )
+    return report, acct
+
+
+@char_app.command("binds", short_help="What each key does for one character.")
+@_handled
+def char_binds(
+    character: CharacterOpt = None,
+    account: AccountOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes_out: NotesOpt = False,
+) -> None:
+    """What each key does for one character: the account and character
+    bindings-cache.wtf and the keys the lab-addon recorded, each key
+    with the action slot its command presses (the main bar at page 1, the page
+    shown with no form, stance or stealth active) and what the record says
+    that slot holds, the game's own name for any other command (or that it
+    is an addon's), where the files and the record
+    disagree, and the filled slots no key reaches. Without --character, the
+    character whose WowLab.lua was written last. Reads only.
+
+    \f
+    JSON: CharBindsReport."""
+    report, acct = _char_binds_run(character, account, root, flavor)
     if json_out:
         _emit(report)
         return
@@ -3052,26 +3082,10 @@ def _char_macros_file(
     )
 
 
-@char_app.command("macros", short_help="One character's macros, their action slots and keys.")
-@_handled
-def char_macros(
-    character: CharacterOpt = None,
-    account: AccountOpt = None,
-    root: RootOpt = None,
-    flavor: FlavorOpt = None,
-    json_out: JsonOpt = False,
-    notes_out: NotesOpt = False,
-) -> None:
-    """The macros of the account and one character's macros-cache.txt, each
-    with the action slots it may sit at and the keys that reach them, and
-    what macros check finds in it. Which file macro a macro slot names is
-    not known, so a slot is only ever "may sit at slot n (unconfirmed)".
-    The slots and keys come from the lab-addon record. Without
-    --character, the character whose WowLab.lua was written last. Reads
-    only.
-
-    \f
-    JSON: CharMacrosReport."""
+def _char_macros_run(
+    character: str | None, account: str | None, root: Path | None, flavor: str | None
+) -> tuple[CharMacrosReport, layout.Account]:
+    """`char macros`'s report and the account it read (for `char advise` too)."""
     _, chosen, lay = _open_char(root, flavor, account)
     acct = _select_account(lay, account)
     target, how, record, record_error = _coach_record(lay, acct, character)
@@ -3189,6 +3203,30 @@ def char_macros(
             *_MACROS_CHECK_NOTES,
         ],
     )
+    return report, acct
+
+
+@char_app.command("macros", short_help="One character's macros, their action slots and keys.")
+@_handled
+def char_macros(
+    character: CharacterOpt = None,
+    account: AccountOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes_out: NotesOpt = False,
+) -> None:
+    """The macros of the account and one character's macros-cache.txt, each
+    with the action slots it may sit at and the keys that reach them, and
+    what macros check finds in it. Which file macro a macro slot names is
+    not known, so a slot is only ever "may sit at slot n (unconfirmed)".
+    The slots and keys come from the lab-addon record. Without
+    --character, the character whose WowLab.lua was written last. Reads
+    only.
+
+    \f
+    JSON: CharMacrosReport."""
+    report, acct = _char_macros_run(character, account, root, flavor)
     if json_out:
         _emit(report)
         return

@@ -1327,6 +1327,7 @@
     // WoWSims (M21-08); null for a character kept only in a backup.
     params: null,
     simSeq: 0, // bumped by every export asked for and every clear
+    adviseSeq: 0, // bumped by every packet or check asked for and every clear (M25-20)
     // What `char list` said on stderr when it exited with an error (a row it
     // could not read, a place it could not look inside): the status line
     // keeps it while characters are read.
@@ -1544,6 +1545,7 @@
     const flavor = character.flavor || (typeof entry.flavor === "string" && entry.flavor ? entry.flavor : null);
     if (flavor) params.flavor = flavor;
     character.params = params;
+    byId("char-advise-button").hidden = false;
     // The Twink panel's run is the reader's choice (M22-06): kept until then.
     twink.params = Object.assign({}, params);
     byId("char-twink-show").disabled = false;
@@ -1569,6 +1571,7 @@
     clearDressing();
     clearPurist();
     clearSim();
+    clearAdvise();
     clearSaved();
     clearTalents();
     clearProfiles();
@@ -3095,6 +3098,151 @@
 
   byId("char-sim-button").addEventListener("click", () => {
     loadSim();
+  });
+
+  // ─── Ask an assistant (M25-20) ───
+  // `char advise --json` on a click writes the advice packet into wowlab's
+  // data folder; its `text` is shown beside a Copy button that copies it
+  // exactly. The player gives it to the assistant they use, by hand. The
+  // proposal that comes back is dropped here (or chosen with the file
+  // picker): the page reads the file's text and passes it to `char
+  // proposal` as its TEXT argument, never a path (the server refuses
+  // `--file`), and shows the verdict in the report's words. Nothing is
+  // planned or written, and the page sends nothing anywhere but its server.
+  const ADVISE_MAX_BYTES = 30000; // a run's body and argument stay well inside the server's limits
+
+  function clearAdvise() {
+    character.adviseSeq += 1;
+    const button = byId("char-advise-button");
+    button.hidden = true;
+    button.disabled = false;
+    button.setAttribute("aria-expanded", "false");
+    byId("char-advise").hidden = true;
+    byId("char-advise-status").textContent = "";
+    byId("char-advise-text").textContent = "";
+    byId("char-advise-text").hidden = true;
+    byId("char-advise-copy").replaceChildren();
+    byId("char-advise-drop").hidden = true;
+    byId("char-advise-result").replaceChildren();
+  }
+
+  async function loadAdvise() {
+    const params = character.params;
+    if (!params || character.kept) return;
+    const seq = character.seq;
+    const mine = ++character.adviseSeq;
+    const button = byId("char-advise-button");
+    button.disabled = true;
+    button.setAttribute("aria-expanded", "true");
+    byId("char-advise").hidden = false;
+    byId("char-advise-text").hidden = true;
+    byId("char-advise-copy").replaceChildren();
+    byId("char-advise-drop").hidden = true;
+    byId("char-advise-result").replaceChildren();
+    const status = byId("char-advise-status");
+    status.textContent = "Writing the packet…";
+    const reply = await runJson(["char", "advise"], params);
+    if (seq !== character.seq || mine !== character.adviseSeq) return;
+    button.disabled = false;
+    const report = reply.data;
+    if (reply.error || !report || typeof report !== "object" || typeof report.text !== "string" || !report.text) {
+      status.textContent = reply.error ? shown(reply.error) : "wowlab char advise printed something this page does not know.";
+      return;
+    }
+    status.textContent =
+      "Copy this packet and give it to the assistant you use; wowlab sends it nowhere. Then drop the proposal it writes below.";
+    const text = byId("char-advise-text");
+    // Line by line: its line feeds are the packet's own; anything else unseen shows as a code.
+    text.textContent = report.text.split("\n").map(visible).join("\n");
+    text.hidden = false;
+    byId("char-advise-copy").replaceChildren(copyButton(report.text, "Copy the packet"));
+    byId("char-advise-drop").hidden = false;
+  }
+
+  function adviseSay(lead, items) {
+    const box = byId("char-advise-result");
+    const nodes = [make("p", lead)];
+    if (items && items.length) {
+      const list = make("ul");
+      for (const item of items) list.appendChild(make("li", item));
+      nodes.push(list);
+    }
+    box.replaceChildren(...nodes);
+  }
+
+  async function checkProposal(file) {
+    const params = character.params;
+    if (!params || character.kept || !file || typeof file.text !== "function") return;
+    const seq = character.seq;
+    const mine = ++character.adviseSeq;
+    const name = visible(typeof file.name === "string" && file.name ? file.name : "the file");
+    if (typeof file.size !== "number" || file.size > ADVISE_MAX_BYTES) {
+      adviseSay(name + " is larger than the page passes on (" + ADVISE_MAX_BYTES +
+        " bytes). Check it in a terminal with wowlab char proposal --file.");
+      return;
+    }
+    adviseSay("Checking " + name + "…");
+    let text;
+    try {
+      text = await file.text();
+    } catch (_) {
+      text = null;
+    }
+    if (seq !== character.seq || mine !== character.adviseSeq) return;
+    if (typeof text !== "string") {
+      adviseSay(name + " could not be read.");
+      return;
+    }
+    const reply = await runJson(["char", "proposal"], Object.assign({ text: text }, params), true);
+    if (seq !== character.seq || mine !== character.adviseSeq) return;
+    const report = reply.data;
+    if (!report || typeof report !== "object" || typeof report.ok !== "boolean") {
+      adviseSay(reply.error ? shown(reply.error) : "wowlab char proposal printed something this page does not know.");
+      return;
+    }
+    if (report.ok) {
+      const changes = objects(report.changes).filter((c) => typeof c.op === "string");
+      adviseSay(
+        name + " passes: " + pluralWord(changes.length, " change") + ". Nothing is planned or written yet.",
+        changes.map((c) => {
+          const fields = c.fields && typeof c.fields === "object" ? c.fields : {};
+          const said = Object.keys(fields).filter((k) => typeof fields[k] === "string")
+            .map((k) => k + " " + visible(fields[k]));
+          return visible(c.op) + (said.length ? ": " + said.join(", ") : "");
+        }),
+      );
+      return;
+    }
+    const reasons = objects(report.reasons).filter((r) => typeof r.rule === "string" && typeof r.detail === "string");
+    adviseSay(
+      name + " is refused: " + pluralWord(reasons.length, " reason") + ". Nothing is planned.",
+      reasons.map((r) => {
+        const where = [];
+        if (Number.isInteger(r.change)) where.push("change " + (r.change + 1));
+        if (Number.isInteger(r.line)) where.push("line " + r.line);
+        return visible(r.rule) + (where.length ? " (" + where.join(", ") + ")" : "") + ": " + shown(r.detail);
+      }),
+    );
+  }
+
+  byId("char-advise-button").addEventListener("click", () => {
+    loadAdvise();
+  });
+  // A drop must be allowed on `dragover`, and kept from opening the file.
+  const adviseDrop = byId("char-advise-drop");
+  adviseDrop.addEventListener("dragover", (event) => {
+    event.preventDefault();
+  });
+  adviseDrop.addEventListener("drop", (event) => {
+    event.preventDefault();
+    const files = event.dataTransfer && event.dataTransfer.files;
+    if (files && files.length) checkProposal(files[0]);
+  });
+  byId("char-advise-file").addEventListener("change", () => {
+    const input = byId("char-advise-file");
+    const files = input.files;
+    if (files && files.length) checkProposal(files[0]);
+    input.value = "";
   });
 
   // ─── Open my talents (M21-07) ───
