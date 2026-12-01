@@ -43,6 +43,11 @@ ASKS_FIRST = {
     "wowlab crew note",
     # M22-04: the records for the in-game tooltip.
     "wowlab crew send",
+    # M25-41: the addon fixes.
+    "wowlab addons disable",
+    "wowlab addons enable",
+    "wowlab cvar set",
+    "wowlab sv remove-orphans",
     "wowlab snap gc",
     # M19-09: removes snapshots from the Lab's store.
     "wowlab snap rm",
