@@ -7040,11 +7040,15 @@ call between, for the desk (M20-12) to read:
   `name-<GetNormalizedRealmName()>`; *2026-11-30 (M24-01):* when that gives
   no realm (Forever: an empty string in game that day, so every row but the
   own was counted in `rows_unkeyed` and `team` and `foes` stayed empty), by
-  the row's `guid`: the key of the book's player with that `guid` (none when
-  two hold it), else, out of combat, `GetPlayerInfoByGUID(guid)`'s sixth
+  the row's `guid`, out of combat: first `GetPlayerInfoByGUID(guid)`'s sixth
   value `"<First> <Second>"` turned into `<First>-<Second>` at its one space
   when its seventh value (the realm) is nil or empty (no space, two spaces,
-  another blank, a `-` or a realm: no key); either key kept only when the
+  another blank, a `-` or a realm: no key; a renamed player gets the name
+  they have now); else the key of the book's player with that `guid` (none
+  when two hold it), only when its second part is known not to be the
+  owner's own (read from `GetPlayerInfoByGUID` for `UnitGUID("player")`;
+  unknown: the book is not used), since from M20-17 to M21-11 the addon
+  keyed realm-less players `<name>-<the owner's second name>`; either key kept only when the
   row's `name` is `<First>` or `<First> <Second>`; else no key and counted
   in `rows_unkeyed`, as before. Taken only when `UnitGUID("player")` gave
   the own GUID, so the own row never reaches it and no row is keyed with

@@ -50,25 +50,42 @@ KEYS_BY_GUID = (
     "else byGuid [ entry . guid ] = false end end end return byGuid end"
 )
 _BLANKS = " \t\n\r\x0b\x0c"  # as the renderer gives the Lua escapes
+_SPLIT_LUA = f'"^([^{_BLANKS}%-]+) ([^{_BLANKS}%-]+)$"'
+OWN_SECOND_PART = (
+    "function ownSecondPart ( ) if not crewOn ( ) then return end "
+    "if crewBlocked ( ) then return end "
+    'if type ( UnitGUID ) ~= "function" or type ( GetPlayerInfoByGUID ) ~= "function" then '
+    "return nil end "
+    'local own = UnitGUID ( "player" ) '
+    'if not secret ( own ) and type ( own ) == "string" and '
+    'string . find ( own , "^Player%-" ) ~= nil then '
+    "local _ , _ , _ , _ , _ , ownName = GetPlayerInfoByGUID ( own ) "
+    'if not secret ( ownName ) and type ( ownName ) == "string" then '
+    f"local _ , ownSecond = string . match ( ownName , {_SPLIT_LUA} ) "
+    'if type ( ownSecond ) == "string" then return ownSecond end end end return nil end'
+)
 ROW_KEY_BY_GUID = (
     "function rowKeyByGuid ( guid , rowName ) if not crewOn ( ) then return end "
     "if crewBlocked ( ) then return end "
     'if type ( guid ) ~= "string" or string . find ( guid , "^Player%-" ) == nil then '
     "return nil end "
-    'if type ( rowName ) ~= "string" then return nil end '
-    "if guidKeys == nil then guidKeys = keysByGuid ( ) end local key = nil "
-    'if type ( guidKeys ) == "table" and type ( guidKeys [ guid ] ) == "string" then '
-    "key = ns . String ( guidKeys [ guid ] ) "
-    'elseif type ( GetPlayerInfoByGUID ) == "function" then '
+    'if type ( rowName ) ~= "string" then return nil end local key = nil '
+    'if type ( GetPlayerInfoByGUID ) == "function" then '
     "local _ , _ , _ , _ , _ , name , realm = GetPlayerInfoByGUID ( guid ) "
     "if secret ( name ) or secret ( realm ) then addSkipped ( ) end "
     "if not secret ( name ) and not secret ( realm ) and "
     'type ( name ) == "string" and name ~= UNKNOWNOBJECT and '
     '( realm == nil or realm == "" ) then '
-    f'local first , second = string . match ( name , "^([^{_BLANKS}%-]+) '
-    f'([^{_BLANKS}%-]+)$" ) '
+    f"local first , second = string . match ( name , {_SPLIT_LUA} ) "
     'if type ( first ) == "string" and type ( second ) == "string" then '
     'key = first .. "-" .. second end end end '
+    "if key == nil then if guidKeys == nil then guidKeys = keysByGuid ( ) end "
+    'if type ( guidKeys ) == "table" and type ( guidKeys [ guid ] ) == "string" then '
+    "local known = ns . String ( guidKeys [ guid ] ) "
+    'local _ , knownSecond = string . match ( known , "^([^%-]+)%-(.+)$" ) '
+    "local ownSecond = ownSecondPart ( ) "
+    'if type ( knownSecond ) == "string" and type ( ownSecond ) == "string" and '
+    "knownSecond ~= ownSecond then key = known end end end "
     'if type ( key ) ~= "string" then return nil end '
     'local keyFirst , keySecond = string . match ( key , "^([^%-]+)%-(.+)$" ) '
     'if type ( keyFirst ) ~= "string" or type ( keySecond ) ~= "string" then '
@@ -98,14 +115,22 @@ def pin_problems(crew: Path = CREW) -> list[str]:
     problems: list[str] = []
     flow = g._Flow(crew, g._tokens(crew))
     text = g._render(flow.tokens)
-    for label, pin in (("keysByGuid", KEYS_BY_GUID), ("rowKeyByGuid", ROW_KEY_BY_GUID)):
+    for label, pin in (
+        ("keysByGuid", KEYS_BY_GUID),
+        ("ownSecondPart", OWN_SECOND_PART),
+        ("rowKeyByGuid", ROW_KEY_BY_GUID),
+    ):
         if g._body(flow, label) != pin:
             problems.append(f"Crew.lua: {label} is not the pinned one")
     if text.count(ROW_LOOP) != 1 or ROW_LOOP not in g._body(flow, "recordMatch"):
         problems.append("Crew.lua: recordMatch does not key its rows as pinned")
     # Each reached only where pinned: keysByGuid from rowKeyByGuid, and
     # rowKeyByGuid from recordMatch's row loop.
-    if text.count("keysByGuid ( )") != 2 or text.count("rowKeyByGuid ( ") != 2:
+    if (
+        text.count("keysByGuid ( )") != 2
+        or text.count("ownSecondPart ( )") != 2
+        or text.count("rowKeyByGuid ( ") != 2
+    ):
         problems.append("Crew.lua: the GUID keys are reached other than from the match pass")
     # The session table: declared once, written only in the two places.
     if text.count(GUID_KEYS_DECL) != 1:
@@ -114,9 +139,13 @@ def pin_problems(crew: Path = CREW) -> list[str]:
         problems.append("Crew.lua: guidKeys is written other than where pinned")
     if "WowLabCrewDB . guidKeys" in text or "WowLabCrewDB . byGuid" in text:
         problems.append("Crew.lua: the GUID index is stored in the book")
-    # GetPlayerInfoByGUID: resolveNames' ask and this one, nothing else.
-    if text.count("GetPlayerInfoByGUID ( guid )") != 2:
-        problems.append("Crew.lua: GetPlayerInfoByGUID is asked other than twice")
+    # GetPlayerInfoByGUID: resolveNames' ask, the row's and the owner's own.
+    if (
+        text.count("GetPlayerInfoByGUID ( guid )") != 2
+        or text.count("GetPlayerInfoByGUID ( own )") != 1
+        or text.count("GetPlayerInfoByGUID (") != 3
+    ):
+        problems.append("Crew.lua: GetPlayerInfoByGUID is asked other than where pinned")
     # M21-11's rule: the owner's own second name is never read in Crew.lua.
     if "UnitFullName" in text:
         problems.append("Crew.lua: UnitFullName is asked")
@@ -159,6 +188,8 @@ _EDITS = {
     ),
     "realm-ignored": ('( realm == nil or realm == "" )', "true"),
     "row-name-unchecked": ("if rowName == keyFirst or", "if true or"),
+    "own-second-unchecked": ("knownSecond ~= ownSecond then", "true then"),
+    "book-first": ("if key == nil then if guidKeys", "if true then if guidKeys"),
     "index-kept": ("guidKeys = nil local ownSide", "local ownSide"),
 }
 
@@ -220,8 +251,29 @@ def keys_by_guid(c: Client) -> dict[str, str | bool]:
 
 # The Lua pattern's listed blanks (space, \t, \n, \r, \v, \f) and `-`; not
 # Python's \s, which also takes Unicode spaces the Lua list does not.
-_SPLIT = re.compile(r"^([^ \t\n\r\x0b\x0c\-]+) ([^ \t\n\r\x0b\x0c\-]+)$")
-_KEY = re.compile(r"^([^\-]+)-(.+)$")
+# fullmatch, and DOTALL for `.`, as Lua's `^...$` and `.` behave: Python's
+# `$` would also match before a final newline.
+_SPLIT = re.compile(r"([^ \t\n\r\x0b\x0c\-]+) ([^ \t\n\r\x0b\x0c\-]+)")
+_KEY = re.compile(r"([^\-]+)-(.+)", re.DOTALL)
+
+
+def _info(c: Client, guid: str) -> tuple[Any, Any]:
+    c.asked.append(guid)
+    answer = c.info.get(guid)
+    return answer if isinstance(answer, tuple) else (answer, None)
+
+
+def own_second_part(c: Client) -> str | None:
+    """ownSecondPart: UnitGUID("player") (here `mine`), then the sixth value
+    the game gives for it, split as a row's name is."""
+    if not c.has_info or not isinstance(c.mine, str) or not c.mine.startswith("Player-"):
+        return None
+    name, _ = _info(c, c.mine)
+    if isinstance(name, str):
+        m = _SPLIT.fullmatch(name)
+        if m:
+            return m.group(2)
+    return None
 
 
 def row_key_by_guid(c: Client, guid: Any, row_name: Any, cache: dict[str, Any]) -> str | None:
@@ -229,25 +281,27 @@ def row_key_by_guid(c: Client, guid: Any, row_name: Any, cache: dict[str, Any]) 
         return None
     if not isinstance(row_name, str):
         return None
-    if cache.get("keys") is None:
-        cache["keys"] = keys_by_guid(c)
     key = None
-    known = cache["keys"].get(guid)
-    if isinstance(known, str):
-        key = known
-    elif c.has_info:
-        c.asked.append(guid)
-        answer = c.info.get(guid)
-        name, realm = answer if isinstance(answer, tuple) else (answer, None)
+    if c.has_info:
+        name, realm = _info(c, guid)
         if name is SECRET or realm is SECRET:
             c.skipped += 1
         elif isinstance(name, str) and name != UNKNOWNOBJECT and realm in (None, ""):
-            m = _SPLIT.match(name)
+            m = _SPLIT.fullmatch(name)
             if m:
                 key = f"{m.group(1)}-{m.group(2)}"
+    if key is None:
+        if cache.get("keys") is None:
+            cache["keys"] = keys_by_guid(c)
+        known = cache["keys"].get(guid)
+        if isinstance(known, str):
+            m = _KEY.fullmatch(known)
+            own = own_second_part(c)
+            if m and isinstance(own, str) and m.group(2) != own:
+                key = known
     if not isinstance(key, str):
         return None
-    m = _KEY.match(key)
+    m = _KEY.fullmatch(key)
     if not m:
         return None
     if row_name in (m.group(1), f"{m.group(1)} {m.group(2)}"):
@@ -298,15 +352,45 @@ def _row(name: str, guid: str, faction: int = 0) -> dict[str, Any]:
     return {"name": name, "guid": guid, "faction": faction}
 
 
-def test_m24_01_a_row_in_the_book_is_keyed_by_the_book() -> None:
+def test_m24_01_the_client_s_name_comes_before_the_book() -> None:
+    """Code review round 1: the game's name for the GUID is taken first, so
+    a renamed player gets the name they have now."""
     c = Client(
         rows=[_row("Me", ME), _row("Tay", "Player-1-0000000B")],
-        mine=ME,
-        players={"Tay-Soulrend": {"guid": "Player-1-0000000B", "met": 3}},
-        info={"Player-1-0000000B": "Wrong Answer"},
+        players={"Tay-Oldname": {"guid": "Player-1-0000000B", "met": 3}},
+        info={ME: "Me Second", "Player-1-0000000B": "Tay Soulrend"},
     )
     assert match_keys(c) == ([None, "Tay-Soulrend"], None)
-    assert c.asked == []  # the book answered; the client was not asked
+    assert c.index_built == 0
+
+
+def test_m24_01_a_row_the_client_cannot_name_is_keyed_by_the_book() -> None:
+    c = Client(
+        rows=[_row("Me", ME), _row("Tay", "Player-1-0000000B")],
+        players={"Tay-Soulrend": {"guid": "Player-1-0000000B", "met": 3}},
+        info={ME: "Me Second"},
+    )
+    assert match_keys(c) == ([None, "Tay-Soulrend"], None)
+    assert c.asked == ["Player-1-0000000B", ME]
+
+
+@pytest.mark.parametrize(
+    "own",
+    [None, "Me", SECRET, "Me Second Third"],
+    ids=[
+        "constructed-nil",
+        "constructed-no-second",
+        "constructed-secret",
+        "constructed-two-spaces",
+    ],
+)
+def test_m24_01_without_the_owner_s_second_part_the_book_is_not_taken(own: Any) -> None:
+    c = Client(
+        rows=[_row("Me", ME), _row("Tay", "Player-1-0000000B")],
+        players={"Tay-Soulrend": {"guid": "Player-1-0000000B"}},
+        info={ME: own},
+    )
+    assert match_keys(c) == ([None, None], 1)
 
 
 def test_m24_01_a_row_not_in_the_book_is_keyed_by_the_client() -> None:
@@ -329,6 +413,7 @@ def test_m24_01_a_row_not_in_the_book_is_keyed_by_the_client() -> None:
         "Tay ",
         "Tay\tSoulrend",  # another blank
         "Tay-Realm Soulrend",  # a dash
+        "Tay Soulrend\n",  # a final newline (Lua's `$` is the end)
         "",
         UNKNOWNOBJECT,
         None,
@@ -342,6 +427,7 @@ def test_m24_01_a_row_not_in_the_book_is_keyed_by_the_client() -> None:
         "constructed-trailing-space",
         "constructed-tab",
         "constructed-dash",
+        "constructed-final-newline",
         "constructed-empty",
         "constructed-unknown",
         "constructed-nil",
@@ -391,33 +477,47 @@ def test_m24_01_the_player_s_own_row_is_left_out_and_never_looked_up() -> None:
     assert ME not in c.asked
 
 
-def test_m24_01_a_row_is_never_keyed_by_the_owner_s_second_name() -> None:
-    """M21-11's rule: on Forever the owner's own second name is not a realm.
-    A row the book and the client cannot name stays unkeyed; it is never
-    `<its name>-<the owner's second name>`."""
-    c = Client(rows=[_row("Me", ME), _row("Tay", "Player-1-0000000B")], mine=ME)
-    keys, unkeyed = match_keys(c)
-    assert keys == [None, None] and unkeyed == 1
-    assert all(k is None or not k.endswith("-Rizzen") for k in keys)
-
-
-def test_m24_01_a_guid_two_players_share_falls_to_the_client() -> None:
+@pytest.mark.parametrize(
+    ("answer", "key"),
+    [("Tay Soulrend", "Tay-Soulrend"), (None, None)],
+    ids=["constructed-client-answers", "constructed-client-silent"],
+)
+def test_m24_01_a_row_is_never_keyed_by_the_owner_s_second_name(
+    answer: Any, key: str | None
+) -> None:
+    """M21-11's rule, and code review round 1: from M20-17 to M21-11 the
+    addon keyed a player with no realm `<name>-<the owner's second name>`
+    and kept their GUID, so a book may hold `Tay-Rizzen` for Tay's GUID when
+    the owner is "Me Rizzen". The game's name wins when it gives one; when it
+    gives none, that book key is refused and the row is counted."""
+    guid = "Player-1-0000000B"
     c = Client(
-        rows=[_row("Tay", "Player-1-0000000B")],
-        players={
-            "Tay-Old": {"guid": "Player-1-0000000B"},
-            "Tay-Soulrend": {"guid": "Player-1-0000000B"},
-        },
-        info={"Player-1-0000000B": "Tay Soulrend"},
+        rows=[_row("Me", ME), _row("Tay", guid)],
+        players={"Tay-Rizzen": {"guid": guid}},
+        info={ME: "Me Rizzen", guid: answer},
     )
-    assert match_keys(c) == (["Tay-Soulrend"], None)
-    assert c.asked == ["Player-1-0000000B"]
+    keys, unkeyed = match_keys(c)
+    assert keys == [None, key]
+    assert unkeyed == (None if key else 1)
+    assert "Tay-Rizzen" not in keys
+
+
+def test_m24_01_a_guid_two_players_share_is_not_taken_from_the_book() -> None:
+    guid = "Player-1-0000000B"
+    players = {"Tay-Old": {"guid": guid}, "Tay-Soulrend": {"guid": guid}}
+    answers = Client(
+        rows=[_row("Tay", guid)], players=players, info={ME: "Me Second", guid: "Tay Soulrend"}
+    )
+    assert match_keys(answers) == (["Tay-Soulrend"], None)
+    silent = Client(rows=[_row("Tay", guid)], players=players, info={ME: "Me Second"})
+    assert match_keys(silent) == ([None], 1)
 
 
 def test_m24_01_the_book_index_is_built_once_a_pass() -> None:
     c = Client(
         rows=[_row(f"P{i}", f"Player-1-{i:08X}") for i in range(5)],
-        info={f"Player-1-{i:08X}": f"P{i} Second" for i in range(5)},
+        players={f"P{i}-Second": {"guid": f"Player-1-{i:08X}"} for i in range(5)},
+        info={ME: "Me Own"},
     )
     assert match_keys(c)[0] == [f"P{i}-Second" for i in range(5)]
     assert c.index_built == 1
@@ -451,6 +551,7 @@ def test_m24_01_a_forever_scoreboard_keeps_both_teams() -> None:
             info[guid] = f"P{i}"  # no second part
         else:
             info[guid] = f"P{i} Second"
+    info[ME] = "Me Own"
     c = Client(rows=rows, mine=ME, players=players, info=info)
     keys, unkeyed = match_keys(c)
     assert unkeyed == 2
@@ -524,7 +625,11 @@ def test_m24_01_the_key_must_match_the_row_s_name(row_name: str, key: str | None
     guid = "Player-1-0000000B"
     for c in (
         Client(rows=[_row(row_name, guid)], info={guid: "Tay Soulrend"}),
-        Client(rows=[_row(row_name, guid)], players={"Tay-Soulrend": {"guid": guid}}),
+        Client(
+            rows=[_row(row_name, guid)],
+            players={"Tay-Soulrend": {"guid": guid}},
+            info={ME: "Me Second"},
+        ),
     ):
         assert match_keys(c) == ([key], None if key else 1)
 
