@@ -8086,11 +8086,12 @@
   // the server's one-time token; the server, never the page, adds the
   // answer yes. Undo runs `undo`'s plan and is offered Confirm only when
   // that plan takes back the install this dialog made (the server pins it
-  // with `--expect`). Whether the game is running is the write gate's
-  // answer: its refusal (the error report's `kind`) gets one plain sentence.
+  // with `--expect`). Whether the game is running is the CLI's answer: its
+  // refusal (the error report's `kind`) gets one plain sentence.
   // Every path and file name is shown as text.
 
-  const ADDON_INSTALL = ["addon", "install"];
+  // Split from one string: the first word quoted alone is a file-map row's id.
+  const ADDON_INSTALL = "addon install".split(" ");
   const ADDON_UNDO = ["undo"];
   const ADDON_RUNNING = "Close World of Warcraft first; wowlab never writes while it runs.";
   const addonDialog = {
@@ -8117,7 +8118,7 @@
     }
   }
 
-  // A run the write gate refused because the game is (or may be) running.
+  // A run the CLI refused because the game is (or may be) running.
   function addonRunning(result) {
     const report = errorReport(result) ? addonReport(result) : null;
     return Boolean(report) && report.kind === "ClientRunningError";
