@@ -123,3 +123,17 @@ def test_a_linked_index_is_refused_not_replaced_constructed(
     with pytest.raises(ArtStoreError, match="link"):
         store.clear()
     assert elsewhere.read_text("ascii") == "{}"
+
+
+def test_a_clear_keeps_a_pinned_thumbnails_full_size(store: ArtStore) -> None:
+    """M24-04: `art clear` keeps what the cap keeps, a pinned thumbnail's
+    full size included; a full size of another asset is removed."""
+    thumb, full, other = _png(b"t"), _png(b"f", 200), _png(b"o", 300)
+    store.put(thumb, Sniff(), source="steamgriddb", asset_id="logo-3", thumb=True, now=NOW)
+    store.put(full, Sniff(), source="steamgriddb", asset_id="logo-3", now=NOW)
+    store.put(other, Sniff(), source="steamgriddb", asset_id="logo-4", now=NOW)
+    store.pin("character:Realm/Name", "logo", _sha(thumb))
+    got = store.clear()
+    assert got.kept == sorted([_sha(thumb), _sha(full)])
+    assert got.removed == [_sha(other)]
+    assert {e.sha256 for e in store.index().images} == {_sha(thumb), _sha(full)}

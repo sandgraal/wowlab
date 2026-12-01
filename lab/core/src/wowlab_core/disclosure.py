@@ -48,8 +48,9 @@ ROWS: tuple[str, ...] = (
     "the Crew tab's Download the game's map table button downloads the game's map table, "
     "and the Practice tab's Download spell timings button downloads the spell timing "
     "table; `wowlab char sim-export` downloads nothing, and names the talent table it "
-    "reads for `wowlab db2 fetch`. Each of these requests sends only the table's name and "
-    "a build string, the number of the game version the table is for.",
+    "reads for `wowlab db2 fetch`. Each of these requests sends the table's name and a "
+    "build string, the number of the game version the table is for, and names the program "
+    "asking: wowlab, its version and its project page.",
     "`wowlab blizzard fetch`, and the Blizzard profile panel's Fetch button, ask Blizzard's "
     "own API for one character's public profile, gear, guild and portrait address, only when "
     "you run it or press it, and only with the API client you created at develop.battle.net "
@@ -84,7 +85,8 @@ ROWS: tuple[str, ...] = (
     "SteamGridDB's image site (cdn2.steamgriddb.com). The requests to www.steamgriddb.com "
     "send your key, the game's name or number, the kind of picture and which page of its list, "
     "asking only for still pictures in PNG, JPEG or WebP, with adult, joke and flashing pictures left out; a picture's request "
-    "sends only the picture's address from that list. Your key goes to www.steamgriddb.com "
+    "sends the picture's address from that list. Every one of these requests also names "
+    "the program asking: wowlab and its version. Your key goes to www.steamgriddb.com "
     "only, never to the image site; it is kept in wowlab's settings folder, readable by you "
     "only, and never shown or logged. Like any request, each carries your IP address. "
     "Nothing from your game folder and nothing about your characters is sent. Pictures from "

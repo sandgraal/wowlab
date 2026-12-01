@@ -2549,7 +2549,7 @@
     more.hidden = byId("art-level").value != "full" || (b && !b.left && !b.more);
     more.textContent = !b ? "Show SteamGridDB's pictures" : b.left ? "Get the other " + b.left : "More";
     byId("art-note").textContent = b && b.left
-      ? b.left + " more pictures wait for the next click: press Get the other " + b.left + "."
+      ? b.left + (b.left > 1 ? " more pictures wait" : " more picture waits") + " for the next click: press Get the other " + b.left + "."
       : visible(note || got.error);
     for (const i of objects(got.data && got.data.images)) {
       if (Array.isArray(i.slots) && !i.slots.includes(slot)) continue;
@@ -2598,14 +2598,16 @@
 
   // A SteamGridDB thumbnail pinned to a large slot stands for its full
   // size: that pin click alone runs one `art fill` for the character shown,
-  // at level full, none while another fill runs (M23-17).
+  // at level full, none while another fill runs (M23-17), and that is said
+  // (M24-04).
   async function artPin(side) {
     const e = art.chosen;
     const got = e && (await artChange(["art", "pin"], { image: e.sha256 }, side));
     const w = artWho();
-    if (got && !got.error && w && w.c.level == "full" && !art.filling && e.thumb === true &&
+    if (got && !got.error && w && w.c.level == "full" && e.thumb === true &&
       e.source === "steamgriddb" && ["background", "hero", "logo"].includes(byId("art-slot").value)) {
-      await artFillFor(w.p);
+      if (!art.filling) return artFillFor(w.p);
+      byId("art-note").textContent = "Pinned. Another download is running, so its full size was not fetched: pin it again when that one ends.";
     }
   }
   byId("art-slot").addEventListener("change", () => artGrid(""));

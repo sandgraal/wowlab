@@ -180,7 +180,9 @@ named by its exit code in words. The plan lines count against the output
 cap with the rest of the body, and are left out when they would pass it.
 
 At most `MAX_CONCURRENT_RUNS` run at once (503
-`busy` past that). Each run has a timeout and an output cap, read as a stream
+`busy` past that), and at most one `art fill` (with or without `--choices`;
+503 `art_fill_running` for a second while one runs, M24-04): each fill may
+ask SteamGridDB, so the server bounds them itself, not only the page. Each run has a timeout and an output cap, read as a stream
 and counted on the encoded response. The run's whole process tree,
 grandchildren included, is killed at exactly three points: when the run
 passes its timeout, when its output reaches the cap, and when the server
@@ -251,6 +253,9 @@ MAX_BODY_BYTES: int = 64 * 1024
 
 MAX_CONCURRENT_RUNS: int = 4
 """Runs in progress at once; one more is refused with 503 `busy`."""
+
+# The leaf the server runs one at a time (M24-04): a fill may ask SteamGridDB.
+_ART_FILL: tuple[str, ...] = ("art", "fill")
 
 _LOOPBACK = "127.0.0.1"
 _READ_CHUNK = 64 * 1024
@@ -1611,6 +1616,8 @@ class UiServer(http.server.ThreadingHTTPServer):
         self._closing = threading.Event()
         self._idle = threading.Condition(self._runs_lock)
         self._slots = threading.BoundedSemaphore(MAX_CONCURRENT_RUNS)
+        # M24-04: one `art fill` at a time, held for the whole run.
+        self._art_fill = threading.Lock()
         # Confirm tokens not yet spent: token -> (the plan argv it was minted
         # for, the confirmed argv it runs). In memory only, so they expire
         # with the server.
@@ -1755,6 +1762,20 @@ class UiServer(http.server.ThreadingHTTPServer):
         finally:
             self._slots.release()
 
+    @contextlib.contextmanager
+    def _one_art_fill(self, leaf: _Leaf) -> Iterator[None]:
+        """For `art fill`, the one fill lock, or 503 `art_fill_running`
+        while another fill holds it; nothing for any other leaf."""
+        if leaf.path != _ART_FILL:
+            yield
+            return
+        if not self._art_fill.acquire(blocking=False):
+            raise _RefusedError(503, "art_fill_running")
+        try:
+            yield
+        finally:
+            self._art_fill.release()
+
     def run_leaf(self, leaf: _Leaf, params: Mapping[str, object], token: str | None) -> _Run:
         """One request's run. With no token, the leaf's own run, or its plan
         run for a leaf of the confirm step, which mints a token only when it
@@ -1764,7 +1785,8 @@ class UiServer(http.server.ThreadingHTTPServer):
         if token is None:
             built = _build(leaf, params)
             plan = built.plan()
-            run = self.run(plan)
+            with self._one_art_fill(leaf):
+                run = self.run(plan)
             if leaf.confirm is None:
                 run.outcome = _outcome(run, None)
                 return run

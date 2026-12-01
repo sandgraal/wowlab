@@ -763,7 +763,7 @@ class ArtStore:
         if key is not None and not any(a.key == key for a in index.install):
             row = InstallArt(key=key, sha256=entry.sha256)
             index = index.model_copy(update={"install": _with_install_row(index.install, row)})
-        index, evicted = self._evicted(index, self._pinned())
+        index, evicted = self._evicted(index, self._pinned(index))
         self._write_json(_INDEX, index, MAX_INDEX_BYTES)
         self._remove(evicted)
         if outermost:
@@ -775,8 +775,23 @@ class ArtStore:
 
     # ─── the cap ───────────────────────────────────────────────────────────
 
-    def _pinned(self) -> set[str]:
-        return {p.sha256 for p in self.art().pins}
+    def _pinned(self, index: IndexFile) -> set[str]:
+        """The images a pin protects from the cap and from `clear`: each
+        pinned image and, for a pinned SteamGridDB thumbnail, the full-size
+        picture of the same asset the pin's fill downloaded (M24-04), which
+        a large slot shows in the thumbnail's place."""
+        pinned = {p.sha256 for p in self.art().pins}
+        assets = {
+            e.asset_id
+            for e in index.images
+            if e.sha256 in pinned and e.thumb and e.source == "steamgriddb" and e.asset_id
+        }
+        full = {
+            e.sha256
+            for e in index.images
+            if not e.thumb and e.source == "steamgriddb" and e.asset_id in assets
+        }
+        return pinned | full
 
     def _evicted(self, index: IndexFile, pinned: set[str]) -> tuple[IndexFile, list[ImageEntry]]:
         """The index without the oldest unpinned images that take it past
@@ -876,7 +891,8 @@ class ArtStore:
         if not self._checked_folders():
             return []
         with self._locked() as outermost:
-            index, evicted = self._evicted(self.index(), self._pinned())
+            index = self.index()
+            index, evicted = self._evicted(index, self._pinned(index))
             if evicted:
                 self._write_json(_INDEX, index, MAX_INDEX_BYTES)
                 self._remove(evicted)
@@ -925,8 +941,8 @@ class ArtStore:
     # ─── clearing ──────────────────────────────────────────────────────────
 
     def clear(self, *, drop_pins: bool = False) -> Cleared:
-        """Empty the store but for the pinned images, as the cap would never
-        evict them; with ``drop_pins``, drop every pin first and empty it
+        """Empty the store but for the pinned images (a pinned thumbnail's
+        full size with it, `_pinned`), as the cap would never evict them; with ``drop_pins``, drop every pin first and empty it
         all. The art level stays. A pinned image whose file is gone or does
         not hold its bytes is removed with the rest (its pin stays, and the
         slot falls through). An index the store cannot read back (the store
@@ -947,11 +963,11 @@ class ArtStore:
                 dropped = len(current.pins)
                 if dropped or art_replaced:
                     self._write_json(_ART, current.model_copy(update={"pins": []}), MAX_ART_BYTES)
-            pinned = self._pinned()
             try:
                 index, replaced = self.index(), False
             except _UnreadableFileError:
                 index, replaced = IndexFile(), True
+            pinned = self._pinned(index)
             kept = [e for e in index.images if e.sha256 in pinned and self._intact(e)]
             kept_names = {e.sha256 for e in kept}
             removed = [e for e in index.images if e.sha256 not in kept_names]
