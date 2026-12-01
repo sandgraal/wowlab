@@ -24,16 +24,18 @@ that uses them, as `parser/test_crewbook_constructed.py` does):
 - The Forever parts follow the community forum notes in the ticket
   (threads 59774 and 60334, read 2026-11-23): the namespace
   `profile-forever-us`, the path `/profile/wow/character/{first}-{second}`,
-  `surname` and `ruleset` in the profile, and no realm. The armory's
-  `"ruleset":{"slug":…}` was seen by the M21-03 domain review on 2026-11-24
-  (`link_sites.toml`, `[rulesets]`); whether Forever's profile carries it
-  the same way is unknown, so an object with `name` and `slug`, and a
-  string, are both read. The owner's fetch of 2026-11-30 (`wowlab blizzard
-  fetch Sandgraal-Rizzen`) settled it for Forever: its saved record holds
-  `{"key":…,"name":"Roleplay PvP","id":15}`, no slug, so the four names are
-  read as slugs (M24-03). That shape is constructed here, with a slug
-  added and with a `type` added; no reply was recorded. The guild's address for a Forever character is unknown; a
-  one-segment `/data/wow/guild/<slug>` is used here.
+  `surname` and `ruleset` in the profile, and no realm. The Forever armory
+  web page's `"ruleset":{"slug":…}` was seen by the M21-03 domain review on
+  2026-11-24 (`link_sites.toml`, `[rulesets]`). The owner's fetch of
+  2026-11-30 (`wowlab blizzard fetch Sandgraal-Rizzen`) showed that the
+  Forever API does not carry it: its saved record holds
+  `{"key":…,"name":"Roleplay PvP","id":15}`, no slug, so the slug is read
+  from a known id (only 15 seen) or one of the four English names (M24-03).
+  That shape is constructed here, without the id, with a slug added, with a
+  `type` added and with a non-English name; no reply was recorded. The
+  same saved record gives the guild's address as one-segment
+  `/data/wow/guild/<slug>` in the `profile-forever-<region>` namespace, as
+  used here.
 - The render-host addresses are shaped like Blizzard's
   (`https://render.worldofwarcraft.com/<region>/character/.../<id>-avatar.jpg`);
   the Forever form is unknown.
@@ -434,7 +436,12 @@ RULESET_NAME_ONLY: dict[str, Any] = {
 @pytest.mark.parametrize(
     ("given", "slug"),
     [
-        pytest.param(RULESET_NAME_ONLY, "roleplay-pvp", id="name-only"),
+        pytest.param(RULESET_NAME_ONLY, "roleplay-pvp", id="name-and-id"),
+        pytest.param(
+            {k: v for k, v in RULESET_NAME_ONLY.items() if k != "id"},
+            "roleplay-pvp",
+            id="name-only",
+        ),
         pytest.param({**RULESET_NAME_ONLY, "slug": "roleplay-pvp"}, "roleplay-pvp", id="slug"),
         pytest.param({**RULESET_NAME_ONLY, "type": "RPPVP"}, "roleplay-pvp", id="type"),
     ],
@@ -442,8 +449,9 @@ RULESET_NAME_ONLY: dict[str, Any] = {
 def test_each_ruleset_shape_gives_the_slug_constructed(
     game: bnet.Game, given: dict[str, Any], slug: str
 ) -> None:
-    """A name only (Forever's shape, 2026-11-30), a name and a slug (the
-    retail armory's), a name and a `type`: each gives the slug."""
+    """A name and an id (Forever's shape, 2026-11-30), a name only, a name
+    and a slug (the Forever armory web page's), a name and a `type`: each
+    gives the slug."""
     send = Recorded(answers(profile=reply(200, {**PROFILE_BODY, "ruleset": given})))
     profile, raw = bnet.fetch_profile(creds(), game, "us", NAME, send=send)
     c = profile.character
@@ -477,6 +485,27 @@ def test_a_ruleset_name_with_no_slug_gives_the_known_slug_constructed(
         assert (profile.character.ruleset, profile.character.ruleset_slug) == (name, slug)
 
 
+# A Korean ruleset name (constructed, not the game's own words: no KR reply
+# has been seen). A `ko_KR` reply names the ruleset in its own language.
+KOREAN_NAME = "역할 수행 전쟁"
+
+
+@pytest.mark.parametrize(("ruleset_id", "slug"), [(None, None), (15, "roleplay-pvp"), (99, None)])
+def test_a_non_english_name_is_read_by_its_id_only_constructed(
+    game: bnet.Game, ruleset_id: int | None, slug: str | None
+) -> None:
+    """A KR reply (`locale=ko_KR`) with a Korean name: no id gives None,
+    id 15 gives roleplay-pvp, an id not yet seen gives None."""
+    given: dict[str, Any] = {"name": KOREAN_NAME}
+    if ruleset_id is not None:
+        given["id"] = ruleset_id
+    send = Recorded(answers(profile=reply(200, {**PROFILE_BODY, "ruleset": given})))
+    profile, _ = bnet.fetch_profile(creds(), game, "kr", NAME, send=send)
+    assert "locale=ko_KR" in send.requests[1].url
+    assert profile.character is not None
+    assert (profile.character.ruleset, profile.character.ruleset_slug) == (KOREAN_NAME, slug)
+
+
 def test_a_given_slug_wins_over_the_name_constructed(game: bnet.Game) -> None:
     given = {"type": "PVP", "name": "Roleplay PvP", "slug": "pvp"}
     send = Recorded(answers(profile=reply(200, {**PROFILE_BODY, "ruleset": given})))
@@ -505,21 +534,32 @@ def saved_with_name_only(game: bnet.Game, ruleset: str | None) -> bnet.BnetProfi
     return profile.model_copy(update={"character": character})
 
 
-def forever_raw() -> dict[str, Any]:
+def forever_raw(ruleset: dict[str, Any] | None = None) -> dict[str, Any]:
     """The raw part such a record keeps (constructed): the profile reply
-    with Forever's name-only ruleset."""
-    return {"character": {**PROFILE_BODY, "ruleset": RULESET_NAME_ONLY}}
+    with Forever's ruleset (by default its name and id 15)."""
+    return {"character": {**PROFILE_BODY, "ruleset": ruleset or RULESET_NAME_ONLY}}
 
 
 @pytest.mark.parametrize(
-    ("ruleset", "slug"), [("Roleplay PvP", "roleplay-pvp"), ("Hardcore", None), (None, None)]
+    ("ruleset", "ruleset_id", "slug"),
+    [
+        ("Roleplay PvP", 15, "roleplay-pvp"),
+        ("Roleplay PvP", None, "roleplay-pvp"),
+        (KOREAN_NAME, 15, "roleplay-pvp"),
+        (KOREAN_NAME, None, None),
+        ("Hardcore", 99, None),
+        (None, None, None),
+    ],
 )
-def test_a_saved_profile_with_the_name_only_gains_the_slug_on_reading_constructed(
-    game: bnet.Game, ruleset: str | None, slug: str | None
+def test_a_saved_profile_with_no_slug_gains_it_on_reading_constructed(
+    game: bnet.Game, ruleset: str | None, ruleset_id: int | None, slug: str | None
 ) -> None:
-    """Profiles already saved gain the slug without a new fetch, and the
-    saved file is not rewritten."""
-    path = bnet.save_profile(saved_with_name_only(game, ruleset), forever_raw())
+    """Profiles already saved gain the slug, from the saved answer's id or
+    the name, without a new fetch, and the saved file is not rewritten."""
+    raw_ruleset: dict[str, Any] = {"name": ruleset}
+    if ruleset_id is not None:
+        raw_ruleset["id"] = ruleset_id
+    path = bnet.save_profile(saved_with_name_only(game, ruleset), forever_raw(raw_ruleset))
     before = path.read_bytes()
     assert b'"ruleset_slug":null' in before
     loaded, count = bnet.load_profile("forever", "us", NAME)
