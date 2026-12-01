@@ -2810,6 +2810,80 @@ sandbox gets a local page as well as the CLI. L1–L8 apply to every ticket.
   player's GUID in the file (a crafter's in an item link) an invented one;
   macro text, binding commands, the guild and the times are kept as
   captured (ADR-0026, correction of 2026-11-20).
+
+  *The owner's schema-5 capture (2026-11-30, Forever 1.60.1.71139; M20-15,
+  M24-06).* The first real schema-5 files: the account `WowLab.lua`
+  (`WowLabDB` and the crew book) and Sandgraal's `WowLabCharDB`, under
+  `lab/core/tests/fixtures/macos-71139/forever/WTF/Account/LABACCOUNTA/`,
+  graded by `parser/test_labaddon_schema_5_capture_m24_06.py`. The owner's
+  session: two account macros and nine character macros, one `#showtooltip`
+  and one of 250 characters among them, both kinds on bars; keys bound with
+  character-specific bindings on; no bar addon; in a guild; a crafted Brown
+  Linen Shirt worn; `/wowlab debug on`, `/reload`, a macro changed, an
+  Arathi Basin fought (the crew book's last match, won), a normal logout,
+  then a login and a normal logout, which wrote both files. Both read with
+  no unknown key, and both round-trip byte for byte. Settled, on that build:
+  - **`GetBinding`'s list.** 310 commands, 109 with a key. None with a key
+    is a `MACRO`, `SPELL`, `ITEM` or `CLICK` command; one listed command is
+    not a plain upper-case name and has no key (the record does not store
+    the text of an unkeyed command). The setup's three keys (`Q`, `BUTTON3`,
+    `E`) are on `MULTIACTIONBAR1BUTTON1` to `3`, and the character's
+    `bindings-cache.wtf`, last written on 2026-11-29 before the session,
+    holds no `SPELL`, `MACRO`, `ITEM` or `CLICK` line either (its last
+    change, from its `.old` copy, bound `SHIFT-MOUSEWHEELUP` and `DOWN` to
+    the bonus bar). So neither record shows a key bound straight to a spell
+    or macro: the keys the setup bound are on action buttons. Whether
+    `GetBinding` lists such a command is still **[verify]**; this capture
+    does not settle it.
+    Those three buttons' slots hold two spells and a macro if
+    `MULTIACTIONBAR1` is slots 61 to 72 **[verify]**.
+  - **Macro indices.** Account macros are 1 and 2, the character's 121 to
+    129 (`first_character_index` 121, `account_slots_from`
+    `"MacroConsts"`): consecutive from the first index of each scope, in
+    the order of their names (case ignored), which is the order the two
+    `macros-cache.txt` files list them in. That the client numbers them by
+    name is inferred from one capture.
+  - **Line breaks.** Every body ends in a line break (11 of 11), the
+    one-line `/say` macro included. The account macro changed in the
+    session (`/say hello` to `/say hello sucka!`, from the account
+    `macros-cache.old` and `.txt` the logout after it wrote) is stored
+    changed after the next login.
+  - **Icons.** `icon` is not the icon `macros-cache.txt` stores: the nine
+    `#showtooltip` macros that name a spell have the shown spell's icon
+    number, where the cache has `134400` for each. The `/say` macro and a
+    `#showtooltip` macro that casts nothing (a `/click`, whose cache icon
+    is the text `INV_Misc_QuestionMark`) have `134400`. So `icon` is the
+    icon the macro shows now (inferred).
+  - **A plain macro's slot.** Slot 52 holds the `/say` macro: type
+    `macro`, no subtype, id 1, the account macro at index 1. With no
+    subtype the id is the macro index: confirmed for an account macro. A
+    character macro (index 121 and up) with no subtype was not on a bar,
+    so that case stays **[verify]**.
+  - **A `#showtooltip` macro's slot.** Five macro slots have the subtype
+    `spell` and the id of the spell the macro casts now, each named by the
+    same file's spellbook (Bane of Agony 6217, Will of the Forsaken 7744,
+    Health Funnel 3698, Fear 5782, Shoot 5019). This replaces, for 71139,
+    the 70425 note above that a `#showtooltip` macro slot has no subtype:
+    a `#showtooltip` macro that casts a known spell has one. Which macro
+    the 70425 slot held is not known.
+  - **`identity`.** `guid`, `name` and `guild` (`"Booty Bay Cartel"`) are
+    present. Both realm calls gave an empty string, so there is no realm,
+    and the full name's second part is kept as `second_name` (`"Rizzen"`),
+    as M21-11 built it.
+  - **A `Player-` GUID in a gear link.** Yes: 4 of 17 links end with their
+    crafter's GUID, three with the owner's (Brown Linen Shirt among them),
+    one with another player's. No `crafter_removed` is written.
+  - **Debug.** Every probed section has its `probes`, every API ran with
+    no error, and `issecretvalue` answered every call with no secret
+    value. `debug = true` and `announced = 5` are written.
+  - **`gathered`.** The last session's first pass gathered every section
+    at login; `currencies`, `combatlog`, `spellbook`, `actionbars` and
+    `identity` again later in it (the last about 14 minutes after the
+    first pass). `macros` and `bindings` kept the first pass's record. No
+    section was gathered at logout.
+  - **`written_at`.** The logout write's time is the file's modification
+    time to the minute. Whether it moves when the client is closed with
+    Alt-F4 was not tried and stays **[verify]**.
 - **Install** `wowlab addon install lab` / `wowlab addon remove lab`: copies
   the addon into `Interface/AddOns/WowLab/` through a `guard` transaction
   (client closed, snapshot first, undoable), filling the TOC's
