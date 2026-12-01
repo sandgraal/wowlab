@@ -331,6 +331,52 @@ def test_an_open_in_the_last_teardown_fails_the_last_test(
     assert "after the last test" not in output, output
 
 
+_SHARED = """
+from pathlib import Path
+
+import _user_dirs
+import pytest
+
+
+@pytest.fixture(scope="module")
+def shared():
+    yield
+    # Torn down inside the last user's teardown, the @live test's, after the
+    # audit fixtures let that test's own touches go. Nothing is opened.
+    (key, *_) = _user_dirs.note_real_sgdb_folder()
+    _user_dirs.audit_sgdb_opens("open", (str(Path(key) / "shared.json"), "r", 0))
+
+
+def test_plain(shared):
+    pass
+
+
+@pytest.mark.live
+def test_live(shared):
+    pass
+"""
+
+_SHARED_THEN = """
+def test_next():
+    pass
+"""
+
+
+def test_a_shared_fixture_open_in_a_live_tests_teardown_fails_that_test(
+    tmp_path: Path,
+) -> None:
+    """M25-29, security review: a module-scoped fixture whose last user is
+    an `@live` test opens a real key folder at its teardown. The live test
+    fails at teardown (a live test is exempt only for its own touches); the
+    next test, in another file, passes (on main it failed)."""
+    returncode, output = _child_run(tmp_path, _SHARED, then=_SHARED_THEN)
+    assert returncode == 1, output
+    assert "3 passed" in output and "1 error" in output, output
+    assert "ERROR at teardown of test_live" in output, output
+    assert "shared.json (in the teardown of test_child.py::test_live)" in output, output
+    assert "ERROR at setup of test_next" not in output, output
+
+
 _AFTER = """
 from pathlib import Path
 
@@ -363,12 +409,20 @@ def test_an_open_recorded_after_the_last_test_fails_the_run(
 
 
 def _child_run(
-    tmp_path: Path, source: str, *extra: str, plugin: str | None = None
+    tmp_path: Path,
+    source: str,
+    *extra: str,
+    plugin: str | None = None,
+    then: str | None = None,
 ) -> tuple[int, str]:
     """A separate pytest run of `source`, with the root `conftest.py` as its
-    plugin (and `plugin`, as the module `child_plugin`, when given); its exit
-    code and its output."""
+    plugin (and `plugin`, as the module `child_plugin`, when given), and of
+    `then` as a second test file after it; its exit code and its output."""
     (tmp_path / "test_child.py").write_text(source, encoding="utf-8")
+    files = [str(tmp_path / "test_child.py")]
+    if then is not None:
+        (tmp_path / "test_child_then.py").write_text(then, encoding="utf-8")
+        files.append(str(tmp_path / "test_child_then.py"))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "WOWLAB_WOW"))}
     env["PYTHONPATH"] = str(Path(__file__).resolve().parents[3])
     plugins: tuple[str, ...] = ()
@@ -381,7 +435,7 @@ def _child_run(
     done = subprocess.run(
         [
             *(sys.executable, "-m", "pytest", "-p", "conftest", *plugins, "-p", "no:cacheprovider"),
-            *("-q", *extra, "--rootdir", str(tmp_path), str(tmp_path / "test_child.py")),
+            *("-q", *extra, "--rootdir", str(tmp_path), *files),
         ],
         cwd=tmp_path,
         env=env,

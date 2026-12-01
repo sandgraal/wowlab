@@ -126,7 +126,8 @@ def test_no_key_says_so_and_names_the_command_constructed(root: Path) -> None:
         "key_state": "none",
         "key_safe": None,
         "key_folder": str(artsgdb.config_dir()),
-        "key_moved_from": None,
+        "key_move": None,
+        "key_old_folder": None,
         "store_path": store,
         "store_exists": False,
         "store_images": 0,
@@ -173,7 +174,7 @@ def test_a_key_kept_beside_the_lists_is_moved_and_named_in_its_folder_constructe
 def _old_key() -> Path:
     """A key kept where wowlab kept it before M24-05."""
     old = artsgdb.old_key_dir() / "key.json"
-    old.parent.mkdir(parents=True)
+    old.parent.mkdir(parents=True, exist_ok=True)
     old.parent.chmod(0o700)
     old.write_text(json.dumps({"api_key": KEY}) + "\n", encoding="ascii")
     old.chmod(0o600)
@@ -209,9 +210,58 @@ def test_the_one_time_key_move_is_named_in_json_constructed(root: Path) -> None:
     out = _doctor(root, "--json")
     _no_key(out)
     art = json.loads(out)["art"]
-    assert art["key_moved_from"] == str(artsgdb.old_key_dir())
+    assert (art["key_move"], art["key_old_folder"]) == ("moved", str(artsgdb.old_key_dir()))
     assert art["key_state"] == "set" and not old.exists()
-    assert json.loads(_doctor(root, "--json"))["art"]["key_moved_from"] is None
+    again = json.loads(_doctor(root, "--json"))["art"]
+    assert (again["key_move"], again["key_old_folder"]) == (None, None)
+
+
+def test_an_old_copy_beside_a_kept_key_is_removed_and_said_constructed(root: Path) -> None:
+    """The key's folder already holds a key: the old copy is removed, not
+    moved, and the doctor says that, not "Moved" (M25-29, code review)."""
+    kept = _keep_key()
+    old = _old_key()
+    text = _doctor(root)
+    _no_key(text)
+    assert not old.exists() and kept.is_file(), "positive control: the old copy is gone"
+    lines = text.splitlines()
+    mine = ", readable by you only" if POSIX else ""
+    first = lines.index(f"Art: a SteamGridDB key is kept in {_where()}{mine}")
+    assert lines[first + 1] == (
+        f"  Removed an old copy of the key's file from {_old_where()}, where earlier "
+        "versions of wowlab kept it; the key kept here is the one wowlab uses"
+    )
+    assert "Moved the key" not in text and not old.exists()
+    old = _old_key()  # again, for --json
+    out = _doctor(root, "--json")
+    _no_key(out)
+    art = json.loads(out)["art"]
+    assert art["key_state"] == "set" and not old.exists()
+    assert (art["key_move"], art["key_old_folder"]) == (
+        "old_copy_removed",
+        str(artsgdb.old_key_dir()),
+    )
+    assert artsgdb.key_path().read_bytes() == kept.read_bytes()
+
+
+def test_a_key_another_wowlab_moved_meanwhile_is_not_called_moved_constructed(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another wowlab moves the key between this run's checks and its own
+    move: this run did nothing, and says nothing about a move."""
+
+    def raced(old: Path, new: Path) -> None:
+        old.rename(new)  # the other wowlab
+        raise FileNotFoundError(old)
+
+    _old_key()
+    monkeypatch.setattr(artsgdb, "_move_no_clobber", raced)
+    out = _doctor(root, "--json")
+    art = json.loads(out)["art"]
+    assert art["key_state"] == "set", "positive control: the key is in its folder"
+    assert (art["key_move"], art["key_old_folder"]) == (None, None)
+    _old_key()
+    assert "Moved the key" not in _doctor(root)
 
 
 def test_a_refused_move_names_no_move_constructed(root: Path) -> None:
@@ -221,7 +271,7 @@ def test_a_refused_move_names_no_move_constructed(root: Path) -> None:
     folder.mkdir(parents=True)
     text, report = _art(root)
     assert folder.is_dir(), "nothing was moved"
-    assert report["art"]["key_moved_from"] is None
+    assert (report["art"]["key_move"], report["art"]["key_old_folder"]) == (None, None)
     assert report["art"]["key_state"] == "unusable"
     assert "Moved the key" not in text
 

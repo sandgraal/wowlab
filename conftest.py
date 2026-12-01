@@ -442,7 +442,8 @@ def _audited(
 # setup, naming where it happened; what its whole teardown recorded, every
 # fixture's finalizer included, fails it at teardown. Each record names
 # where it was made (`_user_dirs.WHERE`). An `@live` test is not failed for
-# what it touched itself.
+# what it touched itself (its fixture lets that go), but is for what a shared
+# fixture's teardown touched inside its own.
 
 _RECORDS = ("SGDB_OPENS", "MANAGER_OPENS")
 
@@ -480,7 +481,10 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> 
     finally:
         _USER_DIRS.set_phase(f"after the teardown of {item.nodeid}")  # type: ignore[attr-defined]
         late = _recorded()
-        if late and item.get_closest_marker("live") is None:
+        # No `@live` exemption here (M25-29, security review): `_audited`
+        # already let a live test's own touches go, so what is left came from
+        # a shared fixture's teardown that ran inside this one.
+        if late:
             pytest.fail(
                 "in its teardown, this test opened or changed a path in a real user folder "
                 "that no test may touch: " + _USER_DIRS.describe(late),  # type: ignore[attr-defined]
