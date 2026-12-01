@@ -122,6 +122,8 @@ ADR-0001 to ADR-0011 and ADR-0015 to ADR-0018 belonged to Bronze, retired 2026-0
 
 **Amendment (2026-11-23, M21; Accepted 2026-11-23 — owner decision in session: "this is my data and my game! remove all restrictions on name and location and all of that. we are only storing character names, not anyones personal information. i want to be able to do things like know who i fought in bgs and open world and then deep dive into them and their profile on forevertwinking.com … stop limiting things for unneeded reasons! go through and remove any limitations that you can now", then approval of the conductor's plan naming this amendment; the status edit was made by the conductor on the owner's explicit instruction):** the 2026-10-19 amendment's limit on what a player-clicked link may carry is lifted. A link `wowlab ui` or the CLI shows may now carry, besides game identifiers, a character's name (first and second name on Forever), realm, region and guild name: the player's own characters' and those of any player the crew book or the PvP book recorded (ADR-0036). The words "public game identifiers only … never a character, realm or account name" no longer bind. What stays, because it is about the Lab's own traffic and the page's safety, not about names: the link opens in the player's browser only when the player clicks it; the Lab's server makes no request to it, fetches nothing from it and embeds nothing from it; the UI's CSP is unchanged, so no outside script, frame, image or tooltip loads into the page; a link never carries a path, the token, a Battle.net account folder name, an email or a BattleTag. Which sites get links, and their address formats, are data (`link_sites.toml`, M21-03), each with a recorded example. The disclosure text that says "never a name" (`disclosure.py`, `docs/INSTALL.md`) is reworded by M21-01.
 
+**Amended by (2026-12-01, ADR-0043; accepted with it on 2026-12-01):** the Lab may download addon archives from GitHub, Wago and CurseForge when the player clicks to check for or install an update, on ADR-0043's terms. Nothing read from the install is sent.
+
 ---
 
 ## ADR-0020 — The core is a flavor-agnostic Python package in the uv workspace
@@ -149,6 +151,8 @@ ADR-0001 to ADR-0011 and ADR-0015 to ADR-0018 belonged to Bronze, retired 2026-0
 **Decision:** `wowlab_core.guard` is the only code in the repository that writes inside an install. A write happens inside a transaction that refuses when the client is running or its state is unknown, accepts only paths under an allowlist (`WTF/`, `Interface/AddOns/`, `Fonts/`, loose `Interface/` overrides), takes a content-addressed snapshot first, journals before/after hashes, replaces files atomically, and rolls back on error. There is no flag that skips the snapshot or the client check. `guard.py` is load-bearing: graders are written by `test-writer` before the implementation, and `security-reviewer` reviews every change.
 
 **Consequences:** Undo is a property of the platform, not of each tool. Tools cannot write while the game is open, by design. The snapshot store must be cheap enough to run on every transaction, which is why it deduplicates by content hash. A later tool that believes it needs to bypass the gate is mis-specified.
+
+**Amended by (2026-12-01, ADR-0043 and ADR-0044; accepted with them on 2026-12-01):** installing or updating a third-party addon from a downloaded archive (ADR-0043), and patching a third-party addon's files (ADR-0044), are guard transactions like any other: client closed, path under `Interface/AddOns/`, snapshot first, journaled, atomic, undoable. Neither adds a second write path.
 
 ---
 
@@ -842,3 +846,59 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 - One more supply-chain input. The npm packages are pinned with sha512. The browser archive is pinned by revision but not hash-checked by us. `security-reviewer` reviews every change to it.
 - ADR-0030 gains an "Amended by" line, and AGENTS.md's list of admitted languages and toolchains gains this entry. Any other use of Node or npm still needs its own ADR.
 - Ticket: M23-14.
+
+## ADR-0043 — Addon updates downloaded from GitHub, Wago and CurseForge, on the player's click
+
+**Status:** Accepted (2026-12-01). This is the owner's decision in session: asked which addon hosts a new ADR should allow, the owner chose "GitHub, Wago, CurseForge", then wrote "i accept all adrs". The conductor made the status edit on the owner's explicit instruction.
+
+**Context:** On 2026-12-01 the owner reviewed `wowlab ui` and asked for wowlab to become a full addon manager: back up and restore addons, update an addon "when the owner takes too long", find addon errors and fix them, and flag addons that look suspicious, badly written or heavy (`docs/handoffs/M25-ui-review-proposal.md`). Backup and restore already exist through profiles and guard. Updating needs a download, and ADR-0019 allows only the network traffic its amendments name. `LAB_IDEAS.md`'s addon-manager row ("install, update and pin addons from GitHub releases, CurseForge or Wago, with every change going through guard") needed exactly this. ADR-0040 (2) and ADR-0041 set the pattern for an outside fetch: the player's own credentials, stdlib `urllib` over verified https, no redirect to an unnamed host, a cache under the user data directory, a stated trigger.
+
+**Decision:**
+1. **Sources.** Three, each with its own reader and recorded replies:
+   - **GitHub releases**, from a repository the player names or one an addon's TOC or the WowUp/CurseForge app record names (`addonsource.py`). No key is needed; a personal token is optional and raises the rate limit.
+   - **Wago Addons**, with the player's own Wago key.
+   - **CurseForge**, with the player's own CurseForge API key.
+   Keys are set only in a terminal (`wowlab addons key set <source>`; the UI refuses it, as for `blizzard login` and `art key set`), kept under `user_config_path("wowlab")/addon-keys/` with mode 0600, never in argv, a log or `doctor`.
+2. **Hosts.** Only the API and download hosts each source names, listed in a packaged data file with a provenance row each. A redirect is followed only to a host listed for the same source, and an `Authorization` header is dropped on any redirect. The exact hosts are [verify] until recorded replies show them.
+3. **Trigger.** A fetch happens only when the player clicks "Check for updates" (one addon or all) or "Install this version", or runs the matching command. Never at start, never on a timer, never in the background. No auto-update.
+4. **What is sent.** The source learns the player's address, their key and the addon's id or repository. Nothing read from the install, no character, account or realm name, and no list of the player's other addons is sent beyond the ids asked about.
+5. **The archive.** A download is capped (50 MiB compressed, 200 MiB and 5,000 files unpacked) and stored by content hash under the user data directory, never in the install (L1). Unpacking refuses absolute paths, `..`, links, device files and names that differ only in case. Only top-level folders that hold a `.toc` named after the folder are kept. Nothing in it is run (L3, ADR-0026).
+6. **The install.** Before anything is written, the page shows the version change, the folders added, changed and removed, and a file diff. The install is one guard transaction (ADR-0021): client closed, `Interface/AddOns/` only, snapshot first, undoable as a whole; an undo restores the previous code and leaves SavedVariables alone unless the player asks. A version can be pinned so "Update all" skips it. A file patched under ADR-0044 is named before it is replaced.
+7. **Tests.** Readers are graded on recorded replies with any personal data removed (derived fixtures, provenance rows), the unpacker's refusals on constructed, labelled archives, and an owner-run `@live` test per source. CI never calls a source (ADR-0012).
+
+**Consequences:**
+- ADR-0019 and ADR-0021 gain "Amended by" lines. The trust sentence in the README, INSTALL.md's disclosure and `doctor` name the three sources when the feature ships; `doctor` says which keys are set, never a key.
+- `security-reviewer` reviews the fetchers, the unpacker and the install path; `domain-reviewer` the addon folder and TOC rules.
+- Each source's terms are read before its reader ships, and a source that forbids this use is dropped from the data file, not worked around.
+- Tickets: the addon manager part of M25 (`docs/handoffs/M25-ui-review-proposal.md`), filed after M25's first part.
+
+## ADR-0044 — wowlab may patch a third-party addon's files, through guard, with the player's approval
+
+**Status:** Accepted (2026-12-01). This is the owner's decision in session: asked whether wowlab may write into another author's Lua files to fix an addon error, the owner chose "Allow with diff + undo", then wrote "i accept all adrs". The conductor made the status edit on the owner's explicit instruction.
+
+**Context:** The owner wants addon errors found and fixed from the UI (`docs/handoffs/M25-ui-review-proposal.md`). ADR-0021 already allows writes under `Interface/AddOns/`, and ADR-0023 lists addon folders as user configuration, but no decision said whether wowlab may change another author's code. L3 and ADR-0026 forbid running Lua in the Lab; editing a Lua file as text does not run it.
+
+**Decision:**
+1. **What may be patched.** A text file inside one installed third-party addon folder under `Interface/AddOns/`. Never the lab-addon through this path, never anything outside `Interface/AddOns/`, never a file under `Data/` or an executable (ADR-0023).
+2. **Where a patch comes from.** The player's own edit in the UI, or a proposal file (a unified diff naming one installed addon, its version and the file's hash before the patch) written by the player, a suggestion rule, or the Coach (ADR-0040 (4)). Every patch is shown as a diff and applied only on the player's confirm; nothing applies a patch on its own.
+3. **How it is written.** One guard transaction per patch: client closed, snapshot first, journaled, atomic, undoable. The diff must apply cleanly to the file's current bytes; a mismatched hash is refused, not merged.
+4. **Kept on record.** A ledger under the user data directory keeps each patch: addon, version, file, hashes before and after, the diff and where it came from. The UI marks the addon "patched locally". An update under ADR-0043 that would replace a patched file says so first and offers to re-apply the patch if it still applies.
+5. **Never run.** wowlab does not load, evaluate or execute the patched Lua, to check it or for any other reason (L3). A syntax check, if added, is a parser that rejects, not an interpreter.
+
+**Consequences:**
+- ADR-0021 gains an "Amended by" line. The undo and snapshot rules are unchanged.
+- The owner's patched addon differs from its author's release; the ledger and the mark keep that visible, and an author's update wins unless the player re-applies.
+- `security-reviewer` reviews the patch path and the proposal reader; patches proposed by the Coach go through the same validator and confirm as any other.
+- Tickets: the addon manager part of M25, filed after M25's first part.
+
+## ADR-0045 — Linked sites' own icons, shipped as small image files
+
+**Status:** Proposed (2026-12-01). Drafted by the conductor from the owner's review of 2026-12-01, which asked for the character page's outbound links to "use icons from the actual site being linked if possible". Not covered by the owner's acceptance of ADR-0043 and ADR-0044.
+
+**Context:** The character page links out to the Armory, Raider.IO, Wowhead, ForeverTwinking, Journey Companion, Purist, WoWSims and wowforeverbuilds (`link_sites.toml`). They render as a row of text links that the owner called ugly. Each site has a small favicon that identifies it. Loading the favicon from each site in the browser would add an `img-src` host per site and tell each site the page was opened; ADR-0040 (1) admits only two image hosts. ADR-0035 shipped font files as data, not a language.
+
+**Decision:** Ship each linked site's favicon as a small file in the package (PNG or ICO, at most 16 KiB each, no SVG), one per `[sites.*]` entry, with a provenance row naming where and when it was taken. The icon is used only beside a link to that site, to identify it, never as decoration or in wowlab's own branding. A site without a shipped icon shows an original neutral glyph. Nothing is fetched at run time; the CSP is unchanged.
+
+**Consequences:**
+- A few kilobytes of third-party marks in the repository and the release, used only to name the link target. A site that objects has its icon removed.
+- Ticket: M25-05; until this ADR is accepted, M25-05 ships the neutral glyphs only.

@@ -4948,3 +4948,91 @@ The two autouse fixtures in the root `conftest.py` (about lines 373-438: manager
 **Size:** XS · **owner** · **Depends on:** M24-01, M24-02, M24-03
 
 Reinstall the addon, play one battleground to its end, `/dump C_PvP.GetScoreInfo(1)` on the scoreboard, stay 30 s out of combat, log out; then `wowlab crew sync` and `crew matches`, and click the Raider.IO link. Closes M20-06 with its [verify] items.
+
+---
+
+# Milestone M25 — The UI review of 2026-12-01
+
+*Owner decision, 2026-12-01, in session:* the owner reviewed every page of `wowlab ui` and asked for a rework; the conductor's proposal is `docs/handoffs/M25-ui-review-proposal.md`. The owner chose to start with "the look" (the tickets below) and accepted ADR-0043 (addon downloads from GitHub, Wago and CurseForge) and ADR-0044 (guarded patches to third-party addons). ADR-0045 (shipped site icons) is Proposed. Later parts of M25, filed when this part is reviewed: the twink gap panel, the Progress timeline and Practice; the Keybinds tab with the bindings writer and proposal validator (LAB_PLAN §16.5 F2, F3) and then the Coach (M22-13, revived for binds and macros); and the addon manager under ADR-0043 and ADR-0044.
+
+Every ticket below is template work in `ui/templates/` (`page.html`, `page.js`, `page.css`) on data the CLI already gives, unless it says otherwise. Each keeps the UI parity tests, the 320 px reflow test (ADR-0042) and the shell budget green, and is reviewed by `code-reviewer` and `security-reviewer` (the UI). User-facing: yes, for all.
+
+## [ ] M25-01 — All characters: no hub table, one icon per meaning, a short source list
+**Size:** S
+
+- Remove the filterable hub table under the character cards (`drawHub`, `page.js` about line 4958, and its markup); the cards are the roster.
+- A card's foot shows one class icon and one race icon. The spec tile is left out when the spec art resolves to the same file as the class art (compare the resolved file id or content hash, never a name), so a flavor whose specs have their own icons still shows them. Forever's one-spec-per-class rows (`art_install.toml:51-56`) are the case to test. The same rule applies on the character page.
+- "About this data" on the roster becomes "Where this comes from": one line per source (file, last read, a link to open its folder), no prose that repeats the cards.
+
+**Acceptance:** UI tests for a character whose spec art equals its class art (one tile) and one where it differs (two tiles); the table is gone and no command it ran is run; the reflow test green.
+
+## [ ] M25-02 — Install the wowlab addon from a dialog, in place
+**Size:** S
+
+The "Install the wowlab addon" button opens a dialog on the roster instead of sending the player to the Commands tab. It finds the install(s) itself, asks only what it cannot know (which flavor when there is more than one), shows the plan `addon install --json` gives (folder, files, whether one is replaced), and says plainly when the game is running ("Close World of Warcraft first; wowlab never writes while it runs"). Confirm runs the same command with `--yes` through the existing run and confirm route; the result (installed, or why not) shows in the dialog with "Undo". No new write path.
+
+**Acceptance:** UI tests for one flavor, two flavors, the client running, and an already-installed addon; the command run matches what the Commands tab would run.
+
+## [ ] M25-03 — The character banner
+**Size:** M
+
+Replace the hero's floating tiles (`ART_PAGE`, `artPage`; `page.css` about lines 986-1001) with one composed banner: the resolved hero or background art full width (the player's pins first), a single framed mark (crest, else class icon), the name, level, race and class on a readable band with the class colour, and the header stats (item level, last played) folded into it. "Choose art" stays as a small button on the banner. A saved Blizzard portrait, where one exists, sits in the frame instead of the crest (see M25-07). The look holds at 320 px and in both colour schemes.
+
+**Acceptance:** UI tests for art present, art off (gradient), a pin, and a portrait; contrast checks pass on the band; the reflow test green.
+
+## [ ] M25-04 — "Use my image": the player's own picture as character art
+**Size:** M · **Depends on:** M25-03
+
+A "Use my image" button in the art picker takes a file the player chooses (drag and drop or a file dialog) and stores it in the art store under the user data directory, then pins it to the chosen slot. This adds one POST route that takes image bytes: session key, Host and Origin checks as every route, a size cap (6 MiB), the art store's sniffer (PNG, JPEG, still WebP; at most 4096 × 4096; SVG and animated images refused), never a path from the page, and never a write into an install (L1). `art pin` and `art clear` treat it as any stored image; `art list` marks it "yours".
+
+**Acceptance:** tests for each accepted type, each refusal (size, SVG, animated, too large, wrong key, other origin), the pin, and clearing; `security-reviewer` reviews the route.
+
+## [ ] M25-05 — Outbound links as a row of site buttons
+**Size:** S · **Depends on:** M25-03 (same area of the page)
+
+Replace the text links on the character page with one row of buttons grouped as Profiles (Armory, Raider.IO, ForeverTwinking, Journey Companion) and Tools (dressing on Wowhead, Purist, WoWSims, talents), each a square button with the site's icon and a tooltip naming the site and what opens. The guild link moves into the banner. "Your links" moves into an "Edit links" menu. The anchors stay the static, pre-declared ones re-checked by `outsideAddress`; no anchor is created by script. Icons: under ADR-0045 once accepted, each site's shipped favicon with its provenance row; until then, original neutral glyphs.
+
+**Acceptance:** UI tests that every link that was shown is still reachable with the same address and that a missing address hides its button; the shell budget holds; no new `img-src` host.
+
+## [ ] M25-06 — Gear on a paperdoll
+**Size:** M · **Depends on:** M25-03
+
+Lay the gear out as the in-game character sheet does, around the character: left column, right column, weapons below (`GEAR_COLUMNS`), each slot a square item icon (from `char gear --json`'s `item_icons`) with a quality-coloured border and the item level in a corner; an empty slot shows the slot's outline. Hover or focus shows a tooltip (name, item level, enchant, gems); click opens the existing details and Wowhead link. The centre shows the banner art cropped to the figure (the 3D viewer of ADR-0034 is not part of this ticket). Keyboard reachable in sheet order.
+
+**Acceptance:** UI tests for full gear, empty slots, a two-hander, and keyboard order; the reflow test (the paperdoll stacks into a list at 320 px).
+
+## [ ] M25-07 — Character page clean-up: professions, action bar, Blizzard profile, About
+**Size:** S
+
+- **Professions** as compact chips: the profession's icon (from the game tables' icon file, through `pictures.icon_url`), name and `133/150`; no bars. The roster card's profession rows take the same chips.
+- **Action bar** section removed from the character page; `char binds` is no longer run for it (Keybinds keeps its own view).
+- **Blizzard profile** section removed. A saved portrait feeds the banner (M25-03). When the saved armory gear differs from the files', one line under the paperdoll says so ("The armory shows 2 slots different from your last save") and expands to the slots. "Fetch from Blizzard" stays as a menu item beside the links.
+- **About this data** becomes the same short source list as the roster (M25-01), without repeating the header.
+
+**Acceptance:** UI tests for each; the commands the page runs no longer include the action bar's `char binds`; no information shown before is lost without a place listed in the PR.
+
+## [ ] M25-08 — Crew: Enemies and Friends
+**Size:** M
+
+The Crew landing becomes two cards, **Enemies** (`pvp_side` against, world encounters, Spy sightings) and **Friends** (grouped with, allied), each with its count, your Nemesis and Rivals, and the five most met. Clicking a card opens that list. Each row: portrait when a saved Blizzard profile has one, else the class icon; class and race icons from install art (the same resolver as the roster); name, guild, level; record against you ("4 fights, 1-3"); last seen and where; badges (Nemesis, Rival team, Kill on sight, rating). Row actions with the existing plan and confirm: mark Nemesis or Kill on sight, rate, note, forget; look up (Armory, Raider.IO) through the static link anchors.
+
+**Acceptance:** UI tests on a constructed crew database for both lists, each badge, each action, and a player in both lists; class and race shown as icons, not tokens.
+
+## [ ] M25-09 — Crew lists that stay usable with thousands of people
+**Size:** M · **Depends on:** M25-08
+
+By default a list shows people met at least twice, or rated, noted or marked; a row "Seen once (1,284)" expands the rest. Search by name or guild, sort (most met, last seen, record, name), filter by class, level range and last seen. Paging is done by `crew list` (new `--limit`, `--offset`, `--min-met`, `--side`, `--sort` and `--search` options, with `--json` giving the total), so the page never loads the whole book. Optional "Fetch portraits for this page": one Blizzard profile fetch per visible person under ADR-0040 (2), on that click only.
+
+**Acceptance:** CLI tests for each option on a constructed database of 5,000 players (labelled), including the total and stable order across pages; a UI test that the first view of a 5,000-player book loads one page; `crew list` without the new options is unchanged.
+
+## [ ] M25-10 — Live: a match card instead of text lines
+**Size:** M
+
+`live recap --json` gains the structured match (`MatchRecap`: zone and its map, battleground or arena, result, duration, your kills, deaths, damage and healing where known, and each opponent with class, race, hits, kills and `book_foes` record), beside the text it has now. The Live page draws it as a card: map art where the install has it, the result as a banner, your line, and opponents as rows with class icons, their record against you and Nemesis badges. Each opponent links to their Crew entry (opening M25-08's panel), and from there to the Armory. A session strip above shows this session's matches, wins and losses, and new nemesis moments. The card animates in when a new match arrives (`prefers-reduced-motion` respected).
+
+**Acceptance:** CLI tests for the new JSON on recorded or constructed recaps; UI tests for a won and a lost battleground, an arena, and an opponent not in the book; the text output of `live recap` unchanged.
+
+## [ ] M25-11 — The look: part review
+**Size:** S · **Depends on:** M25-01 to M25-10
+
+`docs/handoffs/M25-look-review.md`: what shipped, screenshots of each page for the owner, follow-ups, and the tickets for the next part of M25 drafted for the owner's pick.
