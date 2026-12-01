@@ -186,8 +186,10 @@ _BNET_FILES = (
 )
 _ARTSGDB = "lab/core/src/wowlab_core/artsgdb.py"
 _ARTSGDB_FILES = (
-    "SteamGridDB (M23-06, ADR-0041 (2)): only <user config>/wowlab/steamgriddb/key.json (the "
-    "player's key, 0600) and <user data>/wowlab/steamgriddb/games.json, failed.json, "
+    "SteamGridDB (M23-06, ADR-0041 (2)): only <user config>/wowlab/steamgriddb-key/key.json "
+    "(the player's key, 0600, in a folder of its own since M24-05; moved there from "
+    "<user config>/wowlab/steamgriddb/key.json) and <user data>/wowlab/steamgriddb/games.json, "
+    "failed.json, "
     "requests.lock and lists/<id>-<kind>.json (the kept search, failures, request lock and "
     "lists); every folder is refused before and after it is made, and "
     "before the key is removed, when it or any folder above it holds .build.info or "
@@ -245,6 +247,12 @@ ALLOWED: dict[tuple[str, str], str] = {
         "a pipe) and writes nothing"
     ),
     (_ARTSGDB, "path.unlink()"): _ARTSGDB_FILES + "; `art key remove`: key.json only",
+    (_ARTSGDB, "old.rename(path)"): _ARTSGDB_FILES
+    + "; M24-05: <user config>/wowlab/steamgriddb/key.json renamed to "
+    "<user config>/wowlab/steamgriddb-key/key.json, both folders refused first",
+    (_ARTSGDB, "old.unlink(missing_ok=True)"): _ARTSGDB_FILES
+    + "; M24-05: the old <user config>/wowlab/steamgriddb/key.json only, when the key's own "
+    "folder already holds one",
     (_ARTSGDB, "folder.chmod(0o700)"): _ARTSGDB_FILES
     + "; the steamgriddb folder itself, made 0700 when it was there already (POSIX)",
     (
