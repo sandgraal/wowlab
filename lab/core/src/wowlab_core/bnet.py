@@ -644,8 +644,11 @@ class BnetCharacter(_Model):
     """The profile's summary, each field None when the answer lacks it.
     `ruleset` is the realm type's name as Blizzard gives it, and
     `ruleset_slug` its `slug` (`normal`, `pvp`, `roleplay`, `roleplay-pvp`:
-    the keys the Raider.IO link's `[rulesets]` table takes; whether a Forever
-    profile carries it is [verify])."""
+    the keys the Raider.IO link's `[rulesets]` table takes). A Forever
+    profile gives the name and no slug (the owner's fetch of 2026-11-30:
+    `{"key":…,"name":"Roleplay PvP","id":15}`), so the slug is then read
+    from one of the four names (`_ruleset_slug_of`); an unknown name gives
+    None."""
 
     name: str | None = None
     surname: str | None = None
@@ -765,6 +768,28 @@ def _slug_of(value: object) -> str | None:
     return None
 
 
+# The game's four ruleset names, as a profile's `ruleset.name` gives them,
+# to Blizzard's ruleset slugs (the `[rulesets]` keys of `link_sites.toml`).
+# Forever's profile gives the name and no slug (the owner's fetch of
+# 2026-11-30: "Roleplay PvP"). The names are the game's four words, and each
+# slug is the armory's for that ruleset (M21-03's domain review, 2026-11-24).
+# Matched exactly: "PVP", a `type`, is not a name.
+_RULESET_NAMES: Mapping[str, str] = {
+    "Normal": "normal",
+    "PvP": "pvp",
+    "Roleplay": "roleplay",
+    "Roleplay PvP": "roleplay-pvp",
+}
+
+
+def _ruleset_slug_of(slug: str | None, name: str | None) -> str | None:
+    """A ruleset's slug: the one the answer gave, else the slug of one of
+    the four known names, else None."""
+    if slug is not None:
+        return slug
+    return _RULESET_NAMES.get(name) if name is not None else None
+
+
 def _character(body: Mapping[str, Any]) -> BnetCharacter:
     return BnetCharacter(
         name=_text(body.get("name")),
@@ -776,7 +801,7 @@ def _character(body: Mapping[str, Any]) -> BnetCharacter:
         faction=_text(body.get("faction")),
         gender=_text(body.get("gender")),
         ruleset=_text(body.get("ruleset")),
-        ruleset_slug=_slug_of(body.get("ruleset")),
+        ruleset_slug=_ruleset_slug_of(_slug_of(body.get("ruleset")), _text(body.get("ruleset"))),
         realm=_text(body.get("realm")),
         guild=_text(body.get("guild")),
         average_item_level=_int(body.get("average_item_level")),
@@ -1186,7 +1211,21 @@ def load_profile(game: str, region: Region, name: Name) -> tuple[BnetProfile | N
                 for f in fields:
                     update[f] = getattr(older.profile, f)
                 break
-    return newest.model_copy(update=update), len(records)
+    profile = newest.model_copy(update=update)
+    return _with_ruleset_slug(profile), len(records)
+
+
+def _with_ruleset_slug(profile: BnetProfile) -> BnetProfile:
+    """A saved profile whose character has a ruleset name and no slug,
+    given the name's slug: a fetch saved before the names were read
+    (2026-11-30) gains it without a new fetch."""
+    c = profile.character
+    if c is None or c.ruleset_slug is not None:
+        return profile
+    slug = _ruleset_slug_of(None, c.ruleset)
+    if slug is None:
+        return profile
+    return profile.model_copy(update={"character": c.model_copy(update={"ruleset_slug": slug})})
 
 
 _PART_FIELDS: Mapping[str, tuple[str, ...]] = {

@@ -423,7 +423,7 @@ class CharProfileLinks(_Out):
     """A character's links out (M21-04), each an address the player's
     browser opens only when they click it; nothing is fetched. `profiles`:
     the Blizzard armory and the Journey Companion, then Raider.IO only when
-    the character's ruleset is known (no report gives it yet, so not now);
+    the character's ruleset is known (from its saved Blizzard profile);
     each a `Link` (`url`) or a `NoLink` (`why`, in the player's words). The
     ForeverTwinking page is never built: it is the address the player saved
     (`saved_links` of `char gear`). `guild` is the guild the lab-addon
