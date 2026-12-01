@@ -107,6 +107,7 @@
     "key_state": "none",
     "key_safe": null,
     "key_folder": "<tmp>/userconfig/wowlab/steamgriddb-key",
+    "key_moved_from": null,
     "store_path": "<tmp>/userdata/wowlab/art",
     "store_exists": false,
     "store_images": 0,

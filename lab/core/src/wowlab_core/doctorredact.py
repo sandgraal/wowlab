@@ -440,6 +440,8 @@ DOCTOR_FIELDS: dict[str, Treatment] = {
     "art.key_state": AS_IS,
     # The key's folder (M24-05): a path, which can hold the user's login.
     "art.key_folder": REDACT,
+    # The folder the key was moved from on this run (M25-29): a path too.
+    "art.key_moved_from": REDACT,
     "art.store_path": REDACT,
     "art.store_error": REDACT,
     "problems": REDACT,
