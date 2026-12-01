@@ -13,7 +13,7 @@ The Lab is the application this repository exists for, not a track beside
 another product. It is a local toolchain for each player's own machine: it
 reads a World of Warcraft install directly, explains what is in it, snapshots
 it, and lets the player change things and change them back (ADR-0019). Other
-players may install it from a tagged GitHub release (ADR-0031).
+players may install it from PyPI, where each tagged release is published (ADR-0031; PyPI only since M22-31, 2026-11-30).
 
 Read `AGENTS.md`, then this, then `docs/LAB_FORMATS.md` (file grammars),
 `docs/LAB_FILE_MAP.md` (what every path in an install is), and ADR-0019
@@ -42,7 +42,7 @@ The library is flavor-agnostic (ADR-0020). It must work against any modern
 | Product | Flavor folder | Why it matters |
 |---|---|---|
 | Retail (Midnight, 12.x) | `_retail_` | The owner's main characters |
-| World of Warcraft: Forever (beta from 2026-09-17, launch announced for 2026-11-04) | reported as `_classic_beta_` during beta | The owner's new focus; character customization and offline tools |
+| World of Warcraft: Forever (beta from 2026-09-17, launch announced for 2026-11-04; live by 2026-11-30) | `_classic_beta_` during beta; `_forever_` on the owner's live install (seen 2026-11-30) | The owner's new focus; character customization and offline tools |
 
 Reported facts about Forever that the code must **not** depend on until
 M10-03 verifies them on the owner's machine: beta build `1.60.1.x`, interface
@@ -60,8 +60,8 @@ discovery.
 ## 3. Trust boundary
 
 - **Local-only.** The Lab runs on the player's own machine, as that player,
-  against their own install. Players install it from a tagged GitHub release
-  (ADR-0031); it is never deployed as a service (ADR-0019).
+  against their own install. Players install it from PyPI, where each tagged release is
+  published (ADR-0031; PyPI only since M22-31, 2026-11-30); it is never deployed as a service (ADR-0019).
 - **Never uploads anything.** Nothing read from an install leaves the
   machine. The network traffic is `gamedata` downloading public game tables
   (§6.6), which sends nothing about the install beyond a build string, and,
@@ -72,7 +72,11 @@ discovery.
   Blizzard's sign-in address. *Amended 2026-11-30 (M23, ADR-0041):* `artsgdb`
   asks SteamGridDB for art with the player's own key, under ADR-0041 (2)'s
   trigger; it sends a game name or number and the kind of picture, never a
-  character or anything from the install.
+  character or anything from the install. Its triggers are a fill when a
+  character's art is first shown and a slot is missing, a pin's fill, and
+  each Choose art or More click, which asks for one list page (`page=`) and
+  up to 20 thumbnails (M23-17, ADR-0041's amendment of 2026-11-30). Every
+  request names wowlab's version in its User-Agent, as `gamedata`'s do.
 - **The repository is public, so fixtures are scrubbed.** Anything captured
   from a real install passes through the scrub tool before it is committed
   (§8).
