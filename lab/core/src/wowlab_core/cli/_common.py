@@ -1473,6 +1473,12 @@ EXPECT_FIELDS: dict[tuple[str, ...], tuple[str, ...]] = {
     ("crew", "send"): ("target_sha256", "written_sha256"),
     # M22-07: a held crew sync; the saved file as read, and its plan's counts.
     ("crew", "sync"): ("target_sha256", "plan_sha256"),
+    # M25-41: the addon fixes. One file as read and the bytes the change
+    # writes; for `sv remove-orphans`, the files to remove and their contents.
+    ("addons", "disable"): ("target_sha256", "edited_sha256"),
+    ("addons", "enable"): ("target_sha256", "edited_sha256"),
+    ("cvar", "set"): ("target_sha256", "edited_sha256"),
+    ("sv", "remove-orphans"): ("orphans_sha256",),
 }
 """For each command that confirms through `_confirm` and declares `--expect`:
 the fields of its `--json` report whose values, joined by `:` and passed

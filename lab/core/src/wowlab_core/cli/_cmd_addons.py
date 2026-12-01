@@ -1,29 +1,56 @@
-"""`wowlab addons list` and `addons check` (M16-111)."""
+"""`wowlab addons list` and `addons check` (M16-111), `addons disable` and
+`addons enable` (M25-41)."""
 
+import hashlib
 import re
 import time
 from collections.abc import Mapping, Sequence
-from typing import Literal
+from pathlib import Path
+from typing import Annotated, Literal
+
+import typer
 
 from wowlab_core import (
     addoncheck,
     addonsource,
     layout,
+    snapshot,
+    wtfconfig,
+    wtfedit,
+)
+from wowlab_core.cli._cmd_cvar import (
+    EditExpectOpt,
+    _check_edit_pins,
+    _edit_expect,
+    _print_changes,
+    _write_edit,
 )
 from wowlab_core.cli._common import (
+    EXIT_ERROR,
+    EXIT_REFUSED,
+    EXIT_USAGE,
+    AccountOpt,
+    CliError,
     FlavorOpt,
     JsonOpt,
     NotesOpt,
     RootOpt,
+    YesOpt,
+    _bytes,
+    _confirm,
     _emit,
     _handled,
     _home_words,
+    _listed,
     _open,
     _Out,
     _player_copy,
     _plural,
     _say,
+    _say_err,
     _say_notes,
+    _select_account,
+    _wtf_file,
     addons_app,
 )
 
@@ -495,3 +522,206 @@ def addons_check(
     if addons:
         _say()
     _say_notes(standing, notes_out, caveat, keep=[t.path for t in check.addons_txt])
+
+
+# ─── addons disable / enable (M25-41) ────────────────────────────────────────
+
+_STATE_UNCONFIRMED = (
+    "The game writes AddOns.txt itself, so wowlab changes it only while the game is closed. "
+    "Whether the game keeps a change made this way, and which copy it reads when a character "
+    "has two folders that each hold an AddOns.txt, are not yet confirmed: wowlab changes only "
+    "the one in the folder named. `wowlab undo` puts the old file back."
+)
+
+
+class AddonsStateReport(_Out):
+    """`wowlab addons disable|enable --json`: the change to one character's
+    AddOns.txt, and whether it wrote."""
+
+    flavor_folder: str
+    account: str
+    character: str  # "<realm folder>/<character folder>"
+    file: str  # relative to the flavor folder
+    addon: str  # as the file spells it, or the installed folder's name when it is added
+    installed: bool  # a folder of that name is under Interface/AddOns/
+    state: Literal["enabled", "disabled"]
+    previous: list[str]  # the state words the file had for it, in file order; [] when unlisted
+    changes: list[wtfedit.LineChange]
+    added_break: bool  # the file's last line had no line break and gets one
+    written: bool
+    transaction: str | None  # the journal record of the write (`wowlab undo` reverses it)
+    # The file's SHA-256 as read, and of the bytes the change writes (None
+    # when there is nothing to change); `--expect` compares a later run's.
+    target_sha256: str
+    edited_sha256: str | None
+    notes: list[str]
+
+
+def _addons_set(
+    state: Literal["enabled", "disabled"],
+    addon: str,
+    character: str,
+    expect: str | None,
+    account: str | None,
+    yes: bool,
+    root: Path | None,
+    flavor: str | None,
+    json_out: bool,
+) -> None:
+    verb = "disable" if state == "disabled" else "enable"
+    expect_target, expect_edited = _edit_expect(expect)
+    store = snapshot.SnapshotStore()
+    _, chosen, lay = _open(root, flavor)
+    acct = _select_account(lay, account)
+    target, found = _wtf_file(lay, "AddOns.txt", "character", acct.folder, character)
+    who = target.character or character
+    if found is None:
+        raise CliError(
+            f"{who} has no AddOns.txt: the game writes it when that character logs out, so "
+            "log in with it once, log out, and run this again; nothing was written",
+            EXIT_REFUSED if expect is not None else EXIT_ERROR,
+        )
+    rel = found.path
+    doc = _listed(wtfconfig.read_addons, lay, rel)
+    folded = wtfconfig.fold_name(addon)
+    folders = [a.name for a in lay.addons() if wtfconfig.fold_name(a.name) == folded]
+    if doc.state_of(addon) is None and not folders:
+        raise CliError(
+            f"no addon {addon!r}: Interface/AddOns/ has no folder of that name and {rel} does "
+            "not list it (wowlab addons list shows the installed ones)",
+            EXIT_USAGE,
+        )
+    try:
+        edit = wtfedit.set_addon_state(doc, folders[0] if folders else addon, state)
+    except wtfedit.EditError as exc:
+        raise CliError(str(exc), EXIT_USAGE) from exc
+    before = hashlib.sha256(doc.to_bytes()).hexdigest()
+    after = hashlib.sha256(edit.data).hexdigest() if edit.changed else None
+
+    def report(*, written: bool = False, transaction: str | None = None) -> AddonsStateReport:
+        return AddonsStateReport(
+            flavor_folder=chosen.folder,
+            account=acct.folder,
+            character=who,
+            file=rel,
+            addon=edit.addon,
+            installed=bool(folders),
+            state=state,
+            previous=edit.previous,
+            changes=edit.changes,
+            added_break=edit.added_break,
+            written=written,
+            transaction=transaction,
+            target_sha256=before,
+            edited_sha256=after,
+            notes=[_STATE_UNCONFIRMED],
+        )
+
+    try:
+        _check_edit_pins(rel, before, after, expect_target, expect_edited)
+    except CliError:
+        if json_out:
+            _emit(report())
+        raise
+    if not edit.changed:
+        if json_out:
+            _emit(report())
+            return
+        _say(f"{edit.addon} is already {state} for {who} in {rel}. Nothing to change.")
+        return
+    show = _say if not json_out else _say_err
+    if not yes:
+        show(f"{verb.capitalize()} {edit.addon} for {who} in {rel}:")
+        _print_changes(show, edit.changes)
+        show(f"  replace  {rel}  ({_bytes(len(edit.data))})")
+        show(_player_copy(_STATE_UNCONFIRMED))
+    try:
+        _confirm("Write the change?", yes)
+    except typer.Exit:
+        if json_out:
+            _emit(report())
+        raise
+    record = _write_edit(
+        chosen,
+        store,
+        rel,
+        edit.data,
+        label=f"addons {verb} {edit.addon} {who}",
+        before=before,
+        expect_target=expect_target,
+        expect_edited=expect_edited,
+    )
+    done = report(written=True, transaction=record)
+    if json_out:
+        _emit(done)
+        return
+    _say(f"{edit.addon} is now {state} for {who} in {rel}. `wowlab undo` puts the old file back.")
+
+
+AddonNameArg = Annotated[
+    str,
+    typer.Argument(
+        help="The addon's folder name under Interface/AddOns/, or a name the character's "
+        "AddOns.txt lists (compared without case)."
+    ),
+]
+RequiredCharacterOpt = Annotated[
+    str,
+    typer.Option(
+        "--character",
+        help="Character folder, as <Character> or <Realm folder>/<Character> when the name "
+        "alone is ambiguous.",
+    ),
+]
+
+
+@addons_app.command("disable", short_help="Turn an addon off for one character (asks first).")
+@_handled
+def addons_disable(
+    addon: AddonNameArg,
+    character: RequiredCharacterOpt,
+    expect: EditExpectOpt = None,
+    account: AccountOpt = None,
+    yes: YesOpt = False,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Turn an addon off for one character, as the AddOns list at the
+    character screen does: its line in that character's AddOns.txt says
+    disabled, or one line is added; nothing else in the file changes.
+
+    Shows the plan and asks first, then writes through the write gate: the
+    game must be closed, a snapshot is taken first, and `wowlab undo` puts
+    the old file back. That the game keeps a change made this way is not yet
+    confirmed.
+
+    \f
+    JSON: AddonsStateReport."""
+    _addons_set("disabled", addon, character, expect, account, yes, root, flavor, json_out)
+
+
+@addons_app.command("enable", short_help="Turn an addon on for one character (asks first).")
+@_handled
+def addons_enable(
+    addon: AddonNameArg,
+    character: RequiredCharacterOpt,
+    expect: EditExpectOpt = None,
+    account: AccountOpt = None,
+    yes: YesOpt = False,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Turn an addon on for one character, as the AddOns list at the
+    character screen does: its line in that character's AddOns.txt says
+    enabled, or one line is added; nothing else in the file changes.
+
+    Shows the plan and asks first, then writes through the write gate: the
+    game must be closed, a snapshot is taken first, and `wowlab undo` puts
+    the old file back. That the game keeps a change made this way is not yet
+    confirmed.
+
+    \f
+    JSON: AddonsStateReport."""
+    _addons_set("enabled", addon, character, expect, account, yes, root, flavor, json_out)

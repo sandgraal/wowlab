@@ -1553,6 +1553,47 @@ wowlab casc cat --fdid N [--out PATH|-] [--json]    # §17.1 (M15-06)
 *Amended 2026-09-28:* the Wave 2 commands above are listed for
 completeness; their behaviour is specified in §13.
 
+*Amended 2026-12-01 (M25-41, the addon fix commands):* three write commands,
+each through one `guard` transaction (client closed, snapshot first,
+journaled, undoable), each showing its plan and asking first unless `--yes`,
+each with `--json` and an `--expect` pin, so `wowlab ui` offers them in its
+confirm step with the declined shape (§16.1):
+
+```
+wowlab addons disable|enable ADDON --character C [--account A] [--expect TARGET:EDITED] [--yes] [--json]
+wowlab cvar set NAME VALUE [--expect TARGET:EDITED] [--yes] [--json]
+wowlab sv remove-orphans [--addon NAME] [--account A] [--character C] [--expect PLAN] [--yes] [--json]
+```
+
+- `addons disable|enable` rewrite the named character folder's `AddOns.txt`
+  (`wtfedit.set_addon_state`, over `wtfconfig.parse_addons`, lossless): every
+  line naming the addon (ASCII case folded) gets `disabled` or `enabled`,
+  keeping its spelling, place and ending; an addon the file does not list
+  gets one line appended, in the folder's spelling, with the file's last
+  line break (a last line with none is given one first, `added_break`).
+  Every other byte is unchanged, which `wtfedit` checks on the bytes it
+  would write. The addon must be listed in the file or installed under
+  `Interface/AddOns/` (else exit 2); a character with no `AddOns.txt` is
+  refused, not created. Only the folder named is changed: which of a
+  character's two copies the client reads, and whether it keeps an offline
+  edit, stay **[verify]** (LAB_FILE_MAP). JSON: `AddonsStateReport`; pin
+  `target_sha256:edited_sha256`.
+- `cvar set` writes `WTF/Config.wtf` only, and only the names and values in
+  `wtfedit.SETTABLE_CVARS`: for now `checkAddonVersion`, `0` or `1`, which is
+  the retail client's CVar behind the AddOns list's "Load out of date
+  AddOns" box (`0` ticked); that the Forever client reads it from
+  `Config.wtf` is **[verify]**. Every `SET` line of that name gets the value,
+  or one `SET` line is appended as above; anything else is exit 2. JSON:
+  `CVarSetReport`; pin `target_sha256:edited_sha256`.
+- `sv remove-orphans` deletes exactly the files `sv list --orphans` lists
+  (narrowed by `--addon`, `--account`, `--character`), `.lua.bak` siblings
+  included, in one transaction; the lab-addon's `WowLab.lua` and every file
+  `sv list --orphans` leaves unjudged are never touched. Its pin
+  `orphans_sha256` is the SHA-256 of one `<sha256>  <path>` line per file, in
+  path order, as read; the transaction recomputes it from the gate's own
+  `before` hashes and rolls back on a difference. JSON:
+  `SvRemoveOrphansReport`.
+
 `--flavor` selects a flavor when more than one is installed; with exactly one
 it is implied. Every command that prints data has `--json`. Exit codes:
 0 ok, 1 error, 2 usage, 3 refused by guard.
@@ -5840,6 +5881,8 @@ ADR-0032 of 2026-10-21, which the owner accepted the same day (M16-01).
    *Amended 2026-11-19 (M19-03):* ten commands, with `crew forget`, `crew
    rate` and `crew note` added.
    *Amended 2026-11-24 (M22-04):* eleven commands, with `crew send` added.
+   *Amended 2026-12-01 (M25-41):* fifteen commands, with `addons disable`,
+   `addons enable`, `cvar set` and `sv remove-orphans` added (§6.11).
    A test pins it. The network promise is one generated block in the same
    way.
    - `doctor` is **offline by default**.

@@ -1,27 +1,43 @@
 """`wowlab cvar list` and `cvar get`, and the scope option and notes that
 `binds` and `macros` share (M16-111)."""
 
+import hashlib
+from collections.abc import Callable, Sequence
 from typing import Annotated
 
 import typer
 
 from wowlab_core import (
+    guard,
+    install,
     layout,
+    snapshot,
     wtfconfig,
+    wtfedit,
 )
+from wowlab_core.cli._cmd_sv import _SHA256
 from wowlab_core.cli._common import (
+    EXIT_ERROR,
+    EXIT_REFUSED,
+    EXIT_USAGE,
     AccountOpt,
     CharacterOpt,
+    CliError,
     FlavorOpt,
     JsonOpt,
     RootOpt,
     Scope,
+    YesOpt,
+    _bytes,
+    _confirm,
     _emit,
     _handled,
     _listed,
     _open,
     _Out,
+    _player_copy,
     _say,
+    _say_err,
     _Target,
     _wtf_file,
     cvar_app,
@@ -209,3 +225,256 @@ def cvar_get(
     if report.unknown_lines:
         _say(f"{report.unknown_lines} line(s) of the file are not SET lines; kept, not interpreted")
     _say(_WHAT_THE_FILE_SAYS)
+
+
+# ─── one-file edits through the write gate (M25-41) ──────────────────────────
+#
+# `cvar set` and `addons disable|enable` each change one WTF file: they read
+# it, build the new bytes (`wtfedit`, lossless), show the plan, ask, and
+# write through one `guard` transaction. `--expect TARGET:EDITED` pins the
+# plan, as `macros fix --expect` does: the file's SHA-256 as read and the
+# SHA-256 of the bytes the edit writes.
+
+
+def _edit_expect(expect: str | None) -> tuple[str | None, str | None]:
+    """`--expect TARGET:EDITED`, split into its two SHA-256s."""
+    if expect is None:
+        return None, None
+    target, sep, edited = expect.partition(":")
+    if not sep or not _SHA256.fullmatch(target) or not _SHA256.fullmatch(edited):
+        raise CliError(
+            f"--expect {expect!r} is not TARGET:EDITED, the two lowercase SHA-256s "
+            "target_sha256 and edited_sha256 of an earlier run's --json",
+            EXIT_USAGE,
+        )
+    return target, edited
+
+
+EditExpectOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--expect",
+        metavar="TARGET:EDITED",
+        help="Write only if the file still has the SHA-256 TARGET and the change would write "
+        "bytes with the SHA-256 EDITED (target_sha256 and edited_sha256 in an earlier run's "
+        "--json): else refused, exit 3, nothing written. For a plan shown by one run and "
+        "confirmed by another.",
+    ),
+]
+
+
+def _check_edit_pins(
+    path: str,
+    before: str,
+    after: str | None,
+    expect_target: str | None,
+    expect_edited: str | None,
+) -> None:
+    """Refuse (exit 3) a run whose file or edit is not the pinned plan's."""
+    if expect_target is not None and expect_target != before:
+        raise CliError(
+            f"{path} has SHA-256 {before}, not the expected {expect_target}: it changed after "
+            "the plan was made, so nothing was written; run the command again to see the new "
+            "plan",
+            EXIT_REFUSED,
+        )
+    if expect_edited is not None and expect_edited != after:
+        now = "has nothing to change" if after is None else f"would write SHA-256 {after}"
+        raise CliError(
+            f"the change to {path} {now}, not the expected {expect_edited}, so nothing was "
+            "written; run the command again to see the new plan",
+            EXIT_REFUSED,
+        )
+
+
+def _write_edit(
+    chosen: install.Flavor,
+    store: snapshot.SnapshotStore,
+    path: str,
+    data: bytes,
+    *,
+    label: str,
+    before: str,
+    expect_target: str | None,
+    expect_edited: str | None,
+) -> str:
+    """Write `data` over `path` in one guard transaction, rolled back when the
+    file is not the one read (or pinned); the journal record's id."""
+    with guard.transaction(chosen, label=label, store=store.path) as tx:
+        tx.write(path, data)
+        # Under the write gate's locks: raising here rolls the write back.
+        item = tx.plan[0]
+        if expect_target is not None and item.before != expect_target:
+            raise CliError(
+                f"{path} changed after the plan was made (its SHA-256 is {item.before}, not "
+                f"the expected {expect_target}), so the change was rolled back; run the "
+                "command again to see the new plan",
+                EXIT_REFUSED,
+            )
+        if expect_edited is not None and item.after != expect_edited:
+            raise CliError(
+                f"the change to {path} would write SHA-256 {item.after}, not the expected "
+                f"{expect_edited}, so it was rolled back; run the command again to see the "
+                "new plan",
+                EXIT_REFUSED,
+            )
+        if [i.before for i in tx.plan] != [before]:
+            raise CliError(
+                f"{path} changed after it was read, so the change was rolled back; run the "
+                "command again",
+                EXIT_ERROR,
+            )
+    return guard.history(store=store.path)[-1].id
+
+
+def _print_changes(show: Callable[[str], None], changes: Sequence[wtfedit.LineChange]) -> None:
+    for change in changes:
+        if change.before is None:
+            show(f"  line {change.line}, added:  {change.after}")
+        else:
+            show(f"  line {change.line}:  {change.before}  ->  {change.after}")
+
+
+# ─── cvar set (M25-41) ───────────────────────────────────────────────────────
+
+# What each value of the one CVar `cvar set` writes means, in the game's words.
+_OUT_OF_DATE_MEANING = {
+    "0": 'out-of-date addons load (the AddOns list\'s "Load out of date AddOns" box ticked)',
+    "1": "out-of-date addons are skipped (the box not ticked, the game's default)",
+}
+_CVAR_SET_UNCONFIRMED = (
+    "The setting's name is the one the retail game uses for that box; that this game reads it "
+    "from Config.wtf is [verify]. The game rewrites Config.wtf when it exits, so wowlab "
+    "changes it only while the game is closed. `wowlab undo` puts the old file back."
+)
+
+
+class CVarSetReport(_Out):
+    """`wowlab cvar set --json`: the change to Config.wtf, and whether it wrote."""
+
+    flavor_folder: str
+    file: str  # relative to the flavor folder
+    name: str  # as the file spells it (the usual spelling when the line is added)
+    value: str
+    meaning: str
+    previous: list[str]  # the values the file's SET lines had for it; [] when unset
+    changes: list[wtfedit.LineChange]
+    added_break: bool  # the file's last line had no line break and gets one
+    written: bool
+    transaction: str | None  # the journal record of the write (`wowlab undo` reverses it)
+    # The file's SHA-256 as read, and of the bytes the change writes (None
+    # when there is nothing to change); `--expect` compares a later run's.
+    target_sha256: str
+    edited_sha256: str | None
+    notes: list[str]
+
+
+@cvar_app.command("set", short_help='The game\'s "Load out of date AddOns" box (asks first).')
+@_handled
+def cvar_set(
+    name: Annotated[
+        str,
+        typer.Argument(help="The CVar: only checkAddonVersion for now (compared without case)."),
+    ],
+    value: Annotated[
+        str,
+        typer.Argument(
+            help='0: out-of-date addons load ("Load out of date AddOns" ticked); 1: they are '
+            "skipped, the game's default."
+        ),
+    ],
+    expect: EditExpectOpt = None,
+    yes: YesOpt = False,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Set one CVar in WTF/Config.wtf: for now only checkAddonVersion, the
+    game's "Load out of date AddOns" box (0 ticked, 1 not). The line that
+    sets it gets the new value, or one line is added; nothing else in the
+    file changes.
+
+    Shows the plan and asks first, then writes through the write gate: the
+    game must be closed, a snapshot is taken first, and `wowlab undo` puts
+    the old file back. That this game reads the box from this setting is not
+    yet confirmed.
+
+    \f
+    JSON: CVarSetReport."""
+    expect_target, expect_edited = _edit_expect(expect)
+    try:
+        wtfedit.set_cvar(wtfconfig.parse_config(b""), name, value)
+    except wtfedit.EditError as exc:
+        raise CliError(str(exc), EXIT_USAGE) from exc
+    store = snapshot.SnapshotStore()
+    _, chosen, lay = _open(root, flavor)
+    _, rel, doc = _read_config(lay, "global", None, None)
+    if rel is None or doc is None:
+        raise CliError(
+            "there is no WTF/Config.wtf: the game writes it when it exits, so start the game "
+            "once, close it, and run this again; nothing was written",
+            EXIT_REFUSED if expect is not None else EXIT_ERROR,
+        )
+    before = hashlib.sha256(doc.to_bytes()).hexdigest()
+    edit = wtfedit.set_cvar(doc, name, value)
+    after = hashlib.sha256(edit.data).hexdigest() if edit.changed else None
+    meaning = _OUT_OF_DATE_MEANING[edit.value]
+
+    def report(*, written: bool = False, transaction: str | None = None) -> CVarSetReport:
+        return CVarSetReport(
+            flavor_folder=chosen.folder,
+            file=rel,
+            name=edit.name,
+            value=edit.value,
+            meaning=meaning,
+            previous=edit.previous,
+            changes=edit.changes,
+            added_break=edit.added_break,
+            written=written,
+            transaction=transaction,
+            target_sha256=before,
+            edited_sha256=after,
+            notes=[_CVAR_SET_UNCONFIRMED],
+        )
+
+    try:
+        _check_edit_pins(rel, before, after, expect_target, expect_edited)
+    except CliError:
+        if json_out:
+            _emit(report())
+        raise
+    if not edit.changed:
+        if json_out:
+            _emit(report())
+            return
+        _say(f'{edit.name} is already "{edit.value}" in {rel}: {meaning}. Nothing to change.')
+        return
+    show = _say if not json_out else _say_err
+    if not yes:
+        show(f'Set {edit.name} to "{edit.value}" in {rel}: {meaning}.')
+        _print_changes(show, edit.changes)
+        show(f"  replace  {rel}  ({_bytes(len(edit.data))})")
+        show(_player_copy(_CVAR_SET_UNCONFIRMED))
+    try:
+        _confirm("Write the change?", yes)
+    except typer.Exit:
+        if json_out:
+            _emit(report())
+        raise
+    record = _write_edit(
+        chosen,
+        store,
+        rel,
+        edit.data,
+        label=f"cvar set {edit.name} {edit.value}",
+        before=before,
+        expect_target=expect_target,
+        expect_edited=expect_edited,
+    )
+    done = report(written=True, transaction=record)
+    if json_out:
+        _emit(done)
+        return
+    _say(
+        f'Set {edit.name} to "{edit.value}" in {rel}: {meaning}. `wowlab undo` puts the old file back.'
+    )

@@ -2033,3 +2033,223 @@ def sv_merge(
         f"Merged into {target.path}: {len(result.taken)} value(s) taken. `wowlab undo` puts "
         "back what was there before.",
     )
+
+
+# ─── sv remove-orphans (M25-41) ──────────────────────────────────────────────
+
+
+class SvOrphanFile(_Out):
+    """One SavedVariables file `sv remove-orphans` removes."""
+
+    path: str  # relative to the flavor folder
+    scope: Literal["account", "character"]
+    addon: str | None
+    backup: bool  # a `.lua.bak`, the game's previous save
+    size: int
+    sha256: str  # its content as this run read it
+
+
+class SvRemoveOrphansReport(_Out):
+    """`wowlab sv remove-orphans --json`: the files it removes, and whether it did."""
+
+    flavor_folder: str
+    account: str | None  # the account folder with --account or --character, else None (all)
+    character: str | None  # "<realm folder>/<character folder>" with --character
+    addon: str | None  # the --addon given
+    files: list[SvOrphanFile]
+    total_bytes: int
+    written: bool
+    transaction: str | None  # the journal record of the removal (`wowlab undo` reverses it)
+    # The SHA-256 of the plan: each file's SHA-256 and path as read, one line
+    # each in path order; None when there is nothing to remove. `--expect`
+    # compares a later run's with it.
+    orphans_sha256: str | None
+    notes: list[str]
+
+
+_REMOVE_ORPHANS_UNDO = (
+    "wowlab changes the game folder only while the game is closed, and `wowlab undo` puts "
+    "every removed file back."
+)
+
+
+def _orphans_pin(pairs: Sequence[tuple[str, str]]) -> str:
+    """The plan's SHA-256: `<sha256>  <path>` per file, in path order, LF each."""
+    text = "".join(f"{sha}  {path}\n" for path, sha in sorted(pairs))
+    return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def _file_sha256(lay: layout.Layout, rel: str) -> str:
+    """The SHA-256 of a file a listing of the install just found, read in
+    pieces from the install root one folder at a time (as `_listed`)."""
+    path = lay.flavor_path / rel
+    try:
+        fd, _ = snapshot.open_regular_file_from_root(path, lay.install_root)
+    except snapshot.LinkedPathError as exc:
+        raise exc.changed_while_read(lay.flavor_path) from exc
+    digest = hashlib.sha256()
+    try:
+        while chunk := os.read(fd, 1 << 20):
+            digest.update(chunk)
+    finally:
+        os.close(fd)
+    return digest.hexdigest()
+
+
+@sv_app.command(
+    "remove-orphans",
+    short_help="Remove saved data no installed addon declares (asks first).",
+)
+@_handled
+def sv_remove_orphans(
+    addon: Annotated[
+        str | None,
+        typer.Option(
+            "--addon",
+            help="Only this addon's files (the name before .lua, compared without case).",
+        ),
+    ] = None,
+    expect: Annotated[
+        str | None,
+        typer.Option(
+            "--expect",
+            metavar="PLAN",
+            help="Remove only if the files to remove are still the same, with the same "
+            "contents (orphans_sha256 in an earlier run's --json): else refused, exit 3, "
+            "nothing removed. For a plan shown by one run and confirmed by another.",
+        ),
+    ] = None,
+    account: AccountOpt = None,
+    character: CharacterOpt = None,
+    yes: YesOpt = False,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Remove the SavedVariables files that sv list --orphans lists: saved
+    data that no installed addon declares, usually left by an addon that was
+    removed. With --addon, only that addon's; with --account or --character,
+    only theirs. If the addon is installed again it would have read them, so
+    its settings go with them.
+
+    Shows the plan and asks first, then removes them through the write gate:
+    the game must be closed, a snapshot is taken first, and `wowlab undo`
+    puts every removed file back.
+
+    \f
+    JSON: SvRemoveOrphansReport."""
+    if expect is not None and not _SHA256.fullmatch(expect):
+        raise CliError(
+            f"--expect {expect!r} is not PLAN, the lowercase SHA-256 orphans_sha256 of an "
+            "earlier run's --json",
+            EXIT_USAGE,
+        )
+    store = snapshot.SnapshotStore()
+    _, chosen, lay = _open(root, flavor)
+    files = list(lay.wtf_walk().saved_variables)
+    acct_name: str | None = None
+    char_name: str | None = None
+    if account is not None or character is not None:
+        acct = _select_account(lay, account)
+        acct_name = acct.folder
+        files = [f for f in files if f.account == acct.folder]
+        if character is not None:
+            char = _select_character(acct, character)
+            char_name = f"{char.realm_folder}/{char.folder}"
+            files = [
+                f
+                for f in files
+                if f.realm_folder == char.realm_folder and f.character_folder == char.folder
+            ]
+    found = list(addoncheck.orphan_saved_variables(files, lay.addons()).files)
+    if addon is not None:
+        folded = wtfconfig.fold_name(addon)
+        found = [f for f in found if wtfconfig.fold_name(f.addon or "") == folded]
+    removals = [
+        SvOrphanFile(
+            path=f.path,
+            scope=f.scope,
+            addon=f.addon,
+            backup=f.backup,
+            size=f.size,
+            sha256=_file_sha256(lay, f.path),
+        )
+        for f in found
+    ]
+    pin = _orphans_pin([(r.path, r.sha256) for r in removals]) if removals else None
+
+    def report(*, written: bool = False, transaction: str | None = None) -> SvRemoveOrphansReport:
+        return SvRemoveOrphansReport(
+            flavor_folder=chosen.folder,
+            account=acct_name,
+            character=char_name,
+            addon=addon,
+            files=removals,
+            total_bytes=sum(r.size for r in removals),
+            written=written,
+            transaction=transaction,
+            orphans_sha256=pin,
+            notes=[_ORPHAN_REINSTALL, _REMOVE_ORPHANS_UNDO],
+        )
+
+    if expect is not None and expect != pin:
+        if json_out:
+            _emit(report())
+        now = "there is nothing to remove now" if pin is None else f"the plan is now {pin}"
+        raise CliError(
+            f"the files to remove changed after the plan was made ({now}, not {expect}), so "
+            "nothing was removed; run the command again to see the new plan",
+            EXIT_REFUSED,
+        )
+    if not removals:
+        if json_out:
+            _emit(report())
+            return
+        _say("No SavedVariables file is left without an installed addon that declares it.")
+        return
+    show = _say if not json_out else _say_err
+    addons = {wtfconfig.fold_name(r.addon or "") for r in removals}
+    total = sum(r.size for r in removals)
+    if not yes:
+        show(
+            f"Remove {_plural(len(removals), 'SavedVariables file')} of "
+            f"{_plural(len(addons), 'addon')}, {_bytes(total)} in all, that no installed addon "
+            "declares:"
+        )
+        for f in found:
+            show(f"  delete  {_sv_row(f)}")
+        show(_player_copy(f"{_ORPHAN_REINSTALL} {_REMOVE_ORPHANS_UNDO}"))
+    try:
+        _confirm("Remove them?", yes)
+    except typer.Exit:
+        if json_out:
+            _emit(report())
+        raise
+    label = "sv remove-orphans" + (f" {addon}" if addon is not None else "")
+    with guard.transaction(chosen, label=label, store=store.path) as tx:
+        for r in removals:
+            tx.delete(r.path)
+        # Under the write gate's locks: raising here rolls the removal back.
+        now = _orphans_pin([(item.path, item.before or "") for item in tx.plan])
+        if expect is not None and now != expect:
+            raise CliError(
+                f"the files to remove changed after the plan was made (the plan is now {now}, "
+                f"not {expect}), so the removal was rolled back; run the command again to see "
+                "the new plan",
+                EXIT_REFUSED,
+            )
+        if now != pin:
+            raise CliError(
+                "a file to remove changed after it was read, so the removal was rolled back; "
+                "run the command again",
+                EXIT_ERROR,
+            )
+    record = guard.history(store=store.path)[-1].id
+    done = report(written=True, transaction=record)
+    if json_out:
+        _emit(done)
+        return
+    _say(
+        f"Removed {_plural(len(removals), 'SavedVariables file')}, {_bytes(total)} in all. "
+        "`wowlab undo` puts them back."
+    )

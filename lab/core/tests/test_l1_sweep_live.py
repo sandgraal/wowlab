@@ -128,6 +128,11 @@ EXCLUDED: dict[str, str] = {
     "undo": "writes into the install",
     "sv merge": "writes into the install",
     "macros fix": "writes into the install",
+    # M25-41: the addon fixes.
+    "addons disable": "writes into the install",
+    "addons enable": "writes into the install",
+    "cvar set": "writes into the install",
+    "sv remove-orphans": "writes into the install",
     # M19-03: the crew book's write commands.
     "crew forget": "writes into the install",
     "crew rate": "writes into the install",
