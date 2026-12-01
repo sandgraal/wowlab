@@ -290,6 +290,27 @@ def test_a_deep_pick_is_not_looked_for_again_on_kept_pages_constructed(
     assert artsgdb.list_url(GAME, "hero", artsgdb.PICK_PAGES) not in asked
 
 
+def test_a_pin_is_looked_for_on_every_page_wowlab_reads_constructed(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """The five-page cap is for packaged picks: a pin (the player's own
+    choice from the picker) is looked for on all ten pages, within the
+    fill's 12 requests, and when it is on none of them the detail says so
+    without calling it a pick or gone."""
+    server = serve(_recorded_routes(_long_heroes(), images=False))
+    filler = artsgdb.SgdbFiller(
+        _store(), key=lambda: artsgdb.ApiKey(KEY), client=lambda k: _client()
+    )
+    pin = art.Candidate(source="pin", state="missing", asset_type="hero", asset_id=1, key="R/C")
+    outcome = filler.fill("hero", FACTS, [pin])
+    assert outcome.state == "nothing"
+    assert outcome.detail == (
+        "not on the 10 pages of SteamGridDB's list wowlab reads (its first 500 pictures): hero-1"
+    )
+    asked = [u for u, _ in server.seen if artsgdb.API_HOST in u]
+    assert len(asked) == 1 + artsgdb.MAX_LIST_PAGES <= artsgdb.MAX_REQUESTS
+
+
 def test_a_pick_past_item_500_is_not_called_gone_constructed(
     serve: Callable[[dict[str, Answer]], Server],
 ) -> None:

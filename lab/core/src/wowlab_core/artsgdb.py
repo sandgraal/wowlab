@@ -50,7 +50,9 @@ anything read from an install.
   the fill's 12 requests, so a pick further down would spend most of them,
   and SteamGridDB's API v2 documents no way to ask for one picture by its
   id. A pick not found there, on a list that goes on, is reported as not
-  looked for further, never as gone; the packaged picks' check
+  looked for further, never as gone. A pin (a picture the player chose in
+  the picker, which shows every page wowlab reads) is looked for on all
+  `MAX_LIST_PAGES`, within the same budget. The packaged picks' check
   (`test_artsgdb`) refuses a pick that is not on its list's recorded
   first page.
 - An image address from a list must be `https://cdn2.steamgriddb.com/` and
@@ -1423,6 +1425,7 @@ class SgdbFiller:
             return self._outcome(slot, "nothing", f"SteamGridDB has no game named {self._term}")
         gone: list[str] = []
         deep: list[str] = []
+        far: list[str] = []
         skipped: list[str] = []
         for cand in wanted:
             if cand.asset_type is not None and cand.asset_id is not None:
@@ -1431,14 +1434,20 @@ class SgdbFiller:
                 kinds = _slot_kinds(store_slot)
             for kind in kinds:
                 whole = True
+                # A packaged pick is looked for on its list's first
+                # `PICK_PAGES` pages; any other picture by id (a pin, which
+                # the picker may show from any page wowlab reads) on all of
+                # them, as before M25-30, within the same budget.
+                is_pick = cand.source == "pick"
                 if cand.asset_id is not None:
-                    asset, whole = client.locate(game.id, kind, cand.asset_id, PICK_PAGES)
+                    pages = PICK_PAGES if is_pick else MAX_LIST_PAGES
+                    asset, whole = client.locate(game.id, kind, cand.asset_id, pages)
                 else:
                     asset = _top(client.assets(game.id, kind))
                 if asset is None:
                     if cand.asset_id is not None:
                         named = art.sgdb_asset_id(kind, cand.asset_id)
-                        (gone if whole else deep).append(named)
+                        (gone if whole else deep if is_pick else far).append(named)
                     continue
                 small = store_slot in SMALL_SLOTS
                 tried = _failure_key(asset, thumb=bool(small and asset.thumb))
@@ -1468,6 +1477,11 @@ class SgdbFiller:
                 f"not on the first {PICK_PAGES} pages of SteamGridDB's list (its first"
                 f" {PICK_PAGES * API_PAGE_SIZE} pictures), where a fill looks for a pick,"
                 f" and not looked for further: {', '.join(deep)}"
+            )
+        if far:
+            said.append(
+                f"not on the {MAX_LIST_PAGES} pages of SteamGridDB's list wowlab reads (its"
+                f" first {MAX_LIST_ITEMS} pictures): {', '.join(far)}"
             )
         if skipped:
             said.append(f"refused in the last day, not asked again yet: {', '.join(skipped)}")
