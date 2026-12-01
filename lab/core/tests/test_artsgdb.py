@@ -544,7 +544,7 @@ def test_a_key_that_is_not_one_is_refused_and_not_quoted(bad: str) -> None:
 @pytest.mark.skipif(os.name != "posix", reason="file modes are POSIX")
 def test_the_key_is_kept_0600_in_a_0700_folder(folders: tuple[Path, Path]) -> None:
     path = artsgdb.save_key(artsgdb.ApiKey(KEY))
-    assert path == folders[0] / "steamgriddb" / "key.json"
+    assert path == folders[0] / "steamgriddb-key" / "key.json"  # its own folder (M24-05)
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
     assert json.loads(path.read_text()) == {"api_key": KEY}

@@ -400,11 +400,13 @@ def _no_real_manager_folders(
 # ─── the SteamGridDB key stays out of reach (M23-13) ─────────────────────────
 
 # `wowlab doctor` asks whether a SteamGridDB key is kept, and the key lives
-# in the user config folder, which most tests do not move. No test reads the
-# real one: `_user_dirs.keep_sgdb_key_out` answers the key folder rule with a
-# folder that does not exist wherever it would name the real folder, and an
-# audit hook (`_user_dirs.audit_sgdb_opens`) records any open inside the real
-# one, which fails the test. An `@live` test, run by hand, is exempt.
+# in the user config folder, which most tests do not move. No test reads or
+# moves the real one: `_user_dirs.keep_sgdb_key_out` answers both key folder
+# rules (the key's own folder, and the one a key is moved from, M24-05) with
+# a folder that does not exist wherever either would name a real folder, and
+# an audit hook (`_user_dirs.audit_sgdb_opens`) records any open inside
+# either real one, which fails the test. An `@live` test, run by hand, is
+# exempt.
 
 if _USER_DIRS is not None and _USER_DIRS.note_real_sgdb_folder():  # type: ignore[attr-defined]
     sys.addaudithook(_USER_DIRS.audit_sgdb_opens)  # type: ignore[attr-defined]
@@ -414,8 +416,8 @@ if _USER_DIRS is not None and _USER_DIRS.note_real_sgdb_folder():  # type: ignor
 def _no_real_sgdb_key(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
 ) -> Iterator[None]:
-    """Keep this test out of the real SteamGridDB key folder, and fail it
-    when it opened a file inside it anyway."""
+    """Keep this test out of the real SteamGridDB key folders, and fail it
+    when it opened a file inside one anyway."""
     if _USER_DIRS is None or request.node.get_closest_marker("live") is not None:
         yield
         return
@@ -432,6 +434,7 @@ def _no_real_sgdb_key(
         seen = sorted(set(opens))
         del opens[:]
         pytest.fail(
-            "this test opened a file in the user's real SteamGridDB key folder: " + "; ".join(seen),
+            "this test opened a file in a real SteamGridDB key folder of the user's: "
+            + "; ".join(seen),
             pytrace=False,
         )

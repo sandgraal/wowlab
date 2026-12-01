@@ -99,6 +99,12 @@ def _art_lines(text: str) -> list[str]:
     return lines[first : first + 2]
 
 
+def _where() -> str:
+    """The key's folder as doctor names it (M24-05): under the home folder,
+    as `~` and the rest."""
+    return str(Path("~") / artsgdb.config_dir().relative_to(Path.home()))
+
+
 def _keep_key() -> Path:
     path = artsgdb.save_key(artsgdb.ApiKey(KEY))
     assert KEY in path.read_text(encoding="utf-8")
@@ -112,13 +118,14 @@ def test_no_key_says_so_and_names_the_command_constructed(root: Path) -> None:
     text, report = _art(root)
     store = str(artstore.default_root())
     assert _art_lines(text) == [
-        "Art: no SteamGridDB key is kept (`wowlab art key set` keeps one)",
+        f"Art: no SteamGridDB key is kept (`wowlab art key set` keeps one in {_where()})",
         f"  Art folder: {store} (not created yet)",
     ]
     assert report["art"] == {
         "key_set": False,
         "key_state": "none",
         "key_safe": None,
+        "key_folder": str(artsgdb.config_dir()),
         "store_path": store,
         "store_exists": False,
         "store_images": 0,
@@ -132,7 +139,7 @@ def test_a_kept_key_is_reported_set_and_never_shown_constructed(root: Path) -> N
     _keep_key()
     text, report = _art(root)
     mine = ", readable by you only" if POSIX else ""
-    assert _art_lines(text)[0] == f"Art: a SteamGridDB key is kept{mine}"
+    assert _art_lines(text)[0] == f"Art: a SteamGridDB key is kept in {_where()}{mine}"
     art = report["art"]
     assert (art["key_set"], art["key_state"]) == (True, "set")
     assert art["key_safe"] is (True if POSIX else None)
@@ -141,6 +148,25 @@ def test_a_kept_key_is_reported_set_and_never_shown_constructed(root: Path) -> N
     lines = text.splitlines()
     snap = next(i for i, line in enumerate(lines) if line.startswith("Snapshot store:"))
     assert snap < lines.index(_art_lines(text)[0])
+
+
+def test_a_key_kept_beside_the_lists_is_moved_and_named_in_its_folder_constructed(
+    root: Path,
+) -> None:
+    """A key where wowlab kept it before M24-05 (`<user config>/wowlab/
+    steamgriddb/`, beside the lists on macOS and Windows) is moved by the
+    doctor's read into the key's own folder, which the report names."""
+    old = artsgdb.old_key_dir() / "key.json"
+    old.parent.mkdir(parents=True)
+    old.parent.chmod(0o700)
+    old.write_text(json.dumps({"api_key": KEY}) + "\n", encoding="ascii")
+    old.chmod(0o600)
+    text, report = _art(root)
+    assert not old.exists() and artsgdb.key_path().is_file()
+    mine = ", readable by you only" if POSIX else ""
+    assert _art_lines(text)[0] == f"Art: a SteamGridDB key is kept in {_where()}{mine}"
+    assert report["art"]["key_folder"] == str(artsgdb.config_dir())
+    assert report["art"]["key_state"] == "set"
 
 
 def test_a_kept_key_is_not_in_the_redacted_report_either_constructed(root: Path) -> None:
@@ -159,8 +185,8 @@ def test_a_key_file_others_can_read_is_refused_and_a_problem_constructed(
     path.chmod(mode)
     text, report = _art(root)
     assert _art_lines(text)[0] == (
-        "Art: a SteamGridDB key is kept, but other users of this computer can read its file, "
-        "so wowlab does not use it"
+        f"Art: a SteamGridDB key is kept in {_where()}, but other users of this computer can "
+        "read its file, so wowlab does not use it"
     )
     art = report["art"]
     assert (art["key_set"], art["key_state"], art["key_safe"]) == (
@@ -181,7 +207,9 @@ def test_a_key_file_wowlab_cannot_use_is_a_problem_constructed(root: Path) -> No
     if POSIX:
         path.chmod(0o600)
     text, report = _art(root)
-    assert _art_lines(text)[0] == "Art: a SteamGridDB key file is kept, but wowlab cannot use it"
+    assert _art_lines(text)[0] == (
+        f"Art: a SteamGridDB key file is kept in {_where()}, but wowlab cannot use it"
+    )
     assert report["art"]["key_state"] == "unusable"
     assert report["art"]["key_set"] is True
     assert report["art"]["key_safe"] is None
@@ -268,5 +296,7 @@ def test_a_key_file_whose_mode_was_never_read_is_not_called_safe_constructed(
             path.chmod(0o600)
     art = report["art"]
     assert (art["key_set"], art["key_state"], art["key_safe"]) == (True, "unusable", None)
-    assert _art_lines(text)[0] == "Art: a SteamGridDB key file is kept, but wowlab cannot use it"
+    assert _art_lines(text)[0] == (
+        f"Art: a SteamGridDB key file is kept in {_where()}, but wowlab cannot use it"
+    )
     assert "readable by you only" not in _art_lines(text)[0]

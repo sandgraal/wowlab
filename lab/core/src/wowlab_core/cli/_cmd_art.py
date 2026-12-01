@@ -19,6 +19,7 @@ only. Every change is to wowlab's own folders; nothing in the install is
 written (L1).
 """
 
+import os
 import shlex
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
@@ -52,6 +53,7 @@ from wowlab_core.cli._common import (
     _emit,
     _given_flavor,
     _handled,
+    _home_words,
     _is_lab_file,
     _lab_char_file,
     _listed,
@@ -1233,8 +1235,10 @@ def _art_key_ask() -> str:
 @art_key_app.command("set", short_help="Keep your SteamGridDB key (asked for, hidden).")
 @_handled
 def art_key_set(json_out: JsonOpt = False) -> None:
-    """Keep the key you created in your SteamGridDB preferences, in wowlab's
-    own settings folder, readable by you only, never in the game folder.
+    """Keep the key you created in your SteamGridDB preferences, in a folder
+    of its own (steamgriddb-key, in wowlab's settings folder) that holds
+    nothing else, readable by you only, never in the game folder. A key kept
+    by an earlier wowlab beside the SteamGridDB lists is moved there first.
     The key is asked for and not shown as you type it; it is never taken as
     an option, so it stays out of your shell history. It is never printed or
     logged, and goes only to SteamGridDB's API, never to its image server.
@@ -1247,9 +1251,13 @@ def art_key_set(json_out: JsonOpt = False) -> None:
     if json_out:
         _emit(report)
         return
+    folder = _home_words(str(path.parent))
+    # Doctor's words: the modes are checked on POSIX only.
+    mine = ", readable by you only" if os.name == "posix" else ""
     _say_prose(
-        f"Kept your SteamGridDB key in {path}. `wowlab art fill` uses it at art level full.",
-        keep=[str(path)],
+        f"Kept your SteamGridDB key in {folder}, a folder of its own that holds nothing "
+        f"else{mine}. `wowlab art fill` uses it at art level full.",
+        keep=[folder],
     )
 
 

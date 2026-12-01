@@ -57,6 +57,7 @@ from wowlab_core.cli._common import (
     _emit,
     _given_flavor,
     _handled,
+    _home_words,
     _is_lab_file,
     _listed,
     _local_time,
@@ -403,6 +404,9 @@ class ArtReport(_Out):
     # wowlab cannot use (not a plain file, unreadable, damaged), and on
     # Windows, where wowlab does not check the file's modes.
     key_safe: bool | None
+    # The folder the key is kept in, which holds nothing else (M24-05),
+    # whether or not a key is kept there.
+    key_folder: str
     store_path: str
     store_exists: bool
     # None when the store could not be read (`store_error` says why).
@@ -1108,6 +1112,7 @@ def _art_report() -> ArtReport:
         key_set=state != "none",
         key_state=state,
         key_safe=_art_key_safe(state),
+        key_folder=str(artsgdb.config_dir()),
         store_path=str(store.root),
         store_exists=store.root.is_dir() and not store.root.is_symlink(),
         store_images=images,
@@ -1132,17 +1137,18 @@ def _art_problem(art: ArtReport) -> str | None:
 
 
 def _art_key_line(art: ArtReport) -> str:
+    where = _home_words(art.key_folder)
     if art.key_state == "none":
-        return f"Art: no SteamGridDB key is kept (`{_ART_KEY_AGAIN}` keeps one)"
+        return f"Art: no SteamGridDB key is kept (`{_ART_KEY_AGAIN}` keeps one in {where})"
     if art.key_state == "set":
         mine = ", readable by you only" if art.key_safe else ""
-        return f"Art: a SteamGridDB key is kept{mine}"
+        return f"Art: a SteamGridDB key is kept in {where}{mine}"
     if art.key_state == "readable_by_others":
         return (
-            "Art: a SteamGridDB key is kept, but other users of this computer can read its "
-            "file, so wowlab does not use it"
+            f"Art: a SteamGridDB key is kept in {where}, but other users of this computer "
+            "can read its file, so wowlab does not use it"
         )
-    return "Art: a SteamGridDB key file is kept, but wowlab cannot use it"
+    return f"Art: a SteamGridDB key file is kept in {where}, but wowlab cannot use it"
 
 
 def _art_store_line(art: ArtReport) -> str:
@@ -2387,7 +2393,11 @@ def _print_doctor(report: DoctorReport, show_notes: bool = False) -> None:
         if store.exposure.checked
         else f"{_STORE_VERIFY_NOTE} {_STORE_MODES_NOTE}"
     )
-    _say_prose(_art_key_line(report.art), hang="  ", keep=[_ART_KEY_AGAIN])
+    _say_prose(
+        _art_key_line(report.art),
+        hang="  ",
+        keep=[_ART_KEY_AGAIN, _home_words(report.art.key_folder)],
+    )
     # One line, as the snapshot store's: a path is never broken across lines.
     _say(_art_store_line(report.art))
     # Why the command exits 1, as `problems` says it in `--json` (M13-56):

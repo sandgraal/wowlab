@@ -438,6 +438,8 @@ DOCTOR_FIELDS: dict[str, Treatment] = {
     # closed literal (the key itself is never in the report); the store's
     # path and why it cannot be read are text.
     "art.key_state": AS_IS,
+    # The key's folder (M24-05): a path, which can hold the user's login.
+    "art.key_folder": REDACT,
     "art.store_path": REDACT,
     "art.store_error": REDACT,
     "problems": REDACT,
