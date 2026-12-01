@@ -90,10 +90,12 @@ flavor's `Interface/AddOns`), opened read-only (L1):
 - `patch-apply`: a hunk whose old lines are not the file's lines at exactly
   the place it states (no offset, no fuzz; an insertion past the file's
   end included), or hunks out of order.
-- `patch-text`: an added line holding a character a terminal or a browser
-  does not show as itself (C0 but TAB and a CR before the LF, DEL, C1,
-  U+2028, U+2029, bidi controls, zero-width characters, U+FEFF), so the
-  diff the player reads is the bytes written (ADR-0044 (2)).
+- `patch-text`: a diff holding, on any line (file and hunk headers, the
+  no-newline marker, context, removed and added lines), a character a
+  terminal or a browser does not show as itself: Unicode categories Cc (but
+  TAB, LF, and a CR just before an LF), Cf, Zl, Zp, Co and Cn, the
+  variation selectors and the Hangul fillers. So the diff the player reads
+  is the bytes written (ADR-0044 (2)).
 
 Each `(addon, file)` is claimed for the conflict rule before it is read, so
 a file named again is refused without another read.
@@ -720,36 +722,51 @@ def _header_name(line: str, mark: str, prefix: str, file: str) -> None:
 
 _Hunk = tuple[int, list[str], list[str], int]  # old start (0-based), old, new, diff line
 
-# Characters an added line may not hold: what a terminal or a browser does
-# not show as itself, so the diff the player reads would differ from the
-# bytes written (ADR-0044 (2)). TAB is allowed, and a CR just before the
-# line's LF (a CRLF file).
-_HIDDEN = frozenset(
-    {chr(c) for c in range(0x20) if c != 0x09}
-    | {chr(c) for c in range(0x7F, 0xA0)}
-    | {chr(c) for c in (0x2028, 0x2029, 0x061C, 0x200E, 0x200F)}
-    | {chr(c) for c in range(0x202A, 0x202F)}
-    | {chr(c) for c in range(0x2066, 0x206A)}
-    | {chr(c) for c in (0x200B, 0x200C, 0x200D, 0xFEFF)}
+# What a diff may not hold anywhere (headers, hunk headers, markers, every
+# kind of hunk line): a character a terminal or a browser does not show as
+# itself, so the diff the player reads would differ from the bytes written
+# (ADR-0044 (2)). By Unicode category: Cc (but TAB, LF, and a CR just before
+# an LF, as a CRLF file has), Cf, Zl, Zp, Co and Cn; and the variation
+# selectors and Hangul fillers, which show as nothing though their category
+# does not say so.
+_HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp", "Co", "Cn"})
+_HIDDEN_EXTRA = frozenset(
+    {chr(c) for c in range(0xFE00, 0xFE10)}
+    | {chr(c) for c in range(0xE0100, 0xE01F0)}
+    | {chr(c) for c in (0x115F, 0x1160, 0x3164, 0xFFA0)}
 )
+_ASCII_HIDDEN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|\r(?!\n)")
 
 
-def _check_added(text: str, at: int) -> None:
-    """Refuse an added line holding a hidden character (`patch-text`)."""
-    if text.endswith("\r\n"):
-        text = text[:-2]
-    elif text.endswith("\n"):
-        text = text[:-1]
-    for ch in text:
-        if ch in _HIDDEN:
-            raise _PatchRefusedError(
-                "patch-text",
-                f"the hunk at diff line {at} adds the hidden character U+{ord(ch):04X}",
-                at,
-            )
+def _hidden_at(text: str) -> int | None:
+    """The index of the first hidden character in `text`, or None."""
+    found = _ASCII_HIDDEN.search(text)
+    first = found.start() if found is not None else None
+    if not text.isascii():
+        for k, ch in enumerate(text):
+            if first is not None and k >= first:
+                break
+            if ord(ch) > 0x7F and (
+                ch in _HIDDEN_EXTRA or unicodedata.category(ch) in _HIDDEN_CATEGORIES
+            ):
+                return k
+    return first
+
+
+def _check_text(diff: str) -> None:
+    """Refuse a diff holding a hidden character anywhere (`patch-text`)."""
+    k = _hidden_at(diff)
+    if k is not None:
+        line = diff.count("\n", 0, k) + 1
+        raise _PatchRefusedError(
+            "patch-text",
+            f"diff line {line} holds the hidden character U+{ord(diff[k]):04X}",
+            line,
+        )
 
 
 def _hunks(diff: str, file: str) -> list[_Hunk]:
+    _check_text(diff)
     lines = _split_lines(diff)
     if len(lines) < 3:
         raise _PatchRefusedError("format", "the diff is not a unified diff of one file")
@@ -794,9 +811,6 @@ def _hunks(diff: str, file: str) -> list[_Hunk]:
                     raise _PatchRefusedError("format", f"diff line {k + 1} is out of place", k + 1)
                 body[-1] = (kind, text[:-1])
                 k += 1
-        for kind, text in body:
-            if kind == "+":
-                _check_added(text, at)
         old = [t for kind, t in body if kind in " -"]
         new = [t for kind, t in body if kind in " +"]
         start = old_start if old_count == 0 else old_start - 1
@@ -859,8 +873,10 @@ def _patch(fields: Mapping[str, str], addons: Path | None) -> PatchChange:
     sha = fields["sha256"]
     if _HEX64.fullmatch(sha) is None:
         raise _PatchRefusedError("patch-hash", "sha256 is not a lower-case hex SHA-256 digest")
-    hunks = _hunks(fields["diff"], file)
+    # The file first: a target that is not a plain text file is refused for
+    # that, whatever its diff holds.
     data = _read_target(folder, parts, file)
+    hunks = _hunks(fields["diff"], file)
     if hashlib.sha256(data).hexdigest() != sha:
         raise _PatchRefusedError(
             "patch-hash", f"{_shown(file)} is not the file the patch was written for: it changed"
