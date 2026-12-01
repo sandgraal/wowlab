@@ -922,7 +922,8 @@ def test_undo_help_names_the_crew_commands() -> None:
     result = runner.invoke(cli.app, ["undo", "--help"], terminal_width=200)
     text = " ".join(result.stdout.split())
     # M22-04: and `crew send`.
-    assert "`crew forget`, `crew rate`, `crew note` or `crew send`" in text
+    # M25-41: and the addon fixes after it.
+    assert "`crew forget`, `crew rate`, `crew note`, `crew send`," in text
 
 
 def test_the_commands_tab_names_all_eleven_and_which_refuse_after_a_change() -> None:
@@ -932,8 +933,9 @@ def test_the_commands_tab_names_all_eleven_and_which_refuse_after_a_change() -> 
     for command in commands:
         assert f"<code>{command}</code>" in intro, command
     # M22-04: `crew send` refuses on a changed file too.
-    assert "Seven of them refuse to run when something changed after the plan" in intro
-    assert "<code>crew note</code> and <code>crew send</code>, when the file they change" in intro
+    # M25-41: and the addon fixes.
+    assert "Eleven of them refuse to run when something changed after the plan" in intro
+    assert "<code>crew note</code>, <code>crew send</code>, <code>addons disable</code>" in intro
 
 
 # ─── fix round 2 (re-check of #630) ──────────────────────────────────────────

@@ -1553,6 +1553,60 @@ wowlab casc cat --fdid N [--out PATH|-] [--json]    # §17.1 (M15-06)
 *Amended 2026-09-28:* the Wave 2 commands above are listed for
 completeness; their behaviour is specified in §13.
 
+*Amended 2026-12-01 (M25-41, the addon fix commands):* three write commands,
+each through one `guard` transaction (client closed, snapshot first,
+journaled, undoable), each showing its plan and asking first unless `--yes`,
+each with `--json` and an `--expect` pin, so `wowlab ui` offers them in its
+confirm step with the declined shape (§16.1):
+
+```
+wowlab addons disable|enable ADDON --character C [--account A] [--expect TARGET:EDITED] [--yes] [--json]
+wowlab cvar set NAME VALUE [--expect TARGET:EDITED] [--yes] [--json]
+wowlab sv remove-orphans [--addon NAME] [--account A] [--character C] [--expect PLAN] [--yes] [--json]
+```
+
+- `addons disable|enable` rewrite the named character folder's `AddOns.txt`
+  (`wtfedit.set_addon_state`, over `wtfconfig.parse_addons`, lossless): every
+  line naming the addon (ASCII case folded) gets `disabled` or `enabled`,
+  keeping its spelling, place and ending; an addon the file does not list
+  gets one line appended, in the folder's spelling, with the file's last
+  line break (a last line with none is given one first, `added_break`).
+  Every other byte is unchanged, which `wtfedit` checks on the bytes it
+  would write. The addon must be listed in the file or installed under
+  `Interface/AddOns/` (else exit 2); a character with no `AddOns.txt` is
+  refused, not created. The plan also names, as notes: a `Blizzard_` name
+  with no folder (the game's own interface, whether it honours the line is
+  **[verify]**), the out-of-date switch on `enable`, installed addons that
+  require it on `disable`, and any other `AddOns.txt` of a character folder
+  of the same first name in the account, left unchanged. Only the folder named is changed: which of a
+  character's two copies the client reads, and whether it keeps an offline
+  edit, stay **[verify]** (LAB_FILE_MAP). JSON: `AddonsStateReport`; pin
+  `target_sha256:edited_sha256`.
+- `cvar set` writes `WTF/Config.wtf` only, and only the names and values in
+  `wtfedit.SETTABLE_CVARS`: for now `checkAddonVersion`, `0` or `1`, which is
+  the retail client's CVar behind the AddOns list's "Load out of date
+  AddOns" box (`0` ticked); its name, default and machine-wide scope on the
+  Forever client, that it reads it from `Config.wtf`, and that it keeps it
+  after a patch are **[verify]** (the only evidence is `SET lastAddonVersion
+  "16001"` in `macos-70888/forever/WTF/Config.wtf`, line 125). Every `SET` line of that name gets the value,
+  or one `SET` line is appended as above; anything else is exit 2. JSON:
+  `CVarSetReport`; pin `target_sha256:edited_sha256`.
+- `sv remove-orphans` deletes exactly the files `sv list --orphans` lists
+  (narrowed by `--addon`, `--account`, `--character`), `.lua.bak` siblings
+  included, in one transaction; the lab-addon's `WowLab.lua` and every file
+  `sv list --orphans` leaves unjudged are never touched. It is refused (exit
+  3, nothing removed) when `Interface/` or `Interface/AddOns/` is missing, a
+  link or reparse point, unreadable, not a folder, or past the walk's bound
+  (`layout.AddonsScan.problem`; `sv list --orphans` then lists nothing and
+  says why), and the saved data of an entry under `Interface/AddOns/` that is
+  a link, a reparse point or unreadable is not judged. Under the gate's
+  locks the addons are scanned again, and the removal is rolled back if a
+  planned file is no longer an orphan. Its pin
+  `orphans_sha256` is the SHA-256 of one `<sha256>  <path>` line per file, in
+  path order, as read; the transaction recomputes it from the gate's own
+  `before` hashes and rolls back on a difference. JSON:
+  `SvRemoveOrphansReport`.
+
 `--flavor` selects a flavor when more than one is installed; with exactly one
 it is implied. Every command that prints data has `--json`. Exit codes:
 0 ok, 1 error, 2 usage, 3 refused by guard.
@@ -2888,6 +2942,18 @@ sandbox gets a local page as well as the CLI. L1–L8 apply to every ticket.
     the 70425 note above that a `#showtooltip` macro slot has no subtype:
     a `#showtooltip` macro that casts a known spell has one. Which macro
     the 70425 slot held is not known.
+    *Amended 2026-12-01 (M25-28):* `macros check` no longer gives up on a
+    record with such a slot. Subtyped macro slots are set aside; a macro on
+    no slot that holds its index, whose body names (without case) a spell
+    one of them shows, is "cannot judge" with the slots named; one that
+    names none is "on no action bar", the finding saying it rests on that
+    inference. When a set-aside slot's spell cannot be named (an `item`
+    subtype, whose id is taken to be the item's **[verify]**, an id the
+    spellbook record does not hold, or no spellbook record), every macro
+    on no index slot is "cannot judge". A spellbook record whose probes say
+    values were dropped still names the ids it holds. That the shown spell
+    is always named in the macro's body is inferred from the capture
+    **[verify]**.
   - **`identity`.** `guid`, `name` and `guild` (`"Booty Bay Cartel"`) are
     present. Both realm calls gave an empty string, so the record has no
     realm, and the full name's second part is kept as `second_name`
@@ -5840,6 +5906,8 @@ ADR-0032 of 2026-10-21, which the owner accepted the same day (M16-01).
    *Amended 2026-11-19 (M19-03):* ten commands, with `crew forget`, `crew
    rate` and `crew note` added.
    *Amended 2026-11-24 (M22-04):* eleven commands, with `crew send` added.
+   *Amended 2026-12-01 (M25-41):* fifteen commands, with `addons disable`,
+   `addons enable`, `cvar set` and `sv remove-orphans` added (§6.11).
    A test pins it. The network promise is one generated block in the same
    way.
    - `doctor` is **offline by default**.
@@ -6144,6 +6212,20 @@ schema records it (M17-06 was dropped on 2026-11-13). The text form prints three
 character, and `--notes` the standing notes. Clicking a recorded row (or its
 name, a button) opens the Character tab on that character, moving the
 header's flavor to the row's.
+
+*Amended 2026-12-01 (M25-01).* The roster's table is gone: the character
+cards are the roster, and they open the Character tab as its rows did. With
+the table went its sorting, its Flavor and Class filters (which also
+filtered the Backups lines, the patch-day lines and the addon sources; all
+three now list every flavor), its "not recorded" cells with their reasons,
+and the shown `advice` and `fix_command` of a folder with no lab record
+(the card keeps its own note; the "Missing a character?" card keeps the
+install button). `char list --summary --json` is unchanged. A card whose
+file could not be read gives the report's `error` itself. The tab's
+**About this data** became **Where this comes from**: one sentence on how
+old the data is, the time the page read the report, and one line per file a
+card was read from, its path from the game folder (flavor folder, then
+`file`) with a Copy button and its modification time.
 
 *Amended 2026-11-13 (M17-04), CW-3 as built.* A *backup* is a snapshot of
 one flavor of this install in wowlab's store that is not a saved profile

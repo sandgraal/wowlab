@@ -601,6 +601,11 @@ NOT_RUN = {
     ("snap", "rm"): "removes from the store",
     ("sv", "merge"): "writes into the install",
     ("macros", "fix"): "writes into the install",
+    # M25-41: test_cli_addon_fixes.py runs them on a copy of a captured tree.
+    ("addons", "disable"): "writes into the install",
+    ("addons", "enable"): "writes into the install",
+    ("cvar", "set"): "writes into the install",
+    ("sv", "remove-orphans"): "writes into the install",
     # M19-03: test_cli_crew_write.py runs them on constructed books.
     ("crew", "forget"): "writes into the install",
     ("crew", "rate"): "writes into the install",

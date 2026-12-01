@@ -87,8 +87,8 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > All characters",
-        "Character table",
-        "hub-table",
+        "Character cards",
+        "char-cards",
         "the account hub",
         ("char list",),
     ),
@@ -108,7 +108,7 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > All characters",
-        "Art on each card (class and spec icons)",
+        "Art on each card (class, race and spec icons)",
         "art-icon",
         "art (M23-11",
         ("art show",),
@@ -390,6 +390,11 @@ FORM_ONLY: Mapping[str, str] = {
     "doctor": "a whole-setup report with no panel of its own; its first-run question is the form's plan and Confirm",
     "sv merge": "an expert's change between two addon data files, by key path; the form shows its plan before Confirm",
     "cvar get": "one setting by name; the Explorer's Preview of a config file lists every setting in it",
+    # M25-41: the addon fixes; the Addons page's buttons for them are M25-21's.
+    "addons disable": "turns an addon off for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm",
+    "addons enable": "turns an addon on for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm",
+    "cvar set": "the game's \"Load out of date AddOns\" box; the Addons page's button comes in a later change, until then the form shows its plan before Confirm",
+    "sv remove-orphans": "removes saved data no installed addon declares; the Addons page's button comes in a later change, until then the form shows its plan before Confirm",
     "binds coach": "the key-binding coach has no panel yet",
     "macros check": "the macro checks have no panel yet",
     "macros fix": _WRITE,

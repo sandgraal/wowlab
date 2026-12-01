@@ -87,7 +87,7 @@ _AMBIGUOUS = r"([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\.(children|rows)"
 _DATA = {
     "treeNode.children": "a tree node the explorer builds from `tree --json` (an Array)",
     "report.rows": "the rows of `char list --json`",
-    "hub.report.rows": "the hub's filtered copy of those rows (an Array)",
+    "hub.report.rows": "the hub's checked copy of those rows (an Array)",
 }
 
 

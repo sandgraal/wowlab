@@ -85,8 +85,7 @@ _STEPS = r"""
       } else if (step.account_tab !== undefined) {
         const before = requests.length;
         ids["tab-account"].fire("click"); await tick();
-        out.steps.push({ backup: backupView(), newRequests: requests.slice(before),
-          hubFlavor: ids["hub-flavor"].value });
+        out.steps.push({ backup: backupView(), newRequests: requests.slice(before) });
 """
 
 _ANCHOR = hub_tab._ANCHOR
@@ -313,13 +312,13 @@ def test_restore_opens_the_commands_tab_on_snap_restore_and_runs_nothing_constru
 # ─── what the page holds ─────────────────────────────────────────────────────
 
 
-def test_the_flavor_filter_shows_that_flavors_line_constructed(
-    server: Any, both: Path, tmp_path: Path
-) -> None:
-    steps = [{"hub_filter": "flavor", "value": "f:" + FOREVER}, {"backup": True}]
-    out = _drive(tmp_path / "node", hub_tab._scenario(server, steps))
-    lines = out["steps"][1]["backup"]["lines"]
-    assert len(lines) == 1 and lines[0]["text"].startswith(f"{FOREVER}: No backup yet.")
+def test_every_flavor_has_its_line_constructed(server: Any, both: Path, tmp_path: Path) -> None:
+    """M25-01: the roster's flavor filter, which once hid the other
+    flavors' lines, went with its table; every flavor's line is shown."""
+    out = _drive(tmp_path / "node", hub_tab._scenario(server, [{"backup": True}]))
+    lines = out["steps"][0]["backup"]["lines"]
+    assert len(lines) == 2
+    assert any(line["text"].startswith(f"{FOREVER}: No backup yet.") for line in lines)
 
 
 def test_a_store_that_cannot_be_read_is_said_constructed(
@@ -418,12 +417,12 @@ def test_the_report_is_read_again_after_a_commands_tab_run_constructed(
 ) -> None:
     """Code review of M17-04: a snapshot taken from the Commands tab (or by a
     confirmed change) makes the panel's report old. Showing the Account tab
-    after such a run reads `char list --summary` again and keeps the flavor
-    filter, and the next backup diffs against the newest backup."""
+    after such a run reads `char list --summary` again, and the next backup
+    diffs against the newest backup. (It once kept the roster's flavor
+    filter too; the filter went with the roster's table in M25-01.)"""
     _created(server)
     _update_beta(both)
     steps: list[dict[str, Any]] = [
-        {"hub_filter": "flavor", "value": "f:" + BETA},
         {"account_tab": True},
         {"form_run": "snap create"},
         {"push_run": None},
@@ -436,12 +435,12 @@ def test_the_report_is_read_again_after_a_commands_tab_run_constructed(
     # What the form's run is answered with, whatever it sent: the page only
     # needs to know that a run ended.
     scenario["runs"].append({**made, "params": {}})
-    steps[3]["push_run"] = hub_tab._run_of(server, ["char", "list"], hub_tab.SUMMARY)
+    steps[2]["push_run"] = hub_tab._run_of(server, ["char", "list"], hub_tab.SUMMARY)
     third_run = _created(server)
     third = json.loads(third_run["stdout"])["id"]
     scenario["runs"] += [third_run, hub_tab._run_of(server, DIFF, {"a": second, "b": third})]
     out = _drive(tmp_path / "node", scenario)
-    _, shown_again, ran, _, reread, clicked = out["steps"]
+    shown_again, ran, _, reread, clicked = out["steps"]
     # Showing the tab with nothing run since reads nothing.
     assert shown_again["newRequests"] == []
     assert [r["body"]["command"] for r in ran["newRequests"]] == [CREATE]
@@ -459,8 +458,7 @@ def test_the_report_is_read_again_after_a_commands_tab_run_constructed(
         ["sv", "list"],
         ["sv", "list"],
     ] * 2
-    assert reread["hubFlavor"] == "f:" + BETA
-    [beta] = reread["backup"]["lines"]
+    [beta] = [line for line in reread["backup"]["lines"] if line["text"].startswith(BETA + ": ")]
     assert re.match(f"{BETA}: {_AGE}, taken on version {NEWER}\\.", beta["text"])
     assert beta["updated"] is None
     # The diff is against the backup the report read again names.
