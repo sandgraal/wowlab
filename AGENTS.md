@@ -164,7 +164,7 @@ verified (ADR-0030):
 - Python for everything in the Lab.
 - Lua only under `lab/addon/`, run only by the game client (ADR-0026).
 - HTML, CSS and plain JavaScript only as template text inside the package,
-  with no build step (ADR-0027, ADR-0029); one pinned, vendored third-party JavaScript library for the viewer under ADR-0034 (accepted 2026-10-19, not yet built); eight pinned OFL font files (Inter, Sora, IBM Plex Mono) for `wowlab ui` under ADR-0035 and its amendment of 2026-11-14 (built in M18-03), data rather than a language.
+  with no build step (ADR-0027, ADR-0029); one pinned, vendored third-party JavaScript library for the viewer under ADR-0034 (accepted 2026-10-19, not yet built); eight pinned OFL font files (Inter, Sora, IBM Plex Mono) for `wowlab ui` under ADR-0035 and its amendment of 2026-11-14 (built in M18-03), data rather than a language; and the linked sites' small favicons under ADR-0045 (accepted 2026-12-01, not yet built), also data.
 - Node's Playwright and a Chromium headless shell as a CI-only test tool, for the browser UI tests, pinned under `.github/playwright` (ADR-0042, accepted 2026-11-30); never shipped and never a runtime dependency.
 
 Any other language, runtime or build toolchain needs a new ADR; one added

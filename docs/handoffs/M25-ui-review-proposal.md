@@ -17,13 +17,13 @@ first; they are listed together at the end.
   has one spec, and that spec's icon *is* the class icon
   (`art_install.toml:51-56`), so you get the same picture twice.
 - **Icons "stuck randomly" on the hero.** The hero places five slots (crest,
-  logo, race, class, spec) on top of the art with fixed CSS offsets
-  (`page.css:986-1001`). Fixed offsets over art of any shape is why they
-  look random.
+  logo, race, class, spec) as a flex row along the bottom of the art,
+  sized by width (`page.css:986-1001`). They are laid out on their own,
+  not composed with the picture, which is why they look placed at random.
 - **"Splat of words".** Crew rows, the Addons patch-day list and the Live
-  recap are text: the class shows as a token, the Live opponents are
-  flattened to lines (`cli/_cmd_live.py:241`) though `MatchRecap` keeps them
-  structured.
+  recap are text: the class shows as a token, and the Live page draws the
+  text lines (`cli/_cmd_live.py:241`) although `--json` carries the match
+  structured (without class, race or record per opponent).
 - **Install addon.** The button only pre-fills `addon install` in the
   Commands tab and sends you there.
 
@@ -35,7 +35,7 @@ first; they are listed together at the end.
    when it resolves to the class icon's file (compare file ids, not names,
    so a flavor with real specs still shows them).
 3. "About this data" becomes a short "Where this comes from" list:
-   source, last read, and a link to the file, with no repeated prose.
+   source, last read, and the file's path, with no repeated prose.
 4. Install the addon in place: a dialog that finds the install itself,
    shows what it will copy and where, asks only what it can't know (which
    flavor if more than one; "WoW is running, close it first"), then runs
@@ -153,9 +153,9 @@ Today it summarises one combat-log segment. To make it worth opening:
 
 ### Live
 1. **Structured match card.** Score, map art, result, duration; your
-   kills, deaths, damage and healing; each opponent as a row with class
-   icon, record against you, and a Nemesis badge. Data is in `MatchRecap`
-   already, just flattened.
+   kills and deaths; each opponent as a row with class icon, record
+   against you, and a Nemesis badge. The match is in `live recap --json`
+   already; class, race and record come from joining the crew book.
 2. **Links.** Each opponent links to their Crew entry (and from there to
    Armory). Armory links only appear when the realm is known.
 3. **Session strip.** Matches this session, win rate, honor, and "new
@@ -225,7 +225,10 @@ addon-audit, keybind-coach apply, macro-doctor proposals, wow-as-code.
 - A4 and A5 not asked; proceed as proposed unless the owner objects.
 - The owner then accepted the ADRs ("i accept all adrs"): A1 is ADR-0043
   and A2 is ADR-0044, both Accepted. A5 is ADR-0045, accepted
-  separately ("Accept ADR-0045"). The first part's tickets are M25-01 to
+  separately ("Accept ADR-0045"), and its revised text by "A5 yes do it".
+  The owner confirmed all five in session: "A1 yes do it. A2 yes allow it.
+  A3 yes revive it. A4 yes drop it. A5 yes do it". ADR-0046 (the upload
+  route for "Use my image") is Proposed. The first part's tickets are M25-01 to
   M25-11 in `docs/BACKLOG.md`.
 
 ## Suggested order
