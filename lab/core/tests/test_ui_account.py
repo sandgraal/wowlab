@@ -11,9 +11,11 @@ record), under a stand-in home folder: that combination is `constructed`
 (L8), as is every test labelled so (a hostile folder name, an exit 1).
 Nothing reads or writes a real install.
 
-The harness gains steps for this tab (look at it, sort by a column, filter,
-open a row, copy the fix command) and a view of it. What the page may hold
-is checked by reading the templates.
+The harness gains steps for this tab (look at it, open a card, copy a
+source's path) and a view of it: the cards, the status line and "Where
+this comes from" (M25-01: the cards are the roster; the table and its
+filters are gone). What the page may hold is checked by reading the
+templates.
 """
 
 from __future__ import annotations
@@ -44,49 +46,27 @@ LAUNCH_ACCOUNT = hub_cli.LAUNCH_ACCOUNT
 SUMMARY = {"summary": True}
 BRIEF = {"brief": True}
 PICK_READS = char_tab.PICK_READS
-COLUMNS = [
-    "Character",
-    "Realm folder",
-    "Flavor",
-    "Level",
-    "Class",
-    "Race",
-    "Spec",
-    "Item level",
-    "Professions",
-    "Last logout or /reload",
-]
 # Fixed file times: the warlock saved last, then FIRST, then SECOND.
 TIMES = {WARLOCK: 1_770_000_000_000_000_000, FIRST: 1_760_000_000_000_000_000}
 TIMES[SECOND] = 1_750_000_000_000_000_000
 
 _VIEW = r"""
 function hubView() {
-  const box = ids["hub-table"];
-  const trs = box.all().filter((e) => e.tagName === "tr" && has(e, "hub-row"));
-  const options = (id) => Array.from(ids[id].options, (o) => ({ value: o.value, text: o.textContent }));
+  const status = ids["cards-status"];
   const active = documentStub.activeElement;
   return {
     hidden: ids["account-view"].hidden,
     tabSelected: ids["tab-account"].getAttribute("aria-selected"),
-    status: ids["hub-status"].textContent,
-    statusRole: ids["hub-status"].getAttribute("role"),
-    flavorBoxHidden: ids["hub-flavor-box"].hidden,
-    flavorOptions: options("hub-flavor"),
-    classOptions: options("hub-class"),
-    caption: (box.all().find((e) => e.tagName === "caption") || { textContent: null }).textContent,
-    heads: box.all().filter((e) => e.tagName === "th").map((th) => ({
-      text: th.textContent, sort: th.ariaSort === undefined ? null : th.ariaSort, scope: th.scope,
-      buttons: th.children.filter((c) => c.tagName === "button").length })),
-    rows: trs.map((tr) => ({
-      bare: has(tr, "hub-row-bare"),
-      cells: tr.children.map((c) => c.textContent),
-      titles: tr.children.map((c) => c.title),
-      spans: tr.children.map((c) => c.colSpan || 1),
-      open: tr.all().filter((e) => e.tagName === "button" && has(e, "hub-open")).length,
-      code: tr.all().filter((e) => e.tagName === "code").map((e) => e.textContent),
-      advice: tr.children.filter((c) => has(c, "hub-advice")).flatMap((c) =>
-        c.children.map((e) => [e.tagName, e.textContent])) })),
+    status: status.textContent,
+    statusRole: status.getAttribute("role"),
+    read: ids["roster-read"].textContent,
+    cards: ids["char-cards"].children.filter((c) => has(c, "char-card")).map((c) => ({
+      name: (c.all().find((e) => has(e, "card-name")) || { textContent: null }).textContent,
+      note: (c.all().find((e) => has(e, "card-note")) || { textContent: null }).textContent })),
+    sources: ids["roster-sources"].children.map((li) => ({
+      text: li.textContent,
+      code: li.all().filter((e) => e.tagName === "code").map((e) => e.textContent),
+      copies: li.all().filter((e) => e.tagName === "button" && has(e, "copy")).length })),
     active: active ? (active.id || active.className) : null,
     activeText: active ? active.textContent : null,
   };
@@ -96,28 +76,17 @@ function hubView() {
 _STEPS = r"""
       } else if (step.hub !== undefined) {
         out.steps.push({ hub: hubView() });
-      } else if (step.hub_sort !== undefined) {
-        const before = requests.length;
-        const buttons = ids["hub-table"].all().filter((e) => e.tagName === "button" && has(e, "hub-sort"));
-        buttons[step.hub_sort].fire("click"); await tick();
-        out.steps.push({ hub: hubView(), newRequests: requests.slice(before) });
-      } else if (step.hub_filter !== undefined) {
-        const before = requests.length;
-        const picker = ids["hub-" + step.hub_filter];
-        picker.value = step.value; picker.fire("change"); await tick();
-        out.steps.push({ hub: hubView(), newRequests: requests.slice(before) });
       } else if (step.hub_open !== undefined) {
         const before = requests.length;
-        const trs = ids["hub-table"].all().filter((e) => e.tagName === "tr" && has(e, "hub-row"));
-        const tr = trs[step.hub_open];
-        const target = step.on_row ? tr : tr.all().find((e) => e.tagName === "button" && has(e, "hub-open"));
+        const card = ids["char-cards"].children[step.hub_open];
+        const target = card && card.all().find((e) => e.tagName === "button" && has(e, "card-open"));
         if (!target) { out.steps.push({ missing: "open " + step.hub_open }); continue; }
         target.fire("click"); await tick();
         out.steps.push({ hub: hubView(), char: charView(), picker: ids["char-picker"].value,
           runFlavor: ids["run-flavor"].value, newRequests: requests.slice(before) });
       } else if (step.hub_copy !== undefined) {
         const before = requests.length;
-        const buttons = ids["hub-table"].all().filter((e) => e.tagName === "button" && has(e, "copy"));
+        const buttons = ids["roster-sources"].all().filter((e) => e.tagName === "button" && has(e, "copy"));
         buttons[step.hub_copy].fire("click"); await tick();
         out.steps.push({ clipboard: clipboard.slice(), newRequests: requests.slice(before) });
 """
@@ -227,10 +196,6 @@ def _summary_run(scenario: dict[str, Any]) -> dict[str, Any]:
     return run
 
 
-def _cells(row: dict[str, Any]) -> dict[str, str]:
-    return dict(zip(COLUMNS, row["cells"], strict=False))
-
-
 def _bodies(requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [r["body"] for r in requests if r["body"] is not None]
 
@@ -261,19 +226,42 @@ def test_account_is_the_first_tab_and_opens_by_default(server: Any) -> None:
     assert not re.search(r'<section id="account-view"[^>]*\bhidden\b', body)
     for view in ("explorer", "gaps", "commands", "character", "looks", "practice"):
         assert re.search(rf'<section id="{view}-view"[^>]*\bhidden\b', body), view
-    # The table scrolls in its own labelled, focusable box (WCAG 1.4.10), and
-    # the panel starts at an H2; the status line is a status.
-    assert re.search(
-        r'<div id="hub-table"[^>]*role="region"[^>]*aria-label="Characters"[^>]*tabindex="0"', body
-    )
     view = body[
         body.index('<section id="account-view"') : body.index('<section id="character-view"')
     ]
     # M18-03: the view sits under the Characters section with a visible
     # title (it was the Account tab, titled for screen readers only).
     assert '<h2 class="page-title">Your characters</h2>' in view
-    assert '<p id="hub-status" role="status"></p>' in view
-    assert "<label>Class <select" in view and ">Flavor <select" in view
+    assert '<p id="cards-status" class="cards-status" role="status"></p>' in view
+
+
+def test_the_roster_has_no_table_and_no_filter() -> None:
+    """M25-01: the cards are the roster. The table under them, its
+    filters, its status line and its heading are gone from the page, and the
+    script draws no such table."""
+    html = (first_stage._TEMPLATES / "page.html").read_text(encoding="utf-8")
+    script = (first_stage._TEMPLATES / "page.js").read_text(encoding="utf-8")
+    css = (first_stage._TEMPLATES / "page.css").read_text(encoding="utf-8")
+    # (The crew book's tables keep the `hub-table` box class they share.)
+    for gone in ('id="hub-table"', "hub-flavor", "hub-class", "hub-status", "as a table"):
+        assert gone not in html, gone
+    for gone in ('"hub-table"', "hub-flavor", "hub-class", "hub-status", "drawHub", "HUB_COLUMNS"):
+        assert gone not in script, gone
+    for gone in ("hubSorted", "fillHubFilters", "hub-sort"):
+        assert gone not in script, gone
+    assert "#hub-status" not in css and ".hub-sort" not in css and ".table-title" not in css
+    view = html[
+        html.index('<section id="account-view"') : html.index('<section id="character-view"')
+    ]
+    assert "<table" not in view and "<select" not in view and "hub-table" not in view
+    # "About this data" became one short list of sources, with no prose.
+    assert view.endswith(
+        '<details class="about"><summary>Where this comes from</summary>\n'
+        '<p class="intro">As the game last saved it, at logout or /reload; not a session in '
+        "progress.</p>\n"
+        '<p id="roster-read" class="roster-read"></p>\n'
+        '<ul id="roster-sources" class="roster-sources"></ul>\n</details>\n</section>\n'
+    )
 
 
 def test_the_hub_reads_every_flavor_at_the_start_constructed(
@@ -289,161 +277,76 @@ def test_the_hub_reads_every_flavor_at_the_start_constructed(
     others = [r for r in runs[1:] if r["command"] not in card]
     assert others[0] == {"command": ["tree"], "params": {"whole_install": True, "explain": True}}
     assert sum(1 for r in runs if r["params"] == SUMMARY) == 1
+    # M25-01: nothing the table ran is run, and nothing runs in its place:
+    # the summary once, the cards' reads, and the tree.
+    assert {tuple(r["command"]) for r in runs} <= {
+        ("char", "list"),
+        ("addons", "check"),
+        ("sv", "list"),
+        ("char", "history"),
+        ("art", "show"),
+        ("tree",),
+    }
     view = out["first"]["hub"]
     # page.html selects the tab and shows its view; the script keeps it so.
     assert view["hidden"] is False and out["first"]["explorerHidden"] is True
-    assert view["status"] == "4 character folders." and view["statusRole"] == "status"
-    assert [h["text"] for h in view["heads"]] == [
-        *COLUMNS[:-1],
-        COLUMNS[-1] + " ▼",
+    assert view["status"] == "" and view["statusRole"] == "status"
+    assert [c["name"] for c in view["cards"]] == [
+        *(p.split("/")[1] for p in (WARLOCK, FIRST, SECOND, BARE)),
+        "Missing a character?",
     ]
-    assert all(h["buttons"] == 1 and h["scope"] == "col" for h in view["heads"])
-    assert [h["sort"] for h in view["heads"]] == [None] * 9 + ["descending"]
-    assert view["caption"] == "Characters, sorted by last logout or /reload, descending"
-    # Latest saved first; the folder with no record (no time) last.
-    names = [r["cells"][0] for r in view["rows"]]
-    assert names == [p.split("/")[1] for p in (WARLOCK, FIRST, SECOND, BARE)]
 
 
-def test_each_row_shows_what_the_record_holds_constructed(
+def test_where_this_comes_from_lists_each_file_with_its_path_and_read_time_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
-    scenario = _scenario(server, [])
+    """M25-01: one line per file a card was read from, latest played first:
+    the character, the file's path from the game folder (the report's path
+    under its flavor folder) as text with its Copy button (which copies
+    that path exactly), and when the game wrote the file (its modification
+    time, the last logout or /reload). The list opens with one sentence on
+    how old the data is, and the page's read time is said once. A folder
+    with no lab record has no file and no line."""
+    scenario = _scenario(server, [{"hub_copy": 0}])
     report = json.loads(_summary_run(scenario)["stdout"])
     out = _drive(tmp_path / "node", scenario)
-    rows = out["first"]["hub"]["rows"]
-    warlock, first, second, _bare = rows
-    assert _cells(warlock) == {
-        "Character": "Sandgraal-Rizzen",
-        "Realm folder": "1",
-        "Flavor": FOREVER,
-        "Level": "13",
-        "Class": "WARLOCK",
-        "Race": "race 5",
-        "Spec": "spec 1490",
-        "Item level": "8.2",
-        "Professions": "skill line 197 21/75, skill line 393 90/150, skill line 129 37/75, "
-        "skill line 356 1/75, skill line 185 17/75",
-        "Last logout or /reload": char_tab._local(TIMES[WARLOCK]),
-    }
-    assert warlock["open"] == 1 and not warlock["bare"]
-    assert warlock["titles"][7] == "equipped average, rounded to one decimal; exact: 8.1875"
-    # Schema 1: no class and no race. The cell says "not recorded", never a
-    # blank or a zero, and its title is the report's reason.
-    cells = _cells(first)
-    assert (cells["Class"], cells["Race"]) == ("not recorded", "not recorded")
-    reason = next(r for r in report["rows"] if r["label"] == FIRST.split("/")[1])["class_absent"]
-    assert first["titles"][4] == first["titles"][5] == reason
-    assert (cells["Level"], cells["Spec"], cells["Item level"]) == ("13", "spec 1490", "3.3")
-    assert _cells(second)["Level"] == "10"
-    for row in (warlock, first, second):
-        assert "" not in row["cells"] and "0" not in row["cells"]
-
-
-def test_a_folder_with_no_record_gives_the_one_action_that_fixes_it_constructed(
-    server: Any, both: Path, tmp_path: Path
-) -> None:
-    scenario = _scenario(server, [{"hub_copy": 0}])
-    out = _drive(tmp_path / "node", scenario)
-    bare = out["first"]["hub"]["rows"][3]
-    assert bare["bare"] and bare["open"] == 0
-    assert bare["cells"][:3] == [BARE.split("/")[1], "1", BETA]
-    assert bare["spans"] == [1, 1, 1, len(COLUMNS) - 3]
-    # The command is shown once, as code with its Copy button where the
-    # advice names it, and the advice's backticks are not shown (M17-14).
-    assert bare["code"] == ["wowlab addon install lab"]
-    assert "`" not in bare["cells"][3]
-    assert bare["advice"][:4] == [
-        ["span", "No lab record: "],
-        ["span", "run "],
-        ["code", "wowlab addon install lab"],
-        ["button", "Copy"],
-    ]
-    assert bare["advice"][4][0] == "span"
-    assert bare["advice"][4][1].startswith(", then log in on this character")
-    assert len(bare["advice"]) == 5
-    assert bare["cells"][3].count("wowlab addon install lab") == 1
+    view = out["first"]["hub"]
+    # The sentence is the page's own (page.html), first in the disclosure.
+    html = (first_stage._TEMPLATES / "page.html").read_text(encoding="utf-8")
+    assert (
+        '<summary>Where this comes from</summary>\n<p class="intro">As the game last saved it, '
+        "at logout or /reload; not a session in progress.</p>"
+    ) in html
+    assert re.fullmatch(r"Read \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.", view["read"]), view["read"]
+    sources = view["sources"]
+    files = {r["label"]: r["flavor"] + "/" + r["file"] for r in report["rows"]}
+    labels = [p.split("/")[1] for p in (WARLOCK, FIRST, SECOND)]
+    times = {p.split("/")[1]: TIMES[p] for p in (WARLOCK, FIRST, SECOND)}
+    assert len(sources) == 3
+    for line, label in zip(sources, labels, strict=True):
+        assert line["copies"] == 1
+        [code] = line["code"]
+        assert code == files[label] and code.endswith("SavedVariables/WowLab.lua"), code
+        written = char_tab._local(times[label])
+        assert line["text"] == (
+            f"{label}, path from your game folder: {code}Copy written {written} "
+            "(last logout or /reload)"
+        ), line["text"]
+        assert " read " not in line["text"]
+    assert not any(BARE.split("/")[1] in line["text"] for line in sources)
     copied = out["steps"][0]
-    assert copied["clipboard"] == ["wowlab addon install lab"]
+    assert copied["clipboard"] == [files[labels[0]]]
     assert copied["newRequests"] == [], "copying runs nothing"
 
 
-def test_sorting_by_each_column_keeps_not_recorded_last_constructed(
-    server: Any, both: Path, tmp_path: Path
-) -> None:
-    steps = [{"hub_sort": 3}, {"hub_sort": 3}, {"hub_sort": 4}, {"hub_sort": 0}]
-    out = _drive(tmp_path / "node", _scenario(server, steps))
-    by_level, by_level_down, by_class, by_name = (s["hub"] for s in out["steps"])
-    names = [r["cells"][0] for r in by_name["rows"]]
-    level_up = [r["cells"][3] for r in by_level["rows"]]
-    assert level_up[:3] == ["10", "13", "13"] and by_level["rows"][3]["bare"]
-    assert [r["cells"][3] for r in by_level_down["rows"]][:3] == ["13", "13", "10"]
-    assert by_level_down["rows"][3]["bare"], "not recorded sorts last either way"
-    assert [h["sort"] for h in by_level["heads"]][3] == "ascending"
-    assert [h["sort"] for h in by_level_down["heads"]][3] == "descending"
-    assert sum(1 for h in by_level["heads"] if h["sort"]) == 1
-    assert by_level["caption"] == "Characters, sorted by level, ascending"
-    # Focus stays on the sort button that was used, redrawn.
-    assert by_level["active"] == "hub-sort" and by_level["activeText"].startswith("Level")
-    assert by_class["rows"][0]["cells"][4] == "WARLOCK"
-    assert names == sorted(names, key=str.lower)
-    # Sorting runs nothing.
-    assert all(s["newRequests"] == [] for s in out["steps"])
-
-
-def test_filtering_by_flavor_and_class_constructed(server: Any, both: Path, tmp_path: Path) -> None:
-    steps = [
-        {"hub_filter": "flavor", "value": "f:" + FOREVER},
-        {"hub_filter": "flavor", "value": ""},
-        {"hub_filter": "class", "value": "c:WARLOCK"},
-        {"hub_filter": "class", "value": "none"},
-    ]
-    out = _drive(tmp_path / "node", _scenario(server, steps))
-    first = out["first"]["hub"]
-    assert first["flavorBoxHidden"] is False
-    assert first["flavorOptions"] == [
-        {"value": "", "text": "All"},
-        {"value": "f:" + BETA, "text": BETA},
-        {"value": "f:" + FOREVER, "text": FOREVER},
-    ]
-    assert first["classOptions"] == [
-        {"value": "", "text": "All"},
-        {"value": "c:WARLOCK", "text": "WARLOCK"},
-        {"value": "none", "text": "not recorded"},
-    ]
-    forever, every, warlocks, unknown = (s["hub"] for s in out["steps"])
-    assert [r["cells"][0] for r in forever["rows"]] == ["Sandgraal-Rizzen"]
-    assert forever["status"] == "Showing 1 of 4 character folders."
-    assert len(every["rows"]) == 4 and every["status"] == "4 character folders."
-    assert [r["cells"][0] for r in warlocks["rows"]] == ["Sandgraal-Rizzen"]
-    assert {r["cells"][0] for r in unknown["rows"]} == {
-        p.split("/")[1] for p in (FIRST, SECOND, BARE)
-    }
-    assert all(s["newRequests"] == [] for s in out["steps"])
-
-
-def test_one_flavor_hides_the_flavor_filter(
-    server: Any, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from wowlab_core import install as discovery
-
-    root = first_stage._copy_install(home / "Games" / "World of Warcraft")
-    monkeypatch.setenv(discovery.ENV_ROOT, str(root))
-    scenario = _scenario(server, [])
-    out = _drive(tmp_path / "node", scenario)
-    view = out["first"]["hub"]
-    assert view["flavorBoxHidden"] is True
-    assert len(view["rows"]) == 3
-
-
-def test_opening_a_row_opens_the_character_tab_on_it_constructed(
+def test_opening_a_card_opens_the_character_tab_on_it_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
     """The header's flavor starts on the first flavor; opening the launch
     flavor's character moves it there, and the picker takes that character.
-    Opening a beta character by a click on its row moves it back."""
+    Opening a beta character moves it back."""
     picks = ((WARLOCK, LAUNCH_ACCOUNT, FOREVER), (FIRST, ACCOUNT, BETA))
-    steps = [{"hub_open": 0}, {"tab": "account"}, {"hub_open": 1, "on_row": True}]
+    steps = [{"hub_open": 0}, {"tab": "account"}, {"hub_open": 1}]
     out = _drive(tmp_path / "node", _scenario(server, steps, picks, tree=True))
     opened, _, again = out["steps"]
     assert opened["char"]["hidden"] is False and opened["char"]["tabSelected"] == "true"
@@ -475,39 +378,46 @@ def test_opening_a_row_opens_the_character_tab_on_it_constructed(
     assert sum(1 for r in _bodies(out["requests"]) if r["params"] == SUMMARY) == 1
 
 
-def test_a_run_that_exits_1_shows_its_rows_and_says_why_constructed(
+def test_a_run_that_exits_1_shows_its_cards_and_says_why_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
     _lab(both, BETA, ACCOUNT, SECOND).write_bytes(b"WowLabCharDB = {\n")
     scenario = _scenario(server, [])
     run = _summary_run(scenario)
     assert run["exit_code"] == 1 and run["stderr"]
+    report = json.loads(run["stdout"])
+    error = next(r for r in report["rows"] if r["label"] == SECOND.split("/")[1])["error"]
     out = _drive(tmp_path / "node", scenario)
     view = out["first"]["hub"]
-    assert len(view["rows"]) == 4
-    unread = next(r for r in view["rows"] if r["cells"][0] == SECOND.split("/")[1])
-    assert unread["bare"] and unread["open"] == 0
-    assert unread["cells"][3].startswith("Not read: ")
-    assert view["status"].startswith("4 character folders. ")
-    assert view["statusRole"] == "alert"
+    assert len(view["cards"]) == 5
+    # The card says why itself (it once pointed at the table).
+    unread = next(c for c in view["cards"] if c["name"] == SECOND.split("/")[1])
+    assert unread["note"].startswith(
+        "wowlab could not read what the addon saved for this character: "
+    )
+    assert unread["note"].endswith(error[-20:])
+    assert "The table below" not in unread["note"]
+    line = next(s for s in view["sources"] if s["text"].startswith(SECOND.split("/")[1] + ", "))
+    assert line["text"].endswith("; could not be read"), line["text"]
+    assert view["status"] and view["statusRole"] == "alert"
 
 
 def test_hostile_folder_names_draw_as_inert_text_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
-    scenario = _scenario(server, [{"hub_open": 0}])
+    scenario = _scenario(server, [])
     run = _summary_run(scenario)
     report = json.loads(run["stdout"])
     warlock = next(r for r in report["rows"] if r["label"] == WARLOCK.split("/")[1])
     warlock["label"] = IMG
-    warlock["realm_folder"] = "1" + RLO
-    warlock["class_name"] = "<b>Mage</b>"
+    warlock["file"] = warlock["file"] + RLO
     run["stdout"] = json.dumps(report)
     out = _drive(tmp_path / "node", scenario)
-    row = out["first"]["hub"]["rows"][0]
-    assert row["cells"][0] == IMG
-    assert row["cells"][1] == "1⟨U+202E⟩"
-    assert row["cells"][4] == "<b>Mage</b>"
+    view = out["first"]["hub"]
+    assert view["cards"][0]["name"] == IMG
+    line = view["sources"][0]
+    assert line["text"].startswith(IMG + ", path from your game folder: ")
+    assert line["code"][0].endswith("WowLab.lua⟨U+202E⟩")
 
 
 def test_the_tab_runs_only_char_list_and_holds_no_rules() -> None:
@@ -520,7 +430,7 @@ def test_the_tab_runs_only_char_list_and_holds_no_rules() -> None:
     assert "innerHTML" not in body and "setAttribute" not in body
 
 
-def test_a_row_in_a_flavor_the_header_cannot_move_to_opens_no_other_constructed(
+def test_a_card_in_a_flavor_the_header_cannot_move_to_opens_no_other_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
     """Code review of M17-01: the beta character's row is made to name a
@@ -551,79 +461,23 @@ def test_a_row_in_a_flavor_the_header_cannot_move_to_opens_no_other_constructed(
     assert opened["char"]["header"] == "" and opened["char"]["rows"] == []
 
 
-def _bare_advice(
-    server: Any, tmp_path: Path, advice: str | None, fix_command: str | None
-) -> dict[str, Any]:
-    """The bare row drawn from a report whose advice and fix command are
-    replaced (constructed): what the cell holds, in order, and what its
-    Copy button copies when there is one."""
-    scenario = _scenario(server, [{"hub_copy": 0}] if fix_command else [])
-    run = _summary_run(scenario)
-    report = json.loads(run["stdout"])
-    bare = next(r for r in report["rows"] if r["state"] == "no_lab_record")
-    bare["advice"] = advice
-    bare["fix_command"] = fix_command
-    run["stdout"] = json.dumps(report)
-    out = _drive(tmp_path / "node", scenario)
-    row = next(r for r in out["first"]["hub"]["rows"] if r["bare"])
-    return {"row": row, "step": out["steps"][0] if out["steps"] else None}
-
-
-def test_advice_that_does_not_name_the_command_is_followed_by_it_once_constructed(
-    server: Any, both: Path, tmp_path: Path
-) -> None:
-    """M17-14: a fix command the advice does not mark is shown after it,
-    once; any other marked part is code, with no backticks as text."""
-    seen = _bare_advice(server, tmp_path, "log in once, then `/reload`", "wowlab fix it")
-    row = seen["row"]
-    assert row["advice"] == [
-        ["span", "No lab record: "],
-        ["span", "log in once, then "],
-        ["code", "/reload"],
-        ["span", " "],
-        ["code", "wowlab fix it"],
-        ["button", "Copy"],
-    ]
-    assert "`" not in row["cells"][3]
-    assert seen["step"]["clipboard"] == ["wowlab fix it"]
-
-
-def test_advice_without_a_command_shows_no_copy_button_constructed(
-    server: Any, both: Path, tmp_path: Path
-) -> None:
-    seen = _bare_advice(server, tmp_path, "run `a`, then `b`", None)
-    assert seen["row"]["code"] == ["a", "b"]
-    assert seen["row"]["advice"] == [
-        ["span", "No lab record: "],
-        ["span", "run "],
-        ["code", "a"],
-        ["span", ", then "],
-        ["code", "b"],
-    ]
-
-
-def test_the_hub_table_wraps_only_between_words() -> None:
-    """M17-14: at 1440 px the Spec and Flavor columns broke a word in the
-    middle ("War-lock", `_classic_be-ta_`), because every `.char-table`
-    cell may break anywhere. The hub's cells, names and code wrap only
-    between words, and the box scrolls sideways instead. The other tabs'
-    tables keep the generic rule."""
+def test_the_crew_tables_wrap_only_between_words() -> None:
+    """M17-14: at 1440 px a column broke a word in the middle ("War-lock",
+    `_classic_be-ta_`), because every `.char-table` cell may break
+    anywhere. The tables of characters and players (the crew book's, since
+    the roster's table went in M25-01) wrap only between words, and the box
+    scrolls sideways instead. The other tabs' tables keep the generic rule."""
     # The sheet's reader moved with the design (M18-03: test_ui_wellspring.py
     # became test_ui_companion.py).
     import test_ui_companion as companion
 
     rules = companion._rules(companion._css())
-    # The table's rules (the status line above it, `#hub-status`, is prose
-    # and may break a long folder name anywhere).
-    hub_rules = [(s, d) for m, s, d in rules if not m and ".hub" in s and "#hub-status" not in s]
+    hub_rules = [(s, d) for m, s, d in rules if not m and ".hub" in s]
     # Nothing in the table may break a word.
     for selector, decls in hub_rules:
         assert decls.get("overflow-wrap") in (None, "normal"), selector
         assert decls.get("word-break") in (None, "normal"), selector
         assert decls.get("hyphens") in (None, "manual", "none"), selector
-    # The generic cell may still break anywhere, so the hub's cells say
-    # otherwise with a more specific selector, and so do its name buttons
-    # and code.
     [generic] = [d for m, s, d in rules if not m and s == ".char-table td"]
     assert generic.get("overflow-wrap") == "anywhere"
 
@@ -634,10 +488,9 @@ def test_the_hub_table_wraps_only_between_words() -> None:
     assert override and override[-1]["overflow-wrap"] == "normal"
     assert override[-1]["word-break"] == "normal"
     selectors = [p for s, _ in hub_rules for p in parts(s)]
-    for part in (".char-table.hub .hub-open", ".char-table.hub .hub-advice code"):
-        assert part in selectors
+    assert ".char-table.hub .hub-open" in selectors
     [box] = [d for s, d in hub_rules if s == ".hub-table"]
     assert box["overflow-x"] == "auto"
-    # The table the page draws carries both classes the override names.
+    # The tables the page draws carry the class the override names.
     script = (first_stage._TEMPLATES / "page.js").read_text(encoding="utf-8")
-    assert 'table.className = "char-table hub";' in script
+    assert 'table.className = "char-table hub crew";' in script

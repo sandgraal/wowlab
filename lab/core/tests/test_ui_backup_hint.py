@@ -1,6 +1,6 @@
 """A backup's record of a character folder with no lab record, on the
-Characters home of `wowlab ui` (M18-11): the card and the table row say so
-in one line, which opens the read-only page a kept character opens.
+Characters home of `wowlab ui` (M18-11): the card says so in one line (the
+table row that said it too went with the table in M25-01), which opens the read-only page a kept character opens.
 
 The page is driven under Node with `test_ui_kept.py`'s harness, fed what
 the real CLI printed through the real server. The install is that module's
@@ -44,8 +44,7 @@ HINT = re.compile(r"Your backup from Oct \d{1,2}(, \d{4})? has a record of this 
 _STEPS = r"""
       } else if (step.held_open !== undefined) {
         const before = requests.length;
-        const where = step.held_open === "card" ? ids["char-cards"] : ids["hub-table"];
-        const button = where.all().find((e) => e.tagName === "button" && has(e, "held-button"));
+        const button = ids["char-cards"].all().find((e) => e.tagName === "button" && has(e, "held-button"));
         if (!button) { out.steps.push({ missing: "held " + step.held_open }); continue; }
         button.fire("click"); await tick();
         out.steps.push({ char: charView(), characterHidden: ids["character-view"].hidden,
@@ -111,11 +110,6 @@ def _scenario(server: Any, steps: list[dict[str, Any]]) -> dict[str, Any]:
     return scenario
 
 
-def _hub_row(view: dict[str, Any], label: str) -> dict[str, Any]:
-    [row] = [r for r in view["rows"] if label in r["cells"]]
-    return row
-
-
 def test_a_folder_with_no_record_names_the_backup_that_holds_one_constructed(
     server: Any, held: Path, tmp_path: Path
 ) -> None:
@@ -131,19 +125,15 @@ def test_a_folder_with_no_record_names_the_backup_that_holds_one_constructed(
     assert home_tab._card(view, home_tab._names(BARE))["buttons"] == []
     # Its folder is in the game folder: no kept card for it.
     assert all("card-kept" not in c["cls"] for c in view["cards"])
-    # The table row says the same, after what puts a record there.
-    row = _hub_row(out["steps"][1]["hub"], "Sangraal-Sett")
-    assert row["bare"] is True
-    assert HINT.fullmatch(row["advice"][-1][1]) and row["advice"][-1][0] == "button"
-    bare = _hub_row(out["steps"][1]["hub"], home_tab._names(BARE))
-    assert not any(HINT.fullmatch(text) for _, text in bare["advice"])
+    # The roster has no table since M25-01, and its source list names no
+    # file for a folder with no lab record.
+    assert not any("Sangraal-Sett" in s["text"] for s in out["steps"][1]["hub"]["sources"])
 
 
-@pytest.mark.parametrize("where", ["card", "row"])
 def test_the_hint_opens_the_backups_page_and_restores_nothing_constructed(
-    server: Any, held: Path, tmp_path: Path, where: str
+    server: Any, held: Path, tmp_path: Path
 ) -> None:
-    out = _drive(tmp_path / "node", _scenario(server, [{"held_open": where}]))
+    out = _drive(tmp_path / "node", _scenario(server, [{"held_open": "card"}]))
     step = out["steps"][0]
     assert "missing" not in step, step
     assert step["characterHidden"] is False

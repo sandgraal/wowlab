@@ -4,7 +4,7 @@
 
 ## The idea
 
-A player opens wowlab to see their characters and to know their UI is safe. Every screen answers one of those two questions first, in plain words, and keeps everything else (where a figure came from, which command produced it, which file it read) one click away under **About this data** or in the **Advanced** section. Nothing on the first screen of a section is a file path, a folder name, a numeric id, a `[verify]` mark, a CLI command or a paragraph of caveats.
+A player opens wowlab to see their characters and to know their UI is safe. Every screen answers one of those two questions first, in plain words, and keeps everything else (where a figure came from, which command produced it, which file it read) one click away under **About this data** or in the **Advanced** section. (*Amended 2026-12-01, M25-01:* on All characters that disclosure is **Where this comes from** and lists the files, not the command.) Nothing on the first screen of a section is a file path, a folder name, a numeric id, a `[verify]` mark, a CLI command or a paragraph of caveats.
 
 ## Sections
 
@@ -95,3 +95,4 @@ After any change the art is read again (`art show --all`, then the character's `
 - Times as people say them: "18 hours ago", "Nov 12", "last played".
 - One reassurance per status, not a policy: "Your UI is backed up", "17 of 21 addons load on this version. 4 are Deadly Boss Mods raid packs for retail. Nothing to fix."
 - Every caveat that the current screens print (modification time versus recorded time, `[verify]` marks, which command ran) moves under **About this data**, a closed disclosure at the bottom of the screen. Nothing is deleted; it moves.
+  *Amended 2026-12-01 (M25-01):* on All characters the disclosure is **Where this comes from**, and the intro that repeated the cards is deleted, not moved: one sentence on how old the data is, when the page read it, and one line per file (its path from the game folder, a Copy button, when the game wrote it). It names no command. The table under the cards is gone too.

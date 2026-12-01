@@ -663,14 +663,12 @@ def test_hostile_names_are_shown_not_applied_constructed(
     assert not any(RLO in i["text"] for i in items)
 
 
-def test_the_flavor_filter_keeps_one_flavor_constructed(
-    server: Any, both: Path, tmp_path: Path
-) -> None:
-    steps = [{"hub_filter": "flavor", "value": "f:" + FOREVER}, {"patch_day": True}]
-    out = _drive(tmp_path / "node", _scenario(server, steps))
-    assert out["steps"][0]["newRequests"] == [], "the filter reads nothing again"
-    view = out["steps"][1]["patchDay"]
-    assert [b["flavor"] for b in view["blocks"]] == [FOREVER]
+def test_every_flavor_has_its_block_constructed(server: Any, both: Path, tmp_path: Path) -> None:
+    """M25-01: the roster's flavor filter, which once hid the other
+    flavors' blocks, went with its table; every flavor read is shown."""
+    out = _drive(tmp_path / "node", _scenario(server, [{"patch_day": True}]))
+    view = out["steps"][0]["patchDay"]
+    assert sorted(b["flavor"] for b in view["blocks"]) == sorted([BETA, FOREVER])
 
 
 # ─── a line opens the Explorer on its file ───────────────────────────────────

@@ -1149,8 +1149,9 @@ async function main() {
       const context = await browser.newContext({ viewport: { width: 320, height: 800 }, colorScheme: scheme });
       const page = await context.newPage();
       await page.goto(urls[scheme]);
-      // The Account tab opens first (M17-01): its table, drawn.
-      await page.waitForSelector("#hub-table table", { timeout: 60000 });
+      // The Account tab opens first (M17-01): its cards, drawn (the table
+      // under them is gone since M25-01).
+      await page.waitForSelector("#char-cards .char-card", { timeout: 60000 });
       out.push(await measure(page, scheme + " account"));
 
       // M18-03: Backups and Addons are sections of their own, and the
@@ -1213,7 +1214,7 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 320, height: 800 }, colorScheme: "dark" });
     const page = await context.newPage();
     await page.goto(urls.dark);
-    await page.waitForSelector("#hub-table table", { timeout: 60000 });
+    await page.waitForSelector("#char-cards .char-card", { timeout: 60000 });
     await page.evaluate(() => { document.documentElement.dataset.faction = "horde"; });
     await page.click("#tab-crew");
     await page.waitForSelector("#crew-table .hub-open", { timeout: 15000 }).catch(() => {});

@@ -2888,6 +2888,18 @@ sandbox gets a local page as well as the CLI. L1–L8 apply to every ticket.
     the 70425 note above that a `#showtooltip` macro slot has no subtype:
     a `#showtooltip` macro that casts a known spell has one. Which macro
     the 70425 slot held is not known.
+    *Amended 2026-12-01 (M25-28):* `macros check` no longer gives up on a
+    record with such a slot. Subtyped macro slots are set aside; a macro on
+    no slot that holds its index, whose body names (without case) a spell
+    one of them shows, is "cannot judge" with the slots named; one that
+    names none is "on no action bar", the finding saying it rests on that
+    inference. When a set-aside slot's spell cannot be named (an `item`
+    subtype, whose id is taken to be the item's **[verify]**, an id the
+    spellbook record does not hold, or no spellbook record), every macro
+    on no index slot is "cannot judge". A spellbook record whose probes say
+    values were dropped still names the ids it holds. That the shown spell
+    is always named in the macro's body is inferred from the capture
+    **[verify]**.
   - **`identity`.** `guid`, `name` and `guild` (`"Booty Bay Cartel"`) are
     present. Both realm calls gave an empty string, so the record has no
     realm, and the full name's second part is kept as `second_name`
@@ -4963,6 +4975,20 @@ F3 and F4 are ticketed.
   to one in the player's current macro. Labelled hostile cases cover each
   verb. `wowlab_core.proposal` is load-bearing: a `[TEST]` ticket lands its
   graders first (ADR-0013).
+  *Amended 2026-12-01 (conductor ruling during M25-17T, from the real
+  `macos-70888` capture; owner to confirm):* the capture holds 26 macros
+  named `" "`, so the client allows blank and duplicate names. "No duplicate
+  names" above is struck, and so is the `NAME` in `macro set NAME body`. `macro set` and `macro remove` address a macro by
+  scope and its `VER` line's id, never by name; an ambiguous or unknown
+  address is refused. The spellbook and code-line rules apply only to new or
+  changed lines, so a real macro that casts a spell the record does not list
+  stays editable. `/dump` and `/tinspect` (client keys `DUMP` and
+  `TABLEINSPECT`, every localized spelling, as for the others) are code. A
+  patch diff is a plain unified diff: `diff --git`, rename, mode and binary
+  headers are refused, and the advice packet (M25-20) says so. The
+  byte-identical exception for a code line is read narrowly: the line must
+  already be in the *same* macro, so a code line cannot be copied into another
+  macro or to another character. Graders: `lab/core/tests/test_proposal.py`.
 - **F4, stage two.** The key is stored in the OS keychain, or in a file
   created 0600 in a format `luadata` refuses. Only `https:` endpoints are
   accepted, with no redirects. `char advise --send` is not offered by
@@ -6130,6 +6156,20 @@ schema records it (M17-06 was dropped on 2026-11-13). The text form prints three
 character, and `--notes` the standing notes. Clicking a recorded row (or its
 name, a button) opens the Character tab on that character, moving the
 header's flavor to the row's.
+
+*Amended 2026-12-01 (M25-01).* The roster's table is gone: the character
+cards are the roster, and they open the Character tab as its rows did. With
+the table went its sorting, its Flavor and Class filters (which also
+filtered the Backups lines, the patch-day lines and the addon sources; all
+three now list every flavor), its "not recorded" cells with their reasons,
+and the shown `advice` and `fix_command` of a folder with no lab record
+(the card keeps its own note; the "Missing a character?" card keeps the
+install button). `char list --summary --json` is unchanged. A card whose
+file could not be read gives the report's `error` itself. The tab's
+**About this data** became **Where this comes from**: one sentence on how
+old the data is, the time the page read the report, and one line per file a
+card was read from, its path from the game folder (flavor folder, then
+`file`) with a Copy button and its modification time.
 
 *Amended 2026-11-13 (M17-04), CW-3 as built.* A *backup* is a snapshot of
 one flavor of this install in wowlab's store that is not a saved profile

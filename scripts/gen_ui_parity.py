@@ -87,8 +87,8 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > All characters",
-        "Character table",
-        "hub-table",
+        "Character cards",
+        "char-cards",
         "the account hub",
         ("char list",),
     ),
@@ -108,7 +108,7 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > All characters",
-        "Art on each card (class and spec icons)",
+        "Art on each card (class, race and spec icons)",
         "art-icon",
         "art (M23-11",
         ("art show",),
