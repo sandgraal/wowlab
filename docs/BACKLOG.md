@@ -3691,7 +3691,7 @@ Tests only, before any addon code, by a session that does not write M20-05: the 
 ---
 
 ## [ ] M20-06 — Owner: one battleground, and a login timing
-**Size:** S · **Depends on:** M20-11 · **owner** (a short in-game check)
+**Size:** S · **Depends on:** M20-11, M24-O1 · **owner** (a short in-game check)
 
 *Changed 2026-11-20:* this check now comes after M20-11, with the addon that records real matches. Play one battleground to its end, log out, then `wowlab crew sync` and `wowlab crew matches`: the check is whether the match, both teams and what was kept of each player are right. The probe block in `doctor` is still there to read if something is missing.
 
@@ -3810,7 +3810,7 @@ Filed and built from the run (#677). `wowlab char show` said `Action bars: 0 of 
 ---
 
 ## [ ] M20-15 — Owner: one capture at schema 5
-**Size:** S · **Depends on:** M20-13 · **owner** (one in-game session, then the capture tool)
+**Size:** S · **Depends on:** M20-13, M24-06 · **owner** (one in-game session, then the capture tool)
 
 M20-13 (#669) was merged graded on constructed files and the real schema 4 fixtures; the real schema 5 fixture and its provenance row are owed (L8). Before: 2 account and 2 character macros (one plain `/say` text, one `#showtooltip` with a spell, one about 250 characters over several lines), both kinds on bars; a spell dragged onto a key, a macro on a key and a normal action button bound, with character-specific bindings on; no bar addon; in a guild; one crafted item worn; `/wowlab debug on`, then `/reload`. In game: wait 20 s, change a macro, fight once, log out normally. Then the capture, and these settled, dated, in the plan: whether `GetBinding` lists `MACRO`, `SPELL`, `ITEM` and `CLICK` commands; macro indices and whether a body ends in a line break; a plain macro's bar slot id against its index; `identity.guild` present; a `Player-` GUID in a gear link; whether `written_at` moves when the client is closed with Alt-F4.
 
@@ -4256,7 +4256,7 @@ The desk reads all four into crewdb. The UI gets a "Messages" panel on a crew pl
 ---
 
 ## [ ] M22-13 — Coach in the UI
-**Size:** L · **Sources:** ADR-0040 (4), ADR-0032
+**Size:** L · **owner** (deferred by the owner) · **Sources:** ADR-0040 (4), ADR-0032
 
 A "Coach" panel in `wowlab ui` sends a question, along with the character's packet (gear, talents, binds, macros, PvP record, twink gaps), to an engine:
 - the local `claude` CLI (Claude Code), run headless as a child process with the packet on stdin, using the player's own subscription; or
@@ -4888,14 +4888,14 @@ On Forever a scoreboard row's `name` has no `-` and `GetNormalizedRealmName()` r
 
 `crewbook.py` reads a match's `rows_unkeyed`, but `crewdb` does not keep it and `crew matches` prints "With you: none kept / Against you: none kept" (`_cmd_crew.py` about lines 1600-1619), so the player cannot tell an empty match from a dropped one. Keep the count in the match row (a schema step through the existing `_migrate`, with its `.before-schema-N` copy) and say it in the text, the UI and `--json` (a new field, null for a match synced before), e.g. "29 players on the scoreboard were not kept: the game gave no name wowlab could key". Also add `gender` (a number) to `PROBE_SCORE_FIELDS` (`crewbook.py` about line 778) so `doctor` names all 22 fields, and settle the [verify] at `crewbook.py:775` and in LAB_PLAN §21.2 with what the 2026-11-30 match showed.
 
-**Acceptance:** tests on a constructed account file with `rows_unkeyed`, the migration from the current schema, the three surfaces; UI parity green. Reviewed by `code-reviewer` and `domain-reviewer`. User-facing: yes.
+**Acceptance:** tests on a constructed account file with `rows_unkeyed`, the migration from the current schema, the three surfaces; UI parity green. Reviewed by `code-reviewer`, `domain-reviewer` and `security-reviewer` (the UI). User-facing: yes.
 
 ## [ ] M24-03 — The Raider.IO link from a Forever profile's ruleset
 **Size:** XS · **Sources:** the owner's fetch, 2026-11-30
 
-`wowlab blizzard fetch Sandgraal-Rizzen` saved `ruleset: "Roleplay PvP"` and `ruleset_slug: null`: Forever's profile gives the realm type without a `slug` (or in a shape `_slug_of` does not read; `bnet.py` about line 760). So `_saved_ruleset` returns None and the Raider.IO link is never shown. Read the slug from whatever the answer carries (check the recorded replies first; record a scrubbed reply if none shows the realm type), and fall back to the four known names (Normal, PvP, Roleplay, Roleplay PvP) mapped to the `[rulesets]` keys; an unknown name stays None. Profiles already saved gain the link without a new fetch.
+`wowlab blizzard fetch Sandgraal-Rizzen` saved `ruleset: "Roleplay PvP"` and `ruleset_slug: null`: Forever's profile gives the realm type without a `slug` (or in a shape `_slug_of` does not read; `bnet.py` about line 760). So `_saved_ruleset` returns None and the Raider.IO link is never shown. Read the slug from whatever the answer carries, and fall back to the four known names (Normal, PvP, Roleplay, Roleplay PvP) mapped to the `[rulesets]` keys; an unknown name stays None. Profiles already saved gain the link without a new fetch.
 
-**Acceptance:** tests on a recorded or constructed reply of each shape; the character page and `char show` show the Raider.IO link for a saved profile with the name only. Reviewed by `code-reviewer` and `domain-reviewer`. User-facing: yes.
+**Acceptance:** tests on labelled constructed replies of each shape (a name only; a name and a slug; a name and a `type`), citing the owner's 2026-11-30 fetch, as `test_bnet.py`'s replies are constructed (no Blizzard reply is recorded; recording one would be an owner step with a provenance row and `security-reviewer`); the character page and `char show` show the Raider.IO link for a saved profile with the name only. Reviewed by `code-reviewer` and `domain-reviewer`. User-facing: yes.
 
 ## [ ] M24-04 — Art follow-ups from the M23 review
 **Size:** S · **Sources:** `docs/handoffs/M23-review.md`
@@ -4907,14 +4907,16 @@ On Forever a scoreboard row's `name` has no `-` and `GetNormalizedRealmName()` r
 - A pinned thumbnail's full-size picture, downloaded by the pin's fill, is not protected from the cap or `art clear`: protect it with the pin.
 - `_cmd_doctor.py`'s docstring naming `bnet` as the only other network client.
 
+Not filed: the review's deep-page picks (a pick past a list's fifth page spends most of a fill's budget); every kept pick is on page 0.
+
 **Acceptance:** a test for each; the shell budget holds. Reviewed by `code-reviewer` and `security-reviewer`. User-facing: yes (the disclosure, the page).
 
 ## [ ] M24-05 — The SteamGridDB key in a folder of its own
-**Size:** S · **Sources:** as M24-04
+**Size:** S · **Depends on:** M24-04 (both change `doctor` and the art key's words) · **Sources:** as M24-04
 
 On macOS and Windows platformdirs gives one folder for config and data, so `key.json` sits in the same `steamgriddb/` folder as the list cache, and a player clearing "the cache" by hand loses the key. Keep the key in a folder that holds nothing else, move an existing key once (refused into an install, links refused, 0600 and 0700 kept), and name the folder in `doctor` and `art key set`'s words.
 
-**Acceptance:** tests for the move, a second run, a link, and both folders on each platform's layout. Reviewed by `code-reviewer` and `security-reviewer`. User-facing: yes.
+**Acceptance:** tests for the move, a second run, a link, and both folders on each platform's layout; the test audit that keeps the real key out of reach (the root `conftest.py`'s `_no_real_sgdb_key` and `lab/core/tests/_user_dirs.py`) covers the new key folder and the old one. Lands before M24-08, which edits the same two files. Reviewed by `code-reviewer` and `security-reviewer`. User-facing: yes.
 
 ## [ ] M24-06 — The schema 5 capture from the owner's session
 **Size:** S · **Sources:** M20-15
@@ -4931,11 +4933,11 @@ The owner did M20-15's setup and session on 2026-11-30 (see M20-15). Capture the
 **Acceptance:** reviewed by `code-reviewer`.
 
 ## [ ] M24-08 — The test audit hooks keep what they saw before the fixture
-**Size:** XS · **Sources:** as M24-04
+**Size:** XS · **Depends on:** M24-05 · **Sources:** as M24-04
 
-The two autouse fixtures in `lab/core/tests/conftest.py` (manager folders, the SteamGridDB key) clear the recorded opens after patching, so an open recorded earlier on the worker is lost. Fail on such an open instead of discarding it.
+The two autouse fixtures in the root `conftest.py` (about lines 373-438: manager folders, the SteamGridDB key; their helpers in `lab/core/tests/_user_dirs.py`) clear the recorded opens after patching, so an open recorded earlier on the worker is lost. Fail on such an open instead of discarding it.
 
-**Acceptance:** a probe showing an early open is reported. Reviewed by `code-reviewer` and `security-reviewer`.
+**Acceptance:** a probe showing an early open is reported; a full `make ci` green (the root `conftest.py` changes). Reviewed by `code-reviewer` and `security-reviewer`.
 
 ## [ ] M24-09 — Wave review
 **Size:** S · **Depends on:** M24-01 to M24-08, M16-87

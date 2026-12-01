@@ -23,9 +23,13 @@ from _common import checkout_root, read_hook_input
 
 # Ticket ids: M<milestone>-<nn>, with an optional T suffix for the grader
 # ([TEST]) twin of an implementation ticket, e.g. M10-04T precedes M10-04.
-HEADING = re.compile(r"^## \[( |x)\] (M\d+-\d+T?) — (.+?)\s*$")
+# An owner item is M<milestone>-O<k> (M24-O1); it is a ticket too, so its
+# lines are never read as the ticket above's (2026-11-30, M24 backlog review).
+HEADING = re.compile(r"^## \[( |x)\] (M\d+-(?:\d+T?|O\d+)) — (.+?)\s*$")
 DEPENDS = re.compile(r"\*\*Depends on:\*\*\s*(.*?)(?:·|$)")
-TICKET = re.compile(r"M\d+-\d+T?")
+TICKET = re.compile(r"M\d+-(?:\d+T?|O\d+)")
+# `M24-01 to M24-08`: every ticket of that milestone from the first to the last.
+RANGE = re.compile(r"M(\d+)-(\d+) to M(\d+)-(\d+)")
 # A ticket whose Size line carries `**owner**` is the owner's to do or to
 # decide; the conductor never dispatches it (the legend at the top of
 # docs/BACKLOG.md; the stop rule is .claude/skills/start-ticket/SKILL.md).
@@ -81,6 +85,11 @@ def frontier(backlog_text: str, merged: set[str]) -> tuple[list[str], list[str],
             d = DEPENDS.search(line)
             if d:
                 deps = set(TICKET.findall(d.group(1)))
+                for r in RANGE.finditer(d.group(1)):
+                    if r.group(1) == r.group(3):
+                        lo, hi = int(r.group(2)), int(r.group(4))
+                        width = len(r.group(2))
+                        deps |= {f"M{r.group(1)}-{n:0{width}d}" for n in range(lo, hi + 1)}
             if OWNER.search(line):
                 owner = True
     if current:
