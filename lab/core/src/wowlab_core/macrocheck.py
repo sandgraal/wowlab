@@ -31,7 +31,17 @@ The rules:
   macro index whose numbering against the ids in `macros-cache.txt` is
   **[verify]** (`docs/LAB_FORMATS.md`, 2026-10-16), so the rule judges only
   when the record has no macro slot at all; otherwise it is "cannot judge",
-  with the least number of macros that must be on no bar.
+  with the least number of macros that must be on no bar. A schema-5 record
+  holds every macro with its index (M20-13), so each macro of the cache
+  files is matched to a stored one by name and body and judged by whether
+  a slot holds its index. A macro slot with a subtype holds the spell or
+  item the macro shows now, not its index (the M24-06 capture): such slots
+  are set aside (M25-28). A macro on no index slot whose body names the
+  spell one of them shows may be there, and is "cannot judge" with the
+  slots named; one that names none of those spells is a finding. When a
+  set-aside slot's spell cannot be named (an item, or a spell the
+  spellbook record does not name, or no complete spellbook record), every
+  macro on no index slot is "cannot judge", with the count.
 - `duplicate-name`, `duplicate-body`: names or bodies that are byte for byte
   the same, across both files. A blank name (empty or spaces only) is a
   choice, not a clash: it is left out and counted (`blank_names`).
@@ -548,48 +558,127 @@ def _stored_key(name: str, body: str) -> tuple[str, str]:
     return name, body.rstrip("\n")
 
 
+def _shown_spells(
+    shown: Sequence[labaddon.ActionSlot], book: labaddon.Spellbook | None
+) -> tuple[list[tuple[int, str]], list[int]]:
+    """The set-aside slots (a macro slot with a subtype) as (slot, the name
+    of the spell it shows), and the slots whose shown spell or item cannot
+    be named by the spellbook record."""
+    names: dict[int, str] = {}
+    if book is not None:
+        for item in book.list_:
+            if item.spell_id is not None and item.spell_name is not None:
+                names.setdefault(item.spell_id, item.spell_name)
+    named: list[tuple[int, str]] = []
+    unnamed: list[int] = []
+    for s in shown:
+        name = names.get(s.id) if s.sub_type == "spell" and s.id is not None else None
+        if name is None:
+            unnamed.append(s.slot)
+        else:
+            named.append((s.slot, name))
+    return named, unnamed
+
+
+def _slot_words(slots: Sequence[int], one: str, many: str) -> str:
+    """`slot 2 <one>` or `slots 2, 64 <many>`."""
+    listed = ", ".join(str(n) for n in slots)
+    return f"slot {listed} {one}" if len(slots) == 1 else f"slots {listed} {many}"
+
+
 def _joined_bars(
     macros: Sequence[SourceMacro],
     bars: labaddon.ActionBars,
     stored: labaddon.Macros,
+    book: labaddon.Spellbook | None,
     whose: str,
     findings: list[Finding],
     unjudged: list[CannotJudge],
-) -> bool:
+) -> int | None:
     """Schema 5 (M20-13): the record holds every macro with its index, so a
     macro slot's index names a macro by its name and body. Judges
     `not-on-action-bar` for each macro of the cache files that one stored
     macro matches exactly; a macro no stored one matches (the file and the
-    record from different moments) is "cannot judge". False, judging
-    nothing, when a macro slot has a subtype (its id is then the spell or
-    item the macro shows, not its index [verify]) or two stored macros share
-    a name and body."""
+    record from different moments) is "cannot judge". A macro slot with a
+    subtype holds the spell or item the macro shows, not its index (the
+    M24-06 capture), so it is set aside (M25-28): a macro on no index slot
+    that may be in one of those is "cannot judge", by the spell it shows
+    (`_shown_spells`). Returns the least number of macros on no bar, or None,
+    judging nothing, when two stored macros share a name and body."""
     slots = [s for s in bars.slots if s.type == "macro"]
-    if any(s.sub_type is not None for s in slots):
-        return False
     by_key: dict[tuple[str, str], int] = {}
     for kept in stored.list_:
         key = _stored_key(kept.name, kept.body or "")
         if key in by_key:
-            return False
+            return None
         by_key[key] = kept.index
-    on_bar = {s.id for s in slots if s.id is not None}
+    on_bar = {s.id for s in slots if s.sub_type is None and s.id is not None}
+    shown = [s for s in slots if s.sub_type is not None]
+    named, unnamed = _shown_spells(shown, book)
     walked = f"{whose} action bars (slots {bars.first_slot} to {bars.last_slot})"
     unmatched = 0
+    off_bar = 0
+    maybe: list[SourceMacro] = []
     for m in macros:
         index = by_key.get(_stored_key(m.macro.name, body_text(m.macro)))
         if index is None:
             unmatched += 1
-        elif index not in on_bar:
-            findings.append(
-                Finding(
+            continue
+        if index in on_bar:
+            continue
+        if unnamed:
+            maybe.append(m)
+            continue
+        folded = body_text(m.macro).casefold()
+        hits = [(n, name) for n, name in named if name.casefold() in folded]
+        if hits:
+            maybe.append(m)
+            spells = sorted({name for _, name in hits})
+            unjudged.append(
+                CannotJudge(
                     rule="not-on-action-bar",
                     macro=_ref(m),
                     name=m.macro.name,
                     line=m.macro.header_index + 1,
-                    detail=f"on none of {walked} (macro {index} in the lab-addon's record)",
+                    reason=(
+                        f"macro {index} in the lab-addon's record is on no slot of {walked} "
+                        f"that holds a macro's index, but "
+                        f"{_slot_words([n for n, _ in hits], 'shows', 'show')} "
+                        f"{', '.join(spells)}, which its body names: a macro slot "
+                        "that shows a spell keeps the spell's id, not the macro's index, so "
+                        "whether this macro is the one there cannot be told"
+                    ),
                 )
             )
+            continue
+        off_bar += 1
+        shows = (
+            "; its body names none of the spells shown by the macro slots that keep a spell "
+            f"({', '.join(sorted({name for _, name in named}))})"
+            if named
+            else ""
+        )
+        findings.append(
+            Finding(
+                rule="not-on-action-bar",
+                macro=_ref(m),
+                name=m.macro.name,
+                line=m.macro.header_index + 1,
+                detail=f"on none of {walked} (macro {index} in the lab-addon's record){shows}",
+            )
+        )
+    if unnamed and maybe:
+        unjudged.append(
+            CannotJudge(
+                rule="not-on-action-bar",
+                reason=(
+                    f"{len(maybe)} macro(s) are on no slot of {walked} that holds a macro's "
+                    f"index, and {_slot_words(unnamed, 'keeps', 'keep')} the spell or item "
+                    "the macro there shows, which the spellbook record does not name, so whether those macros "
+                    "are there cannot be told"
+                ),
+            )
+        )
     if unmatched:
         unjudged.append(
             CannotJudge(
@@ -600,7 +689,8 @@ def _joined_bars(
                 ),
             )
         )
-    return True
+    # The set-aside slots hold at most one macro each.
+    return off_bar + max(0, len(maybe) - len(shown))
 
 
 def _same_name(m: SourceMacro) -> bytes | None:
@@ -805,10 +895,22 @@ def check(
     else:
         whose = f"{character}'s" if character else "the character's"
         stored = _stored_macros(record)
-        if stored is not None and _joined_bars(macros, bars, stored, whose, findings, unjudged):
-            at_least = sum(1 for f in findings if f.rule == "not-on-action-bar")
-        else:
-            at_least = _check_bars(macros, bars, whose, findings, unjudged)
+        joined = (
+            None
+            if stored is None
+            else _joined_bars(
+                macros,
+                bars,
+                stored,
+                None if isinstance(book, str) else book,
+                whose,
+                findings,
+                unjudged,
+            )
+        )
+        at_least = (
+            _check_bars(macros, bars, whose, findings, unjudged) if joined is None else joined
+        )
     _check_duplicates(macros, findings)
     _check_lines(macros, findings)
     _check_commands(macros, client, findings, unjudged)
