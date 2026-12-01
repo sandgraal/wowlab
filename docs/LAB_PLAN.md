@@ -3958,7 +3958,21 @@ what the recorded tables of 1.60.1.70058 settled, and what stays **[verify]**.
   counted against its group 11576). A gate is noted only when the plan
   ranks a node it locks and spends fewer points inside the counted group,
   less the locked nodes' own. The captured plan, 4 points in a top row, has
-  no note.
+  no note. Two nodes sit far off their tree's rows (600 apart, ending at
+  `PosY` 5730): 105003 (Improved Serpent Sting, tree 1091, `PosY` 39300) and
+  105865 (Holy Specialization, tree 1114, 21300). `stray_nodes` sets aside
+  every row more than twice the tree's median row gap below the one above,
+  so the 30-point gate still locks the real last row (Sniper Shot, 104997,
+  on 1091); a ranked stray node gets `gate_unread`. The inference was
+  checked on the class trees (systems 10 and 0), not on system 45: on 1187,
+  1188 and 1189 the 5- and 10-point gates name one group and resolve to the
+  same one-node last row, leaving rows 1 and 2 locked by none, so gates of
+  one tree that resolve to the same locked nodes with different thresholds
+  are reported as `gate_unread` and not judged.
+- **Edges that point up.** Three type-2 edges run from a lower row to the
+  row above (124573 and 124574 on tree 1081, 124700 on 1091, e.g. Bestial
+  Wrath → Intimidation, where Intimidation is the prerequisite). They are
+  not read as prerequisites; a plan ranking either end gets `edge_unread`.
 - **Still [verify].** The cost of a rank (`TraitCost` is not read; one point
   assumed); the meaning of `TraitEdge.Type` (2 "one purchased neighbour is
   enough", 3 "required", 0 visual only: community documentation; 82, 1 and

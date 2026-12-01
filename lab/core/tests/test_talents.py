@@ -362,6 +362,58 @@ def test_constructed_points_in_another_subtree_do_not_meet_a_gate(data: TalentDa
     assert "gate_unmet" not in _kinds(met)[1]
 
 
+def test_stray_nodes_are_set_aside_from_the_rows(data: TalentData) -> None:
+    """Hunter 1091 and priest 1114 each hold one node far below the grid
+    (105003 at PosY 39300, 105865 at 21300); the 30-point gate of the
+    hunter's tree still locks the real last row (Sniper Shot, 104997)."""
+    strays = {t.id: talents.stray_nodes(t) for t in data.trees}
+    assert {k: set(v) for k, v in strays.items() if v} == {1091: {105003}, 1114: {105865}}
+    _, scope = _gate(data, 1091, 42821)
+    assert scope.locked == {104997}
+
+
+def test_constructed_sniper_shot_with_one_point_in_its_tree_is_noted(data: TalentData) -> None:
+    gate, scope = _gate(data, 1091, 42821)
+    assert gate.spent_required == 30
+    tree = data.tree(1091)
+    assert tree is not None
+    one = min(n for n in scope.counted - scope.locked if (node := tree.node(n)) and node.entries)
+    result = check(_plan(1091, PlanNode(node=one, rank=1), PlanNode(node=104997, rank=1)), data)
+    unmet = [n for n in result.notes if n.kind == "gate_unmet" and "TraitCond 42821" in n.message]
+    assert len(unmet) == 1 and unmet[0].node == 104997
+
+
+def test_constructed_a_ranked_stray_node_is_unread(data: TalentData) -> None:
+    result = check(_plan(1091, PlanNode(node=105003, rank=1)), data)
+    unread = [n for n in result.notes if n.kind == "gate_unread"]
+    assert len(unread) == 1 and unread[0].node == 105003 and "39300" in unread[0].message
+    assert "gate_unmet" not in _kinds(result)[1]
+
+
+def test_constructed_legacy_gates_with_one_locked_set_are_unread(data: TalentData) -> None:
+    """Tree 1187 (system 45): the 5- and 10-point gates name one group and
+    resolve to the same locked nodes, so neither is judged."""
+    _, five = _gate(data, 1187, 49252)
+    _, ten = _gate(data, 1187, 49251)
+    assert five.locked == ten.locked
+    locked = min(five.locked)
+    result = check(_plan(1187, PlanNode(node=locked, rank=1)), data)
+    kinds = _kinds(result)[1]
+    assert kinds.count("gate_unread") == 2 and "gate_unmet" not in kinds
+
+
+def test_constructed_an_upward_edge_is_unread(data: TalentData) -> None:
+    """Edge 124700 runs from node 104961 (PosY 5730) up to 104964 (4530)."""
+    tree = data.tree(1091)
+    assert tree is not None
+    edge = next(e for e in tree.edges if e.id == 124700)
+    assert (edge.left, edge.right) == (104961, 104964)
+    result = check(_plan(1091, PlanNode(node=104964, rank=1)), data)
+    unread = [n for n in result.notes if n.kind == "edge_unread"]
+    assert len(unread) == 1 and "TraitEdge 124700" in unread[0].message
+    assert not any("104961" in n.message for n in result.notes if n.kind != "edge_unread")
+
+
 def test_constructed_condtype_not_read_is_its_own_kind(data: TalentData) -> None:
     """Constructed table: gate 43502 with CondType 1 (0 on every recorded row)."""
     tree = data.tree(CLASS_TREE)

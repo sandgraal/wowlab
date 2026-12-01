@@ -40,6 +40,11 @@ tree. A ``TraitCond`` names the node group whose points it *counts* (the
 its tiers from the top row down. Which nodes a gate locks is not in the
 tables: ``gate_scope`` takes the row below the counted group in the same
 classic tree (the tree's largest group holding it), or the node a gate names.
+Nodes placed off the row spacing (``stray_nodes``) are left out of the rows
+and get a ``gate_unread`` note when ranked; gates of one tree that resolve to
+the same locked nodes with different thresholds (the system-45 trees) are
+``gate_unread``, not judged; an edge whose left node sits below its right is
+``edge_unread``, not read as a prerequisite.
 
 **What stays [verify]** (community documentation or inference, not the
 tables): one point per rank (``TraitCost`` is not read; the capture spent 4
@@ -61,6 +66,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Mapping
+from itertools import pairwise
 from typing import Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -73,6 +79,7 @@ __all__ = [
     "EDGE_REQUIRED",
     "EDGE_SUFFICIENT",
     "NAME_TABLE",
+    "STRAY_GAP",
     "TABLES",
     "CheckResult",
     "CurrencyCap",
@@ -95,6 +102,7 @@ __all__ = [
     "gate_scope",
     "load",
     "plan_from_config",
+    "stray_nodes",
 ]
 
 TABLES: Final = (
@@ -525,6 +533,7 @@ NoteKind = Literal[
     "build_differs",
     "no_purchased_neighbour",
     "neighbour_not_full_rank",
+    "edge_unread",
     "gate_unmet",
     "gate_unread",
     "required_level",
@@ -788,10 +797,32 @@ def _edges(
             unverified=_EDGE_RULE,
         )
 
+    by_id = {n.id: n for n in tree.nodes}
+
+    def upward(edge: Edge) -> bool:
+        left, right = by_id.get(edge.left), by_id.get(edge.right)
+        return left is not None and right is not None and left.pos_y > right.pos_y + ROW_TOLERANCE
+
+    for edge in tree.edges:
+        if edge.type in (EDGE_SUFFICIENT, EDGE_REQUIRED) and upward(edge):
+            ranked = [n for n in (edge.left, edge.right) if ranks.get(n, 0) > 0]
+            if ranked:
+                notes.append(
+                    Note(
+                        kind="edge_unread",
+                        node=ranked[0],
+                        message=(
+                            f"TraitEdge {edge.id} runs from node {edge.left} up to node "
+                            f"{edge.right}, the row above; which is the prerequisite is not read"
+                        ),
+                        unverified=_EDGE_RULE,
+                    )
+                )
+
     for node_id, rank in ranks.items():
         if rank <= 0:
             continue
-        incoming = [e for e in tree.edges if e.right == node_id]
+        incoming = [e for e in tree.edges if e.right == node_id and not upward(e)]
         sufficient = sorted({e.left for e in incoming if e.type == EDGE_SUFFICIENT})
         bought = [left for left in sufficient if ranks.get(left, 0) > 0]
         if sufficient and not bought:
@@ -839,6 +870,29 @@ def _rows(nodes: Iterable[Node]) -> list[list[int]]:
     return out
 
 
+STRAY_GAP: Final = 2
+"""A row more than this many times the tree's usual row gap (the median gap
+between row tops) below the row above it is off the grid, and so is every
+row under it. Layout, not a flavor or a build."""
+
+
+def stray_nodes(tree: TalentTree) -> frozenset[int]:
+    """The nodes of ``tree`` placed off its row spacing (1.60.1.70058: node
+    105003 of tree 1091 at ``PosY`` 39300 and 105865 of tree 1114 at 21300,
+    where the rows are 600 apart and end at 5730). No gate is read for them."""
+    nodes = {n.id: n for n in tree.nodes}
+    rows = _rows(tree.nodes)
+    tops = [nodes[row[0]].pos_y for row in rows]
+    gaps = sorted(b - a for a, b in pairwise(tops))
+    if not gaps:
+        return frozenset()
+    usual = gaps[(len(gaps) - 1) // 2]
+    for i in range(1, len(rows)):
+        if usual > 0 and tops[i] - tops[i - 1] > STRAY_GAP * usual:
+            return frozenset(n for row in rows[i:] for n in row)
+    return frozenset()
+
+
 class GateScope(_Model):
     """Where a gate counts points and which nodes it locks (inferred)."""
 
@@ -848,7 +902,8 @@ class GateScope(_Model):
     """The node a gate names; else the row below the counted group's lowest
     row in the same classic tree (the largest group of the tree holding the
     counted one), or that tree's last row when the counted group already
-    reaches it. **[verify]**: an inference from ``PosY``."""
+    reaches it; rows are taken without ``stray_nodes``. **[verify]**: an
+    inference from ``PosY``, checked on class trees (systems 10 and 0)."""
 
 
 def gate_scope(tree: TalentTree, gate: Gate) -> GateScope | None:
@@ -863,7 +918,8 @@ def gate_scope(tree: TalentTree, gate: Gate) -> GateScope | None:
     counted = set(group.nodes)
     holders = [set(g.nodes) for g in tree.groups if counted <= set(g.nodes)]
     classic = max(holders, key=len, default=counted)
-    rows = _rows(n for n in tree.nodes if n.id in classic)
+    strays = stray_nodes(tree)
+    rows = _rows(n for n in tree.nodes if n.id in classic and n.id not in strays)
     reached = [i for i, row in enumerate(rows) if counted.intersection(row)]
     if not reached:
         return None
@@ -883,6 +939,29 @@ def _gates(tree: TalentTree, ranks: Mapping[int, int], plan: Plan, notes: list[N
     if not any(rank > 0 for rank in ranks.values()):
         return
     pools = {c.id for c in tree.currencies}
+    for stray in sorted(stray_nodes(tree)):
+        if ranks.get(stray, 0) > 0:
+            node = tree.node(stray)
+            notes.append(
+                Note(
+                    kind="gate_unread",
+                    node=stray,
+                    message=(
+                        f"node {stray} sits off its tree's rows (PosY "
+                        f"{node.pos_y if node else '?'}); no gate is read for it"
+                    ),
+                    unverified="which row the node is drawn in and which gate locks it",
+                )
+            )
+    # Gates of one tree that resolve to the same locked nodes with different
+    # thresholds (the system-45 trees at 1.60.1.70058): the inference does
+    # not hold there, so none of them is judged.
+    thresholds: dict[frozenset[int], set[int]] = {}
+    for gate in tree.gates:
+        if gate.cond_type == _COND_AVAILABLE and gate.spent_required > 0 and not gate.node_id:
+            scope = gate_scope(tree, gate)
+            if scope is not None:
+                thresholds.setdefault(scope.locked, set()).add(gate.spent_required)
     for gate in tree.gates:
         if not (gate.cond_type or gate.spent_required or gate.required_level):
             continue  # an all-zero row asks nothing
@@ -911,6 +990,20 @@ def _gates(tree: TalentTree, ranks: Mapping[int, int], plan: Plan, notes: list[N
             continue
         hit = sorted(n for n in scope.locked if ranks.get(n, 0) > 0)
         if not hit:
+            continue
+        asks = thresholds.get(scope.locked, set())
+        if not gate.node_id and len(asks) > 1:
+            notes.append(
+                Note(
+                    kind="gate_unread",
+                    node=hit[0],
+                    message=(
+                        f"TraitCond {gate.id} and other gates asking {sorted(asks)} points "
+                        f"resolve to the same nodes {hit}; which nodes each locks is not read"
+                    ),
+                    unverified="which rows this tree's gates lock",
+                )
+            )
             continue
         group = (
             f"node group {gate.node_group_id}" if gate.node_group_id else f"tree {tree.id}"
