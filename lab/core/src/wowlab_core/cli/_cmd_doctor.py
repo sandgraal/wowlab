@@ -460,8 +460,10 @@ _SYNC_CVARS = ("synchronizeBindings", "synchronizeMacros", "synchronizeConfig")
 @contextmanager
 def _open_gamedata() -> Iterator[gamedata.GameData]:
     """The game-data client (ADR-0022; the other network clients are `bnet`,
-    Blizzard's profile API, ADR-0040 (2), and `artsgdb`, SteamGridDB's art,
-    ADR-0041 (2)). Tests replace this with one that replays recordings."""
+    Blizzard's profile API, ADR-0040 (2), `artsgdb`, SteamGridDB's art,
+    ADR-0041 (2), and `addonfetch` with its first reader `addongithub`, the
+    addon sites, asked by `addonupdates`, ADR-0043). Tests replace this with
+    one that replays recordings."""
     source = gamedata.WagoSource()
     try:
         yield gamedata.GameData(source)
