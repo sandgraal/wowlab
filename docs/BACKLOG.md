@@ -5036,3 +5036,195 @@ By default a list shows people met at least twice, or rated, noted or marked; a 
 **Size:** S · **Depends on:** M25-01 to M25-10
 
 `docs/handoffs/M25-look-review.md`: what shipped, screenshots of each page for the owner, follow-ups, and the tickets for the next part of M25 drafted for the owner's pick.
+
+---
+
+## M25, later parts
+
+*Owner decision, 2026-12-01, in session:* "also address the open and accepted discussed but not built tickets", "and deferred and follow up". Filed here so the whole road is in one place. Parts run after the look (M25-01 to M25-11) unless a ticket says otherwise; tickets that touch no UI file and share no file with the look may be dispatched alongside it. Every ticket is reviewed by `code-reviewer`; others as named. Tickets carried from earlier waves keep their ids and are listed here by reference.
+
+### Part 2 — Character depth
+
+## [ ] M25-12 — The twink gap panel on the paperdoll
+**Size:** M · **Depends on:** M25-06
+
+"Show the gaps" (beside the bracket and weights selects) lights each paperdoll slot whose bracket list has a better item than the one worn, with the gap's size. Clicking a lit slot opens a side panel: the slot's suggestions from `char twink --json`, ranked, each with its icon, name, item level and required level, the stat differences against the worn item under the chosen weights, where it comes from (drop, vendor, quest, crafted, as far as the data says), and its Wowhead and planner links. The panel also says what is already best in slot. If `char twink --json` lacks a field the panel needs (source, required level), add it to the report from the data already loaded; no new outside source.
+
+**Acceptance:** UI tests for a slot with suggestions, a best-in-slot slot, an empty slot and a bracket change; CLI tests for any field added. Reviewed also by `domain-reviewer` (bracket and item data).
+
+## [ ] M25-13 — Progress and What changed as one timeline
+**Size:** M
+
+Merge the Progress chart and What changed into one timeline from `char history`: level and item level as lines, and markers for each save that changed something (new item with its icon, profession jump, level-up, a talent change). Hover shows the save's summary; click opens that save's diff in place. A range control (week, month, all). Follows the `dataviz` rules already used by the chart (both colour schemes, reflow at 320 px).
+
+**Acceptance:** UI tests on a constructed history with each kind of marker, an empty history and a single save; the diff view matches `char history`'s text for that save.
+
+## [ ] M25-14 — Practice: compare attempts, see the gaps, track progress
+**Size:** L · split into M25-14a (compare and timeline) and M25-14b (trends and goals) if it grows
+
+- **Compare:** pick two segments of one or two logs; casts per spell, GCD busy share, cooldown drift and buff uptime side by side, with the differences marked.
+- **Timeline:** a strip per segment with each cast and each idle GCD, so the player sees where time was lost.
+- **Trends:** the same numbers across saved practice sessions (kept under the user data directory, never in the install), with a chart.
+- **Goals:** the player sets targets ("Corruption uptime 95%", "GCD busy 90%"); each segment is graded against them.
+- **From Live:** a battleground's segment opens from the Live match card.
+
+`practice.py` stays read-only on the logs. Saved sessions and goals are a small JSON store, written atomically.
+
+**Acceptance:** tests on the recorded combat-log fixtures for compare and timeline; constructed, labelled sessions for trends and goals; UI tests for each view. Reviewed also by `domain-reviewer` (combat-log meaning).
+
+## [ ] M25-15 — "Today" and notes on the character page
+**Size:** S · **Depends on:** M25-07
+
+A small strip under the banner with what the files already say: rested XP where recorded, bags nearly full, the next profession skill-up range, and a free-text note the player keeps per character (stored under the user data directory). A "Back up this character" button that runs the existing profile save for that character through the confirm flow.
+
+**Acceptance:** UI tests for each item present and absent; the note round-trips; the backup runs the same command the Commands tab would.
+
+## [ ] M25-16 — The 3D character in the paperdoll's centre (ADR-0034)
+**Size:** L · **Depends on:** M25-06 · **Sources:** ADR-0034 (accepted 2026-10-19, not yet built)
+
+Vendor three.js as ADR-0034 sets out (pinned, hashed, no build step), and show the glTF that `charmodel.py`/`compositor.py`/`gltf.py` already build from the player's install in the paperdoll's centre, with rotate and zoom. The model is built on demand, cached under the user data directory (L5 keyed by build), and never shipped (ADR-0033). Falls back to the banner art when the model cannot be built.
+
+**Acceptance:** the vendored file's hash test; a UI test with a constructed glTF; the CSP and shell budget per ADR-0034; an owner `@live` look. Reviewed also by `security-reviewer` (vendored script) and `domain-reviewer`.
+
+### Part 3 — Keybinds, macros and the Coach (LAB_PLAN §16.5)
+
+## [ ] M25-17T — [TEST] graders for `wowlab_core.proposal` (F3)
+**Size:** M · test-writer · **Sources:** LAB_PLAN §16.5 F3 and its 2026-10-21 amendment, ADR-0032, ADR-0044
+
+Expected-failure graders for the proposal format and validator: `bind KEY COMMAND`, `unbind KEY`, `macro set|add|remove`, and (for ADR-0044) `patch ADDON FILE` with a unified diff and the file's hash before. Labelled constructed proposals, hostile cases included (a shell character in a command, a 1,000-character key, `|` escapes, a `/run`, `/script` or `/console` line, an unknown `/click`, a diff touching a path outside the addon folder, a hash mismatch). A failing proposal is refused with every reason and plans nothing.
+
+**Acceptance:** graders land marked expected-failure; reviewed by `code-reviewer` and `security-reviewer`.
+
+## [ ] M25-17 — [IMPL] `wowlab_core.proposal`: the proposal format and its validator
+**Size:** M · **Depends on:** M25-17T
+
+Implement the validator the graders describe, activating them by marker deletion only. Load-bearing (ADR-0013 amendment): the implementer never edits the graders.
+
+**Acceptance:** M25-17T's graders pass with markers deleted and nothing else changed in them; `make test` green. Reviewed by `code-reviewer` and `security-reviewer`.
+
+## [ ] M25-18 — The bindings writer and `binds coach --apply` (F2)
+**Size:** M · **Depends on:** M25-17
+
+A lossless writer for `bindings-cache.wtf` in `wtfconfig` (L4: only changed lines rewritten), applied through one `guard` transaction (`--yes`, snapshot, `wowlab undo`). `binds coach --apply PROPOSAL` validates (M25-17), prints the plan without `--yes`, and writes with it. `macros fix` gains the proposal-file form for macro changes. Persistence is already proven (LAB_FORMATS §6 and §7, 2026-11-12).
+
+**Acceptance:** round-trip tests on every real bindings and macros fixture (`make test-parser`); plan, apply and undo tests; refusal while the client runs. Reviewed also by `domain-reviewer` and `security-reviewer`.
+
+## [ ] M25-19 — The Keybinds tab: keyboard map and offline editing (F5)
+**Size:** L · **Depends on:** M25-18 · **Sources:** M16-46's bar-addon half when the owner's `GetBinding` check answers it
+
+Keybinds gets its own view (not the reused character view): a drawn keyboard with each key coloured by what is on it, modifier layers (Shift, Ctrl, Alt) as tabs, and the mouse buttons. Click a key to bind, unbind or swap; edit, create and remove macros in a side panel with the 255-character count. Every edit builds a proposal and goes through the validator and the confirm flow; nothing writes directly. The `binds coach` findings show on the map (core abilities on hard reaches, duplicates, important spells unbound, movement-key conflicts, modifier overload) with "Fix" building a proposal. Also: copy a layout from another character, a printable cheat sheet, and "unused macros".
+
+**Acceptance:** UI tests for each edit kind building the expected proposal, each coach finding shown, the confirm flow, and the cheat sheet; the reflow test (the map becomes a list at 320 px). Reviewed also by `security-reviewer`.
+
+## [ ] M25-20 — `wowlab char advise`: the advice packet (F4 stage one)
+**Size:** S · **Depends on:** M25-17
+
+ADR-0032 stage one: one self-contained text packet under the data directory (gear, keys, macros, the coach's and checker's findings, the cost table, the proposal grammar with three worked examples), shown in the UI with a copy button and a drop target for a proposal file.
+
+**Acceptance:** golden test on the fixtures' character; the redaction rules of ADR-0032 as amended 2026-11-23; UI test for copy and drop. Reviewed also by `security-reviewer`.
+
+## M22-13 — Coach in the UI (carried, revived)
+Revived by the owner on 2026-12-01 ("A3 yes revive it"), binds and macros first. **Depends on:** M25-19, M25-20. Its text above stands (local Claude Code CLI only; cited ids; the proposal validator; nothing on a timer). Its first scope is the Keybinds tab: "Suggest" sends the packet and turns the reply into a proposal the player accepts item by item.
+
+### Part 4 — The addon manager (ADR-0043, ADR-0044, ADR-0047)
+
+## [ ] M25-21 — The Addons page as a table, with fixes in place
+**Size:** M
+
+Replace the patch-day word list with a table: name, version, source (from `addonsource.py`), status chip (OK, made for another version, missing dependency, can't be checked, error), size, last changed, and per-row actions. Issues become cards with a button each, all through existing guard commands and the confirm flow: disable for a character (`AddOns.txt`), remove orphan SavedVariables, install a missing dependency (once M25-24 lands; until then a link to its page), and "load out of date" (the client's own switch). Backup and restore per addon and for all, through profiles.
+
+**Acceptance:** UI tests for each status and each action building the expected command; nothing new writes outside guard. Reviewed also by `security-reviewer` and `domain-reviewer`.
+
+## [ ] M25-22 — Addon health: a static scan
+**Size:** M · **Sources:** LAB_IDEAS addon-audit
+
+Read-only scan of every installed addon's files (no Lua run, L3; a tokenizer, not an interpreter): `loadstring`/`RunScript` and similar, obfuscated or very long lines, encoded blobs, `SendAddonMessage` or chat sends from a timer, frames with `OnUpdate` doing heavy work every frame, deprecated API for this build (from the game tables), global namespace leaks, and a TOC that names files that are missing. Results are flags with file and line, never verdicts. `addons scan [--json]` and a column on the Addons page.
+
+**Acceptance:** labelled constructed addon folders for each flag, and a run over the repository's real addon fixtures with no crash. Reviewed also by `domain-reviewer` and `security-reviewer`.
+
+## [ ] M25-23 — Addon errors and resource use, recorded by the lab-addon (ADR-0047)
+**Size:** M · **Depends on:** the owner's acceptance of ADR-0047
+
+The lab-addon records Lua errors (message, stack, addon, count, first and last seen, through the client's own error handler, chained so other handlers such as BugSack still see them) and, with the switch on, per-addon memory (`GetAddOnMemoryUsage`) and CPU where the `scriptProfile` CVar is on (`GetAddOnCPUUsage`), sampled out of combat. Each record is its own `/wowlab` switch. The Lab reads them; the Addons page groups errors per addon with file and line, and ranks heavy addons. Also parse the client's `Errors/*.txt` crash files read-only and tie each to the addons named (LAB_IDEAS crash-forensics).
+
+**Acceptance:** addon tests with the stub client; a reader for the new schema graded on constructed records and an owner capture (L8 and ADR-0012); an owner `@live` check. Reviewed also by `domain-reviewer` and `security-reviewer`.
+
+## [ ] M25-24 — Addon sources: GitHub, Wago and CurseForge readers (ADR-0043)
+**Size:** L · split per source (M25-24a GitHub, b Wago, c CurseForge)
+
+One reader per source on ADR-0043's terms: hosts in a packaged data file with provenance rows, keys set only in a terminal (`wowlab addons key set`), recorded replies, no redirect to an unlisted host, header dropped on redirect, a stated click trigger. Each source's terms read and noted before its reader ships. `addons updates [--json]` lists available versions for the addons asked about.
+
+**Acceptance:** tests on recorded replies with personal data removed; refusal tests for redirects and oversize replies; owner `@live` tests. Reviewed also by `security-reviewer`.
+
+## [ ] M25-25 — Install and update an addon from an archive
+**Size:** M · **Depends on:** M25-24a (any one source)
+
+The unpacker and installer of ADR-0043 items 5 and 6: caps, refusals (absolute paths, `..`, links, devices, case clashes), TOC rule per LAB_FORMATS §3, a plan showing version change, folders and file diff, one guard transaction, undo, pins, and "Update all" skipping pinned and patched addons with a note. Buttons on the Addons table.
+
+**Acceptance:** labelled constructed hostile archives for every refusal; install, update, undo and pin tests; a UI test for the plan view. Reviewed also by `security-reviewer` and `domain-reviewer`.
+
+## [ ] M25-26 — Patch a third-party addon (ADR-0044)
+**Size:** M · **Depends on:** M25-17, M25-23
+
+From an error card or by hand: open the file at the error's line, edit, and see the diff; or drop a proposal with a `patch` entry. Validated by `proposal` (M25-17), applied by one guard transaction, recorded in the patch ledger, the addon marked "patched locally", undo. An update (M25-25) that would replace a patched file says so and offers to re-apply. The Coach may propose a patch (M22-13), shown as a diff, never applied without confirm.
+
+**Acceptance:** apply, refuse-on-hash-mismatch, undo and re-apply tests; the mark shown; never a Lua run. Reviewed also by `security-reviewer`.
+
+### Part 5 — Deferred and follow-ups
+
+## [ ] M25-27 — Talents: model, CLI and loadout decoder (M12-05 to M12-08, carried)
+**Size:** L · **Sources:** `docs/handoffs/M12-deferred.md`
+
+Bring back M12-05 (`wowlab_core.talents`), M12-06 (the CLI), M12-07 (loadout-string decoder) and M12-08 (`talents page`, now a section of the character page) as written there, re-checked against today's code: `db2lake` and `db2` exist (M12-03 and M12-04 were built since), so the dependencies hold. The UI shows the character's tree and its loadout string. M12-11 (the owner's capture of a build with points spent) is part of M25-O1.
+
+**Acceptance:** as the M12 tickets state, plus a UI test for the talents section. Reviewed also by `domain-reviewer`.
+
+## [ ] M25-28 — The macro check judges subtyped slots
+**Size:** S · **Sources:** `docs/handoffs/M24-review.md` follow-ups
+
+`macrocheck` gives up when a macro slot has a subtype; the owner's file has five, so nothing is judged. Per the M24-06 capture the subtype is the shown spell: set subtyped slots aside with a note and judge the rest.
+
+**Acceptance:** tests on the M24-06 capture and a constructed file. Reviewed also by `domain-reviewer`.
+
+## [ ] M25-29 — Test and tool follow-ups from M24
+**Size:** S
+
+- `scripts/lab_capture.py` numbers GUID placeholders per file; number them per capture so one placeholder never names two players across a run's files (re-run on no existing fixture; new captures only).
+- M16-87 gaps: a dry run with a damaged journal; a CLI `--into-flavor` with a renamed account plus another skipped file.
+- M24-08: an early SteamGridDB open is reported on the next test, not the one that made it; attribute it to the right test.
+- `doctor`'s one-time key move says so when it happens.
+
+**Acceptance:** a test for each. Reviewed also by `security-reviewer` (capture tool, test audit).
+
+## [ ] M25-30 — Art follow-ups: deep-page picks
+**Size:** XS · **Sources:** `docs/handoffs/M23-review.md`
+
+A pick on a list's page 5 or later spends most of a fill's budget, and past item 500 reads as gone. Resolve a pick by asset id where SteamGridDB allows it, or refuse such picks in `art_picks.toml`'s check with a message.
+
+**Acceptance:** tests on recorded replies. Reviewed also by `security-reviewer`.
+
+## [ ] M25-31 — A spellbook view, and the Wowhead spell link
+**Size:** S · **Sources:** `docs/handoffs/M21-review.md` (M21-04's spellbook clause; `wowhead_spell` has no caller)
+
+A Spells section (or tab) from the character's recorded spellbook: icon, name, rank, and the Wowhead spell link through the existing builder. It also feeds the Keybinds map's "unbound important spells".
+
+**Acceptance:** UI and CLI tests on the fixtures' spellbook. Reviewed also by `domain-reviewer`.
+
+## Carried, waiting on the owner
+- **M16-46** (bar-addon binds): its bar half waits on the `GetBinding` check in M25-O1, then folds into M25-19.
+- **M22-17** "Open in WoWSims" without pasting: waits on the owner's oracle (a share link made by the sim).
+- **M22-19** share-string decoders: waits on real export strings.
+- **M12-10** (the alt dashboard): the roster cards and the character page now cover it; proposed dropped, owner to confirm in M25-O1.
+- **M16-32/M16-33** (announcement, README first screen): on hold while wowlab stays private.
+
+## [ ] M25-O1 — Owner: one batched in-game session for M25
+**Size:** S · **owner** · **Sources:** M19-07, M20-06/M24-O1, M21-O2, M22-O1, M24-review "owed", M23-O1, M12-11
+
+The conductor writes one checklist (`docs/handoffs/M25-O1.md`) that folds in every open owner check: the crew book in game (M19-07), one battleground with the reinstalled addon and `/dump C_PvP.GetScoreInfo(1)` (M24-O1, closing M20-06), the link clicks (M21-O2), the M22 [verify] list (M22-O1), binding a key directly to a spell and a macro (the `GetBinding` question), a talent build with points spent (M12-11), the M23 art picks review and live art tests (M23-O1), and, once M25-23 lands, a session with addon errors and the resource switch on. The owner runs it in one sitting; the conductor reads the results into the tickets.
+
+**Acceptance:** each item answered or carried with a reason.
+
+## [ ] M25-32 — Wave review
+**Size:** S · **Depends on:** every M25 ticket
+
+`docs/handoffs/M25-review.md`.

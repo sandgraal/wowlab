@@ -931,3 +931,21 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 - ADR-0029 gains one write route, the first to pass a body to a command; no other command may be given standard input this way without a new decision.
 - `security-reviewer` reviews the route and the command.
 - Ticket: M25-04.
+
+## ADR-0047 — The lab-addon may record addon errors and per-addon resource use
+
+**Status:** Proposed (2026-12-01). Drafted by the conductor for M25-23, from the owner's review of 2026-12-01 ("identify errors produced by the addons and fix them"; "tell me if any addons … use too much system resources").
+
+**Context:** The Lab reads the install offline and cannot see an addon's runtime errors or its memory and CPU. The client gives addons both: an error handler (`seterrorhandler`, chained so BugSack and the default UI still see errors) and the per-addon counters `GetAddOnMemoryUsage` and, when the `scriptProfile` CVar is on, `GetAddOnCPUUsage`. ADR-0026 and its amendments name each kind of record the lab-addon may keep; ADR-0040 (3) lets it read more, each kind behind its own switch.
+
+**Decision:**
+1. The lab-addon may record, each behind its own `/wowlab` switch:
+   - **Errors:** message, stack, the addon it names, a count, first and last seen. At most 200 distinct errors and 4 KiB per stack; older ones dropped first. Default on.
+   - **Resource use:** per-addon memory, and CPU only where `scriptProfile` is already on, sampled out of combat at most once a minute and kept as a short history (at most 60 samples per addon). Default off. The addon never turns `scriptProfile` on by itself; the page explains what it costs and how to turn it on.
+2. The handler is chained: the previous handler is always called, and a failure in wowlab's own code never hides the original error.
+3. Records stay in the lab-addon's SavedVariables on the player's machine (ADR-0019); the Lab reads them as data (L3). Secret values are never read (ADR-0026's rule stands).
+
+**Consequences:**
+- ADR-0026 gains an "Amended by" line on acceptance. The lab-addon's schema grows; its reader is graded on constructed records and an owner capture (L8).
+- `domain-reviewer` reviews the addon side; `security-reviewer` the reader.
+- Ticket: M25-23.

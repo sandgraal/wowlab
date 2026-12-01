@@ -241,3 +241,15 @@ addon-audit, keybind-coach apply, macro-doctor proposals, wow-as-code.
 3. M25c, Keybinds tab and bindings/macro writer (F2, F3), then the Coach.
 4. M25d, Addon manager: layout, backup/restore, fix buttons, error and
    resource capture in the lab-addon, static scan; then A1/A2 if accepted.
+
+## Filed 2026-12-01
+
+After the owner asked to "address the open and accepted discussed but not
+built tickets", "and deferred and follow up", every item in "Discussed and
+not built" above is now a ticket or a named carry in `docs/BACKLOG.md`,
+"M25, later parts": character depth (M25-12 to M25-16, including the
+ADR-0034 viewer), keybinds, macros and the Coach (M25-17T to M25-20 and
+M22-13 revived), the addon manager (M25-21 to M25-26, with ADR-0047
+Proposed for error and resource records), deferred and follow-ups
+(M25-27 to M25-31), one batched owner session (M25-O1) and the wave review
+(M25-32).
