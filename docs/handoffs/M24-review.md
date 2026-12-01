@@ -11,7 +11,7 @@ Written by the conductor on 2026-12-01 from the M24-09 wave review (code-reviewe
 | (backlog) | #783 | The M24 tickets; the frontier reads owner items and ranges |
 | M24-07 | #784 | The PyPI page names all three network uses; LAB_PLAN §1–§3 brought up to date |
 | M16-87T | #785 | (no surface) Graders for M16-87 |
-| M24-01 | #786 | The lab-addon keeps both teams of a Forever battleground, keyed by GUID (reinstall the addon) |
+| M24-01 | #786 (its last code-review round asked for one README phrase, deleted; not re-reviewed) | The lab-addon keeps both teams of a Forever battleground, keyed by GUID (reinstall the addon) |
 | M24-03 | #787 | The Raider.IO link for Forever profiles, from the ruleset's id or English name; saved profiles gain it |
 | M24-02 | #788 | `crew matches`, the Crew tab and `--json` say how many scoreboard players were not kept and why; crew database schema 11; `doctor` names the 22 scoreboard fields seen |
 | M24-04 | #789 | The User-Agent disclosed; "1 more picture"; a note when a pin's fill is skipped; one `art fill` at a time; a pinned thumbnail's full size kept |
@@ -68,6 +68,7 @@ Written by the conductor on 2026-12-01 from the M24-09 wave review (code-reviewe
 - doctor's 22-field wording;
 - the Raider.IO link;
 - the key's new folder;
+- no Mac or Windows app any more (M22-31, #774): v0.6.0 is the first release that is PyPI and the wheel only, so a v0.5 app user needs telling how to install;
 - held-back temps in `snap restore` and `profile apply`;
 - from before M24: `char twink` item sources, capped `lookup` lists, the first art picks, the plainer `names fetch` and `art show --all` lines, and one doctor line per scoreboard check.
 
@@ -79,4 +80,4 @@ Written by the conductor on 2026-12-01 from the M24-09 wave review (code-reviewe
 
 ## Next
 
-M24 dispatch stops here, apart from the v0.6.0 release PR and M24-O1. The follow-ups wait for the owner's next wave pick (ADR-0024).
+M24 dispatch stops here, apart from the v0.6.0 release PR and M24-O1. Ticking M20-15 makes M16-46 (the schema-5 reader and bar-addon binds) show as ready, but its build-or-drop question, whether `GetBinding` lists a direct bind, is still open: it waits for the owner's direct-bind check and the next wave pick, and is not dispatched. The follow-ups wait for the owner's next wave pick (ADR-0024).
