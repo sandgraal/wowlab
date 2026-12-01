@@ -71,17 +71,18 @@ Added 2026-11-30 (M23-10, ADR-0041). The page can wear the current character's f
 
 | Box | Size |
 |---|---|
-| `.art-hero` (the character page's banner) | full width, `aspect-ratio: 1920 / 620`, card radius |
-| `.art-logo` | up to 320 px wide, 16 / 5, `object-fit: contain` |
-| `.art-crest` | 96 px square, `contain` |
+| `.art-hero` (the character page's banner) | full width, `aspect-ratio: 1920 / 620` (at least 16rem tall while the band is over it); the banner around it has the card radius |
+| `.art-mark` (the banner's one mark) | 72 px square, 56 px below 40rem; a crest `contain`, a class icon or portrait `cover` |
 | `.art-icon` | a 40 px square tile with a 12 px radius |
 
 The hero shows the faction gradient until its picture arrives.
 
-**Choose art** (M23-12, ADR-0041 (2, 5)). A link-style button under the hero opens the picker; nothing about it is read or fetched before that click. The click runs `art choices` for the character and, at art level `full`, when SteamGridDB's cached lists name a picture the store lacks, one `art fill` for that character a page session, never while the page's own fill runs; its report is taken as the page's fill is. The picker holds:
+**The character banner** (2026-12-01, M25-03). The hero's floating crest, logo and race, class and spec tiles are gone. The banner shows the hero art, else the background (a pin first in each pair), full width. Over its foot, or under it below 60rem, one band on `faction-scrim` with a class-colour stripe holds the framed mark (a saved portrait after Show or Fetch, else the crest, else the class icon, a pin first; else the level in the class colours), the name, "Level N Race Class · game", the item level and last played, and Choose art. `test_ui_contrast.py` grades every word on the band over white and black in each scheme. The page shows no logo, and the picker no longer offers that slot.
+
+**Choose art** (M23-12, ADR-0041 (2, 5)). A link-style button on the banner's band (under the hero until M25-03) opens the picker; nothing about it is read or fetched before that click. The click runs `art choices` for the character and, at art level `full`, when SteamGridDB's cached lists name a picture the store lacks, one `art fill` for that character a page session, never while the page's own fill runs; its report is taken as the page's fill is. The picker holds:
 
 - the art level (full, your game folder only, off), set with `art level`;
-- the slot a pin is for (background, banner, logo, crest, class icon, spec icon);
+- the slot a pin is for (background, banner, crest, class icon, spec icon; logo until M25-03);
 - a grid of the stored images, each a tile with its picture in a 16 / 9 box (`.art-thumb`) and, under it, "By <author>" as text for a SteamGridDB picture ("From SteamGridDB" when it names no author), or "Your game folder" for install art; the label follows where the store says the picture came from. The chosen tile has a 2 px outline in `faction-accent`;
 - for the chosen tile, one static link "See it on SteamGridDB" to `https://www.steamgriddb.com/<hero|grid|logo|icon>/<id>`, opening in a new tab; an image with no SteamGridDB id has none;
 - Pin for this character, Pin for its side, Unpin for this character and Unpin for its side (the side's two hidden while the character's side is unknown), run through `art pin` and `art unpin`.

@@ -641,6 +641,25 @@ def test_art_off_leaves_the_banner_on_its_gradient_in_the_class_colour_construct
     assert out["images"] == []
 
 
+def test_a_logo_alone_on_its_gradient_asks_no_fill_and_the_picker_offers_no_logo_constructed(
+    scene: Any, tmp_path: Path
+) -> None:
+    """The page shows no logo (M25-03): every other slot stored, the logo on
+    its gradient, and opening the page asks no `art fill`; the picker's
+    slot select offers no Logo."""
+    scenario = scene([{"char_tab": True}, {"art": True}])
+    _stock_both(scenario, NEWER, "horde", {s: _ready(s) for s in SLOTS if s != "logo"})
+    out = _drive(tmp_path / "node", scenario)
+    [view] = _views(out)
+    assert [r["command"] for r in view["artRuns"]] == [SHOW]
+    assert view["hero"]["pic"]["src"] == _address("hero")
+    html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    select = html[html.index('<select id="art-slot">') :]
+    select = select[: select.index("</select>")]
+    assert 'value="logo"' not in select and "Logo" not in select
+    assert 'value="crest"' in select and 'value="hero"' in select
+
+
 # ─── several game folders ────────────────────────────────────────────────────
 
 

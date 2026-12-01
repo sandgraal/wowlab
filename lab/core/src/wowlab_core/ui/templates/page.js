@@ -2405,8 +2405,11 @@
     const shown = picked ? artOf(picked.account, picked.character, picked.flavor) : null;
     const boxes = artPage();
     const slots = shown ? shown.slots : new Map();
-    // The first slot with a stored picture, else the last slot's gradient.
-    const ready = (names) => names.find((s) => artAddress(slots.get(s))) || names[names.length - 1];
+    // The first slot the player pinned a stored picture for, else the first
+    // with a stored picture, else the last slot's gradient.
+    const has = (s) => artAddress(slots.get(s)) !== null;
+    const ready = (names) => names.find((s) => has(s) && slots.get(s).source === "pin") ||
+      names.find(has) || names[names.length - 1];
     artInto(boxes.hero, slots.get(ready(["hero", "background"])));
     const mark = ready(ART_MARK);
     artMark(boxes.mark, slots.get(mark), mark);
@@ -2497,7 +2500,8 @@
     const who = tabShown === "character" ? artPicked() : null;
     const c = who ? artOf(who.account, who.character, who.flavor) : null;
     if (!c || c.level === "off" || !artOffered()) return;
-    if (![...c.slots.values()].some((s) => s.source === "gradient")) return;
+    // The logo is shown nowhere (M25-03): a logo alone on its gradient asks no fill.
+    if (![...c.slots].some(([slot, s]) => slot !== "logo" && s.source === "gradient")) return;
     const key = artKey(c.account, c.character, c.flavor);
     if (art.filled.has(key)) return;
     art.filled.add(key);
@@ -4524,8 +4528,11 @@
   // button, offered only when an API client is kept, runs `blizzard
   // fetch`. Nothing runs on a pick, a timer or at the start. Every word
   // about the profile is the report's, drawn as text; the portrait's
-  // address is shown as text, never loaded (the slot `bnet-*-portrait`
-  // stays empty: pictures are not drawn yet).
+  // address is shown as text in the panel (the slot `bnet-*-portrait`
+  // stays empty). The Crew panel never loads a portrait; the Character
+  // panel's saved portrait, only after Show or Fetch, goes into the
+  // banner's mark (M25-03) through `imageAddress(…, "portrait")`,
+  // `checkedImage` and `pointImage`.
 
   const bnetState = {
     char: { name: null, params: null, seq: 0 },
