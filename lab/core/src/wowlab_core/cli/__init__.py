@@ -4,7 +4,8 @@ A thin shell over the library. Every command reads through the modules the
 spec names and prints text, or JSON with `--json`; the only commands that
 change an install are `snap restore`, `profile apply` (§13.3, M11-08),
 `addon install|remove lab` (§13.1, M11-02), `sv merge` (§13.4, M11-09), `macros fix`
-(§16.5 F2, M13-07) and `undo`, and all go
+(§16.5 F2, M13-07), the crew book's writers, `addons disable|enable`, `cvar
+set` and `sv remove-orphans` (§6.11, M25-41) and `undo`, and all go
 through `wowlab_core.guard` (L2, ADR-0021): they print
 the plan and ask before writing unless `--yes` is given. Nothing here writes a file itself; the
 snapshot store, the game-data cache and saved looks are written by `snapshot`,
