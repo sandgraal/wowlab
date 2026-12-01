@@ -2442,12 +2442,17 @@ class _Transaction:
         """Every temp path this flavor's records name, in `temps`,
         `temps_removed` or `temps_left`, whatever their cleanup did (M16-87).
         Read on enter with the leftover candidates; a dry run, which skips
-        that, reads the journal here, under the same locks."""
+        that, reads the journal here, under the same locks. A dry run whose
+        journal cannot be read in full plans as if no record named a temp:
+        it writes nothing, `doctor` offers it when a record is damaged
+        (M16-109), and the commit it plans would be refused on enter."""
         if self._journaled_temps is None:
             try:
                 records = _load_journal(self._store_path)
-            except GuardError as exc:
-                raise GuardError(f"{exc}; nothing was written") from exc
+            except GuardError:
+                if not self._dry_run:  # unreachable: enter read it
+                    raise
+                records = []
             self._journaled_temps = _temps_named(r for r in records if _record_is_of(r, place))
         return self._journaled_temps
 
