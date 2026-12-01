@@ -669,3 +669,20 @@ def test_orphans_rolled_back_when_the_addons_change_under_the_lock_constructed(
 def test_orphans_plan_names_the_curseforge_sync(flavor: Path) -> None:
     result = run("sv", "remove-orphans", input="")
     assert "CurseForge app" in result.stdout
+
+
+# ─── review round 2 (M25-41) ─────────────────────────────────────────────────
+
+
+def test_orphans_refused_when_addons_is_a_regular_file_constructed(flavor: Path) -> None:
+    folder = flavor / "Interface" / "AddOns"
+    shutil.rmtree(folder)
+    folder.write_bytes(b"constructed: not a folder (a Finder alias, say)")
+    _orphans_refused(flavor)
+
+
+def test_orphans_refused_when_interface_is_a_regular_file_constructed(flavor: Path) -> None:
+    folder = flavor / "Interface"
+    shutil.rmtree(folder)
+    folder.write_bytes(b"constructed: not a folder (a Finder alias, say)")
+    _orphans_refused(flavor)

@@ -1302,6 +1302,17 @@ class Layout:
                 )
             elif folder is not None and path.startswith(folder + "/"):
                 unjudged[path[len(folder) + 1 :].split("/", 1)[0]] = None
+        # An entry that is there but is no real folder (a regular file, a
+        # Finder alias): not an empty addon folder (M25-41 review round 2).
+        if problem is None and interface is not None and self._top(interface, _Report()) is None:
+            problem = f"{interface} is not a folder"
+        if (
+            problem is None
+            and interface is not None
+            and addons is not None
+            and self._sub((interface,), addons, _Report()) is None
+        ):
+            problem = f"{folder} is not a folder"
         if problem is None and folder is None:
             problem = f"there is no {_INTERFACE}/{_ADDONS}/ folder"
         if problem is None and report.truncated:

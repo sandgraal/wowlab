@@ -1596,7 +1596,7 @@ wowlab sv remove-orphans [--addon NAME] [--account A] [--character C] [--expect 
   included, in one transaction; the lab-addon's `WowLab.lua` and every file
   `sv list --orphans` leaves unjudged are never touched. It is refused (exit
   3, nothing removed) when `Interface/` or `Interface/AddOns/` is missing, a
-  link or reparse point, unreadable, or past the walk's bound
+  link or reparse point, unreadable, not a folder, or past the walk's bound
   (`layout.AddonsScan.problem`; `sv list --orphans` then lists nothing and
   says why), and the saved data of an entry under `Interface/AddOns/` that is
   a link, a reparse point or unreadable is not judged. Under the gate's
