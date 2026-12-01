@@ -1676,7 +1676,9 @@ class OtherPlayers:
 
     One registry per run, so a player keeps one pseudonym in every log of the
     run. Numbering follows first appearance, never the real value: an invented
-    GUID or name says nothing about the one it replaced.
+    GUID or name says nothing about the one it replaced. The lab-addon's files
+    draw their invented GUIDs from the same registry (labaddon_other_guids,
+    M25-29), so one placeholder never names two players across a run's files.
 
     In a unit name (`"<Name>-<Realm>-<REGION>"`) the part before the first
     `-` is the character name: always replaced, because it stands next to a
@@ -1688,6 +1690,10 @@ class OtherPlayers:
 
     def __init__(self) -> None:
         self._players: dict[bytes, int] = {}  # upper-cased real GUID -> index
+
+    def number(self, key: bytes) -> int:
+        """The run's index for `key` (an upper-cased real GUID), new ones in order."""
+        return self._players.setdefault(key, len(self._players))
 
     def _pseudonym(self, text: str, stem: str, index: int) -> bytes:
         return _shaped(text, stem, index).encode("utf-8")
@@ -1703,7 +1709,7 @@ class OtherPlayers:
             if key in identity.guids:
                 continue
             paired.add(key)
-            index = self._players.setdefault(key, len(self._players))
+            index = self.number(key)
             start, end = m.span(2)
             fields.append((start, end))
             cut = data.find(b"-", start, end)
@@ -1735,7 +1741,9 @@ class OtherPlayers:
 # GUID. The owner's own GUID is replaced as in every file; any other player
 # GUID in a file holding that variable gets the invented form a combat log
 # gives another player (OTHER_GUID_FORMAT), numbered in order of first
-# appearance, byte-level, so the owner's capture is not refused for wearing
+# appearance across the whole capture (the run's OtherPlayers registry, M25-29;
+# before it each file restarted at 1, so one placeholder could name two
+# players in two files of a run), byte-level, so the owner's capture is not refused for wearing
 # a crafted item. Macro text, binding commands, guild names and times are
 # not secret (the owner's ruling of 2026-11-20) and are kept as captured.
 # The account-wide crew book (`WowLabCrewDB`, beside `WowLabDB`) keeps a
@@ -1745,20 +1753,24 @@ class OtherPlayers:
 LABADDON_VARIABLE_RE = re.compile(rb"(?m)^(?:WowLabCharDB|WowLabCrewDB)\s*=")
 
 
-def labaddon_other_guids(data: bytes, identity: Identity) -> OtherUnits | None:
+def labaddon_other_guids(
+    data: bytes, identity: Identity, players: OtherPlayers | None = None
+) -> OtherUnits | None:
     """Invented GUIDs for every player GUID in `data` that is not one of
     the owner's, when `data` holds `WowLabCharDB` or `WowLabCrewDB`; None
-    otherwise."""
+    otherwise. `players` is the run's registry (`run` always passes one);
+    without one, the file is numbered on its own."""
     if LABADDON_VARIABLE_RE.search(data) is None:
         return None
-    players: dict[bytes, int] = {}
+    registry = players if players is not None else OtherPlayers()
+    found: dict[bytes, int] = {}
     for m in GUID_RE.finditer(data):
         key = m.group(0).upper()
-        if key not in identity.guids:
-            players.setdefault(key, len(players))
-    if not players:
+        if key not in identity.guids and key not in found:
+            found[key] = registry.number(key)
+    if not found:
         return None
-    guids = {key: OTHER_GUID_FORMAT % (index + 1) for key, index in players.items()}
+    guids = {key: OTHER_GUID_FORMAT % (index + 1) for key, index in found.items()}
     return OtherUnits(guids=guids, edits=(), fields=(), hunted=(), unpaired=0)
 
 
@@ -3437,8 +3449,15 @@ def process(
     locations: UnitGuids | None = None,
     shift: TimeShift | None = None,
     confirmed: Collection[str] = (),
+    players: OtherPlayers | None = None,
 ) -> Outcome:
     """Scrub one file. `others` (--pseudonymise-other-players) applies to a combat log only.
+
+    `players` is the run's registry of invented player GUIDs, which a
+    lab-addon file numbers from (labaddon_other_guids); `run` passes the
+    same object as `others` when that flag is given, so a combat log and a
+    lab-addon file never give one placeholder to two players. Without
+    either, the file is numbered on its own.
 
     `confirmed` is the run's `--confirm-free-text` names: a crew book with
     chat (crew_chat_problems) is refused unless it names the file.
@@ -3471,7 +3490,7 @@ def process(
     if units is None:
         # A lab-addon file (M20-13): another player's GUID, a crafter's in an
         # item link, gets an invented GUID instead of refusing the file.
-        units = labaddon_other_guids(original, identity)
+        units = labaddon_other_guids(original, identity, players if players is not None else others)
     located = (locations or UnitGuids()).scan(original) if kind == "combatlog" else None
     stamped = shift.scan(original) if shift is not None and kind == "combatlog" else None
     countries = country_scan(original) if kind == "build-info" else None
@@ -4695,7 +4714,10 @@ def run(args: argparse.Namespace) -> int:
     check_free_text_svs(args.sv or [], args.confirm_free_text or [])
 
     identity = discover_identity(root, flavors, args)
-    others = OtherPlayers() if args.pseudonymise_other_players else None
+    # One registry of invented player GUIDs for the whole capture (M25-29):
+    # combat logs (with the flag) and lab-addon files number from it.
+    players = OtherPlayers()
+    others = players if args.pseudonymise_other_players else None
     locations = UnitGuids()  # every combat log, one registry for the run
     planner = Planner(root, identity, args)
     planner.add(None, child(root, ".build.info"))
@@ -4736,6 +4758,7 @@ def run(args: argparse.Namespace) -> int:
                 locations,
                 shift,
                 confirmed=args.confirm_free_text or (),
+                players=players,
             )
         except OSError as error:
             refused += 1

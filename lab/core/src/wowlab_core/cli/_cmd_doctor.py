@@ -408,6 +408,15 @@ class ArtReport(_Out):
     # The folder the key is kept in, which holds nothing else (M24-05),
     # whether or not a key is kept there.
     key_folder: str
+    # What this run did with a key file where wowlab kept it before M24-05
+    # (M25-29): `moved`, it moved the key into `key_folder`;
+    # `old_copy_removed`, it removed an old copy because `key_folder`
+    # already held a key, the one kept. None when it did nothing, as on
+    # every run after the first.
+    key_move: artsgdb.KeyMove | None = None
+    # The folder the key was moved, or the old copy removed, from; None
+    # with `key_move`.
+    key_old_folder: str | None = None
     store_path: str
     store_exists: bool
     # None when the store could not be read (`store_error` says why).
@@ -1090,6 +1099,17 @@ def _store_report() -> StoreReport:
 # ─── doctor: art (M23-13) ────────────────────────────────────────────────────
 
 
+def _art_key_moved() -> artsgdb.KeyMove | None:
+    """Move a key still kept where wowlab kept it before M24-05, once, as
+    every key operation does, and say what this run did (M25-29). A move
+    that is refused is left to `_art_key_state`, whose reader tries it again
+    and reports the key unusable."""
+    try:
+        return artsgdb.move_old_key_action()
+    except (artsgdb.SgdbError, OSError):
+        return None
+
+
 def _art_key_state() -> ArtKeyState:
     """What artsgdb's own key reader says of the kept key. The key it
     returns is dropped at once; only whether there was one is kept."""
@@ -1114,6 +1134,7 @@ def _art_key_safe(state: ArtKeyState) -> bool | None:
 
 
 def _art_report() -> ArtReport:
+    moved = _art_key_moved()
     state = _art_key_state()
     store = artstore.ArtStore()
     images: int | None = None
@@ -1131,6 +1152,8 @@ def _art_report() -> ArtReport:
         key_state=state,
         key_safe=_art_key_safe(state),
         key_folder=str(artsgdb.config_dir()),
+        key_move=moved,
+        key_old_folder=None if moved is None else str(artsgdb.old_key_dir()),
         store_path=str(store.root),
         store_exists=store.root.is_dir() and not store.root.is_symlink(),
         store_images=images,
@@ -1167,6 +1190,23 @@ def _art_key_line(art: ArtReport) -> str:
             "can read its file, so wowlab does not use it"
         )
     return f"Art: a SteamGridDB key file is kept in {where}, but wowlab cannot use it"
+
+
+def _art_moved_line(art: ArtReport) -> str | None:
+    """What this run did to a key file in the old folder (M25-29): a write
+    in wowlab's own folder from a command read as a check says so."""
+    if art.key_move is None or art.key_old_folder is None:
+        return None
+    old = _home_words(art.key_old_folder)
+    if art.key_move == "moved":
+        return (
+            f"Moved the key's file here from {old}, where earlier versions of wowlab "
+            "kept it; this happens once"
+        )
+    return (
+        f"Removed an old copy of the key's file from {old}, where earlier versions of "
+        "wowlab kept it; the key kept here is the one wowlab uses"
+    )
 
 
 # ─── doctor: addon site keys (M25-24) ────────────────────────────────────────
@@ -2485,6 +2525,11 @@ def _print_doctor(report: DoctorReport, show_notes: bool = False) -> None:
         hang="  ",
         keep=[_ART_KEY_AGAIN, _home_words(report.art.key_folder)],
     )
+    moved = _art_moved_line(report.art)
+    if moved is not None:
+        _say_prose(
+            moved, indent="  ", hang="    ", keep=[_home_words(report.art.key_old_folder or "")]
+        )
     # One line, as the snapshot store's: a path is never broken across lines.
     _say(_art_store_line(report.art))
     for key_report in report.addon_keys:

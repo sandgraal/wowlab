@@ -137,6 +137,7 @@ __all__ = [
     "Budget",
     "BudgetSpentError",
     "GameHit",
+    "KeyMove",
     "ListPage",
     "SgdbAsset",
     "SgdbCache",
@@ -156,6 +157,7 @@ __all__ = [
     "key_path",
     "list_url",
     "move_old_key",
+    "move_old_key_action",
     "old_key_dir",
     "parse_assets",
     "parse_page",
@@ -403,6 +405,15 @@ class ApiKey:
 _KEY_WHAT = "the SteamGridDB key"
 
 
+# What `move_old_key_action` did (M25-29): moved the old key into the key's
+# own folder, or removed an old copy because the key's folder already held a
+# key (that key is the one kept). Nothing done is None.
+KeyMove = Literal["moved", "old_copy_removed"]
+# What `_move_old` did, with the case where another wowlab moved the key
+# between the checks and the move, which this process did not do.
+_Moved = Literal["moved", "old_copy_removed", "moved_by_another", "nothing"]
+
+
 def move_old_key() -> Path | None:
     """Move a key kept in `old_key_dir()` (where it was kept before M24-05)
     into the key's own folder, `config_dir()`; return where it now is, or
@@ -416,10 +427,33 @@ def move_old_key() -> Path | None:
     a plain file. When the key's folder already holds a key, that key is the
     one kept and the old file is removed (a leftover copy beside the lists
     would come back after `remove_key`)."""
+    done = _move_old()
+    path = key_path()
+    if done == "moved":
+        return path
+    if done == "moved_by_another" and path.is_file() and not path.is_symlink():
+        return path
+    return None
+
+
+def move_old_key_action() -> KeyMove | None:
+    """`move_old_key`, saying what this call did (M25-29): `moved`, the old
+    key renamed into the key's own folder; `old_copy_removed`, an old copy
+    removed because the key's folder already held a key, the one kept; None
+    when it did nothing, also when another wowlab moved the key meanwhile.
+    Raises as `move_old_key` does."""
+    done = _move_old()
+    if done == "moved" or done == "old_copy_removed":
+        return done
+    return None
+
+
+def _move_old() -> _Moved:
+    """The move `move_old_key` describes, and what it did."""
     old_folder = old_key_dir()
     old = old_folder / _KEY_FILE
     if not (old_folder.exists() or old_folder.is_symlink()) or not os.path.lexists(old):
-        return None
+        return "nothing"
     _refuse_place(old_folder, _KEY_WHAT)
     if old.is_symlink() or not old.is_file():
         raise SgdbKeyError(f"{old} is not a plain file; it was not moved")
@@ -429,22 +463,22 @@ def move_old_key() -> Path | None:
         raise SgdbKeyError(f"{path} is not a plain file; the key in {old} was not moved")
     if path.exists():
         old.unlink(missing_ok=True)
-        return None
+        return "old_copy_removed"
     try:
         _move_no_clobber(old, path)
     except FileExistsError:
         # Another wowlab kept a key meanwhile: that newer key is the one kept.
         old.unlink(missing_ok=True)
-        return None
+        return "old_copy_removed"
     except FileNotFoundError:
         # Another wowlab moved it meanwhile.
-        return path if path.is_file() and not path.is_symlink() else None
+        return "moved_by_another"
     except OSError as exc:
         why = f" ({exc.strerror})" if exc.strerror else ""
         raise SgdbKeyError(
             f"{old} could not be moved to {path.parent}{why}; it was left where it is"
         ) from None
-    return path
+    return "moved"
 
 
 # Where a file system has no hard links (or no more of them), the move

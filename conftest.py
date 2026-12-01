@@ -330,7 +330,10 @@ def pytest_runtest_call(item: pytest.Item) -> None:
     """Fail a test whose redirected user data directory is not in its tmp_path.
 
     It runs after the test's fixtures are set up, so it sees what they set.
+    It also names the phase for the audit hooks' reports (M25-29).
     """
+    if _USER_DIRS is not None:
+        _USER_DIRS.set_phase(f"in {item.nodeid}")  # type: ignore[attr-defined]
     area = getattr(item, "funcargs", {}).get("tmp_path")
     if not isinstance(area, Path):
         return
@@ -424,9 +427,69 @@ def _audited(
         del opens[:]  # run by hand against the owner's machine: its own touches are allowed
         return
     if opens:
-        seen = sorted(set(opens))
-        del opens[:]
-        pytest.fail(failure + "; ".join(seen), pytrace=False)
+        seen = _USER_DIRS.take(opens)  # type: ignore[union-attr]
+        pytest.fail(failure + _USER_DIRS.describe(seen), pytrace=False)  # type: ignore[union-attr]
+
+
+# ─── each record goes to the test that made it (M25-29) ──────────────────────
+
+# The fixtures above check what was recorded while they were in place. A
+# fixture set up before them (a session- or module-scoped one, or one the
+# test requests first) runs part of its setup and teardown outside that
+# window, and an open there used to be reported by the next test's fixture
+# (M24-08), naming the wrong test. These wrappers frame every test: what was
+# recorded before its setup (at collection, or between tests) fails it at
+# setup, naming where it happened; what its whole teardown recorded, every
+# fixture's finalizer included, fails it at teardown. Each record names
+# where it was made (`_user_dirs.WHERE`). An `@live` test is not failed for
+# what it touched itself (its fixture lets that go), but is for what a shared
+# fixture's teardown touched inside its own.
+
+_RECORDS = ("SGDB_OPENS", "MANAGER_OPENS")
+
+
+def _recorded() -> list[str]:
+    """What either hook holds, sorted and once each; both are emptied."""
+    found: set[str] = set()
+    for name in _RECORDS:
+        found.update(_USER_DIRS.take(getattr(_USER_DIRS, name)))  # type: ignore[union-attr]
+    return sorted(found)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_setup(item: pytest.Item) -> Iterator[None]:
+    if _USER_DIRS is None:
+        return (yield)
+    early = _recorded()
+    _USER_DIRS.set_phase(f"in the setup of {item.nodeid}")  # type: ignore[attr-defined]
+    if early:
+        pytest.fail(
+            "before this test began, this test process opened or changed a path in a real "
+            "user folder that no test may touch: " + _USER_DIRS.describe(early),  # type: ignore[attr-defined]
+            pytrace=False,
+        )
+    return (yield)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> Iterator[None]:
+    if _USER_DIRS is None:
+        return (yield)
+    _USER_DIRS.set_phase(f"in the teardown of {item.nodeid}")  # type: ignore[attr-defined]
+    try:
+        return (yield)
+    finally:
+        _USER_DIRS.set_phase(f"after the teardown of {item.nodeid}")  # type: ignore[attr-defined]
+        late = _recorded()
+        # No `@live` exemption here (M25-29, security review): `_audited`
+        # already let a live test's own touches go, so what is left came from
+        # a shared fixture's teardown that ran inside this one.
+        if late:
+            pytest.fail(
+                "in its teardown, this test opened or changed a path in a real user folder "
+                "that no test may touch: " + _USER_DIRS.describe(late),  # type: ignore[attr-defined]
+                pytrace=False,
+            )
 
 
 # ─── the SteamGridDB key stays out of reach (M23-13) ─────────────────────────

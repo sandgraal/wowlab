@@ -440,6 +440,10 @@ DOCTOR_FIELDS: dict[str, Treatment] = {
     "art.key_state": AS_IS,
     # The key's folder (M24-05): a path, which can hold the user's login.
     "art.key_folder": REDACT,
+    # What this run did with an old key file (M25-29): a closed literal;
+    # the folder it was in is a path.
+    "art.key_move": AS_IS,
+    "art.key_old_folder": REDACT,
     "art.store_path": REDACT,
     "art.store_error": REDACT,
     # Each addon site's key (M25-24): the site's id and name come from the

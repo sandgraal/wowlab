@@ -252,6 +252,48 @@ def test_an_old_key_gone_meanwhile_with_none_moved_is_nothing_constructed(
     assert artsgdb.read_key() is None
 
 
+# ─── what the move did (M25-29) ──────────────────────────────────────────────
+
+
+def test_the_move_says_it_moved_once_constructed(layout: str) -> None:
+    old = _old_key()
+    assert artsgdb.move_old_key_action() == "moved"
+    assert not os.path.lexists(old) and artsgdb.key_path().is_file()
+    assert artsgdb.move_old_key_action() is None
+
+
+def test_the_move_says_it_removed_an_old_copy_constructed(layout: str) -> None:
+    artsgdb.save_key(artsgdb.ApiKey("f" * 32))
+    old = _old_key()
+    assert artsgdb.move_old_key_action() == "old_copy_removed"
+    assert not os.path.lexists(old)
+    assert artsgdb.read_key().value() == "f" * 32  # type: ignore[union-attr]
+    assert artsgdb.move_old_key_action() is None
+
+
+def test_nothing_to_move_says_nothing_constructed(layout: str) -> None:
+    assert artsgdb.move_old_key_action() is None
+    assert not artsgdb.config_dir().exists()
+
+
+@posix_only
+def test_a_key_another_wowlab_moved_meanwhile_was_not_moved_here_constructed(
+    layout: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = _old_key()
+    real_link = os.link
+
+    def link(src: object, dst: object, **kw: object) -> None:
+        Path(str(src)).rename(Path(str(dst)))  # the other one moved it first
+        real_link(src, dst, **kw)  # type: ignore[arg-type]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "link", link)
+        assert artsgdb.move_old_key_action() is None
+    assert not os.path.lexists(old)
+    assert artsgdb.read_key().value() == KEY  # type: ignore[union-attr]
+
+
 # ─── refusals ────────────────────────────────────────────────────────────────
 
 
