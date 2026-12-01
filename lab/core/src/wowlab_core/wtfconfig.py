@@ -75,16 +75,18 @@ of the original, so never use it on a document: build a new one instead.
 Bytes fields do not survive a JSON round trip; a JSON-facing layer needs its
 own output models.
 
-No writer in Wave 1 (only ``guard`` writes into an install, L2). The typed
-line models validate their own text, so a future writer can build lines and
-trust the document stays well-formed.
+Writers (M25-18): ``edit_bindings`` and ``edit_macros`` return the new bytes
+of a ``bindings-cache.wtf`` or ``macros-cache.txt``, rewriting only the lines
+an edit names (L4). They write nothing: only ``guard`` writes into an
+install (L2). The typed line models validate their own text, so a writer
+builds lines and the document stays well-formed.
 """
 
 from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from functools import cached_property
 from pathlib import Path
 from typing import Annotated, Literal
@@ -100,27 +102,35 @@ __all__ = [
     "CONFIG_BUDGET",
     "MACROS_BUDGET",
     "MAX_ADDONS_TXT_BYTES",
+    "UNBOUND",
     "AddonState",
     "AddonStateLine",
     "AddonsDocument",
     "BindLine",
     "Binding",
     "BindingsDocument",
+    "BindingsEdit",
     "CVar",
     "ConfigDocument",
     "DuplicateCVar",
+    "EditedBinding",
     "Ending",
     "Macro",
     "MacroBodyLine",
     "MacroEndLine",
     "MacroHeaderLine",
     "MacrosDocument",
+    "MacrosEdit",
+    "NewMacro",
     "SetLine",
     "Unknown",
     "WtfBudget",
+    "WtfEditError",
     "WtfLimitError",
     "count_cvar_names",
     "count_macro_records",
+    "edit_bindings",
+    "edit_macros",
     "fold_name",
     "parse_addons",
     "parse_bindings",
@@ -977,6 +987,364 @@ def count_macro_records(data: bytes) -> int:
             records += 1
             in_record = True
     return records
+
+
+# --------------------------------------------------------------------------
+# Writers: new bytes for ``bindings-cache.wtf`` and ``macros-cache.txt``
+# (M25-18, docs/LAB_PLAN.md §16.5 F2). Pure: nothing here opens or writes a
+# file; the caller hands the bytes to ``guard`` (L2, ADR-0021).
+#
+# Lossless (L4): only the lines an edit names are rewritten, added or
+# removed; every other line keeps its bytes, its ending and its order. A line
+# the edit writes takes the ending of the file's last line that has one, or
+# ``default_ending`` (CRLF, as every real bindings and macros file has it,
+# LAB_FORMATS amendments of 2026-09-22) in a file with none. A last line with
+# no break is given that ending before a line is added after it, the one
+# change to an existing line's bytes, and the edit says so (``added_break``).
+# Each edit checks what it promises on the bytes it returns, and raises
+# ``AssertionError`` if they do not hold it.
+
+#: What a ``bind`` line says for a key with no binding: the client writes
+#: ``bind KEY NONE`` (the 70888 capture's character file holds three).
+UNBOUND = "NONE"
+
+
+class WtfEditError(WowlabError, ValueError):
+    """An edit the file's grammar cannot hold, refused before any bytes are
+    built: a key or action the ``bind`` line cannot carry, a macro name or
+    body line the record cannot, a macro id that names no record, or more
+    than one, or a record with no ``END``."""
+
+
+class EditedBinding(BaseModel):
+    """One key an edit of ``bindings-cache.wtf`` changes."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    key: str
+    before: list[str]  # the actions of its ``bind`` lines as read, in file order; [] when none
+    after: str  # the action every one of them now has (``UNBOUND`` to clear the key)
+    lines: list[int]  # 1-based lines written in the edited file (appended lines included)
+
+
+class BindingsEdit(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    keys: list[EditedBinding]  # only the keys whose lines change
+    added_break: bool
+    changed: bool
+    data: bytes  # the file's bytes after the edit; the input's when nothing changes
+
+
+class NewMacro(BaseModel):
+    """A record to add at the end of a ``macros-cache.txt``."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    version: str
+    macro_id: str
+    name: str
+    icon: str
+    body: str  # the macro text, lines joined by LF; "" for no body line
+
+
+class MacrosEdit(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    added_break: bool
+    changed: bool
+    data: bytes
+
+
+def _raw(text: str) -> bytes:
+    return text.encode("utf-8", "surrogateescape")
+
+
+def _edit_ending(lines: Sequence[_Line], default: Ending) -> Ending:
+    """The ending of the file's last line that has one, else `default`."""
+    for line in reversed(lines):
+        if line.ending:
+            return line.ending
+    return default
+
+
+def _give_break[L: _Line](lines: list[L], ending: Ending) -> bool:
+    """Give a last line with no break `ending`, in place; whether it did."""
+    if not lines or lines[-1].ending != b"":
+        return False
+    last = lines[-1]
+    try:
+        lines[-1] = type(last)(text=last.text, ending=ending)
+    except ValueError as exc:  # a last line ending in a lone CR
+        raise WtfEditError(
+            "the file's last line has no line break and ends in a carriage return, so a "
+            "line cannot be added after it without changing what it says"
+        ) from exc
+    return True
+
+
+def _bind_text(key: str, action: str) -> bytes:
+    """``bind KEY ACTION`` with the action quoted when it holds a space (the
+    ``"CLICK frame:button"`` form, LAB_FORMATS §6), or refused."""
+    if not key or any(c in key for c in ' "\r\n') or "\x00" in key:
+        raise WtfEditError(f"the key {key!r} cannot be written on a bind line")
+    if not action or any(c in action for c in '"\r\n') or action != action.strip(" "):
+        raise WtfEditError(f"the action {action!r} cannot be written on a bind line")
+    shown = f'"{action}"' if " " in action else action
+    text = _raw(f"bind {key} {shown}")
+    match = _BIND.fullmatch(text)
+    if match is None or _text(match.group(1)) != key:
+        raise WtfEditError(f"bind {key} {action} would not read back as written")
+    return text
+
+
+def edit_bindings(
+    doc: BindingsDocument,
+    binds: Sequence[tuple[str, str]],
+    *,
+    default_ending: Ending = b"\r\n",
+) -> BindingsEdit:
+    """`doc` with each `(key, action)` of `binds` in force: every ``bind``
+    line of that key (compared exactly, as the client writes keys) gets the
+    action, or one ``bind`` line is appended when there is none. An action
+    of ``UNBOUND`` clears the key, as the client writes a cleared key. A key
+    named twice is refused; a line already saying the action is left as it is."""
+    wanted: dict[str, str] = {}
+    for key, action in binds:
+        if key in wanted:
+            raise WtfEditError(f"the key {key} is edited twice")
+        _bind_text(key, action)
+        wanted[key] = action
+    lines: list[BindLine | Unknown] = list(doc.lines)
+    before: dict[str, list[str]] = {k: [] for k in wanted}
+    written: dict[str, list[int]] = {k: [] for k in wanted}
+    for i, line in enumerate(lines):
+        if isinstance(line, BindLine) and line.key in wanted:
+            before[line.key].append(line.action)
+            if line.action != wanted[line.key]:
+                text = _bind_text(line.key, wanted[line.key])
+                lines[i] = BindLine(text=text, ending=line.ending)
+                written[line.key].append(i + 1)
+    ending = _edit_ending(lines, default_ending)
+    added_break = False
+    for key, action in wanted.items():
+        if before[key]:
+            continue
+        added_break = _give_break(lines, ending) or added_break
+        lines.append(BindLine(text=_bind_text(key, action), ending=ending))
+        written[key].append(len(lines))
+    if not any(written.values()):
+        return BindingsEdit(keys=[], added_break=False, changed=False, data=doc.to_bytes())
+    edited = BindingsDocument(lines=tuple(lines), bom=doc.bom)
+    data = edited.to_bytes()
+    _check_bindings_edit(doc, data, wanted, added_break)
+    return BindingsEdit(
+        keys=[
+            EditedBinding(key=k, before=before[k], after=a, lines=written[k])
+            for k, a in wanted.items()
+            if written[k]
+        ],
+        added_break=added_break,
+        changed=True,
+        data=data,
+    )
+
+
+def _check_bindings_edit(
+    doc: BindingsDocument, data: bytes, wanted: Mapping[str, str], added_break: bool
+) -> None:
+    again = parse_bindings(data)
+    if again.to_bytes() != data:
+        raise AssertionError("the edited bindings file does not read back as written")
+    old = doc.lines
+    for i, line in enumerate(again.lines):
+        named = isinstance(line, BindLine) and line.key in wanted
+        if named:
+            assert isinstance(line, BindLine)
+            if line.action != wanted[line.key]:
+                raise AssertionError(f"line {i + 1}: {line.key} does not say {wanted[line.key]}")
+            continue
+        if i >= len(old):
+            raise AssertionError(f"line {i + 1} was added but binds no edited key")
+        last_given_break = added_break and i == len(old) - 1
+        if line.text != old[i].text or (line.ending != old[i].ending and not last_given_break):
+            raise AssertionError(f"line {i + 1} changed, and it binds no edited key")
+    if len(again.lines) < len(old):
+        raise AssertionError("the edit removed a line")
+
+
+def _body_lines(body: str, ending: Ending) -> list[MacroBodyLine]:
+    """`body` (lines joined by LF) as body lines; "" is no line."""
+    if body == "":
+        return []
+    out: list[MacroBodyLine] = []
+    for k, text in enumerate(body.split("\n")):
+        raw = _raw(text)
+        if raw == _END or b"\r" in raw:
+            raise WtfEditError(
+                f"body line {k + 1} cannot be written: a macro file would read it as "
+                + ("the record's END" if raw == _END else "two lines")
+            )
+        out.append(MacroBodyLine(text=raw, ending=ending))
+    return out
+
+
+def _header_text(m: NewMacro) -> bytes:
+    for field, value in (("version", m.version), ("icon", m.icon)):
+        if not value or any(c in value for c in ' "\r\n'):
+            raise WtfEditError(f"the {field} {value!r} cannot be written on a VER line")
+    if any(c in m.name for c in '"\r\n'):
+        raise WtfEditError(f"the name {m.name!r} cannot be written on a VER line")
+    text = _raw(f'VER {m.version} {m.macro_id} "{m.name}" "{m.icon}"')
+    match = _VER.fullmatch(text)
+    if match is None or [_text(g) for g in match.groups()] != [
+        m.version,
+        m.macro_id,
+        m.name,
+        m.icon,
+    ]:
+        raise WtfEditError(f"the macro {m.macro_id!r} would not read back as written")
+    return text
+
+
+def edit_macros(
+    doc: MacrosDocument,
+    *,
+    sets: Mapping[str, str] | None = None,
+    removes: Collection[str] = (),
+    adds: Sequence[NewMacro] = (),
+    default_ending: Ending = b"\r\n",
+) -> MacrosEdit:
+    """`doc` with the body of each record `sets` names (by its id as the
+    ``VER`` line writes it) replaced, each record `removes` names taken out
+    whole (``VER`` to ``END``), and each of `adds` appended at the end of the
+    file in order. A record's header and ``END`` lines are kept as they are
+    when its body changes, and so is every body line whose text is unchanged
+    at its place. An id must name exactly one complete record; an added id
+    must name none."""
+    sets = dict(sets or {})
+    removing = set(removes)
+    if removing & set(sets):
+        raise WtfEditError("a macro is both changed and removed")
+    by_id: dict[str, list[Macro]] = {}
+    for m in doc.macros:
+        by_id.setdefault(m.macro_id, []).append(m)
+    for macro_id in [*sets, *sorted(removing)]:
+        found = by_id.get(macro_id, [])
+        if len(found) != 1:
+            why = "no record" if not found else f"{len(found)} records"
+            raise WtfEditError(f"the macro id {macro_id!r} names {why} in this file")
+        if not found[0].complete:
+            raise WtfEditError(f"the macro {macro_id} has no END line, so it is not edited")
+    taken = set(by_id)
+    for new in adds:
+        if new.macro_id in taken:
+            raise WtfEditError(f"the new macro's id {new.macro_id} is already in this file")
+        taken.add(new.macro_id)
+    if not sets and not removing and not adds:
+        return MacrosEdit(added_break=False, changed=False, data=doc.to_bytes())
+    ending = _edit_ending(doc.lines, default_ending)
+    lines: list[MacroHeaderLine | MacroBodyLine | MacroEndLine | Unknown] = []
+    current: str | None = None
+    for line in doc.lines:
+        if isinstance(line, MacroHeaderLine):
+            current = line.macro_id
+            if current in removing:
+                continue
+            lines.append(line)
+        elif isinstance(line, MacroBodyLine):
+            if current in removing or current in sets:
+                continue
+            lines.append(line)
+        elif isinstance(line, MacroEndLine):
+            if current in removing:
+                current = None
+                continue
+            if current in sets:
+                lines.extend(_new_body(doc, current, sets[current], ending))
+            lines.append(line)
+            current = None
+        else:
+            lines.append(line)
+    added_break = False
+    for new in adds:
+        added_break = _give_break(lines, ending) or added_break
+        lines.append(MacroHeaderLine(text=_header_text(new), ending=ending))
+        lines.extend(_body_lines(new.body, ending))
+        lines.append(MacroEndLine(text=_END, ending=ending))
+    edited = MacrosDocument(lines=tuple(lines), bom=doc.bom)
+    data = edited.to_bytes()
+    _check_macros_edit(doc, data, sets, removing, adds)
+    return MacrosEdit(added_break=added_break, changed=data != doc.to_bytes(), data=data)
+
+
+def _new_body(doc: MacrosDocument, macro_id: str, body: str, ending: Ending) -> list[MacroBodyLine]:
+    """The new body lines of `macro_id`: a line whose text is unchanged at its
+    place keeps its bytes and ending; a changed line keeps the ending of the
+    line it replaces; a line past the old body takes `ending`."""
+    (m,) = [m for m in doc.macros if m.macro_id == macro_id]
+    old = [
+        line
+        for line in doc.lines[m.header_index + 1 : m.header_index + 1 + len(m.body_lines)]
+        if isinstance(line, MacroBodyLine)
+    ]
+    if len(old) != len(m.body_lines):
+        raise AssertionError(f"macro {macro_id}: its body is not where it was read")
+    new = _body_lines(body, ending)
+    out: list[MacroBodyLine] = []
+    for k, line in enumerate(new):
+        if k < len(old):
+            same = old[k]
+            out.append(
+                same
+                if same.text == line.text
+                else MacroBodyLine(text=line.text, ending=same.ending)
+            )
+        else:
+            out.append(line)
+    return out
+
+
+def _check_macros_edit(
+    doc: MacrosDocument,
+    data: bytes,
+    sets: Mapping[str, str],
+    removing: Collection[str],
+    adds: Sequence[NewMacro],
+) -> None:
+    """The records as promised: the kept ones in their order with their
+    header and body (the changed ones with the new body), the added ones
+    after them, and every line outside a record unchanged in order."""
+    again = parse_macros(data)
+    if again.to_bytes() != data:
+        raise AssertionError("the edited macros file does not read back as written")
+
+    def view(m: Macro) -> tuple[str, str, str, str, tuple[str, ...], bool]:
+        return (m.version, m.macro_id, m.name, m.icon, m.body_lines, m.complete)
+
+    expected = [
+        (
+            m.version,
+            m.macro_id,
+            m.name,
+            m.icon,
+            tuple(sets[m.macro_id].split("\n")) if sets[m.macro_id] else (),
+            True,
+        )
+        if m.macro_id in sets
+        else view(m)
+        for m in doc.macros
+        if m.macro_id not in removing
+    ]
+    expected += [
+        (m.version, m.macro_id, m.name, m.icon, tuple(m.body.split("\n")) if m.body else (), True)
+        for m in adds
+    ]
+    if [view(m) for m in again.macros] != expected:
+        raise AssertionError("the edited macros file does not hold the records it should")
+    outside = [line.text for line in doc.lines if isinstance(line, Unknown)]
+    if [line.text for line in again.lines if isinstance(line, Unknown)] != outside:
+        raise AssertionError("the edit changed a line outside every macro record")
 
 
 # --------------------------------------------------------------------------
