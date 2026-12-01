@@ -4963,6 +4963,18 @@ F3 and F4 are ticketed.
   to one in the player's current macro. Labelled hostile cases cover each
   verb. `wowlab_core.proposal` is load-bearing: a `[TEST]` ticket lands its
   graders first (ADR-0013).
+  *Amended 2026-12-01 (conductor ruling during M25-17T, from the real
+  `macos-70888` capture; owner to confirm):* the capture holds 26 macros
+  named `" "`, so the client allows blank and duplicate names. "No duplicate
+  names" above is struck. `macro set` and `macro remove` address a macro by
+  scope and its `VER` line's id, never by name; an ambiguous or unknown
+  address is refused. The spellbook and code-line rules apply only to new or
+  changed lines, so a real macro that casts a spell the record does not list
+  stays editable. `/dump` and `/tinspect` (client keys `DUMP` and
+  `TABLEINSPECT`, every localized spelling, as for the others) are code. A
+  patch diff is a plain unified diff: `diff --git`, `index`, rename and mode
+  headers are refused, and the advice packet (M25-20) says so. Graders:
+  `lab/core/tests/test_proposal.py`.
 - **F4, stage two.** The key is stored in the OS keychain, or in a file
   created 0600 in a format `luadata` refuses. Only `https:` endpoints are
   accepted, with no redirects. `char advise --send` is not offered by
