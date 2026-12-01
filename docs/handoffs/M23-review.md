@@ -4,7 +4,9 @@ Written by the conductor on 2026-11-30 from the M23-15 wave review (code-reviewe
 
 **Verdict: close with follow-ups.** Every merged M23 ticket meets its acceptance on main, with one gap. M23-14's "a fill takes at most 10 s cold" was measured only for install art (3.81 s cold, under 0.9 s warm). A SteamGridDB fill that uses its whole budget of 12 requests at one a second takes at least 11 s, before any download. That is a performance target missed on paper, so per AGENTS.md it goes to the owner (see Owed). M23-O1 stays open for the owner.
 
-## What shipped (all on main, after the v0.5.0 tag; next: v0.6)
+## What shipped
+
+**In v0.5.0** (tag c3c8552d):
 
 | Ticket | PR | What a player gets |
 |---|---|---|
@@ -19,6 +21,11 @@ Written by the conductor on 2026-11-30 from the M23-15 wave review (code-reviewe
 | M23-09 | #756 | (no surface) `/api/art/<sha>.<ext>`: no key, Host and Origin checked, same-origin only |
 | M23-10 | #754 | Alliance, Horde and neutral looks; the art layer; the contrast grader per faction |
 | M23-11 | #762 | Art in the page: card icons, the hero banner, a crossfading background |
+
+**For v0.6 (on main after the v0.5.0 tag):**
+
+| Ticket | PR | What a player gets |
+|---|---|---|
 | M23-12 | #776 | Choose art: the picker, authors named, pins per character or side, the art level |
 | M23-13 | #764, #779 | `doctor` reports the key and the art store; the trust sentence names SteamGridDB |
 | M23-14 | #766, #763 | (no surface) Shell budget test, `art_timing.py`, browser tests in CI (ADR-0042) |
@@ -36,7 +43,7 @@ Written by the conductor on 2026-11-30 from the M23-15 wave review (code-reviewe
 - **UI parity.** `art key set` and `art key remove` stay terminal-only; `art clear --pins` is refused from the page.
 - **L6.** No flavor, product, build, interface or file id in the new modules. File ids sit in `art_install.toml` with provenance; picks key on the discovered game.
 - **L8.** Eight recorded SteamGridDB replies, with Steam ids and avatars scrubbed. Install art is derived JSON only. The sniffer is graded on the project's own images. No Blizzard or SteamGridDB byte is in the repository.
-- **Budgets.** CSS grew 4,458 of 6,000 bytes; JS 18,415 of 20,000. This close moves the baseline to d3fa8125, and the budgets carry on until a wave sets its own.
+- **Budgets.** CSS grew 4,458 of 6,000 bytes; JS 18,415 of 20,000 (M22-30's #777 included: 130 and 574). This close moves the baseline to d3fa8125, and the budgets carry on until a wave sets its own.
 - **Browser tests.** Run in CI with `WOWLAB_REQUIRE_BROWSER=1`; Chromium launches and no browser test skips.
 
 ## Findings
@@ -54,7 +61,7 @@ Written by the conductor on 2026-11-30 from the M23-15 wave review (code-reviewe
 
 ## Owed by the owner (M23-O1)
 
-- Review `art_picks.toml`: three slots for each faction and the game, each with a reason. Swap any.
+- Review `art_picks.toml`: three slots for each faction and two (hero, logo) for the game, each with a reason. Swap any.
 - Review the per-faction loading screens in `art_install.toml` (chosen by file name) and the background picks.
 - Decide whether Forever picks should outrank faction picks (asked in session, no answer yet).
 - Run by hand: `test_artsgdb_live`, `test_artinstall_live`, and `scripts/art_timing.py` with the key for a cold SteamGridDB fill; then rule whether the 10 s target applies to the 12-request worst case.

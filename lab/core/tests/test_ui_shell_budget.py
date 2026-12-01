@@ -12,8 +12,9 @@ Two things are pinned:
 - **The growth since the last wave.** `page.css` grows by at most 6,000
   bytes and `page.js` by at most 20,000 over the baseline (M23's budgets:
   the plan's "6 KB", read strictly, and its "15 KB" of JS raised to 20,000
-  by the owner on 2026-11-30 for M23-12's picker). M23 used 4,458 and
-  18,415 bytes of them over 443aafff, the parent of its first change to
+  by the owner on 2026-11-30 for M23-12's picker). The two files grew
+  4,458 and 18,415 bytes over 443aafff (M22-30's #777 included, 130 and
+  574), the parent of its first change to
   either file (#754). At the wave's close (M23-15) the baseline moved to
   the two files at d3fa8125, main after M23-17 (#781), and the same budgets
   carry on until a wave sets its own. The sizes are the files' bytes on
@@ -42,8 +43,10 @@ TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
 
 # `git show d3fa8125:lab/core/src/wowlab_core/ui/templates/<file> | wc -c`,
 # 2026-11-30 (M23-15): main at the wave's close, after M23-17's merge (#781).
-# M23 grew them from 443aafff's 60,895 and 374,160 bytes. The budgets below
+# They grew 4,458 and 18,415 bytes over 443aafff's 60,895 and 374,160 (M22-30's
+# #777 included, 130 and 574). The budgets below
 # carry on for whatever edits the two files next, until a wave sets its own.
+BASE_COMMIT = "d3fa8125"
 BASE_CSS_BYTES = 65_353
 BASE_JS_BYTES = 392_575
 # The budgets in bytes, strictly: the plan's "at most 6 KB of CSS", and 20,000
@@ -76,8 +79,8 @@ def budget_words(name: str, size: int, base: int, budget: int) -> str:
     else:
         left = f"{grown - budget:,} bytes over it"
     return (
-        f"{name} is {size:,} bytes, {change} its pre-M23 size of {base:,} bytes "
-        f"(443aafff); the wave's budget is {budget:,} bytes of growth, {left}"
+        f"{name} is {size:,} bytes, {change} its size at the baseline of {base:,} bytes "
+        f"({BASE_COMMIT}); the budget is {budget:,} bytes of growth, {left}"
     )
 
 
@@ -136,12 +139,12 @@ def test_the_js_grows_by_at_most_20_kb_over_the_pre_m23_shell() -> None:
 
 def test_constructed_budget_words_read_for_growth_shrinkage_and_overrun() -> None:
     grew = budget_words("page.js", 1_400, 1_000, 1_000)
-    assert "400 bytes larger than its pre-M23 size of 1,000 bytes" in grew
+    assert "400 bytes larger than its size at the baseline of 1,000 bytes" in grew
     assert grew.endswith("600 bytes of headroom left")
     shrank = budget_words("page.js", 900, 1_000, 1_000)
-    assert "100 bytes smaller than its pre-M23 size" in shrank
+    assert "100 bytes smaller than its size at the baseline" in shrank
     assert shrank.endswith("1,100 bytes of headroom left")
     over = budget_words("page.js", 2_250, 1_000, 1_000)
     assert "1,250 bytes larger than" in over
     assert over.endswith("250 bytes over it")
-    assert "-" not in over.replace("pre-M23", "")
+    assert "-" not in over.replace(BASE_COMMIT, "")
