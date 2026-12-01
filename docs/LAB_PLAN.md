@@ -13,7 +13,7 @@ The Lab is the application this repository exists for, not a track beside
 another product. It is a local toolchain for each player's own machine: it
 reads a World of Warcraft install directly, explains what is in it, snapshots
 it, and lets the player change things and change them back (ADR-0019). Other
-players may install it from PyPI, where each tagged release is published (ADR-0031; PyPI only since M22-31, 2026-11-30).
+players may install it from PyPI or from a tagged release's wheel on GitHub (ADR-0031; no Mac or Windows app since M22-31, 2026-11-30).
 
 Read `AGENTS.md`, then this, then `docs/LAB_FORMATS.md` (file grammars),
 `docs/LAB_FILE_MAP.md` (what every path in an install is), and ADR-0019
@@ -42,13 +42,15 @@ The library is flavor-agnostic (ADR-0020). It must work against any modern
 | Product | Flavor folder | Why it matters |
 |---|---|---|
 | Retail (Midnight, 12.x) | `_retail_` | The owner's main characters |
-| World of Warcraft: Forever (beta from 2026-09-17, launch announced for 2026-11-04; live by 2026-11-30) | `_classic_beta_` during beta; `_forever_` on the owner's live install (seen 2026-11-30) | The owner's new focus; character customization and offline tools |
+| World of Warcraft: Forever (beta from 2026-09-17, launch announced for 2026-11-04) | `_classic_beta_` (`wow_classic_beta`) during beta; `_forever_` (product `wowf`) at launch, first captured at 1.60.1.70888 (M16-05; `docs/DATA_SOURCES.md`, 2026-11-17) | The owner's new focus; character customization and offline tools |
 
 Reported facts about Forever that the code must **not** depend on until
 M10-03 verifies them on the owner's machine: beta build `1.60.1.x`, interface
 version `16001`, Battle.net product code `wow_classic_beta`, and an addon API
 that matches retail 12.1.5 (including secret values in combat). The beta
 wipes before launch and the flavor folder will probably change at launch.
+*Amended 2026-11-30 (M24-07):* it did: the launch client is `_forever_`,
+product `wowf` (`docs/DATA_SOURCES.md`, 2026-11-17).
 That is why flavor, product and build always come from discovery and never
 from a constant.
 *Noted 2026-09-22 (M10-03):* the owner's capture and in-game checks
@@ -60,8 +62,8 @@ discovery.
 ## 3. Trust boundary
 
 - **Local-only.** The Lab runs on the player's own machine, as that player,
-  against their own install. Players install it from PyPI, where each tagged release is
-  published (ADR-0031; PyPI only since M22-31, 2026-11-30); it is never deployed as a service (ADR-0019).
+  against their own install. Players install it from PyPI or from a tagged release's wheel
+  on GitHub (ADR-0031; no app since M22-31, 2026-11-30); it is never deployed as a service (ADR-0019).
 - **Never uploads anything.** Nothing read from an install leaves the
   machine. The network traffic is `gamedata` downloading public game tables
   (§6.6), which sends nothing about the install beyond a build string, and,
@@ -74,8 +76,10 @@ discovery.
   trigger; it sends a game name or number and the kind of picture, never a
   character or anything from the install. Its triggers are a fill when a
   character's art is first shown and a slot is missing, a pin's fill, and
-  each Choose art or More click, which asks for one list page (`page=`) and
-  up to 20 thumbnails (M23-17, ADR-0041's amendment of 2026-11-30). Every
+  each Choose art or More click, which makes at most 20 requests in all: the
+  game's lookup if it is not kept, the list pages not kept (each after the
+  first naming its `page`), and up to 20 thumbnails (M23-17, ADR-0041's
+  amendment of 2026-11-30). Every
   request names wowlab's version in its User-Agent, as `gamedata`'s do.
 - **The repository is public, so fixtures are scrubbed.** Anything captured
   from a real install passes through the scrub tool before it is committed
