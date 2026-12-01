@@ -290,9 +290,13 @@ _ABOUT = re.compile(
     r"</details>\n</section>\n$",
     flags=re.DOTALL,
 )
-# M25-01: the roster's disclosure is a short list of sources, with no prose.
+# M25-01: the roster's disclosure is one sentence, the page's read time and
+# a short list of sources, with no prose that repeats the cards.
 _SOURCES = re.compile(
     r'<details class="about"><summary>Where this comes from</summary>\n'
+    r'<p class="intro">As the game last saved it, at logout or /reload; not a session in '
+    r"progress\.</p>\n"
+    r'<p id="roster-read" class="roster-read"></p>\n'
     r'<ul id="roster-sources" class="roster-sources"></ul>\n</details>\n</section>\n$'
 )
 

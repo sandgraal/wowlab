@@ -476,10 +476,41 @@ def test_the_spec_tile_is_left_out_when_it_is_the_class_file(
 def test_the_rule_compares_pictures_never_names() -> None:
     script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
     rule = script[script.index("function artSpecIsClass(") : script.index("function artTiles(")]
-    assert 'artAddress(slots.get("class_icon"))' in rule
-    assert 'cls === artAddress(slots.get("spec_icon"))' in rule
+    assert 'const spec = artAddress(c.slots.get("spec_icon"));' in rule
+    assert 'spec === artAddress(c.slots.get("class_icon")) || spec === artAddress(own)' in rule
+    assert 'c.own.get("class_icon")' in rule
     for word in ("name", "spec_id", "class_file", "class_id"):
         assert f".{word}" not in rule, word
+
+
+def test_a_pinned_class_icon_still_hides_the_games_class_icon_as_spec_constructed(
+    scene: Any, tmp_path: Path
+) -> None:
+    """Domain review of M25-01: on a game whose spec icon is the class
+    icon's file, a pinned class icon is shown as the class, and the spec
+    slot still resolves to the game folder's class icon. That is the same
+    file as the class slot's own picture from the game folder (its install
+    candidate), so the spec tile stays left out."""
+    scenario = scene([{"art": True}, {"char_tab": True}, {"art": True}])
+    game_class = dict(_ready("class_icon"), source="install")
+    pinned = dict(_ready("crest"), source="pin")  # another stored picture, pinned
+    every = _report(scenario, SHOW, ALL)
+    filled = _report(scenario, FILL, _one(NEWER))
+    for report in (_character(every, NEWER), filled["character"]):
+        _stock(report, "neutral", {"class_icon": pinned, "spec_icon": game_class})
+        [cls] = [s for s in report["slots"] if s["slot"] == "class_icon"]
+        cls["candidates"] = [pinned, game_class, *cls["candidates"]]
+    _set(scenario, SHOW, ALL, every)
+    _set(scenario, FILL, _one(NEWER), filled)
+    out = _drive(tmp_path / "node", scenario)
+    start, opened = _views(out)
+    card = start["cards"][0]
+    assert card["tiles"][0]["src"] == _address("crest")  # the pin, as the class
+    assert card["tilesHidden"] == [False, False, True]
+    page = [b for b in opened["hero"]["boxes"] if b["cls"] == "art-icon"]
+    assert [
+        b["hidden"] for b in page if b["pic"] and b["pic"]["src"] == _address("class_icon")
+    ] == [True]
 
 
 def test_a_new_background_crossfades_through_the_other_layer_constructed(

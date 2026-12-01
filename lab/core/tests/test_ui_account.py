@@ -59,6 +59,7 @@ function hubView() {
     tabSelected: ids["tab-account"].getAttribute("aria-selected"),
     status: status.textContent,
     statusRole: status.getAttribute("role"),
+    read: ids["roster-read"].textContent,
     cards: ids["char-cards"].children.filter((c) => has(c, "char-card")).map((c) => ({
       name: (c.all().find((e) => has(e, "card-name")) || { textContent: null }).textContent,
       note: (c.all().find((e) => has(e, "card-note")) || { textContent: null }).textContent })),
@@ -256,6 +257,9 @@ def test_the_roster_has_no_table_and_no_filter() -> None:
     # "About this data" became one short list of sources, with no prose.
     assert view.endswith(
         '<details class="about"><summary>Where this comes from</summary>\n'
+        '<p class="intro">As the game last saved it, at logout or /reload; not a session in '
+        "progress.</p>\n"
+        '<p id="roster-read" class="roster-read"></p>\n'
         '<ul id="roster-sources" class="roster-sources"></ul>\n</details>\n</section>\n'
     )
 
@@ -297,25 +301,38 @@ def test_where_this_comes_from_lists_each_file_with_its_path_and_read_time_const
     server: Any, both: Path, tmp_path: Path
 ) -> None:
     """M25-01: one line per file a card was read from, latest played first:
-    the character, the file's path in the game folder (the report's path
+    the character, the file's path from the game folder (the report's path
     under its flavor folder) as text with its Copy button (which copies
-    that path exactly), and when the page read it. A folder with no lab
-    record has no file and no line."""
+    that path exactly), and when the game wrote the file (its modification
+    time, the last logout or /reload). The list opens with one sentence on
+    how old the data is, and the page's read time is said once. A folder
+    with no lab record has no file and no line."""
     scenario = _scenario(server, [{"hub_copy": 0}])
     report = json.loads(_summary_run(scenario)["stdout"])
     out = _drive(tmp_path / "node", scenario)
-    sources = out["first"]["hub"]["sources"]
+    view = out["first"]["hub"]
+    # The sentence is the page's own (page.html), first in the disclosure.
+    html = (first_stage._TEMPLATES / "page.html").read_text(encoding="utf-8")
+    assert (
+        '<summary>Where this comes from</summary>\n<p class="intro">As the game last saved it, '
+        "at logout or /reload; not a session in progress.</p>"
+    ) in html
+    assert re.fullmatch(r"Read \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.", view["read"]), view["read"]
+    sources = view["sources"]
     files = {r["label"]: r["flavor"] + "/" + r["file"] for r in report["rows"]}
     labels = [p.split("/")[1] for p in (WARLOCK, FIRST, SECOND)]
+    times = {p.split("/")[1]: TIMES[p] for p in (WARLOCK, FIRST, SECOND)}
     assert len(sources) == 3
     for line, label in zip(sources, labels, strict=True):
         assert line["copies"] == 1
         [code] = line["code"]
         assert code == files[label] and code.endswith("SavedVariables/WowLab.lua"), code
-        assert re.fullmatch(
-            rf"{re.escape(label)}: {re.escape(code)}Copy read \d{{4}}-\d\d-\d\d \d\d:\d\d:\d\d",
-            line["text"],
+        written = char_tab._local(times[label])
+        assert line["text"] == (
+            f"{label}, path from your game folder: {code}Copy written {written} "
+            "(last logout or /reload)"
         ), line["text"]
+        assert " read " not in line["text"]
     assert not any(BARE.split("/")[1] in line["text"] for line in sources)
     copied = out["steps"][0]
     assert copied["clipboard"] == [files[labels[0]]]
@@ -380,8 +397,8 @@ def test_a_run_that_exits_1_shows_its_cards_and_says_why_constructed(
     )
     assert unread["note"].endswith(error[-20:])
     assert "The table below" not in unread["note"]
-    line = next(s for s in view["sources"] if s["text"].startswith(SECOND.split("/")[1] + ": "))
-    assert " could not be read, " in line["text"]
+    line = next(s for s in view["sources"] if s["text"].startswith(SECOND.split("/")[1] + ", "))
+    assert line["text"].endswith("; could not be read"), line["text"]
     assert view["status"] and view["statusRole"] == "alert"
 
 
@@ -399,7 +416,7 @@ def test_hostile_folder_names_draw_as_inert_text_constructed(
     view = out["first"]["hub"]
     assert view["cards"][0]["name"] == IMG
     line = view["sources"][0]
-    assert line["text"].startswith(IMG + ": ")
+    assert line["text"].startswith(IMG + ", path from your game folder: ")
     assert line["code"][0].endswith("WowLab.lua⟨U+202E⟩")
 
 

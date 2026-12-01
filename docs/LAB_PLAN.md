@@ -6131,6 +6131,20 @@ character, and `--notes` the standing notes. Clicking a recorded row (or its
 name, a button) opens the Character tab on that character, moving the
 header's flavor to the row's.
 
+*Amended 2026-12-01 (M25-01).* The roster's table is gone: the character
+cards are the roster, and they open the Character tab as its rows did. With
+the table went its sorting, its Flavor and Class filters (which also
+filtered the Backups lines, the patch-day lines and the addon sources; all
+three now list every flavor), its "not recorded" cells with their reasons,
+and the shown `advice` and `fix_command` of a folder with no lab record
+(the card keeps its own note; the "Missing a character?" card keeps the
+install button). `char list --summary --json` is unchanged. A card whose
+file could not be read gives the report's `error` itself. The tab's
+**About this data** became **Where this comes from**: one sentence on how
+old the data is, the time the page read the report, and one line per file a
+card was read from, its path from the game folder (flavor folder, then
+`file`) with a Copy button and its modification time.
+
 *Amended 2026-11-13 (M17-04), CW-3 as built.* A *backup* is a snapshot of
 one flavor of this install in wowlab's store that is not a saved profile
 and was not added by `snap import`: one the player took, the first run's,

@@ -2228,7 +2228,7 @@
     tried: new Set(), // characters the page read on their own
     filled: new Set(), // characters `art fill` ran for this page session
     filling: false, // one fill at a time; artPaint after it looks again
-    cards: [], // [row, class box, spec box] of every card drawn
+    cards: [], // [row, class box, race box, spec box] of every card drawn
     boxes: null, // the character page's boxes, by slot
     pics: new WeakMap(), // a box: its picture and that picture's address
     ground: "", // the background's address, "" for the gradient
@@ -2273,12 +2273,18 @@
     for (const c of objects(report.characters)) {
       if (typeof c.account !== "string" || typeof c.character !== "string") continue;
       const slots = new Map();
+      // Each slot's own picture from the game folder, ready, whatever is
+      // chosen (a pin may stand before it): the spec rule compares it too.
+      const own = new Map();
       for (const s of objects(c.slots)) {
-        if (typeof s.slot === "string" && s.chosen && typeof s.chosen === "object") slots.set(s.slot, s.chosen);
+        if (typeof s.slot !== "string") continue;
+        if (s.chosen && typeof s.chosen === "object") slots.set(s.slot, s.chosen);
+        const found = objects(s.candidates).find((k) => k.source === "install" && k.state === "ready");
+        if (found) own.set(s.slot, found);
       }
       const facts = c.facts && typeof c.facts === "object" ? c.facts : {};
       const row = { account: c.account, character: c.character, flavor: flavor, level: level, slots: slots,
-        faction: ART_SIDES.includes(facts.faction) ? facts.faction : null };
+        own: own, faction: ART_SIDES.includes(facts.faction) ? facts.faction : null };
       art.chars = art.chars.filter((o) => !(o.account === row.account && o.character === row.character &&
         o.flavor === row.flavor));
       art.chars.push(row);
@@ -2318,11 +2324,16 @@
   }
 
   // Whether the spec's picture is the class's own file: the same stored
-  // image (its content hash), never a name. A game whose spec rows carry
-  // the class icon (one spec per class) would show it twice (M25-01).
-  function artSpecIsClass(slots) {
-    const cls = artAddress(slots.get("class_icon"));
-    return cls !== null && cls === artAddress(slots.get("spec_icon"));
+  // image (its content hash), never a name, as the class shows it or as the
+  // game folder gives it (a pinned class icon does not bring the game's
+  // back as the spec). A game whose spec rows carry the class icon (one
+  // spec per class) would show it twice (M25-01).
+  function artSpecIsClass(c) {
+    if (!c) return false;
+    const spec = artAddress(c.slots.get("spec_icon"));
+    if (spec === null) return false;
+    const own = c.own ? c.own.get("class_icon") : null;
+    return spec === artAddress(c.slots.get("class_icon")) || spec === artAddress(own);
   }
 
   // A card's class, race and spec icons, one per meaning, in their tiles
@@ -2343,7 +2354,7 @@
     artInto(cls, slots.get("class_icon"));
     artInto(race, slots.get("race_icon"));
     artInto(spec, slots.get("spec_icon"));
-    spec.hidden = artSpecIsClass(slots);
+    spec.hidden = artSpecIsClass(c);
   }
 
   // The character on the page: picked from the game folder, not a backup.
@@ -2407,7 +2418,7 @@
     const shown = picked ? artOf(picked.account, picked.character, picked.flavor) : null;
     const boxes = artPage();
     for (const slot of Object.keys(boxes)) artInto(boxes[slot], shown ? shown.slots.get(slot) : null);
-    if (boxes.spec_icon) boxes.spec_icon.hidden = Boolean(shown) && artSpecIsClass(shown.slots);
+    if (boxes.spec_icon) boxes.spec_icon.hidden = artSpecIsClass(shown);
     const w = artWho();
     byId("art-open").hidden = !w || !artOffered();
     if (!w || w.k != art.pickFor) byId("art-pick").hidden = true;
@@ -4730,18 +4741,22 @@
     return hub.asked;
   }
 
-  // One source line: the character, its file's path in the game folder
+  // One source line: the character, its file's path from the game folder
   // (the report's path, under its flavor folder) with a Copy button, and
-  // when the page read it (or that it could not).
+  // when the game wrote the file (its modification time: the character's
+  // last logout or /reload). A file wowlab could not read says so. The
+  // page's own read time is said once, above the list.
   function rosterSource(row) {
     const item = make("li");
     item.className = "roster-source";
     const path = hubStr(row.flavor) ? row.flavor + "/" + row.file : row.file;
-    item.appendChild(make("span", cardName(row) + ": "));
+    item.appendChild(make("span", cardName(row) + ", path from your game folder: "));
     item.appendChild(make("code", shown(path)));
     item.appendChild(copyButton(path, "Copy the path of " + cardName(row) + "'s file"));
-    const when = localTime(hub.readAt);
-    item.appendChild(make("span", recorded(row) ? " read " + when : " could not be read, " + when));
+    const parts = [];
+    if (hubNum(row.mtime_ns) !== null) parts.push("written " + localTime(row.mtime_ns) + " (last logout or /reload)");
+    if (!recorded(row)) parts.push("could not be read");
+    if (parts.length) item.appendChild(make("span", " " + parts.join("; ")));
     return item;
   }
 
@@ -4754,6 +4769,7 @@
     const lines = cardOrder(rows).map(rosterSource);
     for (const row of keptRows()) lines.push(make("li", cardName(row) + ": " + keptWords(row)));
     byId("roster-sources").replaceChildren(...lines);
+    byId("roster-read").textContent = "Read " + localTime(hub.readAt) + ".";
     if (!hub.report.rows.length) {
       hubSay(hub.note || "wowlab char list found no character folder. Run wowlab char list in a terminal for what to do.", Boolean(hub.note));
     } else if (hub.note) {
