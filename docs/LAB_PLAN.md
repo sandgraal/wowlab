@@ -2888,6 +2888,18 @@ sandbox gets a local page as well as the CLI. L1–L8 apply to every ticket.
     the 70425 note above that a `#showtooltip` macro slot has no subtype:
     a `#showtooltip` macro that casts a known spell has one. Which macro
     the 70425 slot held is not known.
+    *Amended 2026-12-01 (M25-28):* `macros check` no longer gives up on a
+    record with such a slot. Subtyped macro slots are set aside; a macro on
+    no slot that holds its index, whose body names (without case) a spell
+    one of them shows, is "cannot judge" with the slots named; one that
+    names none is "on no action bar", the finding saying it rests on that
+    inference. When a set-aside slot's spell cannot be named (an `item`
+    subtype, whose id is taken to be the item's **[verify]**, an id the
+    spellbook record does not hold, or no spellbook record), every macro
+    on no index slot is "cannot judge". A spellbook record whose probes say
+    values were dropped still names the ids it holds. That the shown spell
+    is always named in the macro's body is inferred from the capture
+    **[verify]**.
   - **`identity`.** `guid`, `name` and `guild` (`"Booty Bay Cartel"`) are
     present. Both realm calls gave an empty string, so the record has no
     realm, and the full name's second part is kept as `second_name`
