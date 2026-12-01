@@ -202,7 +202,46 @@ _SHARE_FILES = (
     "(or the folder a test gives), whose folder save() refuses, before and after creating it, "
     "when it or any folder above it holds .build.info or .flavor.info"
 )
+_MCP = "lab/core/src/wowlab_core/mcp.py"
+_MCP_FILES = (
+    "`wowlab mcp` (M25-40, ADR-0049): only <user data>/wowlab/mcp/calls.jsonl and "
+    "calls.1.jsonl (the call log, 0600), <user config>/wowlab/mcp/switches.json (the crew "
+    "switch, 0600, written only by `wowlab mcp allow|deny`) and <user data>/wowlab/"
+    "proposals/<UTC time>-<12 hex>.toml (a proposal the validator accepted, never "
+    "replacing one); every folder is refused before and after it is made when it or any "
+    "folder above it holds .build.info or .flavor.info, and when it is a link; the file is "
+    "refused when it is a link or not a regular file"
+)
+_MCP_RUN = (
+    "`wowlab mcp` (M25-40, ADR-0049): starts only the same `wowlab` (this interpreter by "
+    "absolute path, `-P -m wowlab_core`) with an argv list and no shell, built from a fixed "
+    "table of read-only reports (`--json`) and the tool's declared arguments (no value "
+    "starting with '-', positionals after `--`), its input closed; the child writes only "
+    "what those read commands write, never into an install"
+)
 ALLOWED: dict[tuple[str, str], str] = {
+    (_MCP, "import subprocess"): _MCP_RUN,
+    (_MCP, "from wowlab_core.snapshot import make_private_dirs"): _MCP_FILES
+    + "; imports the folder maker for the mcp and proposals folders only",
+    (_MCP, "make_private_dirs(folder, outside=outside)"): _MCP_FILES
+    + "; the mcp and proposals folders and their missing parents (0700, the config "
+    "folder's too)",
+    (
+        _MCP,
+        "fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW | _O_BINARY, 0o600)",
+    ): _MCP_FILES + "; a new temp name beside the file (O_EXCL, no link followed, 0600)",
+    (_MCP, 'with os.fdopen(fd, "wb") as handle:'): _MCP_FILES + "; that temp file",
+    (_MCP, "tmp.replace(path)"): _MCP_FILES + "; the temp file onto the file, whole",
+    (_MCP, "tmp.unlink(missing_ok=True)"): _MCP_FILES + "; its own temp file",
+    (_MCP, "fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | _O_NONBLOCK)"): (
+        _MCP_FILES + "; this opens a file read-only (O_RDONLY, no link followed, no wait on a "
+        "pipe) and writes nothing"
+    ),
+    (_MCP, "self.path.replace(folder / _LOG_PREVIOUS)"): _MCP_FILES
+    + "; the full call log moved aside as calls.1.jsonl, in its own folder",
+    (_MCP, "fd = os.open(self.path, _LOG_FLAGS, 0o600)"): _MCP_FILES
+    + "; the call log, appended to (O_APPEND, created 0600, no link followed)",
+    (_MCP, 'with os.fdopen(fd, "ab") as handle:'): _MCP_FILES + "; the call log",
     (_SHARE, "from wowlab_core.snapshot import make_private_dirs"): _SHARE_FILES
     + "; imports the folder maker for the shares folder only",
     (_SHARE, "make_private_dirs(folder)"): _SHARE_FILES

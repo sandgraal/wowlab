@@ -428,6 +428,7 @@ FORM_ONLY: Mapping[str, str] = {
     "blizzard status": "the Blizzard profile panels say whether a client is kept, and how to add one, from blizzard show",
     "art list": _ART,
     "art clear": _ART,
+    "mcp log": "the log of what your Claude Code asked wowlab mcp for has no panel yet",
 }
 """Commands the UI offers in the Commands form only, each with why it has no
 control of its own. A command with a control is not listed here."""
