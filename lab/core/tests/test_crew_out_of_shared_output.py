@@ -341,7 +341,7 @@ def test_constructed_doctor_prints_the_probe_block_as_fixed_names_and_values(
 
 # 2026-11-30 (owner request): one plain line per probe run in the main text,
 # the raw block behind --notes. Constructed runs in the shape `pvpSnapshot`
-# writes; the field names are the believed list `doctor` may name.
+# writes; the field names are the list of fields `doctor` has seen and may name.
 ALL_FIELDS = dict.fromkeys(crewbook.PROBE_SCORE_FIELDS, "number") | {
     "name": "string",
     "guid": "string",
@@ -374,7 +374,7 @@ def _no_count() -> dict[str, Any]:
     return run
 
 
-BELIEVED = "the 21 fields wowlab believes a row holds"
+BELIEVED = "the 22 fields wowlab has seen in a row"
 
 # Each case: the run after the winner, its state in `--json`, and the line
 # doctor gives it.
@@ -488,16 +488,20 @@ def test_constructed_doctor_says_nothing_of_the_side_at_the_first_check(
     assert summary.probe_pvp_side_known == [None, None]
 
 
-def test_constructed_doctor_notes_name_the_believed_fields_not_seen(
+def test_constructed_doctor_notes_name_the_known_fields_not_seen(
     make: Callable[..., Env],
 ) -> None:
     env = make(_probe_book(probe_run(rows=0, fields={}), probe_run(rows=10)))
     _, notes = _main_and_notes(env)
     assert "fields.name string, fields.faction number, fields.guid string" in notes, notes
-    assert "(believed fields not seen: killingBlows, honorableKills," in notes, notes
+    assert "(fields seen before but not in this run: killingBlows, honorableKills," in notes, notes
     # The run with no row read lists no missing fields.
-    assert notes.count("believed fields not seen") == 1, notes
-    assert "(not yet confirmed)" in notes and "[verify]" not in notes, notes
+    assert notes.count("fields seen before but not in this run") == 1, notes
+    # The field list was settled by the owner's battleground of 2026-11-30
+    # (M24-02): the note says where it comes from, with no "not yet
+    # confirmed" and never the spec's marker.
+    assert "those the first row held in a battleground played on 2026-11-30" in notes, notes
+    assert "(not yet confirmed)" not in notes and "[verify]" not in notes, notes
 
 
 def test_constructed_doctor_json_keeps_the_raw_probe_block(make: Callable[..., Env]) -> None:

@@ -185,9 +185,17 @@ SCHEMA_9_TABLES = ("bg_kills", "bg_unknown_deaths")
 SCHEMA_10_TABLES = ("chat_whispers", "chat_invites", "chat_trades")
 
 
+def before_schema_11(conn: sqlite3.Connection) -> None:
+    """Drop what schema 11 added (`matches.rows_unkeyed`, M24-02), inside
+    the caller's transaction."""
+    conn.execute("ALTER TABLE matches DROP COLUMN rows_unkeyed")
+
+
 def before_schema_10(conn: sqlite3.Connection) -> None:
-    """Drop what schema 10 added (the chat tables, M22-12), inside the
-    caller's transaction."""
+    """Drop what schema 10 added (the chat tables, M22-12), and what every
+    later schema added (`before_schema_11`), inside the caller's
+    transaction."""
+    before_schema_11(conn)
     for table in SCHEMA_10_TABLES:
         conn.execute(f"DROP TABLE {table}")
 
@@ -252,7 +260,7 @@ def test_the_first_sync_makes_the_database_of_section_21_3_constructed(make: Any
     conn = sqlite3.connect(path)
     try:
         assert conn.execute("PRAGMA application_id").fetchone()[0] == crewdb.APPLICATION_ID
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == crewdb.SCHEMA == 10
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == crewdb.SCHEMA == 11
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
         objects = dict(conn.execute("SELECT name, sql FROM sqlite_master").fetchall())
     finally:
@@ -274,7 +282,7 @@ def test_the_first_sync_makes_the_database_of_section_21_3_constructed(make: Any
     meta = _meta(path)
     assert meta["account"] == ACCOUNT and meta["flavor_folder"] == FLAVOR
     assert meta["install_root"] == os.path.realpath(env.root)
-    assert meta["book_started"] == T0 and meta["schema"] == 10
+    assert meta["book_started"] == T0 and meta["schema"] == 11
     assert meta["book_sha256"] == hashlib.sha256(env.data()).hexdigest()
 
 
@@ -357,15 +365,15 @@ def test_a_copy_is_kept_before_a_schema_change_constructed(
     env.sync()
     before = env.db().read_bytes()
     # One schema past this wowlab's (M20-12 made it 3, M20-18 4, M21-02 5,
-    # M22-22 6, M21-12 7, M22-02 8, M22-15 9, M22-12 10).
-    monkeypatch.setattr(crewdb, "SCHEMA", 11)
-    monkeypatch.setitem(crewdb._MIGRATIONS, (10, 1), "CREATE TABLE later (x INTEGER) STRICT")
-    monkeypatch.setitem(crewdb._SQL_SET_VERSION, 11, "PRAGMA user_version = 11")
+    # M22-22 6, M21-12 7, M22-02 8, M22-15 9, M22-12 10, M24-02 11).
+    monkeypatch.setattr(crewdb, "SCHEMA", 12)
+    monkeypatch.setitem(crewdb._MIGRATIONS, (11, 1), "CREATE TABLE later (x INTEGER) STRICT")
+    monkeypatch.setitem(crewdb._SQL_SET_VERSION, 12, "PRAGMA user_version = 12")
     assert len(env.rows()) == 3
-    copy = env.db().with_name(env.db().name + ".before-schema-10")
+    copy = env.db().with_name(env.db().name + ".before-schema-11")
     conn = sqlite3.connect(copy)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
     finally:
         conn.close()
     assert len(copy.read_bytes()) == len(before)
@@ -373,7 +381,7 @@ def test_a_copy_is_kept_before_a_schema_change_constructed(
         assert stat.S_IMODE(os.lstat(copy).st_mode) == 0o600
     conn = sqlite3.connect(env.db())
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 12
     finally:
         conn.close()
 
@@ -1543,13 +1551,13 @@ def test_a_forget_cleans_the_copy_a_schema_change_makes_on_its_open_constructed(
 ) -> None:
     env = make(_three())
     env.sync()
-    monkeypatch.setattr(crewdb, "SCHEMA", 11)  # one past this wowlab's
-    monkeypatch.setitem(crewdb._MIGRATIONS, (10, 1), "CREATE TABLE later (x INTEGER) STRICT")
-    monkeypatch.setitem(crewdb._SQL_SET_VERSION, 11, "PRAGMA user_version = 11")
+    monkeypatch.setattr(crewdb, "SCHEMA", 12)  # one past this wowlab's
+    monkeypatch.setitem(crewdb._MIGRATIONS, (11, 1), "CREATE TABLE later (x INTEGER) STRICT")
+    monkeypatch.setitem(crewdb._SQL_SET_VERSION, 12, "PRAGMA user_version = 12")
     monkeypatch.setattr(crewdb, "read", lambda *a, **k: [])  # the forget's first open migrates
     monkeypatch.setattr(crewdb, "holds", lambda *a, **k: [KEY_A, KEY_B, KEY_C])
     assert env.run("crew", "forget", KEY_C, "--yes").exit_code == 0
-    pre = env.db().with_name(env.db().name + ".before-schema-10")
+    pre = env.db().with_name(env.db().name + ".before-schema-11")
     assert pre.exists() and KEY_C.encode() not in pre.read_bytes()
 
 

@@ -1100,6 +1100,24 @@ def test_the_new_fields_two_names_and_a_shuffle_show_as_text_constructed(
     assert f"In it with you: {KEY_A}, {KEY_C}" in history["matches"]["lines"]
 
 
+def test_the_scoreboard_players_not_kept_show_in_the_history_constructed(
+    crew_at: Any, tmp_path: Path
+) -> None:
+    """M24-02: a match whose sides are empty because the game gave no name
+    to keep says so in the history, the command's own line, as text."""
+    crew = crew_at(book({KEY_A: player()}, schema=2, matches=[match([], [], rows_unkeyed=29)]))
+    out = _drive(crew, tmp_path / "node", [{"crew_tab": True}, {"crew_click": "crew-matches-show"}])
+    _, history = out["steps"]
+    _inert(history)
+    report = crew.report(MATCHES, {})
+    assert report["matches"][0]["rows_unkeyed"] == 29
+    assert history["matches"]["lines"] == [line.strip() for line in report["lines"]]
+    assert (
+        "29 players on the scoreboard were not kept: the game gave only part of their names, "
+        "too little for wowlab to keep them by"
+    ) in history["matches"]["lines"]
+
+
 # ─── the open world (M20-18) ─────────────────────────────────────────────────
 
 

@@ -81,7 +81,7 @@ from wowlab_core.region import Region, region_of
 
 # ─── constants ───────────────────────────────────────────────────────────────
 
-SCHEMA = 10
+SCHEMA = 11
 """The database's own schema (`PRAGMA user_version`)."""
 APPLICATION_ID = 0x574C4342  # "WLCB": wowlab crew book
 """`PRAGMA application_id` of every crew database; `_SQL_SET_APP_ID` holds
@@ -99,6 +99,9 @@ MAX_MATCHES = 500
 MATCH_SIDE_MAX = 100
 """At most this many keys on each side of one match: the largest
 battleground side is 40 players, with room to spare."""
+ROWS_UNKEYED_MAX = 2 * MATCH_SIDE_MAX
+"""At most this many scoreboard rows of one match counted as not kept
+(`rows_unkeyed`, M24-02): both sides' limit together."""
 KEY_MAX_BYTES = 256
 TEXT_MAX_BYTES = 256  # class, role, guild, instance name
 NOTE_MAX_BYTES = 2000  # §20.1 (2,000 since 2026-11-20), as `crewedit.NOTE_MAX_BYTES`
@@ -167,6 +170,7 @@ _SQL_SET_VERSION: dict[int, str] = {
     8: "PRAGMA user_version = 8",
     9: "PRAGMA user_version = 9",
     10: "PRAGMA user_version = 10",
+    11: "PRAGMA user_version = 11",
 }
 _SQL_BEGIN = "BEGIN IMMEDIATE"
 _SQL_COMMIT = "COMMIT"
@@ -229,7 +233,8 @@ _SQL_CREATE: tuple[str, ...] = (
     " map_id INTEGER NOT NULL,"
     " kind TEXT NOT NULL CHECK (kind IN ('bg', 'arena')),"
     " won INTEGER CHECK (won IN (0, 1)),"
-    " shuffle INTEGER NOT NULL DEFAULT 0 CHECK (shuffle IN (0, 1))"
+    " shuffle INTEGER NOT NULL DEFAULT 0 CHECK (shuffle IN (0, 1)),"
+    " rows_unkeyed INTEGER CHECK (rows_unkeyed >= 0)"
     ") STRICT",
     "CREATE UNIQUE INDEX matches_at_map ON matches (at, map_id)",
     "CREATE TABLE match_players ("
@@ -488,6 +493,13 @@ _SQL_CREATE: tuple[str, ...] = (
 # dropped first. The statements are `_SQL_CREATE`'s own, which a test
 # checks.
 #
+# 10 -> 11 (M24-02): how many of a match's scoreboard rows the lab-addon
+# kept no key for (`rows_unkeyed`, the book's own count, the player's own
+# row left out), so `crew matches` can tell a match whose sides are empty
+# because no row could be keyed from one with no one in it. A match synced
+# before has none (NULL) until a later sync reads the same match in the
+# book again and fills it (`_write`); a stored count is never changed.
+#
 # Keyed by (schema it starts from, order within the step); each value one
 # constant statement, so the static check reads every one.
 _MIGRATIONS: dict[tuple[int, int], str] = {
@@ -653,6 +665,7 @@ _MIGRATIONS: dict[tuple[int, int], str] = {
     ") STRICT",
     (9, 7): "CREATE UNIQUE INDEX chat_trades_one ON chat_trades (player_key, text)",
     (9, 8): "CREATE INDEX chat_trades_last ON chat_trades (last_at)",
+    (10, 1): "ALTER TABLE matches ADD COLUMN rows_unkeyed INTEGER CHECK (rows_unkeyed >= 0)",
 }
 
 _SQL_META_ALL = "SELECT name, value FROM meta"
@@ -694,15 +707,23 @@ _SQL_PLAYER_UPDATE = (
 # `map_id` (a unique index), and one row per player in it.
 _SQL_MATCH_IDS = "SELECT at, map_id FROM matches"
 _SQL_MATCH_INSERT = (
-    "INSERT INTO matches (at, map, map_id, kind, won, shuffle) VALUES (?, ?, ?, ?, ?, ?)"
+    "INSERT INTO matches (at, map, map_id, kind, won, shuffle, rows_unkeyed)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?)"
+)
+# Schema 11: a match synced before it gets the book's count of the
+# scoreboard rows not kept when a later sync reads the same match again
+# (`_write`); a count already stored is never changed.
+_SQL_MATCH_UNKEYED_FILL = (
+    "UPDATE matches SET rows_unkeyed = ? WHERE at = ? AND map_id = ? AND rows_unkeyed IS NULL"
 )
 _SQL_MATCH_PLAYER_INSERT = "INSERT INTO match_players (match_id, player_key, side) VALUES (?, ?, ?)"
 _SQL_MATCHES_ALL = (
-    "SELECT match_id, at, map, map_id, kind, won, shuffle FROM matches"
+    "SELECT match_id, at, map, map_id, kind, won, shuffle, rows_unkeyed FROM matches"
     " ORDER BY at DESC, match_id DESC"
 )
 _SQL_MATCHES_OF = (
-    "SELECT match_id, at, map, map_id, kind, won, shuffle FROM matches WHERE match_id IN"
+    "SELECT match_id, at, map, map_id, kind, won, shuffle, rows_unkeyed FROM matches"
+    " WHERE match_id IN"
     " (SELECT match_id FROM match_players WHERE player_key = ?)"
     " ORDER BY at DESC, match_id DESC"
 )
@@ -962,6 +983,15 @@ class CrewMatchRow(_Model):
     won: bool | None
     team: list[str]
     foes: list[str]
+    # M24-02: the book's count of this match's scoreboard rows the lab-addon
+    # dropped for an incomplete name (no second part and no realm to add),
+    # the player's own row left out. It covers those rows only: a row with
+    # no name, an empty one or the client's unknown-object text is dropped
+    # without being counted. None when the book gave no count: the lab-addon
+    # leaves it out when every row was kept, a match recorded before the
+    # addon counted (M21-11) has none, and a match synced by a wowlab older
+    # than schema 11 has none until a later sync reads it again.
+    rows_unkeyed: int | None = None
 
 
 SyncState = Literal[
@@ -1885,12 +1915,22 @@ def matches(flavor_folder: str, account: str, key: str | None = None) -> list[Cr
                 won=None if won is None or shuffle else bool(won),
                 team=sides[match_id][0],
                 foes=sides[match_id][1],
+                rows_unkeyed=_unkeyed(unkeyed),
             )
-            for match_id, at, map_name, map_id, kind, won, shuffle in found
+            for match_id, at, map_name, map_id, kind, won, shuffle, unkeyed in found
         ]
 
     got = _read_with(flavor_folder, account, use)
     return got if isinstance(got, list) else []
+
+
+def _unkeyed(value: object) -> int | None:
+    """A stored `rows_unkeyed` as `crew matches` gives it: a whole number
+    from 0 to `ROWS_UNKEYED_MAX`; None for none or anything else (a
+    hand-edited database is never trusted)."""
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= ROWS_UNKEYED_MAX:
+        return value
+    return None
 
 
 def _like(text: str) -> str:
@@ -2126,6 +2166,11 @@ def _match_problem(m: crewbook.CrewMatch) -> str | None:
         return "a name in it is listed twice, so it is not synced"
     if m.kind == "shuffle" and (m.foes or m.won is not None):
         return "it is a solo shuffle with sides or a result, so it is not synced"
+    if m.rows_unkeyed is not None and m.rows_unkeyed > ROWS_UNKEYED_MAX:
+        return (
+            f"it counts more than {ROWS_UNKEYED_MAX} scoreboard players not kept, so it is "
+            "not synced"
+        )
     return None
 
 
@@ -2589,7 +2634,12 @@ def _write(
     updated: list[_Row],
     meta: dict[str, object],
     games: Sequence[crewbook.CrewMatch] = (),
+    kept: Sequence[crewbook.CrewMatch] = (),
 ) -> None:
+    """Players added and updated, the new matches (`games`) and `meta`;
+    and, of the book's matches the database already holds (`kept`, all the
+    book's matches a sync takes), the count of scoreboard rows not kept
+    where the database has none yet (schema 11)."""
     conn.executemany(_SQL_PLAYER_INSERT, [(r.key, *r.values()) for r in added])
     conn.executemany(_SQL_PLAYER_UPDATE, [(*r.values(), r.key) for r in updated])
     for m in games:
@@ -2597,12 +2647,18 @@ def _write(
         # A solo shuffle is an arena, marked as one (schema 3, `_MIGRATIONS`).
         shuffle = m.kind == "shuffle"
         kind = "arena" if shuffle else m.kind
-        cursor = conn.execute(_SQL_MATCH_INSERT, (m.at, m.map, m.map_id, kind, won, int(shuffle)))
+        cursor = conn.execute(
+            _SQL_MATCH_INSERT, (m.at, m.map, m.map_id, kind, won, int(shuffle), m.rows_unkeyed)
+        )
         match_id = cursor.lastrowid
         conn.executemany(
             _SQL_MATCH_PLAYER_INSERT,
             [(match_id, k, "team") for k in m.team] + [(match_id, k, "foes") for k in m.foes],
         )
+    conn.executemany(
+        _SQL_MATCH_UNKEYED_FILL,
+        [(m.rows_unkeyed, m.at, m.map_id) for m in kept if m.rows_unkeyed is not None],
+    )
     conn.executemany(_SQL_META_SET, list(meta.items()))
 
 
@@ -2897,7 +2953,9 @@ def _sync_open(
         added, updated, plan = _changes(rows, book, mode, now, unsynced)
         games = _new_matches(conn, book)
         plan = plan.model_copy(update={"matches_added": len(games)})
-        _write(conn, added, updated, _meta_rows(target, book, data, newest, meta), games)
+        _write(
+            conn, added, updated, _meta_rows(target, book, data, newest, meta), games, book.matches
+        )
         plan = plan.model_copy(update={"messages_added": _write_chat(conn, book.chat)})
     total = len(rows) + len(added)
     return SyncOutcome(

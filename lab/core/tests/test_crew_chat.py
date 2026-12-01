@@ -241,7 +241,7 @@ def test_a_schema_9_database_gains_the_chat_tables_after_a_copy_constructed(make
     finally:
         conn.close()
     assert not {"chat_whispers", "chat_invites", "chat_trades"} & names
-    assert _db(env, "PRAGMA user_version") == [(10,)]
+    assert _db(env, "PRAGMA user_version") == [(crewdb.SCHEMA,)]
     env.save(_chat_book() + b"\r\n")  # a change, so the next sync reads it again
     assert env.sync().plan is not None
     assert _db(env, "SELECT count(*) FROM chat_whispers") == [(3,)]
@@ -251,7 +251,7 @@ def test_the_migration_statements_are_the_create_statements() -> None:
     created = [s for s in crewdb._SQL_CREATE if " chat_" in s]
     stepped = [crewdb._MIGRATIONS[k] for k in sorted(crewdb._MIGRATIONS) if k[0] == 9]
     assert created == stepped and len(created) == 8
-    assert crewdb.SCHEMA == 10
+    assert crewdb.SCHEMA >= 10
 
 
 def test_a_row_out_of_bounds_in_the_database_is_never_shown_constructed(make: Any) -> None:

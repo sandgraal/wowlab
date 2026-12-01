@@ -1562,7 +1562,13 @@ class CrewMatchesReport(_Out):
     won; null when the game gave no winner, and always for a shuffle), and
     the stored keys `team` (with you) and `foes` (against you); a solo
     shuffle has no sides, so everyone in it is in `team` and `foes` is
-    empty. `total` counts the matches listed. `lines`
+    empty. `rows_unkeyed` counts the players on its scoreboard that were
+    dropped because the game gave only part of their names (a row with no
+    name at all is dropped without being counted); null when the book gave
+    no count, which is so when every row was kept (the lab-addon then
+    leaves it out), for a match recorded before the lab-addon counted, and
+    for a match synced before wowlab kept the count. `total` counts the
+    matches listed. `lines`
     are the lines the text output prints, `words` the one it opens with."""
 
     flavor_folder: str | None
@@ -1598,16 +1604,34 @@ class CrewMatchesReport(_Out):
 _MATCH_KIND_WORDS = {"bg": "battleground", "arena": "arena", "shuffle": "solo shuffle"}
 
 
+def _unkeyed_line(m: crewdb.CrewMatchRow) -> list[str]:
+    """The line under a match's sides that says how many players on its
+    scoreboard were dropped for an incomplete name (M24-02), so a match
+    whose sides are empty for that reason is told from one with no one in
+    it. Nothing when the book gave no count (every row kept, or a match
+    recorded or synced before the count was kept) or a count of 0."""
+    n = m.rows_unkeyed
+    if not n:
+        return []
+    if n == 1:
+        who, names = "1 player on the scoreboard was", "only part of their name"
+    else:
+        who, names = f"{n} players on the scoreboard were", "only part of their names"
+    return [f"    {who} not kept: the game gave {names}, too little for wowlab to keep them by"]
+
+
 def _match_lines(m: crewdb.CrewMatchRow) -> list[str]:
-    """One match as `crew matches` prints it: when, where, the result, and
-    the players on each side by stored key. A solo shuffle has no sides and
-    no result: its players change sides each round."""
+    """One match as `crew matches` prints it: when, where, the result, the
+    players on each side by stored key, and how many players on the
+    scoreboard were not kept. A solo shuffle has no sides and no result:
+    its players change sides each round."""
     where = m.map if m.map else "map not recorded"
     if m.kind == "shuffle":
         return [
             f"  {_date(m.at)} {where} ({_MATCH_KIND_WORDS[m.kind]}): sides change each round, "
             "so there is no one result",
             "    In it with you: " + (", ".join(m.team) if m.team else "none kept"),
+            *_unkeyed_line(m),
         ]
     result = (
         "no winner recorded" if m.won is None else "your side won" if m.won else "your side lost"
@@ -1616,6 +1640,7 @@ def _match_lines(m: crewdb.CrewMatchRow) -> list[str]:
         f"  {_date(m.at)} {where} ({_MATCH_KIND_WORDS[m.kind]}): {result}",
         "    With you: " + (", ".join(m.team) if m.team else "none kept"),
         "    Against you: " + (", ".join(m.foes) if m.foes else "none kept"),
+        *_unkeyed_line(m),
     ]
 
 
