@@ -43,7 +43,7 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 import pytest
@@ -344,7 +344,17 @@ def pytest_runtest_call(item: pytest.Item) -> None:
 # `wowlab addons list` reads WowUp's and the CurseForge app's records from the
 # user's own folders. No test may read the real ones: every test runs with
 # the folder rules wrapped (`_user_dirs.keep_manager_folders_out`), and an
-# audit hook records any open inside a real one, which fails the test. An
+# audit hook records any open inside a real one, and any rename, removal,
+# new folder, mode change or link there (`_user_dirs.WATCHED_EVENTS`), which
+# fails the test. What it recorded before a test began (at collection, or
+# between tests) fails that test rather than being dropped (M24-08), and
+# what it recorded after the last test fails the run (`pytest_sessionfinish`
+# below). A rename, removal or mode change of a folder a real one lies in
+# counts too, and so does an open of such a folder (`_user_dirs.PARENT_EVENTS`).
+# An audit hook sees only this process: a child process a test starts (a
+# `subprocess` run of `wowlab`, the `wowlab ui` server's child runs) is not
+# audited and inherits the real config folder unless the test moved it with
+# `_user_dirs.redirect_user_dirs`. An
 # `@live` test, run by hand against the owner's machine, is exempt. The
 # helpers live in `lab/core/tests/_user_dirs.py`, loaded here by path and
 # under the name the tests import it by, so both share one copy.
@@ -376,25 +386,47 @@ def _no_real_manager_folders(
 ) -> Iterator[None]:
     """Keep this test out of the real WowUp and CurseForge folders, and fail
     it when it opened a file inside one anyway."""
-    if _USER_DIRS is None or request.node.get_closest_marker("live") is not None:
+    if _USER_DIRS is None:
         yield
         return
     opens = _USER_DIRS.MANAGER_OPENS  # type: ignore[attr-defined]
+    yield from _audited(
+        request,
+        opens,
+        lambda patches: _USER_DIRS.keep_manager_folders_out(  # type: ignore[union-attr]
+            patches, tmp_path_factory.getbasetemp() / "no-manager-folders"
+        ),
+        "this test opened or changed a path in the user's real addon manager folder: ",
+    )
+
+
+def _audited(
+    request: pytest.FixtureRequest,
+    opens: list[str],
+    keep_out: Callable[[pytest.MonkeyPatch], None],
+    failure: str,
+) -> Iterator[None]:
+    """One audited test: what the hook recorded before it (M24-08) fails it
+    at setup, what it recorded during it fails it at teardown. An `@live`
+    test is not kept out and not failed for what it touched itself."""
     patches = pytest.MonkeyPatch()
-    blocked = tmp_path_factory.getbasetemp() / "no-manager-folders"
-    _USER_DIRS.keep_manager_folders_out(patches, blocked)  # type: ignore[attr-defined]
-    del opens[:]
+    if request.node.get_closest_marker("live") is None:
+        keep_out(patches)
+    early = _USER_DIRS.early_opens(opens)  # type: ignore[union-attr]
+    if early is not None:
+        patches.undo()
+        pytest.fail(early, pytrace=False)
     try:
         yield
     finally:
         patches.undo()
+    if request.node.get_closest_marker("live") is not None:
+        del opens[:]  # run by hand against the owner's machine: its own touches are allowed
+        return
     if opens:
         seen = sorted(set(opens))
         del opens[:]
-        pytest.fail(
-            "this test opened a file in the user's real addon manager folder: " + "; ".join(seen),
-            pytrace=False,
-        )
+        pytest.fail(failure + "; ".join(seen), pytrace=False)
 
 
 # ─── the SteamGridDB key stays out of reach (M23-13) ─────────────────────────
@@ -405,8 +437,9 @@ def _no_real_manager_folders(
 # rules (the key's own folder, and the one a key is moved from, M24-05) with
 # a folder that does not exist wherever either would name a real folder, and
 # an audit hook (`_user_dirs.audit_sgdb_opens`) records any open inside
-# either real one, which fails the test. An `@live` test, run by hand, is
-# exempt.
+# either real one, or any change there (`_user_dirs.WATCHED_EVENTS`, M24-08),
+# which fails the test; what it recorded before a test began fails that test.
+# An `@live` test, run by hand, is exempt.
 
 if _USER_DIRS is not None and _USER_DIRS.note_real_sgdb_folder():  # type: ignore[attr-defined]
     sys.addaudithook(_USER_DIRS.audit_sgdb_opens)  # type: ignore[attr-defined]
@@ -418,23 +451,53 @@ def _no_real_sgdb_key(
 ) -> Iterator[None]:
     """Keep this test out of the real SteamGridDB key folders, and fail it
     when it opened a file inside one anyway."""
-    if _USER_DIRS is None or request.node.get_closest_marker("live") is not None:
+    if _USER_DIRS is None:
         yield
         return
     opens = _USER_DIRS.SGDB_OPENS  # type: ignore[attr-defined]
-    patches = pytest.MonkeyPatch()
-    blocked = tmp_path_factory.getbasetemp() / "no-sgdb-key"
-    _USER_DIRS.keep_sgdb_key_out(patches, blocked)  # type: ignore[attr-defined]
-    del opens[:]
-    try:
-        yield
-    finally:
-        patches.undo()
-    if opens:
-        seen = sorted(set(opens))
-        del opens[:]
-        pytest.fail(
-            "this test opened a file in a real SteamGridDB key folder of the user's: "
-            + "; ".join(seen),
-            pytrace=False,
-        )
+    yield from _audited(
+        request,
+        opens,
+        lambda patches: _USER_DIRS.keep_sgdb_key_out(  # type: ignore[union-attr]
+            patches, tmp_path_factory.getbasetemp() / "no-sgdb-key"
+        ),
+        "this test opened or changed a path in a real SteamGridDB key folder of the user's: ",
+    )
+
+
+# ─── what the audit hooks recorded after the last test (M24-08) ──────────────
+
+# A session-scoped fixture's teardown, or anything else run after the last
+# test's own check, would otherwise go unreported. Under pytest-xdist each
+# worker hands what it holds to the controller (`workeroutput`), which fails
+# the run.
+
+_LEFTOVER: list[str] = []
+_LEFTOVER_KEY = "wowlab_audit_leftover"
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: object, error: object) -> None:
+    """pytest-xdist, on the controller: keep what a worker's hooks still held."""
+    output = getattr(node, "workeroutput", None)
+    if isinstance(output, dict):
+        _LEFTOVER.extend(output.get(_LEFTOVER_KEY, ()))
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Fail the run when an audit hook still holds a path after the last test."""
+    if _USER_DIRS is None:
+        return
+    found = sorted(set(_LEFTOVER) | set(_USER_DIRS.leftover()))  # type: ignore[attr-defined]
+    del _LEFTOVER[:]
+    if not found:
+        return
+    output = getattr(session.config, "workeroutput", None)
+    if isinstance(output, dict):
+        output[_LEFTOVER_KEY] = found  # the controller reports it
+    sys.stderr.write(
+        "\nafter the last test, this test process opened or changed a path in a real "
+        "user folder that no test may touch: " + "; ".join(found) + "\n"
+    )
+    if session.exitstatus == pytest.ExitCode.OK:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
