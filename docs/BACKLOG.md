@@ -5312,7 +5312,7 @@ A new `wowlab market sync` command (run by the player, or by the UI's Economy vi
 
 Step one is a spike: does SimulationCraft support Forever's classes and items (the class data simc ships)? Report before building. If it does: `wowlab char simc` writes a simc profile from the character's gear and talents, runs the player's own installed `simc` as a child process per ADR-0048, and stores the result beside the character; the character page shows DPS and the stat weights, and the twink gap panel can use those weights.
 
-**Acceptance:** the spike's report; profile-writer golden tests on the fixtures' character; the runner tested with a stub executable (no simc in CI); an owner `@live` run. Reviewed also by `domain-reviewer` and `security-reviewer`.
+**Acceptance:** the spike's report; profile-writer golden tests on the fixtures' character; the runner tested with a stub executable (no simc in CI); refusal tests that the UI cannot run `char simc --set-path`, that a path inside an install or one that is not a regular file is refused, and that a newline, a leading `=` or a control character in a string read from the install cannot add a simc option; simc's working directory and every output path are under the user data directory; an owner `@live` run. Reviewed also by `domain-reviewer` and `security-reviewer`.
 
 ## [ ] M25-37 — wow-as-code: one desired-state file
 **Size:** L · **Depends on:** M25-18, M25-41, M25-11 · **Sources:** LAB_IDEAS wow-as-code; LAB_PLAN §16.5 · split into import and plan first, apply second, if it grows

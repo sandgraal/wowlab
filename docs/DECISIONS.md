@@ -969,7 +969,7 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 - `security-reviewer` reviews the runner.
 - Ticket: M25-36.
 
-**Amendment (2026-12-01, from the review of the M25 docs PR; narrows the accepted text, widens nothing):**
+**Amendment (2026-12-01, from the review of the M25 docs PR; narrows the accepted text, widens nothing; Proposed until the owner accepts it, and binding on M25-36 through its acceptance either way):**
 - Decision 1: the `simc` path is set **in a terminal only**. The UI refuses `char simc --set-path`, as it refuses `art key set`, so the page can never choose a program to run. The path must be a regular file outside any install.
 - New decision 4, simc's own writes stay out of the install: simc runs with its working directory under the user data directory. Every output option (`output=`, `html=`, `json2=`, `save=` and any other that names a file) is set only by wowlab, to a path in that directory. The profile writer refuses or escapes a newline, `=` at the start of a line, or any control character in a string read from the install (character, realm, item names), so no such string can add an option (L1).
 
