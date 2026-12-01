@@ -113,6 +113,16 @@
     "store_bytes": 0,
     "store_error": null
   },
+  "addon_keys": [
+    {
+      "source": "github",
+      "name": "GitHub",
+      "key": "optional",
+      "key_set": false,
+      "key_state": "none",
+      "key_folder": "<tmp>/userconfig/wowlab/addon-keys"
+    }
+  ],
   "problems": [],
   "first_run": null,
   "next_steps": [
