@@ -5340,7 +5340,7 @@ A "Codex" page per character, made for the browser's print to PDF (print CSS, no
 
 `wowlab mcp` runs a local MCP server on stdio (stdlib JSON-RPC; any new runtime dependency is named in the PR body, LAB_PLAN §6) for the player's own Claude Code, on ADR-0049's terms: read-only tools over the install inventory, characters, gear, binds, macros, crew book, matches and snapshots, each a thin call into an existing CLI report. The one write-shaped tool writes a proposal file (M25-17) for the player to apply in the UI; it never applies anything and never calls guard. No network listener.
 
-**Acceptance:** protocol tests with a stub client; every tool's output equals the matching `--json` report; the proposal tool refuses what the validator refuses. Reviewed also by `security-reviewer`.
+**Acceptance:** protocol tests with a stub client; every tool's output equals the matching `--json` report; the proposal tool refuses what the validator refuses; the crew tools are refused until `wowlab mcp allow crew` has been run (and the switch cannot be set from the UI or over MCP); every call is logged with tool, arguments and returned size and never the content; account-level identifiers are redacted as ADR-0032 sets; no socket is opened. Reviewed also by `security-reviewer`.
 
 ## Carried, waiting on the owner
 - **M16-46** (bar-addon binds): its bar half waits on the `GetBinding` check in M25-O1, then folds into M25-19.
@@ -5359,7 +5359,7 @@ The conductor writes one checklist (`docs/handoffs/M25-O1.md`) that folds in eve
 ## [ ] M25-O2 — Owner: accept or decline ADR-0049 (lab-mcp)
 **Size:** XS · **owner**
 
-Gates M25-40.
+Gates M25-40. If the owner declines ADR-0049, M25-40 is closed as declined and M25-32 does not wait for it.
 
 ## [ ] M25-32 — Wave review
 **Size:** S · **Depends on:** M25-01 to M25-50, M25-17T, M25-O1

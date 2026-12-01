@@ -955,20 +955,23 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 
 ## ADR-0048 — `wowlab` may run the player's own SimulationCraft
 
-**Status:** Accepted (2026-12-01). Drafted by the conductor for M25-36, from the owner's pick of simc-bridge from the ideas menu on 2026-12-01. Owner decision in session ("i accept ADR-0046, ADR-0047 and ADR-0048"); the conductor made the status edit on the owner's explicit instruction. Review the same day tightened decision 1 and added decision 4 (each narrows what the accepted text allowed; nothing is widened).
+**Status:** Accepted (2026-12-01). Drafted by the conductor for M25-36, from the owner's pick of simc-bridge from the ideas menu on 2026-12-01. Owner decision in session ("i accept ADR-0046, ADR-0047 and ADR-0048"); the conductor made the status edit on the owner's explicit instruction.
 
 **Context:** SimulationCraft (`simc`) is a separate open-source program the player may install. The Lab runs only itself and, under ADR-0040 (4), the player's own Claude Code CLI. ADR-0030 admits languages and toolchains in the repository; it says nothing about running a program the player installed.
 
 **Decision:**
-1. With the player's `simc` path set (`wowlab char simc --set-path`, **in a terminal only**: the UI refuses it, as it refuses `art key set`, so the page can never choose a program to run; the path must be a regular file outside any install, and is kept in the user config directory), `wowlab char simc` runs that executable as a child process on the player's click: a profile file written under the user data directory as its only input, a time limit, no shell, an environment stripped of secrets, and its output read as text. wowlab never downloads, ships or updates `simc`.
+1. With the player's `simc` path set (`wowlab char simc --set-path`, a terminal or UI setting kept in the user config directory), `wowlab char simc` runs that executable as a child process on the player's click: a profile file written under the user data directory as its only input, a time limit, no shell, an environment stripped of secrets, and its output read as text. wowlab never downloads, ships or updates `simc`.
 2. The result is data, stored beside the character; it is never written into the install.
 3. No test or CI job runs a real `simc`; the runner is tested with a stub executable.
-4. **simc's own writes stay out of the install.** simc runs with its working directory under the user data directory. Every output option (`output=`, `html=`, `json2=`, `save=` and any other that names a file) is set only by wowlab, to a path in that directory. The profile writer refuses or escapes a newline, `=` at the start of a line, or any control character in a string read from the install (character, realm, item names), so no such string can add an option (L1).
 
 **Consequences:**
 - A second player-installed program the Lab may start, after Claude Code. Any other needs its own decision.
 - `security-reviewer` reviews the runner.
 - Ticket: M25-36.
+
+**Amendment (2026-12-01, from the review of the M25 docs PR; narrows the accepted text, widens nothing):**
+- Decision 1: the `simc` path is set **in a terminal only**. The UI refuses `char simc --set-path`, as it refuses `art key set`, so the page can never choose a program to run. The path must be a regular file outside any install.
+- New decision 4, simc's own writes stay out of the install: simc runs with its working directory under the user data directory. Every output option (`output=`, `html=`, `json2=`, `save=` and any other that names a file) is set only by wowlab, to a path in that directory. The profile writer refuses or escapes a newline, `=` at the start of a line, or any control character in a string read from the install (character, realm, item names), so no such string can add an option (L1).
 
 ## ADR-0049 — lab-mcp: the player's own Claude Code may read the player's data through a local MCP server
 
@@ -977,7 +980,7 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 **Context:** An MCP server on stdio would let the player's own Claude Code read their install inventory, characters, gear, binds, macros, crew book and snapshots. Claude Code sends what it reads to its model provider. ADR-0040 (4) allows a model to see the player's data only with "the packet shown before it is sent", and ADR-0036's note of 2026-11-23 lets recorded names of other players travel only in the `advise --send` packet and in player-clicked links. MCP has no preview step: the agent chooses which tools to call.
 
 **Decision:**
-1. `wowlab mcp` is started only by the player (it is configured in their own Claude Code), never by wowlab, a test or a workflow. It listens on stdio only, never on a network socket.
+1. `wowlab mcp` is started only by the player (it is configured in their own Claude Code), never by wowlab itself or a workflow; tests run it against a stub client. It listens on stdio only, never on a network socket.
 2. **What it may hand over.** Read-only tools, each a thin call into an existing `--json` report: install inventory, characters, gear, binds, macros, matches, snapshots. The crew book (other players' names, notes, ratings) is behind its own switch, off by default, set in a terminal (`wowlab mcp allow crew`). Account-level identifiers stay redacted as in ADR-0032 (account folder, email, BattleTag, home path).
 3. **In place of a preview,** every tool call is logged to a local file the player can open (`wowlab mcp log`): the tool, its arguments and the size of what was returned, never the content.
 4. **No writes.** The one write-shaped tool writes a proposal file (F3) under the user data directory for the player to review and apply in the UI. Nothing it does reaches `guard`.
