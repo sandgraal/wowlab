@@ -5418,8 +5418,7 @@
   function liveIcon(token) {
     for (const c of art.chars) {
       const s = c.classFile === token ? c.slots.get("class_icon") : null;
-      const address = s && s.source === "install" ? artAddress(s) : null;
-      if (address) return address;
+      if (s && s.source === "install" && artAddress(s)) return s;
     }
     return null;
   }
@@ -5428,13 +5427,10 @@
     const li = make("li");
     const crew = o.crew && typeof o.crew === "object" ? o.crew : null;
     const token = crew ? hubStr(crew.class_token) : null;
-    const address = token ? liveIcon(token) : null;
-    const icon = make(address ? "img" : "span", address ? undefined : token ? visible(token.charAt(0)) : "?");
+    const pic = token ? liveIcon(token) : null;
+    const icon = make("span", pic ? undefined : token ? visible(token.charAt(0)) : "?");
     icon.className = "live-icon";
-    if (address) {
-      icon.alt = "";
-      pointArt(icon, address);
-    }
+    if (pic) artInto(icon, pic);
     li.appendChild(icon);
     const name = make(crew ? "button" : "span", visible(String(o.key)));
     if (crew) {
@@ -5453,11 +5449,11 @@
     if (o.killed_you === true) how.push("they killed you");
     if (crew) how.push(crew.faced > 0 ? plural(crew.faced, "match", "matches") + " against you, you won " + hubNum(crew.faced_won) : "no match against you kept");
     li.appendChild(make("span", how.filter(Boolean).join(" · ")));
-    const badges = crew ? [[crew.nemesis, "Nemesis", "nemesis"], [crew.rival, "Rival team", "rival"]] : [[true, "Not in your crew book", "no"]];
+    const badges = crew ? [[crew.nemesis, "Nemesis", " badge-nemesis"], [crew.rival, "Rival team", " badge-rival"]] : [[true, "Not in your crew book", ""]];
     for (const [on, text, kind] of badges) {
       if (on !== true) continue;
       const badge = make("span", text);
-      badge.className = "badge badge-" + kind;
+      badge.className = "badge" + kind;
       li.appendChild(badge);
     }
     return li;
@@ -5474,8 +5470,9 @@
     card.className = "live-card live-" + result;
     if (key !== liveState.card) {
       liveState.card = key;
-      void card.offsetWidth; // a new match: the slide-in starts again
-      card.className += " live-in";
+      // A new match slides in, unless the system asks for less motion.
+      const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!still && typeof card.animate === "function") card.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], 400);
     }
     const kind = m.arena === true ? "Arena" : m.unknown_map === true ? "A place the game's map table does not hold" : "Match";
     byId("live-banner").textContent = kind + ": " + { won: "won", lost: "lost", open: m.over === true ? "result not known yet" : "under way" }[result];

@@ -37,7 +37,10 @@ class El {
   appendChild(k) { this.kids.push(k); return k; }
   replaceChildren(...k) { this.kids = k; this.text = ""; }
   addEventListener(name, fn) { this.on[name] = fn; }
+  animate(frames, ms) { this.animated = (this.animated || 0) + 1; }
 }
+const reduced = process.argv[4] === "reduced";
+function matchMedia(q) { return { matches: reduced && q === "(prefers-reduced-motion: reduce)" }; }
 const els = {};
 function byId(id) { return (els[id] = els[id] || new El("#" + id)); }
 const document = { hidden: false, createElement: (t) => new El(t) };
@@ -54,7 +57,7 @@ function crewClass(t) { return t ? t.charAt(0) + t.slice(1).toLowerCase() : null
 const art = { chars: [{ classFile: "ROGUE", slots: new Map([["class_icon", { source: "install", state: "ready", sha256: "%SHA%", kind: "png" }]]) },
                      { classFile: "MAGE", slots: new Map([["class_icon", { source: "pin", state: "ready", sha256: "%SHA%", kind: "png" }]]) }] };
 function artAddress(c) { return c && c.state === "ready" ? "/api/art/" + c.sha256 + ".png" : null; }
-function pointArt(img, a) { img.src = a; }
+function artInto(box, c) { const img = new El("img"); img.src = artAddress(c); box.kids.unshift(img); }
 const opened = [];
 function showTab(name) { opened.push(["tab", name]); }
 function openCrewPlayer(key) { opened.push(["player", key]); }
@@ -71,7 +74,7 @@ async function fetch() {
 const tick = () => new Promise((r) => global.setImmediate(r));
 eval(block + "\nglobalThis.L = { startLive, liveState };");
 function dump(el) {
-  return { tag: el.tag, text: el.text, cls: el.className, hidden: el.hidden, src: el.src, title: el.title, kids: el.kids.map(dump) };
+  return { tag: el.tag, text: el.text, cls: el.className, hidden: el.hidden, src: el.src, title: el.title, animated: el.animated || 0, kids: el.kids.map(dump) };
 }
 (async () => {
   const out = [];
@@ -163,7 +166,7 @@ def test_a_won_battleground_draws_a_won_banner_and_rows_constructed(tmp_path: Pa
     )
     card = got["out"][0]["card"]
     assert card["tag"] == "#live-card" and card["hidden"] is False
-    assert "live-won" in card["cls"].split() and "live-in" in card["cls"].split()
+    assert "live-won" in card["cls"].split() and card["animated"] == 1
     # A row of a player in the book opens their Crew entry.
     assert got["opened"] == [["tab", "crew"], ["player", "Inventedd-Otherfakerealm"]]
 
@@ -193,7 +196,9 @@ def test_the_card_parts_say_the_match_constructed(tmp_path: Path) -> None:
     assert [k["text"] for k in got["out"][0]["lines"]["kids"]] == ["Match line."]
 
 
-def _parts(tmp_path: Path, replies: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _parts(
+    tmp_path: Path, replies: list[dict[str, Any]], motion: str = "full"
+) -> list[dict[str, Any]]:
     """Each reply's banner, place, your line and rows, read from a harness
     that dumps them by id."""
     node = shutil.which("node")
@@ -209,7 +214,7 @@ def _parts(tmp_path: Path, replies: list[dict[str, Any]]) -> list[dict[str, Any]
     data = tmp_path / "m25-10-parts.json"
     data.write_text(json.dumps(replies), encoding="utf-8")
     done = subprocess.run(
-        [node, str(path), str(TEMPLATES / "page.js"), str(data)],
+        [node, str(path), str(TEMPLATES / "page.js"), str(data), motion],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -239,8 +244,15 @@ def test_won_lost_and_arena_banners_constructed(tmp_path: Path) -> None:
     assert arena["banner"] == "Arena: result not known yet"
     assert "live-open" in arena["card"]["cls"]
     # A new match slides in; the same match read again does not.
-    assert all("live-in" in r["card"]["cls"].split() for r in (won, lost, arena))
-    assert "live-in" not in same["card"]["cls"].split()
+    assert [r["card"]["animated"] for r in (won, lost, arena, same)] == [1, 2, 3, 3]
+
+
+def test_reduced_motion_draws_the_card_without_sliding_constructed(tmp_path: Path) -> None:
+    won, lost = _parts(
+        tmp_path, [_report(_match()), _report(_match(start=500, result="lost"))], "reduced"
+    )
+    assert lost["banner"] == "Match: lost" and lost["card"]["hidden"] is False
+    assert [won["card"]["animated"], lost["card"]["animated"]] == [0, 0]
 
 
 def test_an_opponent_in_the_book_and_one_not_constructed(tmp_path: Path) -> None:
@@ -261,7 +273,8 @@ def test_an_opponent_in_the_book_and_one_not_constructed(tmp_path: Path) -> None
     rogue, mage, stranger = drawn["foes"]["kids"]
     # In the book: the install's class icon, a button to Crew, the record, Nemesis.
     icon, name, how, badge = rogue["kids"]
-    assert (icon["tag"], icon["src"]) == ("img", f"/api/art/{SHA}.png")
+    assert (icon["tag"], icon["text"]) == ("span", "")
+    assert [(k["tag"], k["src"]) for k in icon["kids"]] == [("img", f"/api/art/{SHA}.png")]
     assert (name["tag"], name["text"]) == ("button", "Inventedd-Otherfakerealm")
     assert name["title"] == "Open this player in Crew"
     assert how["text"] == (
@@ -270,14 +283,14 @@ def test_an_opponent_in_the_book_and_one_not_constructed(tmp_path: Path) -> None
     assert (badge["text"], badge["cls"]) == ("Nemesis", "badge badge-nemesis")
     # A class whose only icon is a pin of yours: no icon, its letter.
     icon, name, how = mage["kids"]
-    assert (icon["tag"], icon["text"], icon.get("src")) == ("span", "M", None)
+    assert (icon["tag"], icon["text"], icon["kids"]) == ("span", "M", [])
     assert how["text"] == "Mage · 1 hit · you killed them · no match against you kept"
     # Not in the book: no link, no class, said so.
     icon, name, how, badge = stranger["kids"]
     assert (icon["tag"], icon["text"]) == ("span", "?")
     assert (name["tag"], name["text"]) == ("span", "Inventedb-Fakerealm")
     assert how["text"] == "3 hits · they killed you"
-    assert (badge["text"], badge["cls"]) == ("Not in your crew book", "badge badge-no")
+    assert (badge["text"], badge["cls"]) == ("Not in your crew book", "badge")
 
 
 def test_no_match_hides_the_card_and_no_session_the_strip_constructed(tmp_path: Path) -> None:
@@ -285,13 +298,10 @@ def test_no_match_hides_the_card_and_no_session_the_strip_constructed(tmp_path: 
     assert drawn["card"]["hidden"] is True
 
 
-def test_the_card_is_in_the_page_and_motion_respects_the_setting() -> None:
+def test_the_card_is_in_the_page_and_draws_text_only() -> None:
     html = (TEMPLATES / "page.html").read_text(encoding="utf-8")
     for needed in ("live-strip", "live-card", "live-banner", "live-where", "live-you", "live-foes"):
         assert f'id="{needed}"' in html, needed
-    css = (TEMPLATES / "page.css").read_text(encoding="utf-8")
-    reduced = css[css.index("@media (prefers-reduced-motion: reduce)") :]
-    assert ".live-in { animation: none; }" in reduced[: reduced.index("}\n}") + 3]
     script = (TEMPLATES / "page.js").read_text(encoding="utf-8")
     block = script[script.index("// ─── the Live view") : script.index("// ─── the crew book")]
     assert "innerHTML" not in block and "insertAdjacentHTML" not in block
