@@ -8,8 +8,11 @@ backs up your settings and can put them back.
 - **Read-only unless you ask.** Any command that changes a file shows you
   the change and asks first. It takes a backup before it writes anything,
   and `wowlab undo` reverses the change.
-- **Nothing leaves your computer.** The only network traffic is downloading
-  public game tables, and only when you ask for them. Nothing is uploaded.
+- **Nothing is uploaded.** wowlab goes online only to download public game
+  tables, to ask Blizzard for a character's public profile with your own
+  API client, and to fetch art from SteamGridDB with your own key: each on
+  a command or a click, except art, which `wowlab ui` also fills when it
+  first shows a character. The project README lists every request.
 - **The game itself is never touched.** wowlab never reads the game's
   memory and never edits the game program or its data files.
 
