@@ -2678,7 +2678,7 @@ A leftover `.wowlab-*.tmp` whose unlink failed stays on disk, in `temps_left`, a
 
 *Picked by the owner 2026-11-30, in session, for M24.*
 
-## [ ] M16-88 — Re-record the performance baselines from `ubuntu-latest`
+## [x] M16-88 — Re-record the performance baselines from `ubuntu-latest`
 **Size:** XS · **Depends on:** M16-27 · **Sources:** the M16-27 reviews (#447); LAB_PLAN §6.12
 
 The §6.12 baselines were recorded in the dev container and are marked provisional. The first run on `main` (run 42904800039, 2026-11-10) measured these ratios, each 20 to 26 % below the provisional baseline:
@@ -2695,7 +2695,7 @@ The gate's check took 2.764 s. After at least three nightly runs, set each basel
 
 **Acceptance:** `BASELINE` and §6.12 agree, and cite the runs used. `test_perf_budget.py` passes. Reviewed by `code-reviewer`.
 
-*Picked by the owner 2026-11-30, in session, for M24.*
+*Picked by the owner 2026-11-30, in session, for M24; found already done: #546 (039ff704, 2026-11-13) re-recorded the baselines from four `ubuntu-latest` runs.*
 
 ## [x] M16-89 — A docs-only PR still checks for bidi controls
 **Size:** XS · **Depends on:** M16-83 · **Sources:** the M16-83 code review (#448)
@@ -4938,7 +4938,7 @@ The two autouse fixtures in `lab/core/tests/conftest.py` (manager folders, the S
 **Acceptance:** a probe showing an early open is reported. Reviewed by `code-reviewer` and `security-reviewer`.
 
 ## [ ] M24-09 — Wave review
-**Size:** S · **Depends on:** M24-01 to M24-08, M16-87, M16-88
+**Size:** S · **Depends on:** M24-01 to M24-08, M16-87
 
 `docs/handoffs/M24-review.md`.
 
