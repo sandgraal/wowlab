@@ -22,6 +22,7 @@ resolves inside it.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -142,54 +143,64 @@ def keep_manager_folders_out(monkeypatch: pytest.MonkeyPatch, blocked: Path) -> 
         monkeypatch.setattr(addonsource, name, folder)
 
 
-# ─── the SteamGridDB key's folder (M23-13) ───────────────────────────────────
+# ─── the SteamGridDB key's folders (M23-13, M24-05) ──────────────────────────
 
 # `wowlab doctor` reports whether a SteamGridDB key is kept, through
-# `artsgdb.read_key`, which reads `<user config>/wowlab/steamgriddb/`. Most
-# tests move only the user data directory, so without this every `doctor`
-# run in the suite would read the real key of the user running the tests.
-# `keep_sgdb_key_out` (autouse, from the root `conftest.py`) answers
-# `artsgdb.config_dir` with a folder that does not exist whenever it would
-# name the real one; a test that moved the config folder gets its own.
+# `artsgdb.read_key`, which reads `<user config>/wowlab/steamgriddb-key/` and
+# first moves a key still kept in the folder used before M24-05,
+# `<user config>/wowlab/steamgriddb/`. Most tests move only the user data
+# directory, so without this every `doctor` run in the suite would read (and
+# move) the real key of the user running the tests. `keep_sgdb_key_out`
+# (autouse, from the root `conftest.py`) answers `artsgdb.config_dir` and
+# `artsgdb.old_key_dir` each with a folder that does not exist whenever it
+# would name the real one; a test that moved the config folder gets its own.
 
 _REAL_SGDB_FOLDERS: list[str] = []
 SGDB_OPENS: list[str] = []
+# The folder rules kept out of the real folders, and the name each answers
+# instead under `blocked`.
+_SGDB_RULES = (("config_dir", "steamgriddb-key"), ("old_key_dir", "steamgriddb"))
 
 
 def note_real_sgdb_folder() -> tuple[str, ...]:
-    """The real SteamGridDB key folder, as this process found it before any
-    test ran. Empty where `wowlab_core` is not installed."""
+    """The real SteamGridDB key folders, the key's own and the one used
+    before M24-05, as this process found them before any test ran. Empty
+    where `wowlab_core` is not installed."""
     if not _REAL_SGDB_FOLDERS:
         try:
             from wowlab_core import artsgdb
         except ImportError:
             return ()
-        found = artsgdb.config_dir()
-        for text in (str(found), os.path.realpath(found)):
-            if text not in _REAL_SGDB_FOLDERS:
-                _REAL_SGDB_FOLDERS.append(text)
+        for name, _ in _SGDB_RULES:
+            found = getattr(artsgdb, name)()
+            for text in (str(found), os.path.realpath(found)):
+                if text not in _REAL_SGDB_FOLDERS:
+                    _REAL_SGDB_FOLDERS.append(text)
     return tuple(_REAL_SGDB_FOLDERS)
 
 
 def keep_sgdb_key_out(monkeypatch: pytest.MonkeyPatch, blocked: Path) -> None:
-    """Wrap `artsgdb.config_dir` so that where it would name the real key
-    folder it names `blocked / "steamgriddb"` instead (a folder that does not
-    exist: no key is kept)."""
+    """Wrap `artsgdb.config_dir` and `artsgdb.old_key_dir` so that where
+    either would name a real key folder it names a folder under `blocked`
+    instead (one that does not exist: no key is kept, none is moved)."""
     try:
         from wowlab_core import artsgdb
     except ImportError:
         return
     real = set(_REAL_SGDB_FOLDERS)
-    rule = artsgdb.config_dir
 
-    def folder() -> Path:
-        found = rule()
-        if str(found) in real or os.path.realpath(found) in real:
-            return blocked / "steamgriddb"
-        return found
+    def wrapped(rule: Callable[[], Path], instead: Path) -> Callable[[], Path]:
+        def folder() -> Path:
+            found = rule()
+            if str(found) in real or os.path.realpath(found) in real:
+                return instead
+            return found
 
-    folder.__wrapped__ = rule  # type: ignore[attr-defined]
-    monkeypatch.setattr(artsgdb, "config_dir", folder)
+        folder.__wrapped__ = rule  # type: ignore[attr-defined]
+        return folder
+
+    for name, instead in _SGDB_RULES:
+        monkeypatch.setattr(artsgdb, name, wrapped(getattr(artsgdb, name), blocked / instead))
 
 
 def audit_sgdb_opens(event: str, args: tuple[object, ...]) -> None:

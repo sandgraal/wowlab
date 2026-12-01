@@ -8,9 +8,18 @@ picture goes where is `wowlab_core.art`'s.
 
 **The key.** The player creates a key at SteamGridDB and keeps it with
 `wowlab art key set` (asked for, hidden; the UI refuses the command). It is
-kept in `<user config>/wowlab/steamgriddb/key.json`, mode 0600, in a folder
-made 0700, never in an install, never in argv, a log or `doctor`. `ApiKey`
-hides it from `repr` and cannot be pickled or copied. Nothing here logs.
+kept in `<user config>/wowlab/steamgriddb-key/key.json`, mode 0600, in a
+folder made 0700 that holds nothing else, never in an install, never in
+argv, a log or `doctor`. `ApiKey` hides it from `repr` and cannot be pickled
+or copied. Nothing here logs.
+
+Up to M24-05 the key was kept in `<user config>/wowlab/steamgriddb/`, which
+on macOS and Windows is the same folder as the kept lists (`cache_dir()`:
+platformdirs gives one folder for config and data there), so clearing the
+lists by hand lost the key. Every key operation first moves a key found
+there into the key's own folder (`move_old_key`): renamed, never read or
+copied, so its mode is kept; refused into an install or through a link;
+once moved there is nothing left to move.
 
 **What is asked, and of whom.** Two hosts, https only, through the shared
 fetcher (`httpsget`): the API at `www.steamgriddb.com`, which alone gets the
@@ -145,6 +154,8 @@ __all__ = [
     "has_key",
     "key_path",
     "list_url",
+    "move_old_key",
+    "old_key_dir",
     "parse_assets",
     "parse_page",
     "parse_search",
@@ -210,6 +221,8 @@ _SLOT_ORDER: Mapping[Slot, tuple[art.AssetType, ...]] = {
 }
 
 _FOLDER = "steamgriddb"
+# The key's own folder (M24-05): it holds the key and nothing else.
+_KEY_FOLDER = "steamgriddb-key"
 _KEY_FILE = "key.json"
 _GAMES_FILE = "games.json"
 _LISTS = "lists"
@@ -261,7 +274,14 @@ class SgdbImageError(SgdbReplyError):
 
 
 def config_dir() -> Path:
-    """`<user config dir>/wowlab/steamgriddb`, read at call time: the key's folder."""
+    """`<user config dir>/wowlab/steamgriddb-key`, read at call time: the
+    key's folder, which holds the key and nothing else (M24-05)."""
+    return platformdirs.user_config_path("wowlab") / _KEY_FOLDER
+
+
+def old_key_dir() -> Path:
+    """`<user config dir>/wowlab/steamgriddb`, read at call time: where the
+    key was kept before M24-05. On macOS and Windows it is `cache_dir()`."""
     return platformdirs.user_config_path("wowlab") / _FOLDER
 
 
@@ -382,9 +402,50 @@ class ApiKey:
 _KEY_WHAT = "the SteamGridDB key"
 
 
+def move_old_key() -> Path | None:
+    """Move a key kept in `old_key_dir()` (where it was kept before M24-05)
+    into the key's own folder, `config_dir()`; return where it now is, or
+    None when there was nothing to move. Every key operation runs it first,
+    so the move happens once and each later run finds nothing to move.
+
+    The file is renamed, never read or copied, so its mode goes with it (a
+    key `save_key` kept is 0600; one other users can read stays refused by
+    `read_key`); the key's folder is made 0700. Refused, nothing moved, when
+    either folder is in a game install or is a link, or the old file is not
+    a plain file. When the key's folder already holds a key, that key is the
+    one kept and the old file is removed (a leftover copy beside the lists
+    would come back after `remove_key`)."""
+    old_folder = old_key_dir()
+    old = old_folder / _KEY_FILE
+    if not (old_folder.exists() or old_folder.is_symlink()) or not os.path.lexists(old):
+        return None
+    _refuse_place(old_folder, _KEY_WHAT)
+    if old.is_symlink() or not old.is_file():
+        raise SgdbKeyError(f"{old} is not a plain file; it was not moved")
+    path = key_path()
+    _private_folder(path.parent, _KEY_WHAT, outside=True)
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise SgdbKeyError(f"{path} is not a plain file; the key in {old} was not moved")
+    if not path.exists():
+        try:
+            old.rename(path)
+        except FileExistsError:
+            pass  # Windows: one was kept meanwhile; it is the one kept
+        except OSError as exc:
+            why = f" ({exc.strerror})" if exc.strerror else ""
+            raise SgdbKeyError(
+                f"{old} could not be moved to {path.parent}{why}; it was left where it is"
+            ) from None
+        else:
+            return path
+    old.unlink(missing_ok=True)
+    return None
+
+
 def save_key(key: ApiKey) -> Path:
     """Keep the key in `key_path()` (0600, its folder 0700), replacing what
     was there; return the path."""
+    move_old_key()
     path = key_path()
     body = (json.dumps({"api_key": key.value()}) + "\n").encode("ascii")
     _write_private(path, body, _KEY_WHAT, outside=True)
@@ -394,6 +455,7 @@ def save_key(key: ApiKey) -> Path:
 def read_key() -> ApiKey | None:
     """The kept key, or None when none is kept. A file that is not one, or
     that other users can read, raises `SgdbKeyError` and never quotes it."""
+    move_old_key()
     path = key_path()
     folder = path.parent
     if not (folder.exists() or folder.is_symlink()):
@@ -414,14 +476,21 @@ def read_key() -> ApiKey | None:
 
 
 def has_key() -> bool:
-    """Whether a key is kept (a file is there; it is not read)."""
+    """Whether a key is kept (a file is there; it is not read). A key that
+    could not be moved from the old folder is not one."""
+    try:
+        move_old_key()
+    except (SgdbError, OSError):
+        return False
     path = key_path()
     return path.is_file() and not path.is_symlink()
 
 
 def remove_key() -> bool:
     """Remove the kept key; whether there was one. Refused, nothing removed,
-    in a game install, through a link, or when the file is not a regular one."""
+    in a game install, through a link, or when the file is not a regular one.
+    A key still in the old folder is moved first, so it is the one removed."""
+    move_old_key()
     path = key_path()
     folder = path.parent
     if not (folder.exists() or folder.is_symlink()):

@@ -14,7 +14,8 @@ wowlab: version 0.1.0, installed in <tmp>/env
 Snapshot store: <tmp>/userdata/wowlab/store
   1 snapshot(s) that load; none damaged
   no transactions in the journal
-Art: no SteamGridDB key is kept (`wowlab art key set` keeps one)
+Art: no SteamGridDB key is kept (`wowlab art key set` keeps one in
+  ~/userconfig/wowlab/steamgriddb-key)
   Art folder: <tmp>/userdata/wowlab/art (not created yet)
 Next steps:
   Lab-addon: not installed. Close the game, then run `wowlab addon install lab`.
