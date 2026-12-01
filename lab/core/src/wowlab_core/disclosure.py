@@ -58,7 +58,7 @@ ROWS: tuple[str, ...] = (
     "character's names; the client ID and secret go only to Blizzard's sign-in address; "
     "nothing else from your install is sent. Without an API client nothing is asked.",
     "The pictures in `wowlab ui`, item icons on the gear and Twink rows and a portrait on a "
-    "Crew row, are loaded by your browser from two sites only: Wowhead's icon site "
+    "Crew row or a character's banner, are loaded by your browser from two sites only: Wowhead's icon site "
     "(wow.zamimg.com) and Blizzard's picture site (render.worldofwarcraft.com). An icon's "
     "request names the icon, the game's own name for it, so that site can tell which item "
     "you are looking at; a portrait's request is the picture's path Blizzard's API gave for "

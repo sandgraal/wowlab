@@ -69,8 +69,11 @@ function artView() {
   return {
     faction: faction === undefined ? null : faction,
     ground: artGround.children.map((img) => ({ src: img.src === undefined ? null : String(img.src), on: has(img, "on") })),
-    hero: { cls: hero.className, pic: pic(hero),
-      boxes: hero.children.filter((c) => c.tagName !== "img").map((b) => ({ cls: b.className, pic: pic(b) })) },
+    hero: { cls: hero.className, pic: pic(hero), children: hero.children.length },
+    // The banner's one framed mark (M25-03), and the level its frame shows.
+    mark: { cls: ids["char-mark"].className, pic: pic(ids["char-mark"]),
+      level: ids["char-mark-level"].textContent },
+    banner: ids["char-banner"].className,
     cards: ids["char-cards"].all().filter((e) => has(e, "char-card")).map((card) => ({
       name: (card.all().find((e) => has(e, "card-name")) || { textContent: null }).textContent,
       tiles: card.all().filter((e) => has(e, "art-icon")).map((b) => pic(b)),
@@ -261,16 +264,29 @@ def test_the_style_sheet_makes_the_swap_instant_under_reduced_motion() -> None:
     )
 
 
-def test_the_hero_box_is_in_the_shell_with_a_fixed_shape() -> None:
+def test_the_banner_is_in_the_shell_with_a_fixed_shape() -> None:
+    """M25-03: one banner, the art box (holding nothing but its picture) and
+    one band over its foot with the class stripe, the framed mark, the
+    header and Choose art, in that order; no floating tiles."""
     html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
-    assert html.count('<div id="char-art" class="art-hero" aria-hidden="true"></div>') == 1
+    banner = (
+        '<div id="char-banner" class="char-banner">\n'
+        '<div id="char-art" class="art-hero" aria-hidden="true"></div>\n'
+        '<div class="char-band">\n'
+        '<span class="card-stripe band-stripe" aria-hidden="true"></span>\n'
+        '<span id="char-mark" class="art-mark card-level" aria-hidden="true">'
+        '<span id="char-mark-level"></span></span>\n'
+        '<div id="char-header"></div>\n'
+        '<button id="art-open" class="link-button" type="button" hidden>Choose art</button>\n'
+        "</div>\n</div>\n"
+    )
+    assert html.count(banner) == 1
+    assert html.count('id="char-header"') == 1
     css = (_TEMPLATES / "page.css").read_text(encoding="utf-8")
-    assert "aspect-ratio: 1920 / 620" in css
-    # In the hero the boxes scale with its width (a narrow window clips
-    # none), and the logo may shrink.
-    assert ".art-hero .art-crest { width: min(96px, 18%); }" in css
-    assert ".art-hero .art-logo { width: min(320px, 40%); flex: 0 1 auto; min-width: 0; }" in css
-    assert ".art-hero .art-icon { width: min(40px, 9%); }" in css
+    assert ".art-hero { width: 100%; aspect-ratio: 1920 / 620; }" in css
+    script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
+    for gone in ("art-crest", "art-logo", "ART_PAGE"):
+        assert gone not in css and gone not in html and gone not in script, gone
 
 
 def test_a_view_keeps_its_padding_with_or_without_a_side() -> None:
@@ -322,15 +338,11 @@ def test_no_key_and_an_empty_store_show_every_gradient_and_fill_once(
     assert all(a["state"] != "filled" for a in filled["asked"])
     # The icon tiles sit in the card's foot, never beside its name.
     assert all(c["tilesIn"] == ["card-art card-foot"] for c in recorded)
-    assert opened["hero"]["pic"] is None
-    assert [b["cls"] for b in opened["hero"]["boxes"]] == [
-        "art-crest",
-        "art-logo",
-        "art-icon",
-        "art-icon",
-        "art-icon",
-    ]
-    assert all(b["pic"] is None for b in opened["hero"]["boxes"])
+    # The banner on its gradient, and its one mark showing the level.
+    assert opened["hero"]["pic"] is None and opened["hero"]["children"] == 0
+    assert opened["mark"]["pic"] is None
+    assert opened["mark"]["cls"] == "art-mark card-level mark-icon"
+    assert opened["mark"]["level"].isdigit()
     assert again["artRuns"] == opened["artRuns"]
     assert out["images"] == []
     for word in ("SteamGridDB", "wowlab art", "art show", "art fill"):
@@ -350,7 +362,7 @@ def test_offline_every_art_run_fails_and_the_page_keeps_its_gradients(
     assert start["faction"] is None and opened["faction"] is None
     assert [r["command"] for r in opened["artRuns"]] == [SHOW, SHOW]
     assert opened["artRuns"][1]["params"] == _one(NEWER)
-    assert len(opened["hero"]["boxes"]) == 5 and opened["hero"]["pic"] is None
+    assert opened["hero"]["pic"] is None and opened["mark"]["pic"] is None
     assert all(c["tiles"] in ([], [None, None]) for c in opened["cards"])
     assert out["images"] == []
     assert "wowlab art" not in opened["text"]
@@ -379,9 +391,10 @@ def test_the_side_follows_the_current_character_constructed(scene: Any, tmp_path
 def test_pictures_show_in_their_boxes_from_the_art_route_constructed(
     scene: Any, tmp_path: Path
 ) -> None:
-    """Stored pictures: the cards' class and spec icons, the hero banner and
-    its five boxes, and the background, decoded in the hidden layer and
-    then swapped on. No fill: no slot is on its gradient."""
+    """Stored pictures: the cards' class and spec icons, the banner's hero
+    and its one mark (the crest, of the crest and class icon both stored),
+    and the background, decoded in the hidden layer and then swapped on.
+    No fill: no slot is on its gradient."""
     steps = [{"art": True}, {"char_tab": True}, {"art": True}, {"art": "break"}]
     scenario = scene(steps)
     every = _report(scenario, SHOW, ALL)
@@ -405,14 +418,14 @@ def test_pictures_show_in_their_boxes_from_the_art_route_constructed(
     assert start["cards"][1]["tiles"] == [None, None]
     hero = opened["hero"]
     assert hero["pic"] == {"src": _address("hero", "webp"), "hidden": False, "alt": ""}
-    assert [b["pic"]["src"] for b in hero["boxes"]] == [
-        _address(s) for s in ("crest", "logo", "race_icon", "class_icon", "spec_icon")
-    ]
+    assert hero["children"] == 1
+    assert opened["mark"]["pic"] == {"src": _address("crest"), "hidden": False, "alt": ""}
+    assert opened["mark"]["cls"] == "art-mark card-level mark-crest"
     assert [r["command"] for r in opened["artRuns"]] == [SHOW]
     # A picture that does not load is hidden in its box; nothing moves.
-    assert [b["cls"] for b in broken["hero"]["boxes"]] == [b["cls"] for b in hero["boxes"]]
+    assert broken["mark"]["cls"] == opened["mark"]["cls"]
     assert broken["hero"]["pic"]["hidden"] is True
-    assert all(b["pic"]["hidden"] is True for b in broken["hero"]["boxes"])
+    assert broken["mark"]["pic"]["hidden"] is True
     assert set(out["images"]) <= {_address(s, k) for s in SLOTS for k in EXT}
     assert all(r["url"].startswith(("/api/commands", "/api/run")) for r in out["requests"])
 
@@ -538,8 +551,7 @@ def test_hostile_hashes_kinds_and_addresses_are_refused(
     start, opened = _views(out)
     assert out["images"] == []
     assert start["ground"] == [{"src": None, "on": False}, {"src": None, "on": False}]
-    assert opened["hero"]["pic"] is None
-    assert all(b["pic"] is None for b in opened["hero"]["boxes"])
+    assert opened["hero"]["pic"] is None and opened["mark"]["pic"] is None
     assert all(t is None for c in start["cards"] for t in c["tiles"])
 
 
@@ -554,6 +566,79 @@ def test_a_report_of_another_shape_draws_gradients_constructed(scene: Any, tmp_p
     out = _drive(tmp_path / "node", scenario)
     start, opened = _views(out)
     assert out["images"] == [] and start["faction"] is None and opened["hero"]["pic"] is None
+
+
+# ─── the banner (M25-03) ─────────────────────────────────────────────────────
+
+
+def _pin(slot: str, kind: str = "png") -> dict[str, Any]:
+    """Constructed: the player's own pin for `slot`, stored and ready."""
+    return {**_ready(slot, kind), "source": "pin", "key": "character"}
+
+
+def test_the_banner_takes_the_background_and_the_class_icon_when_alone_constructed(
+    scene: Any, tmp_path: Path
+) -> None:
+    """With no hero picture, the banner shows the background; with no crest,
+    the mark shows the class icon (never the spec or race icon)."""
+    scenario = scene([{"char_tab": True}, {"art": True}])
+    chosen = {s: _ready(s) for s in ("background", "class_icon", "spec_icon", "race_icon")}
+    _stock_both(scenario, NEWER, "horde", chosen)
+    out = _drive(tmp_path / "node", scenario)
+    [view] = _views(out)
+    assert view["hero"]["pic"]["src"] == _address("background")
+    assert view["mark"]["pic"]["src"] == _address("class_icon")
+    assert view["mark"]["cls"] == "art-mark card-level mark-icon"
+    assert _address("spec_icon") not in [view["hero"]["pic"]["src"], view["mark"]["pic"]["src"]]
+
+
+def test_the_players_pins_lead_the_banner_constructed(scene: Any, tmp_path: Path) -> None:
+    """What `art show` chose for each slot leads, a pin when the player made
+    one: a pinned hero over a stored background, and a pinned crest over a
+    stored class icon. A pinned background shows when the hero has none."""
+    scenario = scene([{"char_tab": True}, {"art": True}, {"pick": 1}, {"art": True}])
+    _stock_both(
+        scenario,
+        NEWER,
+        "alliance",
+        {
+            "hero": _pin("hero", "jpeg"),
+            "background": _ready("background"),
+            "crest": _pin("crest"),
+            "class_icon": _ready("class_icon"),
+        },
+    )
+    _stock_both(scenario, OLDER, "horde", {"background": _pin("background", "webp")})
+    out = _drive(tmp_path / "node", scenario)
+    newer, older = _views(out)
+    assert newer["hero"]["pic"]["src"] == _address("hero", "jpeg")
+    assert newer["mark"]["pic"]["src"] == _address("crest")
+    assert newer["mark"]["cls"] == "art-mark card-level mark-crest"
+    assert older["hero"]["pic"]["src"] == _address("background", "webp")
+    # OLDER has no crest or icon: the mark's picture goes, its level shows.
+    assert older["mark"]["pic"] is None and older["mark"]["level"].isdigit()
+    assert older["hero"]["children"] == 1
+
+
+def test_art_off_leaves_the_banner_on_its_gradient_in_the_class_colour_constructed(
+    scene: Any, tmp_path: Path
+) -> None:
+    """At level off every slot is a gradient: no picture in the banner, the
+    level in the mark's frame, the banner in the character's class look."""
+    scenario = scene([{"char_tab": True}, {"art": True}])
+    every = _report(scenario, SHOW, ALL)
+    every["level"] = "off"
+    _set(scenario, SHOW, ALL, every)
+    gear = _report(scenario, ["char", "gear"], _one(NEWER))
+    out = _drive(tmp_path / "node", scenario)
+    [view] = _views(out)
+    assert view["hero"]["pic"] is None and view["hero"]["children"] == 0
+    assert view["mark"]["pic"] is None
+    assert view["mark"]["level"] == str(gear["level"])
+    token = gear["identity"].get("class_file")
+    look = ["char-banner", f"cls-{token.lower()}"] if token else ["char-banner"]
+    assert view["banner"].split() == look
+    assert out["images"] == []
 
 
 # ─── several game folders ────────────────────────────────────────────────────
