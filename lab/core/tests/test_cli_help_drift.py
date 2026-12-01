@@ -23,6 +23,8 @@ WRITERS = (
     "profile apply",
     "sv merge",
     "macros fix",
+    # M25-18: with --apply.
+    "binds coach",
     "addon install",
     "addon remove",
     # M25-41: the addon fixes.

@@ -28,7 +28,7 @@ TEMPLATES = Path(ui.__file__).parent / "templates"
 INSTALL = ROOT / "docs" / "INSTALL.md"
 
 SENTENCE = (
-    "Reading never changes anything. Fifteen commands can change game files; each shows "
+    "Reading never changes anything. Sixteen commands can change game files; each shows "
     "a plan and runs only when you confirm, after a snapshot."
 )
 
@@ -40,6 +40,8 @@ SIX = {
     ("profile", "apply"),
     ("sv", "merge"),
     ("macros", "fix"),
+    # M25-18: a proposal file, with --apply.
+    ("binds", "coach"),
     ("addon", "install"),
     ("addon", "remove"),
     # M19-03: the crew book's write commands.
