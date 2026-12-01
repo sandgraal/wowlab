@@ -2081,6 +2081,7 @@ class _Transaction:
         "_flavor",
         "_given_locks",
         "_journal",
+        "_journaled_temps",
         "_label",
         "_last",
         "_left_alone",
@@ -2165,6 +2166,10 @@ class _Transaction:
         self._temps_removed: list[str] = []
         self._temps_left: list[str] = []
         self._cleanup_finished = False
+        # Every temp path an earlier record of this flavor names (M16-87): a
+        # whole restore never writes one. Read with the journal on enter, or
+        # by the first whole restore of a dry run.
+        self._journaled_temps: frozenset[str] | None = None
 
     # -- public surface ----------------------------------------------------
 
@@ -2215,8 +2220,12 @@ class _Transaction:
         and the disk before anything is written, so a refused entry leaves
         nothing behind. With `paths=None` any entry the gate refuses stops the
         whole restore, even an unchanged one; an unchanged link is the one
-        exception, since leaving it needs no write. A failure after a path has
-        changed makes the transaction roll back on exit.
+        exception, since leaving it needs no write. With `paths=None` an
+        entry at a temp path an earlier record of this flavor names (in
+        `temps`, `temps_removed` or `temps_left`) is left out, judged by the
+        journal and never by the name (§6.10 as amended 2026-11-30, M16-87).
+        A failure after a path has changed makes the transaction roll back
+        on exit.
 
         A snapshot of another flavor folder or another install root restores
         only with `into`, a `Target` naming this transaction's own flavor
@@ -2255,13 +2264,22 @@ class _Transaction:
                 }
             mapping = _account_mapping(manifest, prefix, into, place, touched=touched)
         wanted: list[tuple[str, Entry | None]] = []
+        held: set[str] = set()
         if paths is None:
+            temps = self._temps_journaled(place)
             for entry in manifest.entries:
                 if not entry.path.startswith(prefix):
                     raise PathNotAllowedError(
                         f"snapshot {manifest.id} holds {entry.path!r}, which is not in this flavor"
                     )
-                wanted.append((_mapped(entry.path.removeprefix(prefix), mapping), entry))
+                rel = _mapped(entry.path.removeprefix(prefix), mapping)
+                held.add(rel)
+                # A temp an earlier record of this flavor names is never
+                # brought back: no later cleanup would consider it again
+                # (§6.10 as amended 2026-11-30, M16-87). Judged by the
+                # journal, never by the name; the snapshot keeps it.
+                if rel not in temps:
+                    wanted.append((rel, entry))
         else:
             if isinstance(paths, str | bytes):
                 raise GuardError("paths is an iterable of paths, not a single string")
@@ -2275,9 +2293,7 @@ class _Transaction:
                 wanted.append((_mapped(rel, mapping), named))
         ops = self._restore_ops(store, manifest, wanted, named=paths is not None)
         left_alone = (
-            None
-            if paths is not None
-            else self._added_since(store, manifest, prefix, mapping, {rel for rel, _ in wanted})
+            None if paths is not None else self._added_since(store, manifest, prefix, mapping, held)
         )
         self._run_all(store, ops)
         if left_alone is not None:
@@ -2418,8 +2434,22 @@ class _Transaction:
         except GuardError as exc:
             raise GuardError(f"{exc}; nothing was written or journaled") from exc
         mine = [r for r in records if _record_is_of(r, place)]
+        self._journaled_temps = _temps_named(mine)
         start = max((i for i, r in enumerate(mine) if r.cleanup_finished), default=0)
         return list(dict.fromkeys(p for r in mine[start:] for p in (*r.temps, *r.temps_left)))
+
+    def _temps_journaled(self, place: _Place) -> frozenset[str]:
+        """Every temp path this flavor's records name, in `temps`,
+        `temps_removed` or `temps_left`, whatever their cleanup did (M16-87).
+        Read on enter with the leftover candidates; a dry run, which skips
+        that, reads the journal here, under the same locks."""
+        if self._journaled_temps is None:
+            try:
+                records = _load_journal(self._store_path)
+            except GuardError as exc:
+                raise GuardError(f"{exc}; nothing was written") from exc
+            self._journaled_temps = _temps_named(r for r in records if _record_is_of(r, place))
+        return self._journaled_temps
 
     def _clean_up(self, place: _Place, candidates: Sequence[str]) -> None:
         """Remove the leftover temp files `candidates` name (item 2). Nothing
@@ -2931,6 +2961,11 @@ class _Transaction:
         for rel_dir in reversed(created_dirs):
             with contextlib.suppress(GuardError):
                 _remove_dir(self._place, rel_dir, self._listings)  # only if empty: best effort
+
+
+def _temps_named(records: Iterable[_JournalRecord]) -> frozenset[str]:
+    """The temp paths `records` name, in any of their three lists (M16-87)."""
+    return frozenset(p for r in records for p in (*r.temps, *r.temps_removed, *r.temps_left))
 
 
 def _record_is_of(record: _JournalRecord, place: _Place) -> bool:
