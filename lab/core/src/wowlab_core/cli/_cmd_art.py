@@ -411,7 +411,11 @@ def _facts(
     else:
         race, absent = _race_rows(version, identity.race_id)
         if race is not None:
-            base |= {"faction": race.faction, "race": race.client_file_string or None}
+            base |= {
+                "faction": race.faction,
+                "race": race.client_file_string or None,
+                "race_name": race.name if race.client_file_string else None,
+            }
     return art.CharacterFacts.model_validate(base), absent
 
 

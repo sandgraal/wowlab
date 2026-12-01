@@ -184,6 +184,9 @@ class RaceFacts(_Model):
     client_file_string: str
     alliance: int
     faction: Faction
+    # The race's name as the table gives it (`Name_lang`; M25-08), None
+    # when the cell is empty.
+    name: str | None = None
 
 
 def race_facts(rows: Iterable[Mapping[str, str]], race_id: int) -> RaceFacts | None:
@@ -206,6 +209,7 @@ def race_facts(rows: Iterable[Mapping[str, str]], race_id: int) -> RaceFacts | N
             client_file_string=(row.get("ClientFileString") or "").strip(),
             alliance=alliance,
             faction=faction_for_alliance(alliance),
+            name=(row.get("Name_lang") or "").strip() or None,
         )
     return None
 
@@ -224,12 +228,16 @@ class CharacterFacts(_Model):
     one. ``sex`` is the record's body type (`sex_for_unit_sex`: `UnitSex`
     2 male; 3 female **[verify]**, only 2 has been captured,
     docs/GLOSSARY.md "Body type"), None when it is not known; the
-    install's race icons are kept per sex."""
+    install's race icons are kept per sex. ``race_name`` is the race's
+    `ChrRaces.Name_lang` (M25-08), the name the game shows for it, which is
+    what the crew book records of another player's race: the Crew tab finds
+    that race's icon through it. None with ``race``."""
 
     character: str | None = Field(default=None, min_length=1, max_length=100)
     faction: Faction | None = None
     sex: Sex | None = None
     race: str | None = None
+    race_name: str | None = None
     race_id: int | None = None
     class_file: str | None = None
     class_id: int | None = None

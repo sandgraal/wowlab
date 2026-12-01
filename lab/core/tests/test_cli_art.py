@@ -133,6 +133,7 @@ def test_show_reads_the_side_from_the_cached_race_table(tables: str, data_dir: P
         "faction": "horde",
         "sex": "male",  # the record's sex_raw 2
         "race": "Orc",
+        "race_name": "Orc",
         "race_id": 2,
         "class_file": "MAGE",
         "class_id": 8,
@@ -151,6 +152,9 @@ def test_show_all_lists_every_character(tables: str) -> None:
     assert names == sorted([MAGE, WARLOCK])
     races = {c["character"]: c["facts"]["race"] for c in report["characters"]}
     assert races == {MAGE: "Orc", WARLOCK: "Scourge"}
+    # M25-08: the name the game shows, which is what the crew book records.
+    names = {c["character"]: c["facts"]["race_name"] for c in report["characters"]}
+    assert names == {MAGE: "Orc", WARLOCK: "Undead"}
     done = _run("show", "--all", "--character", MAGE, "--flavor", FLAVOR, code=2)
     assert "not both" in done.output
 
