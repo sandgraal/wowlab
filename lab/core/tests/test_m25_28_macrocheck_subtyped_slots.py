@@ -89,8 +89,9 @@ def test_capture_is_judged_with_subtyped_slots_set_aside() -> None:
     detail = next(f.detail for f in result.findings if f.name == "Immolate")
     assert detail == (
         "on none of Sandgraal's action bars (slots 1 to 180) (macro 127 in the lab-addon's "
-        "record); its body names none of the spells shown by the macro slots that keep a spell "
-        "(Bane of Agony, Fear, Health Funnel, Shoot, Will of the Forsaken)"
+        "record); its body names none of the spells the macro slots that keep a spell show "
+        "(Bane of Agony, Fear, Health Funnel, Shoot, Will of the Forsaken), so it is taken to be "
+        "on none of those [verify]"
     )
     # The six that name one may be in a subtyped slot; each says which.
     judged = {c.name: c.reason for c in _unjudged(result)}
@@ -103,7 +104,10 @@ def test_capture_is_judged_with_subtyped_slots_set_aside() -> None:
         "Shoot",
     ]
     assert all(c.macro is not None for c in _unjudged(result))
-    assert "but slots 2, 64 show Bane of Agony, Shoot, which its body names" in judged["1Button"]
+    assert (
+        "but slot 2 shows Bane of Agony and slot 64 shows Shoot, which its body names"
+        in judged["1Button"]
+    )
     assert "but slot 63 shows Fear, which its body names" in judged["Fear"]
     assert judged["Forsaken Cocoon"].endswith(
         "a macro slot that shows a spell keeps the spell's id, not the macro's index, so "
@@ -127,8 +131,8 @@ def test_constructed_item_subtype_slot_sets_every_unplaced_macro_aside() -> None
     reasons = [c.reason for c in _unjudged(result)]
     assert reasons == [
         "10 macro(s) are on no slot of Sandgraal's action bars (slots 1 to 180) that holds a "
-        "macro's index, and slot 63 keeps the spell or item the macro there shows, which the "
-        "spellbook record does not name, so whether those macros are there cannot be told"
+        "macro's index, and slot 63 keeps an item, or a spell the spellbook record does not "
+        "name, so whether those macros are there cannot be told"
     ]
     assert result.on_no_bar_at_least == 5  # ten macros, five set-aside slots
 
@@ -143,18 +147,37 @@ def test_constructed_spell_the_spellbook_does_not_name_sets_every_macro_aside() 
     result = _check(_load(raw))
     assert _found(result) == []
     assert [c.macro for c in _unjudged(result)] == [None]
-    assert "slot 2 keeps the spell or item" in _unjudged(result)[0].reason
+    assert (
+        "slot 2 keeps an item, or a spell the spellbook record does not name"
+        in _unjudged(result)[0].reason
+    )
 
 
-def test_constructed_incomplete_spellbook_sets_every_macro_aside() -> None:
-    """CONSTRUCTED: the spellbook's probes say a call raised, so it names
-    nothing for sure; every macro on no index slot is unjudged."""
+def test_constructed_incomplete_spellbook_still_names_the_spells_it_holds() -> None:
+    """CONSTRUCTED: the spellbook's probes say a call raised. The spellbook
+    rule cannot judge, but the five shown spells are still named by the ids
+    the record holds, so the judgement is the capture's."""
     raw = _raw()
     probe = raw["spellbook"]["probes"][0]
     probe["errors"], probe["answered"] = 1, probe["answered"] - 1
     result = _check(_load(raw))
+    assert "spell-not-in-spellbook" in [c.rule for c in result.cannot_judge]
+    assert _found(result) == ["Corruption", "GEMS:test", "Immolate", "Shadow Bolt"]
+    assert len(_unjudged(result)) == 6
+
+
+def test_constructed_no_spellbook_record_sets_every_macro_aside() -> None:
+    """CONSTRUCTED: the spellbook section replaced by an absent marker."""
+    raw = _raw()
+    raw["spellbook"] = {"absent": "constructed: no spellbook", "events_unregistered": {}}
+    result = _check(_load(raw))
     assert _found(result) == []
-    assert "slots 2, 10, 11, 63, 64 keep the spell or item" in _unjudged(result)[0].reason
+    assert [c.reason for c in _unjudged(result)] == [
+        "10 macro(s) are on no slot of Sandgraal's action bars (slots 1 to 180) that holds a "
+        "macro's index, and slots 2, 10, 11, 63, 64 keep the spell or item its macro shows, and "
+        "there is no spellbook record to name it, so whether those macros are there cannot be "
+        "told"
+    ]
 
 
 def test_constructed_without_subtyped_slots_judges_every_macro() -> None:

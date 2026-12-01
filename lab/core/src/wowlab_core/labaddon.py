@@ -1267,9 +1267,12 @@ class Spellbook(_Section):
 class ActionSlot(_Record):
     """One filled action slot. `id` only when the client gave a number. A
     macro slot keeps an id only, never the macro's name or body: with no
-    `sub_type` the id is the macro index **[verify]**; with one, it is the
-    spell or item id the macro shows now **[verify]**. An equipment-set slot has none (its
-    id is the set's name)."""
+    `sub_type` the id is the macro index (confirmed for an account macro on
+    build 71139, M24-06; a character macro's is **[verify]**); with the
+    sub_type `spell`, it is the id of the spell the macro shows now
+    (confirmed on build 71139, M24-06); with `item`, the item's id
+    **[verify]**. An equipment-set slot has none (its id is the set's
+    name)."""
 
     slot: Int
     type: ActionWord | None = None

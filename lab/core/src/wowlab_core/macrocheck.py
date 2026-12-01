@@ -34,14 +34,16 @@ The rules:
   with the least number of macros that must be on no bar. A schema-5 record
   holds every macro with its index (M20-13), so each macro of the cache
   files is matched to a stored one by name and body and judged by whether
-  a slot holds its index. A macro slot with a subtype holds the spell or
-  item the macro shows now, not its index (the M24-06 capture): such slots
-  are set aside (M25-28). A macro on no index slot whose body names the
-  spell one of them shows may be there, and is "cannot judge" with the
-  slots named; one that names none of those spells is a finding. When a
-  set-aside slot's spell cannot be named (an item, or a spell the
-  spellbook record does not name, or no complete spellbook record), every
-  macro on no index slot is "cannot judge", with the count.
+  a slot holds its index. A macro slot with the subtype `spell` holds the
+  spell the macro shows now, not its index (the M24-06 capture); one with
+  the subtype `item` is taken to hold the item **[verify]**. Such slots are
+  set aside (M25-28). A macro on no index slot whose body names the spell
+  one of them shows may be there, and is "cannot judge" with the slots
+  named; one that names none of those spells is a finding, on the inference
+  that a slot's shown spell is named in its macro's body **[verify]**. When
+  a set-aside slot's spell cannot be named (an item, a spell the spellbook
+  record does not name, or no spellbook record), every macro on no index
+  slot is "cannot judge", with the count.
 - `duplicate-name`, `duplicate-body`: names or bodies that are byte for byte
   the same, across both files. A blank name (empty or spaces only) is a
   choice, not a clash: it is left out and counted (`blank_names`).
@@ -403,6 +405,15 @@ def _spellbook(record: labaddon.CharDB | None, no_record: str) -> labaddon.Spell
     return book
 
 
+def _any_spellbook(record: labaddon.CharDB | None) -> labaddon.Spellbook | None:
+    """The record's spellbook as it is, complete or not (`_shown_spells`)."""
+    if not isinstance(record, labaddon.CharDBV3) or not isinstance(
+        record.spellbook, labaddon.Spellbook
+    ):
+        return None
+    return record.spellbook
+
+
 def _actionbars(record: labaddon.CharDB | None, no_record: str) -> labaddon.ActionBars | str:
     if record is None:
         return no_record
@@ -563,7 +574,9 @@ def _shown_spells(
 ) -> tuple[list[tuple[int, str]], list[int]]:
     """The set-aside slots (a macro slot with a subtype) as (slot, the name
     of the spell it shows), and the slots whose shown spell or item cannot
-    be named by the spellbook record."""
+    be named by the spellbook record. The record may be one whose probes say
+    values were dropped: a spell id it holds with a name is still named,
+    and one it lacks stays unnamed, so a dropped item only sets more aside."""
     names: dict[int, str] = {}
     if book is not None:
         for item in book.list_:
@@ -599,11 +612,13 @@ def _joined_bars(
     macro slot's index names a macro by its name and body. Judges
     `not-on-action-bar` for each macro of the cache files that one stored
     macro matches exactly; a macro no stored one matches (the file and the
-    record from different moments) is "cannot judge". A macro slot with a
-    subtype holds the spell or item the macro shows, not its index (the
-    M24-06 capture), so it is set aside (M25-28): a macro on no index slot
-    that may be in one of those is "cannot judge", by the spell it shows
-    (`_shown_spells`). Returns the least number of macros on no bar, or None,
+    record from different moments) is "cannot judge". A macro slot with the
+    subtype `spell` holds the spell the macro shows, not its index (the
+    M24-06 capture); one with the subtype `item` is taken to hold the item
+    [verify]. Both are set aside (M25-28): a macro on no index slot that may
+    be in one of those is "cannot judge", by the spell it shows
+    (`_shown_spells`). `book` is the record's spellbook even when its probes
+    say values were dropped, or None when it has none. Returns the least number of macros on no bar, or None,
     judging nothing, when two stored macros share a name and body."""
     slots = [s for s in bars.slots if s.type == "macro"]
     by_key: dict[tuple[str, str], int] = {}
@@ -633,7 +648,6 @@ def _joined_bars(
         hits = [(n, name) for n, name in named if name.casefold() in folded]
         if hits:
             maybe.append(m)
-            spells = sorted({name for _, name in hits})
             unjudged.append(
                 CannotJudge(
                     rule="not-on-action-bar",
@@ -642,9 +656,9 @@ def _joined_bars(
                     line=m.macro.header_index + 1,
                     reason=(
                         f"macro {index} in the lab-addon's record is on no slot of {walked} "
-                        f"that holds a macro's index, but "
-                        f"{_slot_words([n for n, _ in hits], 'shows', 'show')} "
-                        f"{', '.join(spells)}, which its body names: a macro slot "
+                        "that holds a macro's index, but "
+                        f"{' and '.join(f'slot {n} shows {name}' for n, name in hits)}, "
+                        "which its body names: a macro slot "
                         "that shows a spell keeps the spell's id, not the macro's index, so "
                         "whether this macro is the one there cannot be told"
                     ),
@@ -653,8 +667,9 @@ def _joined_bars(
             continue
         off_bar += 1
         shows = (
-            "; its body names none of the spells shown by the macro slots that keep a spell "
-            f"({', '.join(sorted({name for _, name in named}))})"
+            "; its body names none of the spells the macro slots that keep a spell show "
+            f"({', '.join(sorted({name for _, name in named}))}), so it is taken to be on none "
+            "of those [verify]"
             if named
             else ""
         )
@@ -668,14 +683,19 @@ def _joined_bars(
             )
         )
     if unnamed and maybe:
+        what = (
+            _slot_words(unnamed, "keeps", "keep")
+            + " the spell or item its macro shows, and there is no spellbook record to name it"
+            if book is None
+            else _slot_words(unnamed, "keeps", "keep")
+            + " an item, or a spell the spellbook record does not name"
+        )
         unjudged.append(
             CannotJudge(
                 rule="not-on-action-bar",
                 reason=(
                     f"{len(maybe)} macro(s) are on no slot of {walked} that holds a macro's "
-                    f"index, and {_slot_words(unnamed, 'keeps', 'keep')} the spell or item "
-                    "the macro there shows, which the spellbook record does not name, so whether those macros "
-                    "are there cannot be told"
+                    f"index, and {what}, so whether those macros are there cannot be told"
                 ),
             )
         )
@@ -902,7 +922,7 @@ def check(
                 macros,
                 bars,
                 stored,
-                None if isinstance(book, str) else book,
+                _any_spellbook(record),
                 whose,
                 findings,
                 unjudged,
