@@ -50,6 +50,7 @@ from wowlab_core.cli._common import (
     _say_err,
     _say_notes,
     _select_account,
+    _select_character,
     _wtf_file,
     addons_app,
 )
@@ -532,6 +533,54 @@ _STATE_UNCONFIRMED = (
     "has two folders that each hold an AddOns.txt, are not yet confirmed: wowlab changes only "
     "the one in the folder named. `wowlab undo` puts the old file back."
 )
+# Situational notes on the plan (M25-41 domain review).
+_STATE_BLIZZARD = (
+    "{addon} has no folder under Interface/AddOns/: it is part of the game's own interface, "
+    "and whether the game honours this line for it is not confirmed."
+)
+_STATE_ENABLE_OUT_OF_DATE = (
+    'If {addon} is made for another game version, the game still skips it unless "Load out '
+    'of date AddOns" is on: `wowlab cvar set checkAddonVersion 0`.'
+)
+_STATE_DEPENDENTS = "Installed addons that need {addon} and will not load without it: {names}."
+_STATE_OTHER_COPY = (
+    "{path} is another AddOns.txt for a character of this first name in this account; "
+    "wowlab did not change it."
+)
+# The TOC directives that name a required addon (as `addoncheck` reads them).
+_REQUIRED_KEYS = ("RequiredDeps", "Dependencies")
+
+
+def _dependents(addons: Sequence[layout.Addon], addon: str) -> list[str]:
+    """Installed addons whose own TOC requires `addon` (folded names)."""
+    folded = wtfconfig.fold_name(addon)
+    out: list[str] = []
+    for a in addons:
+        if wtfconfig.fold_name(a.name) == folded:
+            continue
+        for toc in a.tocs:
+            doc = toc.document
+            if not toc.matches_folder or doc is None:
+                continue
+            needed = [n for k in _REQUIRED_KEYS for n in doc.list_value(k)]
+            if any(wtfconfig.fold_name(n) == folded for n in needed):
+                out.append(a.name)
+                break
+    return out
+
+
+def _other_copies(account: layout.Account, char: layout.Character) -> list[str]:
+    """Other character folders of `account` with the same first name that
+    hold an AddOns.txt (LAB_FILE_MAP: a character may have two)."""
+    first = wtfconfig.fold_name(char.first_name)
+    return [
+        f"{c.path}/{name}"
+        for r in account.realms
+        for c in r.characters
+        if c.path != char.path and wtfconfig.fold_name(c.first_name) == first
+        for name in c.files
+        if name.casefold() == "addons.txt"
+    ]
 
 
 class AddonsStateReport(_Out):
@@ -577,14 +626,15 @@ def _addons_set(
     who = target.character or character
     if found is None:
         raise CliError(
-            f"{who} has no AddOns.txt: the game writes it when that character logs out, so "
-            "log in with it once, log out, and run this again; nothing was written",
+            f"{who} has no AddOns.txt: the game has not written one for this character folder "
+            "yet (when it does is not confirmed); nothing was written",
             EXIT_REFUSED if expect is not None else EXIT_ERROR,
         )
     rel = found.path
     doc = _listed(wtfconfig.read_addons, lay, rel)
     folded = wtfconfig.fold_name(addon)
-    folders = [a.name for a in lay.addons() if wtfconfig.fold_name(a.name) == folded]
+    installed = lay.addons()
+    folders = [a.name for a in installed if wtfconfig.fold_name(a.name) == folded]
     if doc.state_of(addon) is None and not folders:
         raise CliError(
             f"no addon {addon!r}: Interface/AddOns/ has no folder of that name and {rel} does "
@@ -597,6 +647,17 @@ def _addons_set(
         raise CliError(str(exc), EXIT_USAGE) from exc
     before = hashlib.sha256(doc.to_bytes()).hexdigest()
     after = hashlib.sha256(edit.data).hexdigest() if edit.changed else None
+    char = _select_character(acct, character)
+    situational: list[str] = []
+    if not folders and wtfconfig.fold_name(edit.addon).startswith("blizzard_"):
+        situational.append(_STATE_BLIZZARD.format(addon=edit.addon))
+    if state == "enabled" and folders:
+        situational.append(_STATE_ENABLE_OUT_OF_DATE.format(addon=edit.addon))
+    if state == "disabled":
+        needing = _dependents(installed, edit.addon)
+        if needing:
+            situational.append(_STATE_DEPENDENTS.format(addon=edit.addon, names=", ".join(needing)))
+    situational += [_STATE_OTHER_COPY.format(path=p) for p in _other_copies(acct, char)]
 
     def report(*, written: bool = False, transaction: str | None = None) -> AddonsStateReport:
         return AddonsStateReport(
@@ -614,7 +675,7 @@ def _addons_set(
             transaction=transaction,
             target_sha256=before,
             edited_sha256=after,
-            notes=[_STATE_UNCONFIRMED],
+            notes=[*situational, _STATE_UNCONFIRMED],
         )
 
     try:
@@ -634,6 +695,8 @@ def _addons_set(
         show(f"{verb.capitalize()} {edit.addon} for {who} in {rel}:")
         _print_changes(show, edit.changes)
         show(f"  replace  {rel}  ({_bytes(len(edit.data))})")
+        for note in situational:
+            show(note)
         show(_player_copy(_STATE_UNCONFIRMED))
     try:
         _confirm("Write the change?", yes)

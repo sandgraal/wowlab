@@ -30,8 +30,11 @@ Which `AddOns.txt` the client reads when a character has two, and whether
 it keeps an offline edit, are **[verify]** (`docs/LAB_FORMATS.md`, AddOns.txt
 amendments; `docs/LAB_FILE_MAP.md`). The CVar behind the client's "Load out of
 date AddOns" box is believed to be `checkAddonVersion` (`"0"` loads them)
-from the retail client's settings; that the Forever client reads it from
-`Config.wtf` is **[verify]**.
+from the retail client's settings. Its name, its default (`"1"`), that it is
+machine-wide, that the Forever client reads it from `Config.wtf` and that it
+survives a patch are all **[verify]**: no capture sets it, and the only
+related line in this game's files is `SET lastAddonVersion "16001"`
+(`fixtures/macos-70888/forever/WTF/Config.wtf`, line 125).
 """
 
 from __future__ import annotations

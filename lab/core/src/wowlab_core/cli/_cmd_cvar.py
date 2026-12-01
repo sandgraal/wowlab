@@ -339,13 +339,20 @@ def _print_changes(show: Callable[[str], None], changes: Sequence[wtfedit.LineCh
 
 # What each value of the one CVar `cvar set` writes means, in the game's words.
 _OUT_OF_DATE_MEANING = {
-    "0": 'out-of-date addons load (the AddOns list\'s "Load out of date AddOns" box ticked)',
-    "1": "out-of-date addons are skipped (the box not ticked, the game's default)",
+    "0": 'out-of-date addons should load (the AddOns list\'s "Load out of date AddOns" box ticked)',
+    "1": "out-of-date addons should be skipped (the box not ticked, the retail game's default)",
 }
+# The only evidence from this game's own files is `SET lastAddonVersion
+# "16001"` in the captured Config.wtf (fixtures/macos-70888/forever/WTF/
+# Config.wtf, line 125); no capture sets `checkAddonVersion`. Its name, its
+# default and that it is machine-wide are the retail client's, unconfirmed
+# here (M25-41 domain review).
 _CVAR_SET_UNCONFIRMED = (
-    "The setting's name is the one the retail game uses for that box; that this game reads it "
-    "from Config.wtf is not yet confirmed. The game rewrites Config.wtf when it exits, so wowlab "
-    "changes it only while the game is closed. `wowlab undo` puts the old file back."
+    "The setting's name, its default and that it covers every character come from the "
+    "retail game; that this game reads it from Config.wtf, and keeps it after a patch rather "
+    "than unticking it again, is not yet confirmed. The game rewrites Config.wtf when it "
+    "exits, so wowlab changes it only while the game is closed. `wowlab undo` puts the old "
+    "file back."
 )
 
 
@@ -416,7 +423,10 @@ def cvar_set(
             EXIT_REFUSED if expect is not None else EXIT_ERROR,
         )
     before = hashlib.sha256(doc.to_bytes()).hexdigest()
-    edit = wtfedit.set_cvar(doc, name, value)
+    try:
+        edit = wtfedit.set_cvar(doc, name, value)
+    except wtfedit.EditError as exc:
+        raise CliError(f"{rel}: {exc}; nothing was written", EXIT_USAGE) from exc
     after = hashlib.sha256(edit.data).hexdigest() if edit.changed else None
     meaning = _OUT_OF_DATE_MEANING[edit.value]
 

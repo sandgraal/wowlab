@@ -21,6 +21,7 @@ redirected into `tmp_path`.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 from pathlib import Path
 from typing import Any
@@ -30,7 +31,7 @@ import psutil
 import pytest
 from typer.testing import CliRunner
 
-from wowlab_core import cli, guard, install, wtfconfig, wtfedit
+from wowlab_core import cli, guard, install, layout, wtfconfig, wtfedit
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 CAPTURE = FIXTURES / "macos-70888"
@@ -260,7 +261,9 @@ def test_no_addons_txt_is_refused_constructed(flavor: Path) -> None:
     (flavor / ADDONS_TXT).unlink()
     result = run("addons", "disable", "BanterBlocker", "--character", CHARACTER, "--yes")
     assert result.exit_code == 1, (result.stdout, result.stderr)
-    assert "has no AddOns.txt" in result.stderr
+    assert "has no AddOns.txt: the game has not written one for this character folder" in (
+        result.stderr
+    )
     assert not (flavor / ADDONS_TXT).exists()
     assert guard.history() == ()
 
@@ -321,7 +324,9 @@ def test_cvar_plan_writes_nothing(flavor: Path) -> None:
     before = (flavor / CONFIG).read_bytes()
     result = run("cvar", "set", "checkAddonVersion", "0", input="")
     assert result.exit_code == 1, (result.stdout, result.stderr)
-    assert f'Set checkAddonVersion to "0" in {CONFIG}: out-of-date addons load' in result.stdout
+    assert (
+        f'Set checkAddonVersion to "0" in {CONFIG}: out-of-date addons should load' in result.stdout
+    )
     assert 'added:  SET checkAddonVersion "0"' in result.stdout
     assert "is not yet confirmed" in result.stdout and "[verify]" not in result.stdout
     assert result.stderr.endswith(f"\n{cli.CONFIRM_DECLINED}\n")
@@ -502,3 +507,165 @@ def test_orphans_expect_with_nothing_left_is_refused(flavor: Path) -> None:
 
 def test_orphans_expect_not_a_sha256_is_a_usage_error(flavor: Path) -> None:
     assert run("sv", "remove-orphans", "--expect=abc").exit_code == 2
+
+
+# ─── review round 1 (M25-41) ─────────────────────────────────────────────────
+
+
+def test_cvar_lone_cr_last_line_is_a_usage_refusal_with_json_constructed(flavor: Path) -> None:
+    (flavor / CONFIG).write_bytes((flavor / CONFIG).read_bytes() + b'SET constructed "1"\r')
+    result = run("cvar", "set", "checkAddonVersion", "0", "--yes", "--json")
+    assert result.exit_code == 2, (result.stdout, result.stderr)
+    assert "carriage return" in result.stdout
+    assert guard.history() == ()
+
+
+def test_a_blizzard_name_with_no_folder_gets_a_note_constructed(flavor: Path) -> None:
+    data = (flavor / ADDONS_TXT).read_bytes() + b"Blizzard_CompactRaidFrames: enabled\r\n"
+    (flavor / ADDONS_TXT).write_bytes(data)
+    result = run(
+        "addons", "disable", "Blizzard_CompactRaidFrames", "--character", CHARACTER, input=""
+    )
+    assert result.exit_code == 1, (result.stdout, result.stderr)
+    assert "part of the game's own interface" in result.stdout
+    assert "is not confirmed" in result.stdout
+
+
+def test_enable_points_to_the_out_of_date_switch(flavor: Path) -> None:
+    rep = cli.AddonsStateReport.model_validate_json(
+        run(
+            "addons", "enable", "BanterBlocker", "--character", CHARACTER, "--json", input=""
+        ).stdout
+    )
+    # BanterBlocker is enabled already: nothing to change, no plan
+    assert rep.changes == []
+    result = run("addons", "disable", "BanterBlocker", "--character", CHARACTER, "--yes")
+    assert result.exit_code == 0
+    result = run("addons", "enable", "BanterBlocker", "--character", CHARACTER, input="")
+    assert "wowlab cvar set checkAddonVersion 0" in result.stdout
+
+
+def test_disable_names_the_installed_addons_that_need_it_constructed(flavor: Path) -> None:
+    dep = flavor / "Interface" / "AddOns" / "NeedsBaganator"
+    dep.mkdir()
+    (dep / "NeedsBaganator.toc").write_bytes(
+        b"## Interface: 11508\r\n## RequiredDeps: Baganator\r\nmain.lua\r\n"
+    )
+    result = run("addons", "disable", "Baganator", "--character", CHARACTER, input="")
+    assert "Installed addons that need Baganator and will not load without it: " in result.stdout
+    assert "NeedsBaganator" in result.stdout
+
+
+def test_another_copy_for_the_same_first_name_is_named_and_left_constructed(
+    flavor: Path,
+) -> None:
+    twin = flavor / ACCOUNT_DIR / "Rizzen" / "Sandgraal"
+    twin.mkdir(parents=True)
+    other = b"Questie: enabled\r\n"
+    (twin / "AddOns.txt").write_bytes(other)
+    rep = _state_json("disable", "Questie", "--character", f"1/{CHARACTER}", "--yes")
+    twin_path = f"{ACCOUNT_DIR}/Rizzen/Sandgraal/AddOns.txt"
+    assert any(twin_path in n and "did not change it" in n for n in rep.notes), rep.notes
+    assert (twin / "AddOns.txt").read_bytes() == other
+
+
+def _orphans_refused(flavor: Path) -> None:
+    tree = _snapshot_tree(flavor)
+    listed = cli.SvListReport.model_validate_json(ok("sv", "list", "--orphans", "--json").stdout)
+    assert listed.files == [] and listed.notes[0].startswith("Not judged: ")
+    result = run("sv", "remove-orphans", "--yes")
+    assert result.exit_code == 3, (result.stdout, result.stderr)
+    assert "nothing was removed" in result.stderr
+    assert _snapshot_tree(flavor) == tree
+    assert guard.history() == ()
+
+
+def test_orphans_refused_when_addons_folder_is_a_link_constructed(
+    flavor: Path, tmp_path: Path
+) -> None:
+    real = tmp_path / "shared-AddOns"
+    shutil.move(flavor / "Interface" / "AddOns", real)
+    (flavor / "Interface" / "AddOns").symlink_to(real, target_is_directory=True)
+    _orphans_refused(flavor)
+
+
+def test_orphans_refused_when_interface_is_a_link_constructed(flavor: Path, tmp_path: Path) -> None:
+    real = tmp_path / "shared-Interface"
+    shutil.move(flavor / "Interface", real)
+    (flavor / "Interface").symlink_to(real, target_is_directory=True)
+    _orphans_refused(flavor)
+
+
+def test_orphans_refused_when_addons_folder_is_missing_constructed(flavor: Path) -> None:
+    (flavor / "Interface" / "AddOns").rename(flavor / "Interface" / "AddOns-off")
+    _orphans_refused(flavor)
+
+
+@pytest.mark.skipif(
+    not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs a POSIX non-root user"
+)
+def test_orphans_refused_when_addons_folder_is_unreadable_constructed(flavor: Path) -> None:
+    folder = flavor / "Interface" / "AddOns"
+    folder.chmod(0)
+    try:
+        _orphans_refused(flavor)
+    finally:
+        folder.chmod(0o755)
+
+
+def test_orphans_refused_when_the_scan_is_truncated_constructed(
+    flavor: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(layout.Limits.model_fields["max_entries"], "default", 3)
+    layout.Limits.model_rebuild(force=True)
+    assert layout.Limits().max_entries == 3
+    try:
+        scan = layout.Layout(flavor).addons_scan()
+        assert scan.problem is not None and "more entries" in scan.problem
+    finally:
+        monkeypatch.undo()
+        layout.Limits.model_rebuild(force=True)
+
+
+def test_an_addon_folder_that_is_a_link_keeps_its_saved_data_constructed(
+    flavor: Path, tmp_path: Path
+) -> None:
+    addons = flavor / "Interface" / "AddOns"
+    shutil.move(addons / "BanterBlocker", tmp_path / "BanterBlocker")
+    (addons / "BanterBlocker").symlink_to(tmp_path / "BanterBlocker", target_is_directory=True)
+    banter = f"{ACCOUNT_DIR}/SavedVariables/BanterBlocker.lua"
+    listed = cli.SvListReport.model_validate_json(ok("sv", "list", "--orphans", "--json").stdout)
+    assert banter not in {f.path for f in listed.files}
+    assert any("BanterBlocker" in n and "is a link" in n for n in listed.notes), listed.notes
+    rep = _orphans_json("--yes")
+    assert banter not in {f.path for f in rep.files}
+    assert (flavor / banter).exists()
+
+
+@pytest.mark.parametrize("change", ["problem", "unjudged"])
+def test_orphans_rolled_back_when_the_addons_change_under_the_lock_constructed(
+    flavor: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    tree = _snapshot_tree(flavor)
+    real = layout.Layout.addons_scan
+    calls = {"n": 0}
+
+    def scan(self: layout.Layout) -> layout.AddonsScan:
+        found = real(self)
+        calls["n"] += 1
+        if calls["n"] < 2:
+            return found
+        if change == "problem":
+            return found.model_copy(update={"problem": "constructed"})
+        return found.model_copy(update={"unjudged": ("Purist",)})
+
+    monkeypatch.setattr(layout.Layout, "addons_scan", scan)
+    result = run("sv", "remove-orphans", "--yes")
+    assert result.exit_code == 3, (result.stdout, result.stderr)
+    assert "rolled back" in result.stderr
+    assert _snapshot_tree(flavor) == tree
+
+
+def test_orphans_plan_names_the_curseforge_sync(flavor: Path) -> None:
+    result = run("sv", "remove-orphans", input="")
+    assert "CurseForge app" in result.stdout

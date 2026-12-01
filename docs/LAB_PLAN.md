@@ -1574,21 +1574,34 @@ wowlab sv remove-orphans [--addon NAME] [--account A] [--character C] [--expect 
   Every other byte is unchanged, which `wtfedit` checks on the bytes it
   would write. The addon must be listed in the file or installed under
   `Interface/AddOns/` (else exit 2); a character with no `AddOns.txt` is
-  refused, not created. Only the folder named is changed: which of a
+  refused, not created. The plan also names, as notes: a `Blizzard_` name
+  with no folder (the game's own interface, whether it honours the line is
+  **[verify]**), the out-of-date switch on `enable`, installed addons that
+  require it on `disable`, and any other `AddOns.txt` of a character folder
+  of the same first name in the account, left unchanged. Only the folder named is changed: which of a
   character's two copies the client reads, and whether it keeps an offline
   edit, stay **[verify]** (LAB_FILE_MAP). JSON: `AddonsStateReport`; pin
   `target_sha256:edited_sha256`.
 - `cvar set` writes `WTF/Config.wtf` only, and only the names and values in
   `wtfedit.SETTABLE_CVARS`: for now `checkAddonVersion`, `0` or `1`, which is
   the retail client's CVar behind the AddOns list's "Load out of date
-  AddOns" box (`0` ticked); that the Forever client reads it from
-  `Config.wtf` is **[verify]**. Every `SET` line of that name gets the value,
+  AddOns" box (`0` ticked); its name, default and machine-wide scope on the
+  Forever client, that it reads it from `Config.wtf`, and that it keeps it
+  after a patch are **[verify]** (the only evidence is `SET lastAddonVersion
+  "16001"` in `macos-70888/forever/WTF/Config.wtf`, line 125). Every `SET` line of that name gets the value,
   or one `SET` line is appended as above; anything else is exit 2. JSON:
   `CVarSetReport`; pin `target_sha256:edited_sha256`.
 - `sv remove-orphans` deletes exactly the files `sv list --orphans` lists
   (narrowed by `--addon`, `--account`, `--character`), `.lua.bak` siblings
   included, in one transaction; the lab-addon's `WowLab.lua` and every file
-  `sv list --orphans` leaves unjudged are never touched. Its pin
+  `sv list --orphans` leaves unjudged are never touched. It is refused (exit
+  3, nothing removed) when `Interface/` or `Interface/AddOns/` is missing, a
+  link or reparse point, unreadable, or past the walk's bound
+  (`layout.AddonsScan.problem`; `sv list --orphans` then lists nothing and
+  says why), and the saved data of an entry under `Interface/AddOns/` that is
+  a link, a reparse point or unreadable is not judged. Under the gate's
+  locks the addons are scanned again, and the removal is rolled back if a
+  planned file is no longer an orphan. Its pin
   `orphans_sha256` is the SHA-256 of one `<sha256>  <path>` line per file, in
   path order, as read; the transaction recomputes it from the gate's own
   `before` hashes and rolls back on a difference. JSON:

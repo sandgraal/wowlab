@@ -360,19 +360,29 @@ def _declares(docs: Sequence[TocDocument], scope: Literal["account", "character"
 
 
 def orphan_saved_variables(
-    files: Iterable[layout.SavedVariablesFile], addons: Iterable[layout.Addon]
+    files: Iterable[layout.SavedVariablesFile],
+    addons: Iterable[layout.Addon],
+    *,
+    unjudged: Iterable[str] = (),
 ) -> Orphans:
     """The files among `files` that no TOC of `addons` declares (see the
-    module docstring)."""
+    module docstring). `unjudged`: names under `Interface/AddOns/` the scan
+    could not look into (a link, a reparse point, a read error;
+    `layout.AddonsScan.unjudged`, M25-41): an addon may be installed there,
+    so its saved data is not judged."""
     by_name: dict[str, list[layout.Addon]] = {}
     for addon in addons:
         by_name.setdefault(_fold(addon.name), []).append(addon)
+    hidden = {_fold(name): name for name in unjudged}
     orphans: list[layout.SavedVariablesFile] = []
     lab: list[layout.SavedVariablesFile] = []
     not_judged: dict[str, None] = {}
     no_toc: dict[str, None] = {}
     for f in files:
         if f.blizzard or f.addon is None or _fold(f.addon).startswith(_BLIZZARD_PREFIX):
+            continue
+        if _fold(f.addon) in hidden:
+            not_judged[hidden[_fold(f.addon)]] = None
             continue
         folders = by_name.get(_fold(f.addon), [])
         tocs = [t for a in folders for t in _client_tocs(a)]

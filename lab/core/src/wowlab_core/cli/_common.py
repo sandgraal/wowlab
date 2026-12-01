@@ -375,17 +375,26 @@ app = _WowlabApp(
 )
 install_app = typer.Typer(help="The install and its flavors.", no_args_is_help=True)
 sv_app = typer.Typer(
-    help="SavedVariables files: list and dump read them; merge writes one through the write gate.",
+    help="SavedVariables files: list and dump read them; merge writes one and remove-orphans "
+    "deletes saved data no installed addon declares, through the write gate.",
     no_args_is_help=True,
 )
-cvar_app = typer.Typer(help="CVars in Config.wtf and config-cache.wtf.", no_args_is_help=True)
+cvar_app = typer.Typer(
+    help="CVars in Config.wtf and config-cache.wtf: list and get read them; set writes one "
+    "in Config.wtf through the write gate.",
+    no_args_is_help=True,
+)
 binds_app = typer.Typer(
     help="Key bindings in bindings-cache.wtf, and a coach over the combat log and the "
     "lab-addon's record of the action bars.",
     no_args_is_help=True,
 )
 macros_app = typer.Typer(help="Macros in macros-cache.txt.", no_args_is_help=True)
-addons_app = typer.Typer(help="Folders under Interface/AddOns/.", no_args_is_help=True)
+addons_app = typer.Typer(
+    help="Folders under Interface/AddOns/: list and check read them; disable and enable "
+    "write a character's AddOns.txt through the write gate.",
+    no_args_is_help=True,
+)
 addon_app = typer.Typer(
     help="Install or remove the lab-addon (Interface/AddOns/WowLab/) through the write gate. "
     "Its SavedVariables (WowLab.lua) are never touched.",

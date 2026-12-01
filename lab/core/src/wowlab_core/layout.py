@@ -95,6 +95,7 @@ __all__ = [
     "Account",
     "Addon",
     "AddonToc",
+    "AddonsScan",
     "Area",
     "Character",
     "Classified",
@@ -369,6 +370,21 @@ class Area(_Model):
 class Other(_Model):
     areas: tuple[Area, ...]
     overrides: tuple[Override, ...]
+
+
+class AddonsScan(_Model):
+    """`Layout.addons_scan()` (M25-41): the addons, and what the scan could
+    not see, for a reader that acts on what is *not* installed (`sv
+    remove-orphans`): an absence counts only when the folder was read whole."""
+
+    addons: tuple[Addon, ...]
+    # Why `Interface/AddOns/` as a whole was not read: missing, a link or a
+    # reparse point, not listable, or past the walk's bound. None when it was.
+    problem: str | None
+    # Names directly under `Interface/AddOns/` that are links or reparse
+    # points, or that could not be read whole: an addon may be installed
+    # there, so its saved data is not judged.
+    unjudged: tuple[FsText, ...]
 
 
 class Inventory(_Model):
@@ -1252,6 +1268,45 @@ class Layout:
     def addons(self) -> tuple[Addon, ...]:
         """Every folder under `Interface/AddOns/`, with every TOC parsed."""
         return tuple(self._scan_addons(_Report()))
+
+    def addons_scan(self) -> AddonsScan:
+        """`addons()`, with what the scan could not see (M25-41)."""
+        report = _Report()
+        found = self._scan_addons(report)
+        interface = self._child((), _INTERFACE, report)
+        linked = {s.path for s in report.symlinks}
+        addons = (
+            self._child((interface,), _ADDONS, report)
+            if interface is not None and interface not in linked  # never listed through a link
+            else None
+        )
+        above = {""}  # the flavor folder itself, listed to find `Interface/`
+        if interface is not None:
+            above.add(interface)
+        folder = f"{interface}/{addons}" if interface is not None and addons is not None else None
+        if folder is not None:
+            above.add(folder)
+        problem: str | None = None
+        unjudged: dict[str, None] = {}
+        met = [
+            *(s.path for s in report.symlinks),
+            *(r.path for r in report.reparse_points),
+            *(e.path for e in report.errors),
+        ]
+        for path in met:
+            if path in above:
+                problem = problem or (
+                    f"{path}/ is a link, a reparse point, or could not be read"
+                    if path
+                    else "the game folder could not be read"
+                )
+            elif folder is not None and path.startswith(folder + "/"):
+                unjudged[path[len(folder) + 1 :].split("/", 1)[0]] = None
+        if problem is None and folder is None:
+            problem = f"there is no {_INTERFACE}/{_ADDONS}/ folder"
+        if problem is None and report.truncated:
+            problem = f"{folder}/ holds more entries than wowlab reads"
+        return AddonsScan(addons=tuple(found), problem=problem, unjudged=tuple(unjudged))
 
     def other(self) -> Other:
         """Caches, logs, screenshots, errors, fonts, interface exports, and

@@ -129,7 +129,7 @@ _ORPHAN_WHAT = (
     "folder's TOC declares no SavedVariables (account-wide file) or no "
     "SavedVariablesPerCharacter (character file). Such a file is usually left by an addon "
     "that was removed, renamed, or stopped saving at that scope. The client does not delete "
-    "it, and neither does wowlab. " + _ORPHAN_REINSTALL
+    "it, and wowlab deletes it only when you run `wowlab sv remove-orphans`. " + _ORPHAN_REINSTALL
 )
 _ORPHAN_BLIZZARD = (
     "Blizzard's own files (SavedVariables.lua and Blizzard_*.lua) are never listed: the "
@@ -189,6 +189,35 @@ def _not_judged_caveat(folders: Sequence[str]) -> str:
         f"Not judged: the saved data of {', '.join(folders)}, whose TOC could not be read whole; "
         "`wowlab addons check` says why."
     )
+
+
+def _hidden_caveat(folders: Sequence[str]) -> str:
+    """M25-41: names under Interface/AddOns/ the scan could not look into."""
+    return (
+        f"Not judged: the saved data of {', '.join(folders)}, whose entry under "
+        "Interface/AddOns/ is a link or could not be read, so wowlab cannot tell whether that "
+        "addon is installed."
+    )
+
+
+def _scan_problem_caveat(problem: str) -> str:
+    """M25-41: Interface/AddOns/ as a whole could not be read."""
+    return (
+        f"Not judged: {problem}, so wowlab cannot tell which saved data no installed addon "
+        "declares, and lists none."
+    )
+
+
+def _orphans_of(
+    lay: layout.Layout, files: Sequence[layout.SavedVariablesFile]
+) -> tuple[addoncheck.Orphans, layout.AddonsScan]:
+    """`sv list --orphans`' judgement (M16-34) on a scan that says what it
+    could not see (M25-41): with a problem, nothing is an orphan."""
+    scan = lay.addons_scan()
+    if scan.problem is not None:
+        return addoncheck.Orphans(files=(), lab_addon_records=(), not_judged=()), scan
+    found = addoncheck.orphan_saved_variables(files, scan.addons, unjudged=scan.unjudged)
+    return found, scan
 
 
 @sv_app.command("list", short_help="Every SavedVariables file, account-wide and per character.")
@@ -268,13 +297,17 @@ def _sv_orphans(
 ) -> None:
     """M16-34, `sv list --orphans`: the answer (a count, then the rows), at
     most one caveat for this result, then the standing notes or a footer."""
-    found = addoncheck.orphan_saved_variables(files, lay.addons())
+    found, scan = _orphans_of(lay, files)
+    hidden = [n for n in found.not_judged if n in scan.unjudged]
+    unread = [n for n in found.not_judged if n not in scan.unjudged]
     # What was left out, most telling first: the first is this result's one
     # caveat, any other joins the standing notes ahead of them.
     left_out = [
+        *([_scan_problem_caveat(scan.problem)] if scan.problem is not None else []),
+        *([_hidden_caveat(hidden)] if hidden else []),
         *([_lab_records_caveat(len(found.lab_addon_records))] if found.lab_addon_records else []),
         *([_no_toc_caveat(found.no_toc)] if found.no_toc else []),
-        *([_not_judged_caveat(found.not_judged)] if found.not_judged else []),
+        *([_not_judged_caveat(unread)] if unread else []),
     ]
     caveat = left_out[0] if left_out else None
     standing = [*left_out[1:], _ORPHAN_WHAT, _ORPHAN_BLIZZARD, _SV_TIMING, *no_account]
@@ -287,7 +320,9 @@ def _sv_orphans(
     if json_out:
         _emit(report)
         return
-    if not found.files:
+    if scan.problem is not None:
+        pass  # the caveat says why nothing is listed
+    elif not found.files:
         _say("No SavedVariables file is left without an installed addon that declares it.")
     else:
         addons = {wtfconfig.fold_name(f.addon or "") for f in found.files}
@@ -2067,6 +2102,9 @@ class SvRemoveOrphansReport(_Out):
     notes: list[str]
 
 
+_REMOVE_ORPHANS_SYNC = (
+    "If the CurseForge app syncs your SavedVariables, it may put these files back."
+)
 _REMOVE_ORPHANS_UNDO = (
     "wowlab changes the game folder only while the game is closed, and `wowlab undo` puts "
     "every removed file back."
@@ -2161,7 +2199,14 @@ def sv_remove_orphans(
                 for f in files
                 if f.realm_folder == char.realm_folder and f.character_folder == char.folder
             ]
-    found = list(addoncheck.orphan_saved_variables(files, lay.addons()).files)
+    orphans, scan = _orphans_of(lay, files)
+    if scan.problem is not None:
+        raise CliError(
+            f"{scan.problem}, so wowlab cannot tell which saved data no installed addon "
+            "declares; nothing was removed",
+            EXIT_REFUSED,
+        )
+    found = list(orphans.files)
     if addon is not None:
         folded = wtfconfig.fold_name(addon)
         found = [f for f in found if wtfconfig.fold_name(f.addon or "") == folded]
@@ -2189,7 +2234,7 @@ def sv_remove_orphans(
             written=written,
             transaction=transaction,
             orphans_sha256=pin,
-            notes=[_ORPHAN_REINSTALL, _REMOVE_ORPHANS_UNDO],
+            notes=[_ORPHAN_REINSTALL, _REMOVE_ORPHANS_UNDO, _REMOVE_ORPHANS_SYNC],
         )
 
     if expect is not None and expect != pin:
@@ -2219,6 +2264,7 @@ def sv_remove_orphans(
         for f in found:
             show(f"  delete  {_sv_row(f)}")
         show(_player_copy(f"{_ORPHAN_REINSTALL} {_REMOVE_ORPHANS_UNDO}"))
+        show(_player_copy(_REMOVE_ORPHANS_SYNC))
     try:
         _confirm("Remove them?", yes)
     except typer.Exit:
@@ -2243,6 +2289,16 @@ def sv_remove_orphans(
                 "a file to remove changed after it was read, so the removal was rolled back; "
                 "run the command again",
                 EXIT_ERROR,
+            )
+        # Under the locks, the addons as they are now: a file an addon
+        # installed since the plan declares is not removed (rolled back).
+        again, rescan = _orphans_of(lay, files)
+        still = {f.path for f in again.files}
+        if rescan.problem is not None or any(r.path not in still for r in removals):
+            raise CliError(
+                "the installed addons changed after the plan was made, so the removal was "
+                "rolled back; run the command again to see the new plan",
+                EXIT_REFUSED,
             )
     record = guard.history(store=store.path)[-1].id
     done = report(written=True, transaction=record)
