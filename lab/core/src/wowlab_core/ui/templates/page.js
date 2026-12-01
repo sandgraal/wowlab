@@ -2278,7 +2278,7 @@
       }
       const facts = c.facts && typeof c.facts === "object" ? c.facts : {};
       const row = { account: c.account, character: c.character, flavor: flavor, level: level, slots: slots,
-        faction: ART_SIDES.includes(facts.faction) ? facts.faction : null };
+        faction: ART_SIDES.includes(facts.faction) ? facts.faction : null, classFile: hubStr(facts.class_file) };
       art.chars = art.chars.filter((o) => !(o.account === row.account && o.character === row.character &&
         o.flavor === row.flavor));
       art.chars.push(row);
@@ -5377,6 +5377,7 @@
     again: false, // something changed while it ran: run it once more
     seconds: 3,
     started: false, // whether the view is polling
+    card: null, // the match the card shows, so a new one slides in
   };
 
   function liveKey(watch) {
@@ -5409,6 +5410,99 @@
     return parts.join(" · ") + "." + mapWords;
   }
 
+  // The match card (M25-10): `match` of the recap as a banner, the place,
+  // your line and one row per opponent, each with what the crew book holds
+  // of them (`crew`, null for one not in it). A class icon only where one of
+  // your characters of that class has the install's own icon resolved; the
+  // card slides in when a new match arrives (none with reduced motion).
+  function liveIcon(token) {
+    for (const c of art.chars) {
+      const s = c.classFile === token ? c.slots.get("class_icon") : null;
+      const address = s && s.source === "install" ? artAddress(s) : null;
+      if (address) return address;
+    }
+    return null;
+  }
+
+  function liveFoe(o) {
+    const li = make("li");
+    const crew = o.crew && typeof o.crew === "object" ? o.crew : null;
+    const token = crew ? hubStr(crew.class_token) : null;
+    const address = token ? liveIcon(token) : null;
+    const icon = make(address ? "img" : "span", address ? undefined : token ? visible(token.charAt(0)) : "?");
+    icon.className = "live-icon";
+    if (address) {
+      icon.alt = "";
+      pointArt(icon, address);
+    }
+    li.appendChild(icon);
+    const name = make(crew ? "button" : "span", visible(String(o.key)));
+    if (crew) {
+      name.type = "button";
+      name.className = "hub-open";
+      name.title = "Open this player in Crew";
+      name.addEventListener("click", () => {
+        showTab("crew");
+        openCrewPlayer(o.key);
+      });
+    }
+    li.appendChild(name);
+    const how = [crew ? [crewClass(token), hubStr(crew.race) && visible(crew.race)].filter(Boolean).join(" ") : ""];
+    how.push(plural(o.hits, "hit", "hits"));
+    if (o.killed_by_you === true) how.push("you killed them");
+    if (o.killed_you === true) how.push("they killed you");
+    if (crew) how.push(crew.faced > 0 ? plural(crew.faced, "match", "matches") + " against you, you won " + hubNum(crew.faced_won) : "no match against you kept");
+    li.appendChild(make("span", how.filter(Boolean).join(" · ")));
+    const badges = crew ? [[crew.nemesis, "Nemesis", "nemesis"], [crew.rival, "Rival team", "rival"]] : [[true, "Not in your crew book", "no"]];
+    for (const [on, text, kind] of badges) {
+      if (on !== true) continue;
+      const badge = make("span", text);
+      badge.className = "badge badge-" + kind;
+      li.appendChild(badge);
+    }
+    return li;
+  }
+
+  function liveCard(data) {
+    const m = data && data.match && typeof data.match === "object" ? data.match : null;
+    const card = byId("live-card");
+    card.hidden = !m;
+    liveStrip(data, m);
+    if (!m) return;
+    const result = m.result === "won" || m.result === "lost" ? m.result : "open";
+    const key = [m.log, m.start, m.zone].join("|");
+    card.className = "live-card live-" + result;
+    if (key !== liveState.card) {
+      liveState.card = key;
+      void card.offsetWidth; // a new match: the slide-in starts again
+      card.className += " live-in";
+    }
+    const kind = m.arena === true ? "Arena" : m.unknown_map === true ? "A place the game's map table does not hold" : "Match";
+    byId("live-banner").textContent = kind + ": " + { won: "won", lost: "lost", open: m.over === true ? "result not known yet" : "under way" }[result];
+    byId("live-where").textContent = typeof m.zone === "string" && m.zone ? visible(m.zone) : "A place the log did not name";
+    byId("live-you").textContent = typeof m.killing_blows === "number" && typeof m.deaths === "number"
+      ? "You: " + m.killing_blows + " killing blows, " + m.deaths + " deaths"
+      : "You: not known, the combat log was off";
+    byId("live-foes").replaceChildren(...objects(m.opponents).map(liveFoe));
+  }
+
+  // The session strip: the crew book's matches since your earlier save,
+  // won and lost, and each nemesis met then or in the match shown.
+  function liveStrip(data, m) {
+    const s = data && data.session && typeof data.session === "object" ? data.session : null;
+    const strip = byId("live-strip");
+    strip.hidden = !s;
+    if (!s) return;
+    const games = objects(s.matches);
+    const items = [plural(games.length, "match", "matches"),
+      games.filter((g) => g.won === true).length + " won", games.filter((g) => g.won === false).length + " lost"];
+    const met = objects(s.opponents).concat(m ? objects(m.opponents) : []);
+    for (const key of new Set(met.filter((o) => o.crew && o.crew.nemesis === true).map((o) => String(o.key)))) {
+      items.push("Nemesis met: " + visible(key));
+    }
+    strip.replaceChildren(...items.map((t) => make("li", t)));
+  }
+
   async function liveRecap() {
     if (liveState.running) {
       liveState.again = true;
@@ -5430,6 +5524,7 @@
       const session = cut < 0 ? [] : lines.slice(cut + 1);
       byId("live-match-lines").replaceChildren(...match.map((l) => make("li", visible(l))));
       byId("live-session-lines").replaceChildren(...session.map((l) => make("li", visible(l))));
+      liveCard(got.data);
       announce(byId("live-status"), "Read at " + new Date().toLocaleTimeString() + ".", false);
     } finally {
       liveState.running = false;

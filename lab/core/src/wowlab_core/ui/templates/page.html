@@ -520,9 +520,18 @@
 <span class="chars-when">refreshes by itself while this view is open</span>
 </div>
 <p id="live-watch" class="crew-words" role="status"></p>
+<ul id="live-strip" class="live-strip" aria-label="Since your earlier save" hidden></ul>
 <div id="live-match" class="panel crew-player" role="region" aria-labelledby="live-match-title">
 <h3 id="live-match-title">Latest match</h3>
+<div id="live-card" class="live-card" hidden>
+<p id="live-banner" class="live-banner"></p>
+<p id="live-where" class="live-where"></p>
+<p id="live-you"></p>
+<ul id="live-foes" class="live-foes" aria-label="Who you fought"></ul>
+</div>
+<details id="live-text"><summary>As text</summary>
 <ul id="live-match-lines" class="crew-lines"></ul>
+</details>
 </div>
 <div id="live-session" class="panel crew-player" role="region" aria-labelledby="live-session-title">
 <h3 id="live-session-title">Your last save, against an earlier one your backups hold</h3>

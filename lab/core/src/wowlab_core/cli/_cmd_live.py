@@ -87,7 +87,10 @@ class LiveRecapReport(_Out):
     `logs` how many combat logs were looked at. `lines` are the lines the
     text output prints. `map_table`, `map_version` and `map_words`: the
     game's map table the open-world rule read, as `crew scan-log` reads it
-    (M22-22)."""
+    (M22-22). Each opponent of `match` and of `session` carries `crew`
+    (M25-10): what the crew book and wowlab's crew database hold of them,
+    null for one not in them; `crew_words` says why none could be joined
+    when the crew database could not be read."""
 
     flavor_folder: str
     account: str
@@ -112,6 +115,7 @@ class LiveRecapReport(_Out):
     # (at most `worldpvp.MAX_UNKNOWN_MAPS`), as `crew scan-log` sets them aside.
     world_set_aside: int = 0
     world_set_aside_maps: list[int] = pydantic.Field(default_factory=list)
+    crew_words: str | None = None
 
 
 def _set_aside_words(count: int, ids: list[int]) -> str:
@@ -136,11 +140,13 @@ class _LiveBook:
         note: str | None = None,
         on: bool = False,
         saved_ns: int | None = None,
+        book: crewbook.CrewBook | None = None,
     ) -> None:
         self.matches = matches
         self.note = note
         self.on = on
         self.saved_ns = saved_ns
+        self.book = book
 
 
 def _live_book(lay: layout.Layout, account: str) -> _LiveBook:
@@ -152,7 +158,46 @@ def _live_book(lay: layout.Layout, account: str) -> _LiveBook:
         book = crewbook.parse_book(_listed(labaddon.read_file_bytes, lay, files[0].path))
     except _LIVE_READ_ERRORS as exc:
         return _LiveBook([], note=f"the crew book could not be read: {exc}")
-    return _LiveBook(list(book.matches), on=book.state == "on", saved_ns=files[0].mtime_ns)
+    return _LiveBook(
+        list(book.matches), on=book.state == "on", saved_ns=files[0].mtime_ns, book=book
+    )
+
+
+def _live_crew(
+    flavor_folder: str, account: str, book: crewbook.CrewBook | None, second_names: bool
+) -> tuple[dict[str, live.OpponentCrew], str | None]:
+    """What the crew book and wowlab's crew database hold of each player,
+    by stored key (M25-10): the saved book's entry first, then the
+    database's row over it (its counts are added up across syncs, and only
+    it holds the record that makes a nemesis). The words say why the
+    database was not read, when it could not be."""
+    from wowlab_core import crewdb  # lazy, as in `live_recap`
+
+    crew: dict[str, live.OpponentCrew] = {}
+    for p in book.players if book is not None else []:
+        pvp = book.pvp.get(p.key) if book is not None else None
+        crew[p.key] = live.OpponentCrew(
+            class_token=p.class_token,
+            race=p.race,
+            faced=(pvp.faced or 0) if pvp is not None else 0,
+            faced_won=(pvp.faced_won or 0) if pvp is not None else 0,
+        )
+    try:
+        rows = crewdb.read(flavor_folder, account, book, second_names=second_names)
+    except crewdb.CrewDbError as exc:
+        return crew, str(exc)
+    for r in rows:
+        held = crew.get(r.key)
+        record = r.record
+        crew[r.key] = live.OpponentCrew(
+            class_token=r.class_token or (held.class_token if held is not None else None),
+            race=r.race or (held.race if held is not None else None),
+            faced=r.faced,
+            faced_won=r.faced_won,
+            nemesis=record is not None and record.personal.nemesis,
+            rival=record is not None and record.team.rival,
+        )
+    return crew, None
 
 
 def _live_syndicator(lay: layout.Layout, account: str) -> layout.SavedVariablesFile | None:
@@ -458,6 +503,12 @@ def live_recap(
         if book_note is not None and session is not None:
             session_words = book_note
 
+    # M25-10: each opponent joined to the crew book, read only when there is one.
+    crew_words: str | None = None
+    if (match is not None and match.opponents) or (session is not None and session.opponents):
+        crew, crew_words = _live_crew(chosen.folder, acct.folder, book.book, second)
+        match, session = live.join_crew(match, session, crew)
+
     lines: list[str] = []
     lines += _live_match_lines(match, book) if match is not None else [match_words or ""]
     lines.append("")
@@ -488,6 +539,7 @@ def live_recap(
         map_words=map_words,
         world_set_aside=len(aside),
         world_set_aside_maps=aside_ids[: worldpvp.MAX_UNKNOWN_MAPS],
+        crew_words=crew_words,
     )
     if json_out:
         _emit(report)
