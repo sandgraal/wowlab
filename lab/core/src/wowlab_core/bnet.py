@@ -647,7 +647,7 @@ class BnetCharacter(_Model):
     the keys the Raider.IO link's `[rulesets]` table takes). A Forever
     profile gives the id and name and no slug (the owner's fetch of
     2026-11-30: `{"key":…,"name":"Roleplay PvP","id":15}`), so the slug is
-    then read from a known id or an English name (`_ruleset_slug_of`); an
+    then read from an id known for the region or an English name (`_ruleset_slug_of`); an
     unknown one gives None."""
 
     name: str | None = None
@@ -773,16 +773,19 @@ def _slug_of(value: object) -> str | None:
 # (a `[rulesets]` key of `link_sites.toml`) is then read from the id, which
 # does not depend on the reply's language, and else from the name.
 #
-# Ids: only 15 → roleplay-pvp has been seen; the others are added when a
-# reply shows them.
-_RULESET_IDS: Mapping[int, str] = {15: "roleplay-pvp"}
+# Ids, keyed by region (an id is known only for the region whose
+# `dynamic-forever-<region>` reply showed it): only US 15 → roleplay-pvp has
+# been seen. Other regions' ids are [verify], and so are other US ids; each
+# is added when a reply from that region shows it. Until then EU, KR and TW
+# fall back to the name, or None.
+_RULESET_IDS: Mapping[tuple[str, int], str] = {("us", 15): "roleplay-pvp"}
 # Names: the game's four words in English, each with the Forever armory web
 # page's slug for that ruleset (M21-03's domain review, 2026-11-24). Only
 # "Roleplay PvP" has been seen in a Forever reply; Normal, PvP and Roleplay
 # are [verify] (not yet seen in one). They match only an English reply
 # (`en_US`, `en_GB`): a `ko_KR` or `zh_TW` reply names the ruleset in its own
-# language, so a KR or TW ruleset whose id is not listed stays unknown
-# [verify]. Matched exactly: "PVP", a `type`, is not a name.
+# language, so a KR or TW ruleset stays unknown until an id from that region
+# is listed [verify]. Matched exactly: "PVP", a `type`, is not a name.
 _RULESET_NAMES: Mapping[str, str] = {
     "Normal": "normal",
     "PvP": "pvp",
@@ -791,13 +794,17 @@ _RULESET_NAMES: Mapping[str, str] = {
 }
 
 
-def _ruleset_slug_of(slug: str | None, ruleset_id: int | None, name: str | None) -> str | None:
-    """A ruleset's slug: the one the answer gave, else the slug of a known
-    id, else of one of the four English names, else None."""
+def _ruleset_slug_of(
+    slug: str | None, region: str, ruleset_id: int | None, name: str | None
+) -> str | None:
+    """A ruleset's slug: the one the answer gave, else the slug of an id
+    known for this region, else of one of the four English names, else
+    None."""
     if slug is not None:
         return slug
-    if ruleset_id is not None and ruleset_id in _RULESET_IDS:
-        return _RULESET_IDS[ruleset_id]
+    known = _RULESET_IDS.get((region, ruleset_id)) if ruleset_id is not None else None
+    if known is not None:
+        return known
     return _RULESET_NAMES.get(name) if name is not None else None
 
 
@@ -806,7 +813,7 @@ def _ruleset_id(value: object) -> int | None:
     return _int(value.get("id")) if isinstance(value, Mapping) else None
 
 
-def _character(body: Mapping[str, Any]) -> BnetCharacter:
+def _character(body: Mapping[str, Any], region: str) -> BnetCharacter:
     return BnetCharacter(
         name=_text(body.get("name")),
         surname=_text(body.get("surname")),
@@ -819,6 +826,7 @@ def _character(body: Mapping[str, Any]) -> BnetCharacter:
         ruleset=_text(body.get("ruleset")),
         ruleset_slug=_ruleset_slug_of(
             _slug_of(body.get("ruleset")),
+            region,
             _ruleset_id(body.get("ruleset")),
             _text(body.get("ruleset")),
         ),
@@ -1067,7 +1075,7 @@ def fetch_profile(
 
     not_asked = PartState(status="not_asked", detail="the profile was not found")
     body, character_state = ask("character", path)
-    character = _character(body) if body is not None else None
+    character = _character(body, region) if body is not None else None
     equipment: list[BnetItem] = []
     portrait: list[BnetAsset] = []
     guild: BnetGuild | None = None
@@ -1247,7 +1255,7 @@ def _with_ruleset_slug(profile: BnetProfile, ruleset_id: int | None) -> BnetProf
     c = profile.character
     if c is None or c.ruleset_slug is not None:
         return profile
-    slug = _ruleset_slug_of(None, ruleset_id, c.ruleset)
+    slug = _ruleset_slug_of(None, profile.region, ruleset_id, c.ruleset)
     if slug is None:
         return profile
     return profile.model_copy(update={"character": c.model_copy(update={"ruleset_slug": slug})})

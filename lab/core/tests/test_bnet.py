@@ -490,18 +490,28 @@ def test_a_ruleset_name_with_no_slug_gives_the_known_slug_constructed(
 KOREAN_NAME = "역할 수행 전쟁"
 
 
-@pytest.mark.parametrize(("ruleset_id", "slug"), [(None, None), (15, "roleplay-pvp"), (99, None)])
-def test_a_non_english_name_is_read_by_its_id_only_constructed(
-    game: bnet.Game, ruleset_id: int | None, slug: str | None
+@pytest.mark.parametrize(
+    ("region", "locale", "ruleset_id", "slug"),
+    [
+        ("kr", "ko_KR", None, None),
+        # Id 15 was seen in a US reply only: in KR it is not known, and a
+        # Korean name has no English name to fall back on.
+        ("kr", "ko_KR", 15, None),
+        ("us", "en_US", 15, "roleplay-pvp"),
+        ("us", "en_US", 99, None),
+    ],
+)
+def test_a_non_english_name_is_read_by_its_regions_id_only_constructed(
+    game: bnet.Game, region: bnet.Region, locale: str, ruleset_id: int | None, slug: str | None
 ) -> None:
-    """A KR reply (`locale=ko_KR`) with a Korean name: no id gives None,
-    id 15 gives roleplay-pvp, an id not yet seen gives None."""
+    """A reply with a Korean name: only an id known for the reply's region
+    gives the slug; US 15 is the only one known."""
     given: dict[str, Any] = {"name": KOREAN_NAME}
     if ruleset_id is not None:
         given["id"] = ruleset_id
     send = Recorded(answers(profile=reply(200, {**PROFILE_BODY, "ruleset": given})))
-    profile, _ = bnet.fetch_profile(creds(), game, "kr", NAME, send=send)
-    assert "locale=ko_KR" in send.requests[1].url
+    profile, _ = bnet.fetch_profile(creds(), game, region, NAME, send=send)
+    assert f"locale={locale}" in send.requests[1].url
     assert profile.character is not None
     assert (profile.character.ruleset, profile.character.ruleset_slug) == (KOREAN_NAME, slug)
 
@@ -566,6 +576,39 @@ def test_a_saved_profile_with_no_slug_gains_it_on_reading_constructed(
     assert count == 1 and loaded is not None and loaded.character is not None
     assert (loaded.character.ruleset, loaded.character.ruleset_slug) == (ruleset, slug)
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("older_id", "newer_id", "slug"),
+    [
+        # The older record's id 15 gives the slug; the newer record's raw
+        # part holds another ruleset (an unknown id), which is not read.
+        (15, 99, "roleplay-pvp"),
+        # Control: the newer record's raw part holds id 15, the older one an
+        # unknown id: the character part is the older one's, so no slug.
+        (99, 15, None),
+    ],
+)
+def test_a_character_part_from_an_earlier_fetch_takes_that_fetchs_id_constructed(
+    game: bnet.Game, older_id: int, newer_id: int, slug: str | None
+) -> None:
+    """Two saved fetches in the US: the older one's character part is ok,
+    with a Korean name and no slug; the newer one's failed. The character
+    shown is the older one's (`from_earlier`), and its slug comes from the
+    older fetch's saved answer."""
+    older = saved_with_name_only(game, KOREAN_NAME)
+    bnet.save_profile(older, forever_raw({"name": KOREAN_NAME, "id": older_id}), at=T0)
+    failed = bnet.PartState(status="error", fetched_at=T0.isoformat(), detail="HTTP 500")
+    newer = older.model_copy(update={"character": None, "character_state": failed})
+    bnet.save_profile(
+        newer,
+        forever_raw({"name": KOREAN_NAME, "id": newer_id}),
+        at=T0 + timedelta(hours=1),
+    )
+    loaded, count = bnet.load_profile("forever", "us", NAME)
+    assert count == 2 and loaded is not None and loaded.character is not None
+    assert loaded.character_state.status == "ok" and loaded.character_state.from_earlier
+    assert (loaded.character.ruleset, loaded.character.ruleset_slug) == (KOREAN_NAME, slug)
 
 
 def test_another_region_asks_its_own_host_and_locale_constructed(game: bnet.Game) -> None:
