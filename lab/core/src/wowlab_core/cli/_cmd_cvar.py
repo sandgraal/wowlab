@@ -344,7 +344,7 @@ _OUT_OF_DATE_MEANING = {
 }
 _CVAR_SET_UNCONFIRMED = (
     "The setting's name is the one the retail game uses for that box; that this game reads it "
-    "from Config.wtf is [verify]. The game rewrites Config.wtf when it exits, so wowlab "
+    "from Config.wtf is not yet confirmed. The game rewrites Config.wtf when it exits, so wowlab "
     "changes it only while the game is closed. `wowlab undo` puts the old file back."
 )
 
