@@ -2671,7 +2671,7 @@ A leftover `.wowlab-*.tmp` whose unlink failed stays on disk, in `temps_left`, a
 
 *Picked by the owner 2026-11-30, in session, for M24.*
 
-## [ ] M16-87 — [IMPL] A whole restore never brings back a temp the journal left behind
+## [x] M16-87 — [IMPL] A whole restore never brings back a temp the journal left behind
 **Size:** S · **Depends on:** M16-87T · **Sources:** as M16-87T · (deferred under ADR-0037 on 2026-11-11; picked again by the owner for M24 on 2026-11-30)
 
 **Acceptance:** M16-87T's graders activated by marker deletion only; the full suite green (`guard.py`); reviewed by `code-reviewer` and `security-reviewer`.
