@@ -362,6 +362,9 @@ if TYPE_CHECKING:
         _executable_note as _executable_note,
     )
     from wowlab_core.cli._changes import (
+        _held_back_skipped as _held_back_skipped,
+    )
+    from wowlab_core.cli._changes import (
         _is_reparse as _is_reparse,
     )
     from wowlab_core.cli._changes import (

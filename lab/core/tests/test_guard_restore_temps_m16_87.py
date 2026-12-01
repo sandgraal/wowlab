@@ -175,7 +175,6 @@ def _remove_then_restore(
     return back
 
 
-@pytest.mark.xfail(strict=True, reason="M16-87 not implemented")
 @pytest.mark.parametrize("route", ROUTES)
 def test_constructed_a_whole_restore_leaves_the_leftover_out_or_lists_it_as_left(
     guard: Any,
@@ -223,7 +222,6 @@ def test_constructed_a_whole_restore_leaves_the_leftover_out_or_lists_it_as_left
         )
 
 
-@pytest.mark.xfail(strict=True, reason="M16-87 not implemented")
 @pytest.mark.parametrize("route", ROUTES)
 def test_constructed_after_a_whole_restore_the_next_change_leaves_no_leftover(
     guard: Any,
@@ -321,7 +319,6 @@ def _restore_a_manual_snapshot(
     return store, lo, manual, back, expected
 
 
-@pytest.mark.xfail(strict=True, reason="M16-87 not implemented")
 def test_constructed_a_whole_restore_of_a_manual_snapshot_leaves_journaled_temps_out_or_left(
     guard: Any,
     tmp_path: Path,
@@ -360,7 +357,6 @@ def test_constructed_a_whole_restore_of_a_manual_snapshot_leaves_journaled_temps
         assert held.sha256 == sha(data), f"the stored manual snapshot still holds {rel}"
 
 
-@pytest.mark.xfail(strict=True, reason="M16-87 not implemented")
 def test_constructed_after_a_whole_restore_of_a_manual_snapshot_no_journaled_temp_is_left(
     guard: Any,
     tmp_path: Path,

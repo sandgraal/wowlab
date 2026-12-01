@@ -1151,6 +1151,10 @@ def plan_apply(
                 elif disk == "differs":
                     changed.append(e.path.removeprefix(prefix))
             _restore_split(tx, manifest.id, changed, left, into=into, back=back)
+        # The temps the journal names, which a whole restore never writes
+        # (guard's `held_back`, §6.10 as amended 2026-12-01, M16-87): as this
+        # flavor spells them, as `manifest` does.
+        held_back = tx.held_back
         for frel in to_delete:
             try:
                 tx.delete(frel)
@@ -1172,6 +1176,22 @@ def plan_apply(
             )
         else:
             kept.append(item)
+    # A held-back temp the disk does not hold as the snapshot does is skipped
+    # by its Edit "no" row, as before the gate held it back (M16-87).
+    listed = {s.path for s in skipped} | {i.path for i in kept}
+    for frel in held_back:
+        entry = manifest.entry(prefix + frel)
+        if frel in listed or entry is None or _differs(root, flavor.folder, entry) == "same":
+            continue
+        if (found := _edit_no(lay, frel)) is not None:
+            skipped.append(
+                SkippedPath(
+                    path=frel,
+                    action="write",
+                    entry_id=found.entry.id,
+                    what=_plain(found.entry.what),
+                )
+            )
     if into is not None:
         notes = [INTO_SCOPE_NOTE]
     else:
