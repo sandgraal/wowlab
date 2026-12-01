@@ -5145,7 +5145,7 @@ The `binds coach` findings show on the map (core abilities on hard reaches, dupl
 
 ADR-0032 stage one: one self-contained text packet under the data directory (gear, keys, macros, the coach's and checker's findings, the cost table, the proposal grammar with three worked examples), shown in the UI with a copy button and a drop target for a proposal file.
 
-**Acceptance:** golden test on the fixtures' character; the redaction rules of ADR-0032 as amended 2026-11-23; UI test for copy and drop. Reviewed also by `security-reviewer`.
+**Acceptance:** golden test on the fixtures' character; the redaction rules of ADR-0032 as amended 2026-11-23; the packet states the F3 rules of LAB_PLAN §16.5 as amended 2026-12-01 (macros addressed by scope and id; a patch is a plain unified diff, git extended headers refused); UI test for copy and drop. Reviewed also by `security-reviewer`.
 
 *M22-13, the Coach, is revived in this part:* see the dated amendment under its ticket in M22.
 
@@ -5362,13 +5362,13 @@ The conductor writes one checklist (`docs/handoffs/M25-O1.md`) that folds in eve
 Gates M25-40. If the owner declines ADR-0049, M25-40 is closed as declined and M25-32 does not wait for it. *Done 2026-12-01:* the owner accepted ADR-0049 in session ("Accept ADR-0049").
 
 ## [ ] M25-51 — A new README, written from scratch
-**Size:** S · conductor lane (docs only) · **Depends on:** M25-01 to M25-50, M25-17T
+**Size:** S · conductor lane (docs only) · **Depends on:** M25-01 to M25-31, M25-33 to M25-50, M25-17T
 
 *Owner decision, 2026-12-01, in session:* "completely scrap the current readme and create a new one that is current … treat as new project and create an awesome readme that explains this project and how to use it." Replace `README.md` entirely; do not edit the old one. It explains what wowlab is for a player who has never heard of it, how to install it (PyPI and the GitHub release), and how to use it with `wowlab ui` as the main path (a short tour of each page as it ships after M25: characters, the character page, Crew, Practice, Addons, Keybinds, Live), then the CLI for those who want it, the safety model in plain words (reads never write, one write gate with undo, nothing uploaded, the opt-in network features and their switches), and where the guide (the wiki) and the docs live. It never mentions the Mac or Windows app (withdrawn, ADR-0031 amendment of 2026-11-30). It describes the release that ships M25, so it lands with that release, not before (owner rule of 2026-11-18). `tests/repo/test_readme.py` and the doc-example tests stay green or are updated with it.
 
 **Acceptance:** the old README is gone; every command shown runs as written; reviewed by `code-reviewer` and `domain-reviewer`; the owner approves the text before it merges.
 
 ## [ ] M25-32 — Wave review
-**Size:** S · **Depends on:** M25-01 to M25-50, M25-17T, M25-O1, M25-51
+**Size:** S · **Depends on:** M25-01 to M25-31, M25-33 to M25-51, M25-17T, M25-O1
 
 `docs/handoffs/M25-review.md`.
