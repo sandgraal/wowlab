@@ -1082,6 +1082,30 @@ player's own scoreboard row is recognised by its GUID alone, since no
 `<name>-<home realm>` key can be built for it; and a row whose name has no
 `-` gets no key and is counted in the match record's `rows_unkeyed`. Both
 are [verify] until a battleground on Forever.
+*2026-11-30 (M24-01):* the owner's Arathi Basin on Forever showed rows with
+a `name` and no `-`, a `guid` text, and `GetNormalizedRealmName()` giving an
+empty string, so every row but the player's own was counted in
+`rows_unkeyed` and `team` and `foes` stayed empty. Such a row is now keyed
+by its GUID, out of combat: first `GetPlayerInfoByGUID(guid)`, whose sixth
+value is `"<First> <Second>"` on Forever, turned into `<First>-<Second>` at
+its one space when its seventh value (the realm) is nil or empty (so a
+renamed player gets the name they have now); else the book's player with
+that `guid` (the roster keys a member `<First>-<Second>` and keeps their
+GUID; a GUID two players share is not taken), but only when the key's
+second part is known not to be your own (your own second part read from
+`GetPlayerInfoByGUID` for your GUID; unknown, and the book is not used),
+since from M20-17 to M21-11 the addon keyed players with no realm
+`<name>-<your second name>`; else unkeyed and counted, as before. A name
+with no space, two spaces, another blank or a `-` gives no key, and so does
+a seventh value with a realm in it. Either way the key is kept only when
+the row's `name` is its first part or the whole `<First> <Second>`. The
+GUID path is taken only when your own GUID is known, so your own row is
+never keyed and a row is never keyed with your own second name. The GUID path is **[verify]** until a battleground
+is played with it (M24-O1): that a row's `guid` is that player's GUID, that
+`GetPlayerInfoByGUID` names a scoreboard player, that its seventh value is
+empty for scoreboard players, and which shape a row's `name` has on Forever
+(`<First>` or `<First> <Second>`; both are taken). Reinstall the addon to
+get it.
 
 ### Chat the crew book keeps (schema 4)
 
@@ -1426,7 +1450,7 @@ on from one, fails the test until someone lists it on purpose.
 | `GetGuildInfo` | crew book: `guild` (first return only), never cleared by a nil; identity (schema 5): the character's `guild` | [verify] | yes |
 | `GetInstanceInfo` | crew book: `where` (the name, with `\|` removed) and `where_id` (eighth return), left out when the type is `none` (the open world) | [verify] | yes |
 | `UnitGUID` | crew book: a member's `guid`, and the player's own, to find the own scoreboard row and leave it out (also left out by its name-realm, from `UnitName("player")`); identity (schema 5): the character's `guid` | [verify] | yes |
-| `GetPlayerInfoByGUID` | crew book (schema 3, M21-12): for a kept player with a `guid` and no `resolved_name`, its sixth return as `resolved_name`, seventh as `resolved_realm` and eighth as `resolved_eighth`; out of combat; players met this session first, with no limit, then the never asked, one more ask at least 5 s after a miss, then earlier sessions' misses oldest first, at most 100 a pass and 100 earlier misses a login; no name: only `resolve_tried_at` stored (fix round 1, 2026-11-24). *2026-11-23 (owner's check, Forever launch client):* it returned `"Warlock","WARLOCK","Undead","Scourge",3,"Tay Soulrend","",22`, so the name is `<First> <Second>`, the realm was empty for that player (retail leaves it empty for your own realm, [verify]), and the eighth value is probably the level (22 for a level-22 character, [verify]); whether it answers for a player met in an earlier session, and whether a second ask collects a late answer, is [verify] | [verify] | yes |
+| `GetPlayerInfoByGUID` | crew book (schema 3, M21-12): for a kept player with a `guid` and no `resolved_name`, its sixth return as `resolved_name`, seventh as `resolved_realm` and eighth as `resolved_eighth`; out of combat; players met this session first, with no limit, then the never asked, one more ask at least 5 s after a miss, then earlier sessions' misses oldest first, at most 100 a pass and 100 earlier misses a login; no name: only `resolve_tried_at` stored (fix round 1, 2026-11-24). *2026-11-23 (owner's check, Forever launch client):* it returned `"Warlock","WARLOCK","Undead","Scourge",3,"Tay Soulrend","",22`, so the name is `<First> <Second>`, the realm was empty for that player (retail leaves it empty for your own realm, [verify]), and the eighth value is probably the level (22 for a level-22 character, [verify]); whether it answers for a player met in an earlier session, and whether a second ask collects a late answer, is [verify]. *2026-11-30 (M24-01):* also the match pass, out of combat, for a scoreboard row whose name has no `-` while no home realm is known: its sixth return, when it is two parts with one space and the seventh is nil or empty, keys the row `<First>-<Second>` (before the book's key for that GUID, which is used only when the game gives no name and the key's second part is not the owner's own, read the same way for the owner's GUID), kept only when the row's `name` is `<First>` or `<First> <Second>`, and only when the player's own GUID is known ([verify] until M24-O1: that the seventh value is empty for scoreboard players, and the row name's shape) | [verify] | yes |
 | `GetCurrentRegionName` | crew book (schema 3, M21-12): the book's `region`, once per book, as given, with `region_at`; the owner's check of 2026-11-23 returned `"US"` on the Forever launch client | [verify] | yes |
 | `UnitFactionGroup` | crew book: a member's `faction` (first return, the English name) | [verify] | yes |
 | `UnitHonorLevel` | crew book: a member's `honor_level` | [verify] | yes |
