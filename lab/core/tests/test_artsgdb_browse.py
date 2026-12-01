@@ -223,6 +223,146 @@ def test_a_pick_past_the_kept_pages_is_not_reported_gone(
     assert source.gone() == frozenset({"hero-1"})
 
 
+# ─── deep-page picks (M25-30) ────────────────────────────────────────────────
+
+
+def _long_heroes(total: int = 1000) -> dict[tuple[art.AssetType, int], bytes]:
+    """A heroes list longer than wowlab reads (constructed from the
+    recorded page 0: its 50 items served as each of pages 0 to 9, with
+    ``page`` and ``total`` rewritten so every page says more follow)."""
+    raw = json.loads(_recorded(RECORDED_LISTS["hero"]))
+    return {
+        ("hero", n): json.dumps({**raw, "page": n, "total": total}).encode()
+        for n in range(artsgdb.MAX_LIST_PAGES)
+    }
+
+
+def _pick_on(asset_id: int) -> art.Candidate:
+    return art.Candidate(
+        source="pick", state="missing", asset_type="hero", asset_id=asset_id, key="game:any"
+    )
+
+
+def test_a_fill_looks_for_a_pick_on_five_pages_at_most() -> None:
+    """Five list pages, the search and the download fit a fill's 12
+    requests with room for the slot's next candidate."""
+    assert artsgdb.PICK_PAGES == 5
+    assert 1 + artsgdb.PICK_PAGES + 1 < artsgdb.MAX_REQUESTS
+    assert artsgdb.PICK_PAGES <= artsgdb.MAX_LIST_PAGES
+
+
+def test_a_deep_pick_is_not_looked_for_past_page_4_constructed(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """A pick not on pages 0 to 4 of a list that goes on is not looked for
+    on page 5 or later, and is said to be so, not to be gone."""
+    server = serve(_recorded_routes(_long_heroes(), images=False))
+    filler = artsgdb.SgdbFiller(
+        _store(), key=lambda: artsgdb.ApiKey(KEY), client=lambda k: _client()
+    )
+    outcome = filler.fill("hero", FACTS, [_pick_on(1)])
+    assert outcome.state == "nothing"
+    assert outcome.detail is not None
+    assert "not on the first 5 pages of SteamGridDB's list" in outcome.detail
+    assert "its first 250 pictures" in outcome.detail and "hero-1" in outcome.detail
+    assert "no longer on SteamGridDB" not in outcome.detail
+    asked = [u for u, _ in server.seen if artsgdb.API_HOST in u]
+    assert asked == [
+        artsgdb.search_url(artsgdb.SEARCH_TERM),
+        *(artsgdb.list_url(GAME, "hero", n) for n in range(artsgdb.PICK_PAGES)),
+    ]
+    assert _cdn(server) == []
+
+
+def test_a_deep_pick_is_not_looked_for_again_on_kept_pages_constructed(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """A second fill answers from the kept pages 0 to 4 and asks nothing
+    but what it must; page 5 is never asked for."""
+    server = serve(_recorded_routes(_long_heroes(), images=False))
+    for _ in range(2):
+        filler = artsgdb.SgdbFiller(
+            _store(), key=lambda: artsgdb.ApiKey(KEY), client=lambda k: _client()
+        )
+        assert filler.fill("hero", FACTS, [_pick_on(1)]).state == "nothing"
+    asked = [u for u, _ in server.seen if artsgdb.API_HOST in u]
+    assert len(asked) == 1 + artsgdb.PICK_PAGES
+    assert artsgdb.list_url(GAME, "hero", artsgdb.PICK_PAGES) not in asked
+
+
+def test_a_pick_past_item_500_is_not_called_gone_constructed(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """Past the ten pages wowlab reads, a list that still goes on is not
+    the whole list: a picture not on it is not gone, to `locate` or to the
+    game source."""
+    serve(_recorded_routes(_long_heroes(), images=False))
+    client = _client()
+    client.game()
+    assert client.locate(GAME, "hero", 1) == (None, False)
+    assert client.find(GAME, "hero", 1) is None
+    picks = art.Picks(
+        pick=[
+            art.Pick.model_validate(
+                {
+                    "for": "game:any",
+                    "slot": "hero",
+                    "asset_type": "hero",
+                    "asset_id": 1,
+                    "reason": "constructed",
+                }
+            )
+        ]
+    )
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(art, "load_picks", lambda text=None: picks)
+        assert artsgdb.SgdbGameSource().gone() == frozenset()
+
+
+def test_the_last_read_page_ends_the_list_only_when_the_total_fits_constructed() -> None:
+    last = artsgdb.MAX_LIST_PAGES - 1
+    raw = json.loads(_recorded(RECORDED_LISTS["hero"]))
+
+    def kept(page: int, total: int | None) -> artsgdb.AssetList:
+        body = json.dumps({**raw, "page": page, "total": total}).encode()
+        read = artsgdb.parse_page(body, "hero", page)
+        return artsgdb.AssetList(
+            game_id=GAME,
+            asset_type="hero",
+            fetched_at="2026-11-30T12:00:00Z",
+            assets=read.assets,
+            page=page,
+            total=read.total,
+            more=read.more,
+        )
+
+    assert kept(last, 1000).more is False  # cut off at the last page wowlab reads
+    assert kept(last, 1000).ends_list is False
+    assert kept(last, None).ends_list is False
+    assert kept(last, artsgdb.MAX_LIST_ITEMS).ends_list is True
+    assert kept(1, 100).ends_list is True
+    assert kept(0, 1000).ends_list is False
+
+
+def test_a_pick_on_no_page_of_a_whole_list_is_still_gone(
+    serve: Callable[[dict[str, Answer]], Server],
+) -> None:
+    """On the recorded heroes (61, two pages) a pick on neither page is
+    gone, and said so; one on page 1 is found within the five pages."""
+    serve(_recorded_routes())
+    client = _client()
+    client.game()
+    assert client.locate(GAME, "hero", 1, artsgdb.PICK_PAGES) == (None, True)
+    found, whole = client.locate(GAME, "hero", PAGE1_HERO, artsgdb.PICK_PAGES)
+    assert found is not None and found.id == PAGE1_HERO and whole is True
+    filler = artsgdb.SgdbFiller(
+        _store(), key=lambda: artsgdb.ApiKey(KEY), client=lambda k: _client()
+    )
+    outcome = filler.fill("hero", FACTS, [_pick_on(1)])
+    assert outcome.state == "nothing"
+    assert outcome.detail == "no longer on SteamGridDB: hero-1"
+
+
 def _keep_legacy(data: Path, kind: art.AssetType, name: str) -> None:
     """A list file as an earlier wowlab kept it: no `page`, `total` or
     `more` (constructed from a recording's items)."""
