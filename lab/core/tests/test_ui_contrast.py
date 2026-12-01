@@ -927,16 +927,72 @@ def test_constructed_a_thin_scrim_fails_the_faction_grade() -> None:
     assert any("alliance:" in f for f in _failures(_text_pairs(thin, _faction_schemes(thin))))
 
 
+# The character banner's band (M25-03) sits over the hero art, inside a
+# panel: its ground is graded over both ends of any picture as well as the
+# chrome grounds, in the dark scheme and each faction's. The words on it:
+# the name, the figures, the class line in each class colour, Choose art.
+_BAND_TEXT = (".char-name", ".char-stat-word", ".char-stat-value", ".card-class", ".link-button")
+_CLASS_LINE = re.compile(r"^\.cls-[a-z]+ \.card-class$")
+
+
+def _band_pairs(rules: list[Rule], *, opaque: bool = True) -> list[Pair]:
+    (base,) = _schemes(rules).values()
+    schemes = {"dark": base, **_faction_schemes(rules)}
+    band = [r for r in rules if not r.media and ".char-band" in r.selectors]
+    paints = [r for r in band if any(n in r.decls for n in _BACKGROUND)]
+    assert len(paints) == 1, "the band paints its ground in one rule"
+    colours = [_declared(s)["color"] for s in _BAND_TEXT]
+    colours += [
+        r.decls["color"]
+        for r in rules
+        if not r.media and "color" in r.decls and any(_CLASS_LINE.match(s) for s in r.selectors)
+    ]
+    assert len(colours) >= len(_BAND_TEXT) + 13, colours
+    pairs: list[Pair] = []
+    for name, scheme in schemes.items():
+        ground = _background(paints[0], scheme)
+        assert ground, name
+        if opaque:
+            assert all(alpha >= 0.92 for _rgb, alpha in ground), (name, ground)
+        backs = _flatten(ground, [*_surfaces(rules, scheme)["chrome"], *_ART_EXTREMES])
+        for value in colours:
+            for fore, _alpha in _colours(value, scheme):
+                pairs += [Pair(name, value, "band text", fore, back, 4.5) for back in backs]
+        for fore, _alpha in _colours("var(--link)", scheme):
+            pairs += [Pair(name, "--link", "band focus ring", fore, back, 3.0) for back in backs]
+    return pairs
+
+
+def test_every_word_on_the_character_band_meets_aa_over_any_art() -> None:
+    pairs = _band_pairs(_rules())
+    assert {p.scheme for p in pairs} == {"dark", *_FACTIONS}
+    assert _failures(pairs) == []
+
+
+def test_constructed_a_thin_band_fails_its_grade() -> None:
+    """A band at 0.6 lets a white picture through: refused for its opacity,
+    and, read past that, its words fail over the white end."""
+    thin = [
+        Rule(r.media, r.selectors, {**r.decls, "background": "#0d101599"})
+        if ".char-band" in r.selectors and "background" in r.decls
+        else r
+        for r in _rules()
+    ]
+    with pytest.raises(AssertionError, match=r"0\.6"):
+        _band_pairs(thin)
+    assert any("band text" in f for f in _failures(_band_pairs(thin, opaque=False)))
+
+
 def test_the_art_layer_crossfades_and_its_boxes_hold_their_shape() -> None:
     """Two stacked pictures crossfade over 400 ms, at once under reduced
-    motion; the hero is 1920/620 and the logo, crest and icon boxes have a
-    fixed ratio, so nothing shifts when a picture arrives. The motifs are
-    gradients, never a picture (the sheet names no `url(`)."""
+    motion; the hero is 1920/620 and the banner's mark (M25-03) and the icon
+    boxes have a fixed ratio, so nothing shifts when a picture arrives. The
+    motifs are gradients, never a picture (the sheet names no `url(`)."""
     assert _declared(".art-ground")["position"] == "fixed"
     assert _declared(".art-ground img")["transition"] == "opacity 400ms ease"
     assert _declared(".art-ground img", "prefers-reduced-motion: reduce")["transition"] == "none"
     assert _declared(".art-hero")["aspect-ratio"] == "1920 / 620"
-    for box in (".art-logo", ".art-crest", ".art-icon"):
+    for box in (".art-mark", ".art-icon"):
         assert re.fullmatch(r"\d+( / \d+)?", _declared(box)["aspect-ratio"]), box
     assert "url(" not in (_TEMPLATES / "page.css").read_text(encoding="utf-8")
     html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
@@ -1087,6 +1143,7 @@ async function main() {
     return;
   }
   const out = [];
+  const banner = [];
   try {
     for (const scheme of ["dark", "light"]) {
       const context = await browser.newContext({ viewport: { width: 320, height: 800 }, colorScheme: scheme });
@@ -1130,6 +1187,13 @@ async function main() {
       // the gear (M16-53): measure once both panels have drawn.
       await page.waitForFunction(() => document.querySelector("#char-keys").children.length > 0 && document.querySelector("#char-macros").children.length > 0, null, { timeout: 60000 });
       out.push(await measure(page, scheme + " character"));
+      // M25-03: at 320 px the band sits under the art, whole, its mark framed.
+      banner.push(await page.evaluate(() => {
+        const box = (s) => document.querySelector(s).getBoundingClientRect();
+        const [art, band, mark] = [box("#char-art"), box(".char-band"), box("#char-mark")];
+        return { artBottom: art.bottom, artWidth: art.width, bandTop: band.top, bandRight: band.right,
+          markWidth: mark.width, markHeight: mark.height };
+      }));
       // M23-12: Choose art, open (its level and slot pickers, its grid).
       if (await page.locator("#art-open").isVisible()) {
         await page.click("#art-open");
@@ -1169,7 +1233,7 @@ async function main() {
   } finally {
     await browser.close();
   }
-  console.log(JSON.stringify({ states: out }));
+  console.log(JSON.stringify({ states: out, banner: banner }));
 }
 
 main().catch((error) => {
@@ -1227,6 +1291,14 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
     # 40 px column beside it.
     commands = [s for s in states if s["state"].endswith(" commands")]
     assert len(commands) == 3 and all(s["detailWidth"] >= 250 for s in commands), commands
+    # The character banner (M25-03), in either scheme: the band under the
+    # art rather than over it, inside the window, and the mark a square.
+    banner = out["banner"]
+    assert len(banner) == 2, banner
+    for b in banner:
+        assert b["artWidth"] > 0 and b["bandTop"] >= b["artBottom"] - 0.5, b
+        assert b["bandRight"] <= 320, b
+        assert b["markWidth"] == b["markHeight"] == 56, b
 
 
 def test_constructed_a_container_ground_does_not_hang_on_another_rule() -> None:
