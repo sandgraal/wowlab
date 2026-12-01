@@ -477,6 +477,126 @@ def test_every_call_is_logged_with_its_size_never_its_content(client: Client) ->
     assert "The newest 1 of 4 calls logged in" in text and "char_show" in text
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":'
+        '{"name":"char_show","arguments":{"character":"\\ud800"}}}',
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":'
+        '{"name":"char_show","arguments":{"character":"A\\udc80"}}}',
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":'
+        '{"name":"no_such\\ud800","arguments":{}}}',
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":'
+        '{"name":"char_show","arguments":{"\\ud800":"x"}}}',
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":'
+        '{"name":"write_proposal","arguments":{"character":"\\ud800","proposal":"x"}}}',
+    ],
+    ids=[
+        "constructed-read-high",
+        "constructed-read-low",
+        "constructed-tool-name",
+        "constructed-argument-name",
+        "constructed-proposal-character",
+    ],
+)
+def test_constructed_a_lone_surrogate_is_refused_and_the_session_goes_on(
+    root: Path, message: str
+) -> None:
+    c = Client()
+    try:
+        c.initialize()
+        c.send_raw(message.encode("ascii") + b"\n")
+        first = c.receive()
+        assert first["id"] == 1
+        assert "error" in first or first["result"]["isError"] is True
+        assert c.request("ping")["result"] == {}
+    finally:
+        c.close()
+    entries, unreadable = mcp.read_log()
+    assert unreadable == 0
+    assert [e.outcome for e in entries] == ["refused"]
+    assert "\\ud800" in mcp.log_path().read_text(encoding="utf-8") or "\\udc80" in (
+        mcp.log_path().read_text(encoding="utf-8")
+    )
+
+
+def test_an_account_folder_made_mid_session_is_redacted(client: Client, root: Path) -> None:
+    assert "<ACCOUNT>" in _text(client.call("tree"))
+    new = "77777777#2"
+    account = root / FLAVOR / "WTF" / "Account"
+    shutil.copytree(account / ACCOUNT, account / new)
+    text = _text(client.call("tree"))
+    raw = runner.invoke(cli.app, ["tree", "--json"]).stdout
+    assert new in raw  # positive control: the report names it
+    assert new not in text
+    client.close()
+
+
+def test_constructed_a_proposal_kept_by_a_call_the_log_cannot_name_is_removed(
+    home: Path,
+) -> None:
+    class FailingLog(mcp.CallLog):
+        def append(self, entry: mcp.LogEntry) -> None:
+            raise OSError("disk full")
+
+    kept = home / "kept"
+    kept.mkdir()
+    who = proposal.Character(name="Alt", binding_commands=frozenset(), spells=frozenset())
+    server = mcp.Server(
+        run=lambda argv: mcp.RunResult(0, b"{}", b""),
+        redactor=lambda: lambda s: s,
+        character_for=lambda name, flavor: (who, None),
+        version="0",
+        log=FailingLog(home / "log" / "calls.jsonl"),
+        save=lambda data: mcp.save_proposal(data, folder=kept),
+    )
+    text = _proposal('op = "unbind"\nkey = "F12"', character="Alt")
+    result = server.call(mcp.PROPOSAL_TOOL, {"character": "Alt", "proposal": text})
+    assert result["isError"] is True
+    assert "could not write its log" in result["content"][0]["text"]
+    assert list(kept.iterdir()) == []
+
+
+def test_constructed_a_call_is_not_acted_on_when_the_log_cannot_be_written(home: Path) -> None:
+    ran: list[list[str]] = []
+    blocked = home / "blocked"
+    blocked.write_text("a file where the log's folder would be", encoding="utf-8")
+    server = mcp.Server(
+        run=lambda argv: ran.append(argv) or mcp.RunResult(0, b"{}", b""),  # type: ignore[func-returns-value]
+        redactor=lambda: lambda s: s,
+        character_for=lambda name, flavor: (_ for _ in ()).throw(AssertionError("not used")),
+        version="0",
+        log=mcp.CallLog(blocked / "calls.jsonl"),
+    )
+    assert server.call("install_show", {})["isError"] is True
+    assert ran == []
+
+
+def test_constructed_a_switch_in_a_linked_folder_is_off(home: Path) -> None:
+    elsewhere = home / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "switches.json").write_text('{"crew": true}', encoding="utf-8")
+    folder = mcp.switches_path().parent
+    folder.parent.mkdir(parents=True)
+    folder.symlink_to(elsewhere, target_is_directory=True)
+    assert mcp.crew_allowed() is False
+
+
+@pytest.mark.skipif(os.name != "posix", reason="a session is killed whole on POSIX only")
+def test_constructed_a_grandchild_holding_the_output_does_not_outlive_the_run() -> None:
+    import time
+
+    code = (
+        "import subprocess, sys\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        "print('done')\n"
+    )
+    began = time.monotonic()
+    done = mcp.run_child([sys.executable, "-c", code], timeout=30)
+    assert time.monotonic() - began < 15
+    assert done.exit_code == 0 and done.stdout.strip() == b"done"
+
+
 def test_constructed_a_call_that_cannot_be_logged_is_not_answered(home: Path) -> None:
     blocked = home / "blocked"
     blocked.write_text("a file where the log's folder would be", encoding="utf-8")

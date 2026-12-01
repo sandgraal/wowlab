@@ -139,6 +139,7 @@ _PARSE_ERROR = -32700
 _INVALID_REQUEST = -32600
 _METHOD_NOT_FOUND = -32601
 _INVALID_PARAMS = -32602
+_INTERNAL_ERROR = -32603
 
 _INSTRUCTIONS = (
     "wowlab reads the player's own World of Warcraft install on this computer. Each tool "
@@ -210,8 +211,7 @@ class Tool:
 
 _FLAVOR = Param(
     "flavor",
-    "The game version folder, as install_show lists it (such as _retail_). "
-    "Leave out when the install has only one.",
+    "The game version folder, as install_show lists it. Leave out when the install has only one.",
     flag="--flavor",
 )
 _CHARACTER = Param(
@@ -398,9 +398,26 @@ _PROPOSAL_DESCRIPTION = (
 _BY_NAME: Mapping[str, Tool] = {t.name: t for t in TOOLS}
 
 
+def _strict_text(value: str) -> bool:
+    """Whether `value` encodes as strict UTF-8: a JSON string may carry an
+    escaped lone surrogate, which no argv, file name or log line can hold."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _logged_text(value: str) -> str:
+    """`value` as the log can hold it: a lone surrogate written escaped."""
+    return value.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 def _text_argument(name: str, value: object) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{name} must be a string")
+    if not _strict_text(value):
+        raise ValueError(f"{name} is not valid text (a lone surrogate)")
     if not value or len(value) > _MAX_ARGUMENT_CHARS:
         raise ValueError(f"{name} must be 1 to {_MAX_ARGUMENT_CHARS} characters")
     if any(ord(c) < 0x20 or c == "\x7f" for c in value):
@@ -532,10 +549,15 @@ def run_child(
         killed = "timeout"
         _kill(process)
         process.wait()
+    if os.name == "posix":
+        # Anything the report started and left holding its pipes goes too,
+        # so the readers reach end of file.
+        _kill(process)
     for r in readers:
         r.join(timeout=5.0)
-    process.stdout.close()
-    process.stderr.close()
+    if not any(r.is_alive() for r in readers):
+        process.stdout.close()
+        process.stderr.close()
     if over.is_set():
         killed = "output_cap"
     return RunResult(
@@ -605,7 +627,10 @@ def _write_whole(path: Path, data: bytes, what: str, *, outside: bool = False) -
 
 def _read_small(path: Path, limit: int) -> bytes | None:
     """The bytes of a plain file, opened without following a link; None
-    when it is absent, a link, not a plain file, or over `limit`."""
+    when it is absent, a link, in a folder that is a link, not a plain
+    file, or over `limit`."""
+    if path.parent.is_symlink():
+        return None
     try:
         fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | _O_NONBLOCK)
     except OSError:
@@ -684,16 +709,20 @@ def log_path() -> Path:
 
 def logged_arguments(arguments: Mapping[str, object]) -> dict[str, Any]:
     """The arguments as the log keeps them: a string longer than
-    `LOG_ARGUMENT_CHARS` becomes its length and SHA-256."""
+    `LOG_ARGUMENT_CHARS` becomes its length and SHA-256, and a lone
+    surrogate in a key or a value is written escaped."""
     out: dict[str, Any] = {}
-    for key, value in arguments.items():
+    for raw_key, value in arguments.items():
+        key = _logged_text(str(raw_key))
         if isinstance(value, str) and len(value) > LOG_ARGUMENT_CHARS:
             digest = hashlib.sha256(value.encode("utf-8", "surrogatepass")).hexdigest()
-            out[str(key)] = {"chars": len(value), "sha256": digest}
-        elif isinstance(value, (str, int, float, bool)) or value is None:
-            out[str(key)] = value
+            out[key] = {"chars": len(value), "sha256": digest}
+        elif isinstance(value, str):
+            out[key] = _logged_text(value)
+        elif isinstance(value, (int, float, bool)) or value is None:
+            out[key] = value
         else:
-            out[str(key)] = {"type": type(value).__name__}
+            out[key] = {"type": type(value).__name__}
     return out
 
 
@@ -702,6 +731,16 @@ class CallLog:
 
     def __init__(self, path: Path | None = None) -> None:
         self.path = log_path() if path is None else path
+
+    def ready(self) -> bool:
+        """Whether an entry can be written now: its folder is made (or there)
+        and allowed, and the log is a plain file or absent. Asked before a
+        call acts, so no call acts with no log to name it."""
+        try:
+            _private_folder(self.path.parent, "the MCP call log")
+        except McpError:
+            return False
+        return not (self.path.is_symlink() or (self.path.exists() and not self.path.is_file()))
 
     def append(self, entry: LogEntry) -> None:
         line = (entry.model_dump_json() + "\n").encode("utf-8", "surrogatepass")
@@ -794,7 +833,7 @@ def _content(text: str, *, error: bool) -> dict[str, Any]:
 class Server:
     """One MCP session. `run` runs a `wowlab` argv (the part after the
     program) and returns what it printed; `redactor` gives the redaction
-    applied to every report (asked once, on the first call that needs it);
+    applied to every report (built again for each call that needs it);
     `character_for` reads a character for the proposal tool; `log` keeps
     the call log; `crew` says whether the crew switch is on (asked on
     every call)."""
@@ -812,7 +851,6 @@ class Server:
     ) -> None:
         self._run = run
         self._make_redactor = redactor
-        self._replace: Callable[[str], str] | None = None
         self._character_for = character_for
         self._version = version
         self._log = CallLog() if log is None else log
@@ -820,9 +858,9 @@ class Server:
         self._save = save
 
     def _redact(self) -> Callable[[str], str]:
-        if self._replace is None:
-            self._replace = self._make_redactor()
-        return self._replace
+        """A redactor built for this call: an account folder made while the
+        session runs is named by the next call's."""
+        return self._make_redactor()
 
     def tools(self) -> list[dict[str, Any]]:
         listed: list[dict[str, Any]] = [
@@ -895,6 +933,11 @@ class Server:
                 return _error(
                     rid, _INVALID_PARAMS, "tools/call needs a name and an arguments object"
                 )
+            if not _strict_text(name) or not all(
+                isinstance(k, str) and _strict_text(k) for k in arguments
+            ):
+                self._record(name, arguments, 0, "refused")
+                return _error(rid, _INVALID_PARAMS, "a tool or argument name is not valid text")
             if name != PROPOSAL_TOOL and name not in _BY_NAME:
                 self._record(name, arguments, 0, "refused")
                 return _error(rid, _INVALID_PARAMS, f"unknown tool: {name}")
@@ -918,9 +961,12 @@ class Server:
         before its answer is given: one that cannot be logged is answered
         with an error and nothing of the report."""
         outcome: Literal["ok", "error", "refused"]
+        if not self._log.ready():
+            return _content(_NOT_LOGGED, error=True)
+        kept: list[Path] = []
         try:
             if name == PROPOSAL_TOOL:
-                text, error = self._proposal(arguments)
+                text, error = self._proposal(arguments, kept)
             else:
                 text, error = self._report(_BY_NAME[name], arguments)
             outcome = "error" if error else "ok"
@@ -928,6 +974,8 @@ class Server:
             text, error, outcome = str(exc), True, "refused"
         size = len(text.encode("utf-8", "surrogatepass"))
         if not self._record(name, arguments, size, outcome):
+            for path in kept:  # a proposal kept by a call the log does not name goes again
+                path.unlink(missing_ok=True)
             return _content(_NOT_LOGGED, error=True)
         return _content(text, error=error)
 
@@ -938,17 +986,18 @@ class Server:
         size: int,
         outcome: Literal["ok", "error", "refused"],
     ) -> bool:
-        """Log one call; whether it was logged."""
-        entry = LogEntry(
-            time=_now(),
-            tool=name[:_MAX_ARGUMENT_CHARS],
-            arguments=logged_arguments(arguments),
-            returned_bytes=size,
-            outcome=outcome,
-        )
+        """Log one call; whether it was logged. Anything that stops the entry
+        being written counts as not logged."""
         try:
+            entry = LogEntry(
+                time=_now(),
+                tool=_logged_text(name[:_MAX_ARGUMENT_CHARS]),
+                arguments=logged_arguments(arguments),
+                returned_bytes=size,
+                outcome=outcome,
+            )
             self._log.append(entry)
-        except McpError:
+        except Exception:
             return False
         return True
 
@@ -959,7 +1008,10 @@ class Server:
             argv = tool_argv(tool, arguments)
         except ValueError as exc:
             raise _RefusedError(f"refused: {exc}") from None
-        done = self._run(argv)
+        try:
+            done = self._run(argv)
+        except (OSError, ValueError) as exc:
+            return f"the report could not be started: {type(exc).__name__}", True
         replace = self._redact()
         if done.killed is not None:
             why = "took too long" if done.killed == "timeout" else "printed too much"
@@ -973,7 +1025,7 @@ class Server:
         text = json.dumps(redact_value(value, replace), ensure_ascii=False)
         return text, done.exit_code != 0
 
-    def _proposal(self, arguments: Mapping[str, object]) -> tuple[str, bool]:
+    def _proposal(self, arguments: Mapping[str, object], kept: list[Path]) -> tuple[str, bool]:
         try:
             _check_arguments(_PROPOSAL_PARAMS, arguments)
             character = _text_argument("character", arguments["character"])
@@ -1000,9 +1052,10 @@ class Server:
             return json.dumps(redact_value(refused, replace), ensure_ascii=False), True
         try:
             path = self._save(data)
+            kept.append(path)
         except McpError as exc:
             return replace(f"the proposal passed but could not be kept: {exc}"), True
-        kept = {
+        answer = {
             "ok": True,
             "kept": True,
             "file": path.name,
@@ -1013,7 +1066,7 @@ class Server:
             "next": "Nothing in the game folder changed. The player reviews the kept "
             "proposal and applies it themselves.",
         }
-        return json.dumps(redact_value(kept, replace), ensure_ascii=False), False
+        return json.dumps(redact_value(answer, replace), ensure_ascii=False), False
 
     # ── the transport ──
 
@@ -1038,7 +1091,14 @@ class Server:
             except (UnicodeDecodeError, ValueError, RecursionError):
                 self._send(writer, _error(None, _PARSE_ERROR, "parse error"))
                 continue
-            answer = self.handle(message)
+            try:
+                answer = self.handle(message)
+            except Exception as exc:
+                # One message must never end the session.
+                rid = message.get("id") if isinstance(message, dict) else None
+                answer = _error(
+                    rid if _valid_id(rid) else None, _INTERNAL_ERROR, type(exc).__name__
+                )
             if answer is not None:
                 self._send(writer, answer)
 

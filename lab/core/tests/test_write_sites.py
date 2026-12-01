@@ -233,6 +233,8 @@ ALLOWED: dict[tuple[str, str], str] = {
     (_MCP, 'with os.fdopen(fd, "wb") as handle:'): _MCP_FILES + "; that temp file",
     (_MCP, "tmp.replace(path)"): _MCP_FILES + "; the temp file onto the file, whole",
     (_MCP, "tmp.unlink(missing_ok=True)"): _MCP_FILES + "; its own temp file",
+    (_MCP, "path.unlink(missing_ok=True)"): _MCP_FILES
+    + "; a proposal this call kept, removed when the call could not be logged",
     (_MCP, "fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | _O_NONBLOCK)"): (
         _MCP_FILES + "; this opens a file read-only (O_RDONLY, no link followed, no wait on a "
         "pipe) and writes nothing"

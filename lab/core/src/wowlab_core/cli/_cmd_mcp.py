@@ -9,10 +9,12 @@ through `wowlab_core.proposal`. Nothing here writes into an install: the
 call log and kept proposals are under the user data directory, the crew
 switch under the user config directory (`mcp`).
 
-`mcp allow crew` runs only at a terminal and asks first, so neither an MCP
-tool (none sets the switch), nor a `wowlab ui` run (its input is a closed
-pipe, and the server refuses the leaf), nor an agent's own shell (no
-terminal) can turn it on.
+No MCP tool sets the crew switch, and `wowlab ui` refuses `mcp allow` and
+`mcp deny`. `mcp allow crew` also runs only at a terminal and asks first:
+that keeps it from being flipped by accident (a `wowlab ui` child, whose
+input is a closed pipe, or an agent's own shell, which has no terminal),
+but it is not a security boundary. A program that runs as the player can
+start it on a pseudo-terminal, or write the switch file directly.
 """
 
 import json
@@ -48,6 +50,7 @@ from wowlab_core.cli._common import (
     _listed,
     _open,
     _Out,
+    _plural,
     _RootArg,
     _say,
     _say_err,
@@ -194,8 +197,11 @@ def mcp_log(
     if not entries:
         _say(f"No calls logged yet ({where}).")
         return
-    first = "" if len(shown) == len(entries) else f"the newest {len(shown)} of "
-    _say(f"{first}{len(entries)} calls logged in {where}, oldest first:".capitalize())
+    calls = _plural(len(entries), "call")
+    if len(shown) == len(entries):
+        _say(f"{calls[0].upper()}{calls[1:]} logged in {where}, oldest first:")
+    else:
+        _say(f"The newest {len(shown)} of {calls} logged in {where}, oldest first:")
     for e in shown:
         args = json.dumps(e.arguments, ensure_ascii=False, separators=(", ", ": "))
         _say(f"  {e.time}  {e.tool}  {args}  {e.returned_bytes} bytes  {e.outcome}")
@@ -216,8 +222,9 @@ _CREW_ASK = (
 
 
 def _mcp_terminal() -> bool:
-    """Whether a person is at this run: input and error output are both a
-    terminal."""
+    """Whether input and error output are both a terminal: a guard against
+    an accidental run (a page's child, an agent's shell), not proof that a
+    person is there."""
     return sys.stdin.isatty() and sys.stderr.isatty()
 
 
