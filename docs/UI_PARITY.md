@@ -30,8 +30,10 @@ it), *refused* (with the reason), or *not offered*.
 | `sv list` | `--account`, `--character`, `--orphans`, `--unreadable`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Patch day |
 | `sv dump` | `FILE`, `--path`, `--install-only` (always given), `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `sv merge` | `FILE`, `--into`, `--from`, `--base`, `--key`, `--replace`, `--take`, `--force-loader-check`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: an expert's change between two addon data files, by key path; the form shows its plan before Confirm |
+| `sv remove-orphans` | `--addon`, `--expect` (the plan and Confirm), `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: removes saved data no installed addon declares; the Addons page's button comes in a later change, until then the form shows its plan before Confirm |
 | `cvar list` | `--scope`, `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `cvar get` | `NAME`, `--scope`, `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Commands form only: one setting by name; the Explorer's Preview of a config file lists every setting in it |
+| `cvar set` | `NAME`, `VALUE`, `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: the game's "Load out of date AddOns" box; the Addons page's button comes in a later change, until then the form shows its plan before Confirm |
 | `binds list` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `binds coach` | `--account`, `--character`, `--log`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the key-binding coach has no panel yet |
 | `macros list` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
@@ -39,6 +41,8 @@ it), *refused* (with the reason), or *not offered*.
 | `macros fix` | `--expect` (the plan and Confirm), `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: a change to the game folder with no panel yet; the form shows its plan before Confirm |
 | `addons list` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Where they came from; Advanced > Explorer > Preview |
 | `addons check` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Patch day; Advanced > Explorer > Preview |
+| `addons disable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: turns an addon off for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm |
+| `addons enable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: turns an addon on for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm |
 | `addon install` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Install the wowlab addon (opens its form) |
 | `addon remove` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: the Characters home offers installing the lab-addon; removing it is the form's plan and Confirm |
 | `db2 builds` | `--product`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
@@ -178,4 +182,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (89) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (93) |

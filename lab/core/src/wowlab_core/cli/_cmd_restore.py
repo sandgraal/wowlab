@@ -625,7 +625,8 @@ def undo(
 ) -> None:
     """Undo the most recent change wowlab made to your game files: a
     `snap restore`, `profile apply`, `sv merge`, `macros fix`, `addon install`,
-    `addon remove`, `crew forget`, `crew rate`, `crew note` or `crew send`, or
+    `addon remove`, `crew forget`, `crew rate`, `crew note`, `crew send`,
+    `addons disable`, `addons enable`, `cvar set` or `sv remove-orphans`, or
     an earlier undo. It shows the plan and asks first, then puts your files
     back as they were before that change, from the snapshot taken before it;
     files it added are deleted.

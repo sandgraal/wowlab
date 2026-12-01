@@ -358,7 +358,7 @@ def _text(html: str) -> str:
 # files seven (`macros fix`).
 _KEPT = (
     "What every file in your game folder is, who writes it, and whether wowlab may change it. "
-    "Reading never changes anything. Eleven commands can change game files; each shows a plan and "
+    "Reading never changes anything. Fifteen commands can change game files; each shows a plan and "
     "runs only when you confirm, after a snapshot.",
     # (The Account tab's own sentence went in M25-01: its disclosure is a
     # list of sources, with no prose that repeats the cards.)

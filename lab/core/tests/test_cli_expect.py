@@ -100,6 +100,11 @@ def test_expect_fields_name_fields_of_the_reports() -> None:
         ("crew", "send"): ("target_sha256", "written_sha256"),
         # M22-07: a held crew sync (test_crew_sync_confirm.py).
         ("crew", "sync"): ("target_sha256", "plan_sha256"),
+        # M25-41: the addon fixes (test_cli_addon_fixes.py).
+        ("addons", "disable"): ("target_sha256", "edited_sha256"),
+        ("addons", "enable"): ("target_sha256", "edited_sha256"),
+        ("cvar", "set"): ("target_sha256", "edited_sha256"),
+        ("sv", "remove-orphans"): ("orphans_sha256",),
     }
     assert {"target_sha256", "plan_sha256"} <= set(cli.CrewSyncReport.model_fields)
     assert "undone" in cli.UndoReport.model_fields
