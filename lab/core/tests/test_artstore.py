@@ -917,3 +917,23 @@ def test_a_put_made_inside_another_is_kept_by_both(
     assert {e.sha256 for e in index.images} == {outer.sha256, _sha(_png(b"inner"))}
     assert store.install_entry(KEY) is not None
     assert {p.name for p in store.images_dir.iterdir()} == {e.file_name for e in index.images}
+
+
+def test_a_pinned_thumbnail_keeps_its_full_size_from_the_cap(tmp_path: Path) -> None:
+    """M24-04: a large slot shows a pinned thumbnail's full size, which the
+    pin's fill downloaded; the cap keeps it with the pin, and only that one:
+    another asset's full size, an install image and an unpinned
+    thumbnail's full size still go."""
+    store = ArtStore(tmp_path / "art", cap_bytes=350)
+    thumb = store.put(
+        _png(b"t", 100), Sniff(), source="steamgriddb", asset_id="hero-7", thumb=True
+    ).entry.sha256
+    store.pin("character:x", "background", thumb)
+    full = store.put(_png(b"f", 100), Sniff(), source="steamgriddb", asset_id="hero-7").entry
+    other = store.put(_png(b"o", 100), Sniff(), source="steamgriddb", asset_id="hero-8").entry
+    new = store.put(_png(b"n", 100), Sniff(), source="steamgriddb", asset_id="hero-9")
+    assert new.evicted == [other.sha256]
+    assert {e.sha256 for e in store.index().images} == {thumb, full.sha256, new.entry.sha256}
+    assert (store.images_dir / full.file_name).exists()
+    store.unpin("character:x")
+    assert ArtStore(store.root, cap_bytes=150).evict() == [thumb, full.sha256]

@@ -95,8 +95,9 @@ not a pseudonym. If you find one of these in a fixture, do this:
   list's `page=` number and
   fixed filters: still pictures only, PNG, JPEG or WebP, no adult, joke or
   flashing pictures) and
-  `cdn2.steamgriddb.com` (the images, which get only an image address from
-  a list), following no redirect from either host, not even to the same
+  `cdn2.steamgriddb.com` (the images, which get an image address from a
+  list and nothing else of the player's), each request also carrying
+  `User-Agent: wowlab/<version>`, following no redirect from either host, not even to the same
   host. Its images reach the page only
   through wowlab's own `/api/art/` route; the CSP is unchanged. A character
   name or anything read from an install in one of its requests, any other

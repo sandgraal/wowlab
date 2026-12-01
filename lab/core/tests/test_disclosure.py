@@ -112,7 +112,9 @@ def test_the_block_has_the_six_rows() -> None:
         "send your key, the game's name or number, the kind of picture and which page of its "
         "list, "
         "asking only for still pictures in PNG, JPEG or WebP, with adult, joke and flashing pictures left out; a picture's request",
-        "a picture's request sends only the picture's address from that list",
+        "a picture's request sends the picture's address from that list",
+        # M24-04: each request's User-Agent, said, so no "only" before the address.
+        "Every one of these requests also names the program asking: wowlab and its version",
         "never to the image site",
         "kept in wowlab's settings folder, readable by you only",
         "Nothing from your game folder and nothing about your characters is sent",
@@ -137,6 +139,22 @@ def test_the_steamgriddb_row_names_the_hosts_the_client_asks() -> None:
     assert len(gamedata.ART_TABLES) == 4
     for name in gamedata.ART_TABLES:
         assert not re.search(rf"\b{name}\b", "\n".join(disclosure.ROWS)), name
+
+
+def test_each_row_says_the_user_agent_its_client_sends() -> None:
+    """M24-04: both clients send a `User-Agent` naming wowlab and its
+    version, and wago's names the project page too; each row says so and
+    neither says a request sends "only" its address or table name."""
+    from wowlab_core import __version__, artsgdb, gamedata
+
+    (sgdb,) = [row for row in disclosure.ROWS if "SteamGridDB" in row]
+    tables = disclosure.ROWS[1]
+    assert f"wowlab/{__version__}" == artsgdb.USER_AGENT
+    assert "names the program asking: wowlab and its version" in sgdb
+    assert "sends only the picture's address" not in sgdb
+    assert gamedata.USER_AGENT.startswith(f"wowlab/{__version__} (+{gamedata.REPO_URL};")
+    assert "names the program asking: wowlab, its version and its project page" in tables
+    assert "sends only" not in tables
 
 
 def test_the_table_row_names_the_downloads_it_used_to_leave_out() -> None:
@@ -182,7 +200,11 @@ def test_the_table_row_names_the_downloads_it_used_to_leave_out() -> None:
         assert words in tables, words
         for name in names:
             assert not re.search(rf"\b{name}\b", tables), name
-    assert "sends only the table's name and a build string" in tables
+    assert "sends the table's name and a build string" in tables
+    # M24-04: the game-data client's User-Agent names wowlab, its version
+    # and the project page, so the row says so and says no "only".
+    assert "names the program asking: wowlab, its version and its project page" in tables
+    assert "sends only the table's name" not in tables
 
 
 def test_the_old_network_sentences_are_gone() -> None:
