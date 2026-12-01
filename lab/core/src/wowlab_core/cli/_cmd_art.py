@@ -173,6 +173,27 @@ ArtShaArg = Annotated[
 ]
 
 
+ArtChoicesOpt = Annotated[
+    bool,
+    typer.Option(
+        "--choices",
+        help=(
+            "Get the small pictures of one slot's SteamGridDB list for the art picker, "
+            f"up to {artsgdb.BROWSE_PAGE} per run, instead of filling a character's slots."
+        ),
+    ),
+]
+ArtPageOpt = Annotated[
+    int,
+    typer.Option(
+        "--page",
+        min=0,
+        max=artsgdb.MAX_BROWSE_PAGES - 1,
+        help=f"With --choices: which {artsgdb.BROWSE_PAGE} pictures, 0 the first.",
+    ),
+]
+
+
 def _slot(value: str) -> Slot:
     for slot in art.SLOTS:
         if value == slot:
@@ -252,14 +273,38 @@ class ArtFillReport(_Out):
     character: ArtCharacter
 
 
+class ArtBrowseReport(_Out):
+    """`wowlab art fill --choices --json`: one page of a slot's SteamGridDB
+    pictures for the art picker (`artsgdb.BrowseResult`'s fields) and the
+    art level. Each item says whether its copy is a small one (`thumb`),
+    the slots its list serves (`slots`) and those the stored copy shows in
+    as it is (`fits`)."""
+
+    level: ArtLevel
+    slot: Slot
+    page: int
+    page_size: int
+    items: list[artsgdb.BrowseItem]
+    more: bool
+    requests: int
+    limit: int
+    problem: str | None = None
+
+
 class ArtImage(_Out):
     """One image in the art store, with the pins that name it
-    (`pinned_for`, each `<scope> <slot>`) and the address `wowlab ui`
-    serves it from (`url`)."""
+    (`pinned_for`, each `<scope> <slot>`), the address `wowlab ui` serves
+    it from (`url`), the slots it is offered for (`slots`: a SteamGridDB
+    picture's list's, else every slot) and those it shows in as it is
+    (`fits`: a small copy, `entry.thumb`, only the small slots; pinned to
+    a large one it stands for the full-size picture, which `art fill`
+    gets)."""
 
     entry: artstore.ImageEntry
     url: str
     pinned_for: list[str]
+    slots: list[Slot]
+    fits: list[Slot]
 
 
 class ArtChoicesReport(_Out):
@@ -614,7 +659,51 @@ def _image(entry: artstore.ImageEntry, pins: Sequence[artstore.Pin]) -> ArtImage
         entry=entry,
         url=art.art_url(entry),
         pinned_for=[f"{p.scope} {p.slot}" for p in pins if p.sha256 == entry.sha256],
+        slots=art.listed_for(entry),
+        fits=art.fits(entry),
     )
+
+
+_BROWSE_STATE = {
+    "stored": "already in wowlab's art folder",
+    "fetched": "fetched",
+    "failed": "could not be had",
+    "not_fetched": "not fetched",
+}
+
+
+def _art_browse(slot: Slot, page: int, json_out: bool) -> None:
+    """`art fill --choices`: one browse page of the slot's SteamGridDB
+    pictures, fetched at level `full` only."""
+    store = _art_store()
+    level = store.art().level
+    refused = None
+    if level == "off":
+        refused = "art is off (wowlab art level full turns it on)"
+    elif level == "install":
+        refused = "the art level is install, which takes no picture from SteamGridDB"
+    result = artsgdb.browse(store, slot, page, refused=refused)
+    report = ArtBrowseReport(level=level, **result.model_dump())
+    if json_out:
+        _emit(report)
+        return
+    counts = {s: sum(1 for i in report.items if i.state == s) for s in _BROWSE_STATE}
+    said = ", ".join(f"{n} {_BROWSE_STATE[s]}" for s, n in counts.items() if n)
+    _say(
+        f"SteamGridDB's pictures for {slot}, page {page}: {len(report.items)}"
+        + (f" ({said})" if said else "")
+        + f"; {report.requests} request(s) of {report.limit}."
+    )
+    if report.problem:
+        _say_prose(f"Not everything was fetched: {report.problem}.")
+    for item in report.items:
+        by = f" by {item.author}" if item.author else ""
+        copy = ", small copy" if item.thumb else ""
+        sha = f"  {item.sha256}" if item.sha256 else ""
+        why = f": {item.detail}" if item.detail else ""
+        _say(f"  {item.store_id}{by}: {_BROWSE_STATE[item.state]}{copy}{why}{sha}")
+    if report.more:
+        _say(f"More: wowlab art fill --choices --slot {slot} --page {page + 1}")
 
 
 def _megabytes(n: int) -> str:
@@ -706,7 +795,10 @@ def _fill_wanted(resolved: art.SlotArt, filler: art.Filler) -> list[art.Candidat
     that the filler serves: the install candidate for the install, picks
     and the game's top picture for SteamGridDB. A pin whose image is gone
     cannot be filled."""
-    serves = {"install"} if filler.source == "install" else {"pick", "game"}
+    # A pin is SteamGridDB's to fill only when it stands for a full-size
+    # picture (a small copy pinned to a large slot); `better_missing` keeps
+    # no other pin.
+    serves = {"install"} if filler.source == "install" else {"pin", "pick", "game"}
     return [c for c in art.better_missing(resolved) if c.source in serves]
 
 
@@ -749,6 +841,8 @@ def art_fill(
     account: AccountOpt = None,
     root: RootOpt = None,
     flavor: FlavorOpt = None,
+    choices: ArtChoicesOpt = False,
+    page: ArtPageOpt = 0,
     json_out: JsonOpt = False,
 ) -> None:
     """For each slot of a character, ask for the pictures it is missing
@@ -759,8 +853,25 @@ def art_fill(
     asked. Without --character, the character whose lab-addon record was
     written last.
 
+    With --choices and --slot, it gets the small pictures of that slot's
+    SteamGridDB list instead, for the art picker: up to 20 per run, at art
+    level full and with your SteamGridDB key only; --page 1 gets the next
+    20, and so on.
+
     \f
-    JSON: ArtFillReport."""
+    JSON: ArtFillReport; with --choices, ArtBrowseReport."""
+    if choices:
+        if character is not None or account is not None or root is not None or flavor:
+            raise CliError(
+                "--choices gets one slot's pictures for every character; give --slot only",
+                EXIT_USAGE,
+            )
+        if slot is None:
+            raise CliError(f"--choices needs --slot ({_SLOT_WORDS})", EXIT_USAGE)
+        _art_browse(_slot(slot), page, json_out)
+        return
+    if page:
+        raise CliError("--page goes with --choices", EXIT_USAGE)
     wanted = _art_slots(slot)
     store = _art_store()
     one = _one_character(root, flavor, account, character)

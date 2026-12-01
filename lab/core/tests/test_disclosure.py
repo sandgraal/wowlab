@@ -96,15 +96,21 @@ def test_the_block_has_the_six_rows() -> None:
         "`wowlab art key set`",
         "without a key, or at either of the other two art levels, it asks nothing",
         "the Character tab runs the same `art fill`",
-        # M23-12: the picker's own trigger, on its click only.
-        "once more when you click Choose art and SteamGridDB lists a picture wowlab has not kept",
+        # M23-17: the picker's browse, on its own clicks only, and its cap.
+        "Each click on Choose art, and each click on its More, runs `wowlab art fill "
+        "--choices` once, which fetches up to 20 thumbnails",
+        "in at most 20 requests (the next 20 on More)",
+        # M23-17: a thumbnail pinned to a large slot, on that click only.
+        "Pinning a SteamGridDB thumbnail to the background, banner or logo runs the same "
+        "`art fill` once, for the character shown, to get that picture's full size",
         "never at start, on a timer or for a character not on screen",
         # M22-32: the art client follows no redirect, so a slot is a request.
         "One fill makes at most 12 requests, at most one a second, and follows no redirect: "
         "it looks up World of Warcraft",
         "www.steamgriddb.com",
         "(cdn2.steamgriddb.com)",
-        "send your key, the game's name or number and the kind of picture, "
+        "send your key, the game's name or number, the kind of picture and which page of its "
+        "list, "
         "asking only for still pictures in PNG, JPEG or WebP, with adult, joke and flashing pictures left out; a picture's request",
         "a picture's request sends only the picture's address from that list",
         "never to the image site",
@@ -124,6 +130,8 @@ def test_the_steamgriddb_row_names_the_hosts_the_client_asks() -> None:
     (sgdb,) = [row for row in disclosure.ROWS if "SteamGridDB" in row]
     assert artsgdb.API_HOST in sgdb and artsgdb.CDN_HOST in sgdb
     assert f"at most {artsgdb.MAX_REQUESTS} requests" in sgdb
+    assert f"up to {artsgdb.BROWSE_PAGE} thumbnails" in sgdb
+    assert f"in at most {artsgdb.BROWSE_MAX_REQUESTS} requests" in sgdb
     assert f"kept for {artsgdb.LIST_TTL.days} days" in sgdb
     assert artsgdb.SEARCH_TERM in sgdb
     assert len(gamedata.ART_TABLES) == 4

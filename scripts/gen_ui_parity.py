@@ -152,13 +152,22 @@ CONTROLS: tuple[Control, ...] = (
         ("art show", "art fill"),
     ),
     # M23-12: Choose art, on the character page. Its click reads the
-    # choices and may run one fill; pins and the level go through the CLI.
+    # choices and, since M23-17, runs one `art fill --choices`; pins and
+    # the level go through the CLI.
     Control(
         "Characters > Character",
         "Choose art (opens the picker)",
         "art-open",
         "choose art (M23-12",
         ("art choices", "art fill"),
+    ),
+    # M23-17: its More runs one `art fill --choices` for the next pictures.
+    Control(
+        "Characters > Character",
+        "Choose art: More (SteamGridDB's next pictures)",
+        "art-more",
+        "choose art (M23-12",
+        ("art fill", "art choices"),
     ),
     Control(
         "Characters > Character",

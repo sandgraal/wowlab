@@ -299,8 +299,9 @@ def test_a_recorded_list_is_read_whole(kind: art.AssetType) -> None:
 
 def test_the_recorded_lists_hold_one_page() -> None:
     """SteamGridDB answers a list 50 items a page (`limit`), its `total`
-    counting every page; wowlab asks for the first page only, so of the
-    heroes and grids of 2026-11-30 it keeps 50 of 61 and 50 of 210."""
+    counting every page; these recordings are page 0, so they hold 50 of
+    the 61 heroes and 50 of the 210 grids of 2026-11-30 (the pages after
+    it: `test_artsgdb_browse`, M23-17)."""
     counts = {}
     for kind, name in RECORDED_LISTS.items():
         raw = json.loads(_recorded(name))
@@ -363,8 +364,9 @@ def test_a_recorded_search_and_lists_fill_a_slot(
 
 
 def test_every_packaged_pick_is_on_the_recorded_first_page() -> None:
-    """A pick must be on the page wowlab asks for (the first), or the fill
-    reports it gone; every packaged pick's id is in its list's recording."""
+    """Every packaged pick is on page 0, where a fill looks first (since
+    M23-17 it reads the pages after it too, at a request each): every
+    packaged pick's id is in its list's page-0 recording."""
     listed = {
         kind: {a.id for a in artsgdb.parse_assets(_recorded(name), kind)}
         for kind, name in RECORDED_LISTS.items()
@@ -703,7 +705,9 @@ class _ForgetfulCache(artsgdb.SgdbCache):
     def keep_game(self, term: str, hit: artsgdb.GameHit) -> None:
         return None
 
-    def assets(self, game_id: int, asset_type: art.AssetType) -> artsgdb.AssetList | None:
+    def assets(
+        self, game_id: int, asset_type: art.AssetType, page: int = 0
+    ) -> artsgdb.AssetList | None:
         return None
 
     def keep_assets(self, kept: artsgdb.AssetList) -> None:

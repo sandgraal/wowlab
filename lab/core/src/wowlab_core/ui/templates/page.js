@@ -2216,7 +2216,8 @@
   // `art fill` runs only for the character whose page is shown, once a
   // page session, when a slot is still on its gradient and art is not off:
   // never at the start, on a timer or for a character not on screen. It
-  // also runs once on "Choose art" (M23-12), never while another runs.
+  // also runs as `art fill --choices`, once per click on "Choose art" or
+  // its "More" (M23-17), never while another runs.
   const ART_EXT = { png: "png", jpeg: "jpg", webp: "webp" };
   const ART_SIDES = ["alliance", "horde", "neutral"];
   const ART_PAGE = ["crest", "logo", "race_icon", "class_icon", "spec_icon"];
@@ -2232,7 +2233,7 @@
     pics: new WeakMap(), // a box: its picture and that picture's address
     ground: "", // the background's address, "" for the gradient
     groundSeq: 0,
-    picks: new Set(),
+    pages: {}, // a slot: its last SteamGridDB browse, `{page, more, left}`
   };
   const artKey = (account, name, flavor) => [flavor || "", account, name].join("\u0000");
 
@@ -2466,10 +2467,15 @@
     const key = artKey(c.account, c.character, c.flavor);
     if (art.filled.has(key)) return;
     art.filled.add(key);
+    const params = { character: c.character, account: c.account };
+    if (c.flavor) params.flavor = c.flavor;
+    await artFillFor(params);
+  }
+
+  // One `art fill` for one character; its report holds the art after.
+  async function artFillFor(params) {
     art.filling = true;
     try {
-      const params = { character: c.character, account: c.account };
-      if (c.flavor) params.flavor = c.flavor;
       const done = (await runJson(["art", "fill"], params, true, true)).data;
       if (done && done.character) {
         artTake({ level: done.level, flavor_folder: done.flavor_folder, characters: [done.character] });
@@ -2500,29 +2506,53 @@
     byId("art-pick").hidden = false;
     byId("art-level").value = w.c.level || "full";
     byId("art-pin-side").hidden = byId("art-unpin-side").hidden = !w.c.faction;
-    let got = await runJson(["art", "choices"], w.p, false, true);
-    const r = got.data || {};
-    const have = objects(r.images).map((i) => i.entry && i.entry.asset_id);
-    // One fill at a time: none while the page's own fill runs.
-    if (w.c.level == "full" && !art.filling && !art.picks.has(w.k) &&
-      objects(r.game).some((g) => !have.includes(g.asset_type + "-" + g.asset_id))) {
-      art.picks.add(w.k);
+    art.pages = {};
+    art.chosen = null;
+    await artBrowse(w);
+  }
+
+  // SteamGridDB's pictures for the Slot select (M23-17): at most one `art
+  // fill --choices` per click (20 requests at most), at level full, none
+  // while another fill runs. "More" asks, on its own click only, for what
+  // the last one left: the rest of its 20, else the next 20.
+  async function artBrowse(w) {
+    if (!w) return;
+    const slot = byId("art-slot").value || "background";
+    const b = art.pages[slot];
+    let note = "";
+    if (w.c.level == "full" && !art.filling && (!b || b.left || b.more)) {
+      const page = !b ? 0 : b.left ? b.page : b.page + 1;
       art.filling = true;
       try {
-        const done = (await runJson(["art", "fill"], w.p, true, true)).data;
-        if (done && done.character) {
-          artTake({ level: done.level, flavor_folder: done.flavor_folder, characters: [done.character] });
-        }
+        const got = await runJson(["art", "fill"], { choices: true, slot: slot, page: page }, true, true);
+        const r = got.data || {};
+        const left = objects(r.items).filter((i) => i.state === "not_fetched").length;
+        note = got.error || r.problem;
+        art.pages[slot] = { page: page, more: r.more === true, left: r.requests > 0 ? left : 0 };
       } finally {
         art.filling = false;
       }
-      artPaint();
-      got = await runJson(["art", "choices"], w.p, false, true);
     }
+    art.got = await runJson(["art", "choices"], w.p, false, true);
+    artGrid(note);
+  }
+
+  // The grid: the stored pictures offered for the Slot select. No request.
+  function artGrid(note) {
+    const slot = byId("art-slot").value || "background";
+    const b = art.pages[slot];
+    const got = art.got || {};
+    const more = byId("art-more");
+    const keep = art.chosen;
     byId("art-grid").replaceChildren();
     artChosen(null);
-    byId("art-note").textContent = visible(got.error);
+    more.hidden = byId("art-level").value != "full" || (b && !b.left && !b.more);
+    more.textContent = !b ? "Show SteamGridDB's pictures" : b.left ? "Get the other " + b.left : "More";
+    byId("art-note").textContent = b && b.left
+      ? b.left + " more pictures wait for the next click: press Get the other " + b.left + "."
+      : visible(note || got.error);
     for (const i of objects(got.data && got.data.images)) {
+      if (Array.isArray(i.slots) && !i.slots.includes(slot)) continue;
       const e = i.entry || {};
       const c = { state: "ready", sha256: e.sha256, kind: e.kind, url: i.url };
       if (!artAddress(c)) continue;
@@ -2533,6 +2563,7 @@
       tile.append(box, make("span", artBy(e)));
       tile.addEventListener("click", () => artChosen(e, tile));
       byId("art-grid").appendChild(tile);
+      if (keep && keep.sha256 === e.sha256) artChosen(e, tile); // the choice outlives a slot change
     }
   }
 
@@ -2555,16 +2586,30 @@
     const w = artWho();
     if (!w || (side && !w.c.faction)) return;
     if (side != null) Object.assign(params, { slot: byId("art-slot").value }, side ? { faction: w.c.faction } : w.p);
-    byId("art-note").textContent = visible((await runJson(command, params, false, true)).error);
+    const got = await runJson(command, params, false, true);
+    byId("art-note").textContent = visible(got.error);
     art.asked = null;
     artLoadAll();
     await art.asked;
     await artReadOne(w);
     artPaint();
+    return got;
   }
 
-  const artPin = (side) => art.chosen && artChange(["art", "pin"], { image: art.chosen.sha256 }, side);
-  for (const [id, f] of [["open", artChoose], ["pin-me", () => artPin(false)], ["pin-side", () => artPin(true)],
+  // A SteamGridDB thumbnail pinned to a large slot stands for its full
+  // size: that pin click alone runs one `art fill` for the character shown,
+  // at level full, none while another fill runs (M23-17).
+  async function artPin(side) {
+    const e = art.chosen;
+    const got = e && (await artChange(["art", "pin"], { image: e.sha256 }, side));
+    const w = artWho();
+    if (got && !got.error && w && w.c.level == "full" && !art.filling && e.thumb === true &&
+      e.source === "steamgriddb" && ["background", "hero", "logo"].includes(byId("art-slot").value)) {
+      await artFillFor(w.p);
+    }
+  }
+  byId("art-slot").addEventListener("change", () => artGrid(""));
+  for (const [id, f] of [["open", artChoose], ["more", () => artBrowse(artWho())], ["pin-me", () => artPin(false)], ["pin-side", () => artPin(true)],
     ["unpin-me", () => artChange(["art", "unpin"], {}, false)], ["unpin-side", () => artChange(["art", "unpin"], {}, true)]]) {
     byId("art-" + id).addEventListener("click", f);
   }

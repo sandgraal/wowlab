@@ -600,7 +600,9 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         ("art", "show"),
         ("art", "fill"),
         # M23-12: Choose art, on its click, reads `art choices` (it only
-        # reads) and may run `art fill` once; its pins and art level change
+        # reads) and, since M23-17, runs `art fill --choices` once per click
+        # on it or its "More" (writes only into wowlab's art store, at most
+        # 20 SteamGridDB requests a click); its pins and art level change
         # only through `art pin`, `art unpin` and `art level`, which write
         # only wowlab's art folder (graded in test_ui_art_picker.py). `art
         # clear --pins` and `art key` are refused by the server and unused.

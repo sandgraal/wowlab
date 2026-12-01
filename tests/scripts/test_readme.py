@@ -188,8 +188,10 @@ def test_the_trust_model_sentences_name_the_clicked_link() -> None:
         "**Nothing leaves the machine.** The network traffic is downloading public game "
         "tables, the Blizzard profile fetch (`wowlab blizzard fetch` or the UI's Fetch "
         "button; ADR-0040 (2)), the SteamGridDB art fetch (`wowlab art fill` or the "
-        "Character tab's fill for the character shown, and once more when Choose art is "
-        "clicked and SteamGridDB lists a picture wowlab has not kept, only at "
+        "Character tab's fill for the character shown, and `wowlab art fill --choices` "
+        "once per click on Choose art or its More, up to 20 thumbnails a click, and one "
+        "`art fill` for the character shown when a SteamGridDB thumbnail is pinned to a "
+        "large slot, only at "
         "art level `full` with the "
         "player's own key kept by `wowlab art key set`; ADR-0041), " + LINK_CLAUSE + "." in security
     )
@@ -203,10 +205,13 @@ def test_the_trust_model_sentences_name_the_clicked_link() -> None:
     # M22-32: the art client follows no redirect, so the cap counts requests;
     # no key, no request.
     for said in (
-        "at most 12 requests a fill, one a second, over https to `www.steamgriddb.com`",
+        # M23-17: and at most 20 a Choose art click, with the list's page.
+        "at most 12 requests a fill and at most 20 a Choose art click (`art fill --choices`, "
+        "its list requests included), one a second, over https to `www.steamgriddb.com`",
         "following no redirect from either host, not even to the same host.",
         "any other host it reaches, a redirect followed, the key sent to the image host",
-        "with the game's name or id, the kind of picture and fixed filters: still pictures "
+        "with the game's name or id, the kind of picture, the list's `page=` number and "
+        "fixed filters: still pictures "
         "only, PNG, JPEG or WebP, no adult, joke or flashing pictures)",
         "or a request made when no key is kept or at another art level, is a vulnerability.",
     ):
