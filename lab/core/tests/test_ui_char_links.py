@@ -27,13 +27,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import test_bnet as recorded
 import test_ui_character as character_tab
 import test_ui_dressing as dress
 import test_ui_explorer as first_stage
 from test_ui_character import _STEP_ANCHOR, _VIEW_ANCHOR, _report, _scenario, _set_report
 from test_ui_explorer import FLAVOR, _node
 
-from wowlab_core import ui
+from wowlab_core import bnet, cli, ui
 
 home = first_stage.home
 server = first_stage.server
@@ -268,6 +269,34 @@ def test_each_profile_link_is_its_own_static_link_constructed(
     ):
         assert view[key]["hidden"] is False and view[key]["href"] == url, key
         assert view[key]["text"] == "", key  # the static link's own words are page.html's
+    _only_api(out)
+
+
+def test_a_saved_profile_with_the_ruleset_name_only_draws_raider_io_constructed(
+    server: Any, forever: Path, tmp_path: Path
+) -> None:
+    """M24-03: a Blizzard profile saved with the ruleset's name and no slug
+    (Forever's shape, as the owner's fetch of 2026-11-30 saved it; the
+    record constructed) gives `char gear`'s links the Raider.IO address, and the page
+    draws it. The CLI reads the saved file only; nothing is fetched."""
+    game = bnet.game_for_version("1.60.1.70888")
+    assert game is not None
+    saved = bnet.save_profile(
+        recorded.saved_with_name_only(game, "Roleplay PvP"), recorded.forever_raw()
+    )
+    assert saved.is_relative_to(tmp_path)
+    made = cli._profile_links("Sandgraal", "Rizzen", "us", version="1.60.1.70888", record=None)
+    report_links = made.model_dump(mode="json")
+    assert [p["link"] for p in report_links["profiles"]] == [
+        "armory_character",
+        "journey",
+        "raiderio",
+    ]
+    scenario, _ = _with(server, [{"char_tab": True}, {"links": True}], report_links, [])
+    out = _drive(tmp_path / "node", scenario)
+    view = _views(out)[-1]
+    assert view["raiderio"]["hidden"] is False and view["raiderio"]["href"] == RAIDERIO
+    assert view["armory"]["href"] == ARMORY and view["journey"]["href"] == JOURNEY
     _only_api(out)
 
 

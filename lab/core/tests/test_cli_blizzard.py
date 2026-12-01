@@ -356,6 +356,32 @@ def test_a_saved_profile_gives_the_raider_io_link_constructed(
     assert "/us/pvp/" in made["raiderio"]["url"] and "Sandgraal" in made["raiderio"]["url"]
 
 
+def test_a_profile_saved_with_the_ruleset_name_only_gives_the_raider_io_link_constructed(
+    blizzard: recorded.Recorded,
+) -> None:
+    """M24-03: Forever's profile names the ruleset ("Roleplay PvP") with no
+    slug. A fetch saved that way before the names were read gains the link
+    on `char gear` and the slug in `blizzard show`, with no new fetch."""
+    game = bnet.game_for_version("1.60.1.70888")
+    assert game is not None
+    bnet.save_profile(recorded.saved_with_name_only(game, "Roleplay PvP"), recorded.forever_raw())
+    blizzard.requests.clear()
+    gear = runner.invoke(cli.app, ["char", "gear", "--json"])
+    assert gear.exit_code == 0, gear.output
+    made = {p["link"]: p for p in json.loads(gear.stdout)["links"]["profiles"]}
+    assert made["raiderio"]["url"] == (
+        "https://forever.raider.io/characters/us/pvp-rp/Sandgraal%20Rizzen"
+    )
+    text = runner.invoke(cli.app, ["char", "gear"])
+    assert text.exit_code == 0, text.output
+    assert "https://forever.raider.io/characters/us/pvp-rp/Sandgraal%20Rizzen" in text.stdout
+    shown = run("show", NAME, "--json")
+    assert shown.exit_code == 0, shown.output
+    character = json.loads(shown.stdout)["profile"]["character"]
+    assert (character["ruleset"], character["ruleset_slug"]) == ("Roleplay PvP", "roleplay-pvp")
+    assert blizzard.requests == [], "nothing is asked of Blizzard"
+
+
 def test_the_install_is_never_written_constructed(blizzard: recorded.Recorded, root: Path) -> None:
     before = sorted((p, p.stat().st_mtime_ns) for p in root.rglob("*"))
     login()
