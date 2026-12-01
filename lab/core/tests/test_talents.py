@@ -1,0 +1,341 @@
+"""The talent model and its check (M12-05, carried as M25-27).
+
+Graded on the recorded tables of build 1.60.1.70058 (`fixtures/wago/Trait*`
+and the `SpellName` subset, served through `GameData.table` into a cache and
+a lake under `tmp_path`) and on the `macos-70058` lab-addon capture, whose
+class config is tree 1116. Cases labelled `constructed` are plans made by
+hand against those real tables, one per refusal and per note; the one gate
+the recorded tables cannot show (a `RequiredLevel`, 0 on every row) is a
+constructed copy of a real tree with one gate changed, and is labelled so.
+Nothing touches the network, the real user data directory or an install.
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+from typing import BinaryIO
+
+import pytest
+from pydantic import ValidationError
+
+from wowlab_core import labaddon, talents
+from wowlab_core.db2lake import Lake
+from wowlab_core.gamedata import GameData
+from wowlab_core.talents import Plan, PlanNode, TalentData, check, plan_from_config
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+WAGO = FIXTURES / "wago"
+BUILD = "1.60.1.70058"
+CAPTURE = (
+    FIXTURES
+    / "macos-70058/forever/WTF/Account/90000001#6/1/Labchard-Labrealmg/SavedVariables/WowLab.lua"
+)
+CLASS_TREE = 1116
+
+
+class _Recordings:
+    """Serves the recordings; `SpellName` is the committed ID-filtered subset."""
+
+    name = "fixtures"
+
+    def fetch_builds(self, dest: BinaryIO) -> str:
+        raise AssertionError("not needed")
+
+    def fetch_table(self, table: str, build: str, dest: BinaryIO) -> str:
+        suffix = ".subset.csv" if table == talents.NAME_TABLE else ".csv"
+        with (WAGO / f"{table}.{build}{suffix}").open("rb") as handle:
+            shutil.copyfileobj(handle, dest)
+        return f"fixture:{table}.{build}{suffix}"
+
+
+@pytest.fixture(scope="module")
+def data(tmp_path_factory: pytest.TempPathFactory) -> TalentData:
+    root = tmp_path_factory.mktemp("talents")
+    gamedata = GameData(_Recordings(), cache_dir=root / "cache")
+    with Lake(BUILD, gamedata=gamedata, lake_dir=root / "lake") as lake:
+        return talents.load(lake)
+
+
+@pytest.fixture(scope="module")
+def record() -> labaddon.TraitTree:
+    char = labaddon.read_char(CAPTURE)
+    assert char.talents is not None
+    section = char.talents.class_
+    assert isinstance(section, labaddon.ClassTalents)
+    config = section.config
+    assert isinstance(config, labaddon.TraitConfig)
+    (tree,) = config.trees
+    return tree
+
+
+def _plan(tree: int, *nodes: PlanNode, **more: object) -> Plan:
+    return Plan.model_validate(
+        {"name": "constructed", "tree": tree, "build": BUILD, "nodes": nodes, **more}
+    )
+
+
+def _kinds(result: talents.CheckResult) -> tuple[list[str], list[str]]:
+    return [r.kind for r in result.refusals], [n.kind for n in result.notes]
+
+
+# ─── the recorded tables ─────────────────────────────────────────────────────
+
+
+def test_every_tree_loads_with_the_tables_counts(data: TalentData) -> None:
+    assert data.build == BUILD
+    assert len(data.trees) == 17
+    assert sum(len(t.nodes) for t in data.trees) == 558
+    assert sum(len(t.edges) for t in data.trees) == 96
+    assert len(data.entries) == 655
+    assert sum(len(t.gates) for t in data.trees) == 172
+    assert data.problems == ()
+
+
+def test_trees_carry_their_system_and_pool(data: TalentData) -> None:
+    systems = {t.id: t.system_id for t in data.trees}
+    assert sorted(i for i, s in systems.items() if s == 45) == [1118, 1187, 1188, 1189]
+    assert sorted(i for i, s in systems.items() if s == 0) == [1058, 1081, 1082, 1089]
+    tree = data.tree(CLASS_TREE)
+    assert tree is not None
+    assert [(c.id, c.sourced_max) for c in tree.currencies] == [(3820, 51)]
+    tree_1188 = data.tree(1188)
+    assert tree_1188 is not None
+    assert [(c.id, c.sourced_max) for c in tree_1188.currencies] == [(4225, 16)]
+    for no_pool in (1066, 1081, 1083, 1118):
+        unpooled = data.tree(no_pool)
+        assert unpooled is not None and unpooled.currencies == ()
+
+
+def test_choice_node_entries_follow_index(data: TalentData) -> None:
+    tree = data.tree(1188)
+    assert tree is not None
+    node = tree.node(110298)
+    assert node is not None and len(node.entries) == 5
+
+
+def test_names_come_from_spellname_and_the_label_uses_the_top_row(data: TalentData) -> None:
+    tree = data.tree(CLASS_TREE)
+    assert tree is not None
+    named = [n for n in tree.nodes if n.name]
+    assert named, "the SpellName subset names the warlock tree's entries"
+    label = tree.label()
+    assert label.startswith("tree 1116, system 10: ")
+    assert all((n.name or f"node {n.id}") in label for n in tree.top_nodes())
+
+
+def test_without_names_entries_are_unnamed(tmp_path: Path) -> None:
+    gamedata = GameData(_Recordings(), cache_dir=tmp_path / "cache")
+    with Lake(BUILD, gamedata=gamedata, lake_dir=tmp_path / "lake") as lake:
+        loaded = talents.load(lake, names=False)
+        assert talents.NAME_TABLE not in {t.name for t in lake.tables()}
+    # Only TraitDefinition's own OverrideName_lang remains (set on one row).
+    assert len([e for e in loaded.entries if e.name is not None]) <= 1
+
+
+# ─── the capture joins ───────────────────────────────────────────────────────
+
+
+def test_captured_class_config_joins_the_tables(
+    data: TalentData, record: labaddon.TraitTree
+) -> None:
+    assert record.id == CLASS_TREE
+    tree = data.tree(CLASS_TREE)
+    assert tree is not None
+    recorded = [n.id for n in record.nodes]
+    assert len(recorded) == 52
+    assert set(recorded) == {n.id for n in tree.nodes}
+    for recorded_node in record.nodes:
+        node = tree.node(recorded_node.id)
+        assert node is not None
+        entry = node.entry(recorded_node.active_entry or 0) or node.entries[0]
+        assert (recorded_node.active_rank or 0) <= entry.max_ranks
+
+
+def test_check_of_the_captured_plan_has_no_refusal(
+    data: TalentData, record: labaddon.TraitTree
+) -> None:
+    plan = plan_from_config(record, name="captured", build=BUILD)
+    assert plan.imported and plan.points_held == 4
+    result = check(plan, data)
+    assert result.ok, result.refusals
+    assert result.spent == 4
+    assert {n.kind for n in result.notes} <= {"gate_unmet"}
+    assert all("TraitNodeGroupXTraitNode" in n.unverified for n in result.notes)
+
+
+# ─── refusals, one constructed plan each ─────────────────────────────────────
+
+
+def test_constructed_unknown_tree_is_refused(data: TalentData) -> None:
+    result = check(_plan(999_999), data)
+    assert _kinds(result) == (["unknown_tree"], [])
+    assert "unknown to build 1.60.1.70058 (possibly a hotfix)" in result.refusals[0].message
+
+
+def test_constructed_unknown_node_is_refused(data: TalentData) -> None:
+    result = check(_plan(CLASS_TREE, PlanNode(node=999_999, rank=1)), data)
+    assert _kinds(result)[0] == ["unknown_node"]
+
+
+def test_constructed_node_of_another_tree_is_refused(data: TalentData) -> None:
+    result = check(_plan(CLASS_TREE, PlanNode(node=104806, rank=0)), data)
+    assert _kinds(result)[0] == ["unknown_node"]
+    assert "tree 1083" in result.refusals[0].message
+
+
+def test_constructed_unknown_entry_is_refused(data: TalentData) -> None:
+    result = check(_plan(CLASS_TREE, PlanNode(node=105924, rank=1, entry=999_999)), data)
+    assert _kinds(result)[0] == ["unknown_entry"]
+
+
+def test_constructed_entry_not_on_node_is_refused(data: TalentData) -> None:
+    result = check(_plan(CLASS_TREE, PlanNode(node=105924, rank=1, entry=130604)), data)
+    assert _kinds(result)[0] == ["entry_not_on_node"]
+
+
+def test_constructed_rank_above_max_ranks_is_refused(data: TalentData) -> None:
+    result = check(_plan(CLASS_TREE, PlanNode(node=105924, rank=6)), data)
+    refusals, _ = _kinds(result)
+    assert refusals == ["rank_above_max"]
+    assert result.refusals[0].entry == 130654
+    assert "MaxRanks is 5" in result.refusals[0].message
+
+
+def test_constructed_rank_on_a_node_without_entry_is_refused(data: TalentData) -> None:
+    result = check(_plan(1083, PlanNode(node=104806, rank=1)), data)
+    assert _kinds(result)[0] == ["rank_above_max"]
+
+
+def test_constructed_more_than_sourced_max_is_refused(data: TalentData) -> None:
+    tree = data.tree(CLASS_TREE)
+    assert tree is not None
+    full = [PlanNode(node=n.id, rank=n.entries[0].max_ranks) for n in tree.nodes]
+    assert sum(p.rank for p in full) > 51
+    result = check(_plan(CLASS_TREE, *full), data)
+    assert _kinds(result)[0] == ["over_currency_cap"]
+    assert "51" in result.refusals[0].message
+
+
+# ─── notes, one constructed plan each ────────────────────────────────────────
+
+
+def test_constructed_imported_unknown_ids_are_noted_not_refused(data: TalentData) -> None:
+    plan = _plan(
+        CLASS_TREE,
+        PlanNode(node=999_999, rank=1),
+        PlanNode(node=105924, rank=1, entry=999_998),
+        imported=True,
+    )
+    result = check(plan, data)
+    assert result.ok
+    unknown = [n for n in result.notes if n.kind == "unknown_to_build"]
+    assert len(unknown) == 2
+    assert all("unknown to build 1.60.1.70058 (possibly a hotfix)" in n.message for n in unknown)
+    assert check(_plan(999_999, imported=True), data).ok
+
+
+def test_constructed_no_purchased_neighbour_is_noted(data: TalentData) -> None:
+    result = check(_plan(CLASS_TREE, PlanNode(node=105909, rank=1)), data)
+    assert result.ok
+    edge = [n for n in result.notes if n.kind == "no_purchased_neighbour"]
+    assert len(edge) == 1 and "105912" in edge[0].message
+    assert "TraitEdge.Type" in edge[0].unverified
+    bought = check(
+        _plan(CLASS_TREE, PlanNode(node=105912, rank=1), PlanNode(node=105909, rank=1)), data
+    )
+    assert "no_purchased_neighbour" not in _kinds(bought)[1]
+
+
+def test_constructed_required_neighbour_is_noted(data: TalentData) -> None:
+    result = check(_plan(1089, PlanNode(node=104928, rank=1)), data)
+    edge = [n for n in result.notes if n.kind == "no_purchased_neighbour"]
+    assert len(edge) == 1 and "required neighbour 104927" in edge[0].message
+
+
+def test_constructed_unmet_gate_on_a_node_is_noted(data: TalentData) -> None:
+    result = check(_plan(1111, PlanNode(node=105709, rank=1)), data)
+    gates = [n for n in result.notes if n.kind == "gate_unmet" and n.node == 105709]
+    assert len(gates) == 1 and "TraitCond 50984" in gates[0].message
+    assert "TraitNodeGroupXTraitNode" not in gates[0].unverified
+
+
+def test_constructed_unmet_group_gate_is_noted_and_a_met_one_is_not(data: TalentData) -> None:
+    one = check(_plan(CLASS_TREE, PlanNode(node=105924, rank=1)), data)
+    asks = sorted(int(n.message.split(" asks ")[1].split()[0]) for n in one.notes)
+    assert asks and min(asks) == 5
+    tree = data.tree(CLASS_TREE)
+    assert tree is not None
+    ranked: list[PlanNode] = []
+    total = 0
+    for node in tree.nodes:
+        if total >= 30:
+            break
+        ranked.append(PlanNode(node=node.id, rank=node.entries[0].max_ranks))
+        total += node.entries[0].max_ranks
+    many = check(_plan(CLASS_TREE, *ranked), data)
+    assert "gate_unmet" not in _kinds(many)[1]
+
+
+def test_constructed_required_level_is_noted(data: TalentData) -> None:
+    """Constructed table: a real tree with one gate's RequiredLevel set to 20
+    (0 on every recorded row)."""
+    tree = data.tree(CLASS_TREE)
+    assert tree is not None
+    gate = tree.gates[0].model_copy(update={"required_level": 20, "spent_required": 0})
+    changed = tree.model_copy(update={"gates": (gate,)})
+    tables = data.model_copy(update={"trees": (changed,)})
+    plan = _plan(CLASS_TREE, PlanNode(node=105924, rank=1), level=13)
+    notes = [n for n in check(plan, tables).notes if n.kind == "required_level"]
+    assert len(notes) == 1 and "level 20" in notes[0].message and "level 13" in notes[0].message
+    unknown = check(plan.model_copy(update={"level": None}), tables)
+    assert [n.kind for n in unknown.notes] == ["required_level"]
+    assert not check(plan.model_copy(update={"level": 25}), tables).notes
+
+
+def test_constructed_more_than_held_is_noted(data: TalentData) -> None:
+    result = check(_plan(CLASS_TREE, PlanNode(node=105924, rank=4), points_held=2), data)
+    assert result.ok
+    held = [n for n in result.notes if n.kind == "over_points_held"]
+    assert len(held) == 1 and "TraitCost" in held[0].unverified
+
+
+def test_constructed_choice_without_entry_is_noted(data: TalentData) -> None:
+    result = check(_plan(1188, PlanNode(node=110298, rank=1)), data)
+    assert result.ok
+    assert "choice_without_entry" in _kinds(result)[1]
+
+
+def test_constructed_tree_without_pool_is_noted(data: TalentData) -> None:
+    tree = data.tree(1083)
+    assert tree is not None
+    node = next(n for n in tree.nodes if n.entries)
+    result = check(_plan(1083, PlanNode(node=node.id, rank=1)), data)
+    assert "no_currency_cap" in _kinds(result)[1]
+
+
+def test_constructed_plan_of_another_build_is_noted(data: TalentData) -> None:
+    plan = _plan(CLASS_TREE).model_copy(update={"build": "1.60.1.70009"})
+    result = check(plan, data)
+    assert result.ok and _kinds(result)[1] == ["build_differs"]
+    assert result.build == BUILD
+
+
+# ─── the models ──────────────────────────────────────────────────────────────
+
+
+def test_constructed_plan_validation() -> None:
+    with pytest.raises(ValidationError):
+        _plan(CLASS_TREE, PlanNode(node=1, rank=1), PlanNode(node=1, rank=2))
+    with pytest.raises(ValidationError):
+        PlanNode(node=1, rank=-1)
+    with pytest.raises(ValidationError):
+        Plan(name="", tree=1, build=BUILD, nodes=())
+
+
+def test_models_round_trip_as_json(data: TalentData, record: labaddon.TraitTree) -> None:
+    assert TalentData.model_validate_json(data.model_dump_json()) == data
+    plan = plan_from_config(record, name="captured", build=BUILD)
+    assert Plan.model_validate_json(plan.model_dump_json()) == plan
+    result = check(plan, data)
+    assert talents.CheckResult.model_validate_json(result.model_dump_json()) == result
