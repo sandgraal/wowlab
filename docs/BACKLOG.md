@@ -2663,18 +2663,22 @@ Its header also prints the raw journal state: `cli._undo_lines`, `Undo <id> ("<l
 **Acceptance:** a constructed test on a real `rollback_incomplete` record pins the plan lines and the header. No state constant appears in text output. `--json` is unchanged. Reviewed by `code-reviewer` and `domain-reviewer`.
 
 ## [ ] M16-87T — [TEST] A whole restore never brings back a temp the journal left behind
-**Size:** S · **Depends on:** M16-69 · **Sources:** the M16-69T security review (#444, LOW 3) · **owner** (deferred under ADR-0037, 2026-11-11: picked again only when someone actually hits the case, or before outside users are invited)
+**Size:** S · **Depends on:** M16-69 · **Sources:** the M16-69T security review (#444, LOW 3) · (deferred under ADR-0037 on 2026-11-11; picked again by the owner for M24 on 2026-11-30)
 
 A leftover `.wowlab-*.tmp` whose unlink failed stays on disk, in `temps_left`, and in that change's pre-write snapshot. Losslessness requires this (M16-69T grader 2). Suppose a later change removes it, and the player then restores the earlier snapshot whole. The file comes back, and no later cleanup considers it again. A whole restore should leave out any entry whose path an earlier record of the flavor lists in `temps` or `temps_left`, judged by the journal and not by the name. Or the restoring record lists such paths in its own `temps_left`. This touches `guard.py`, so the graders land first.
 
 **Acceptance:** strict-xfail graders on main for the scenario above, activated by M16-87 by marker deletion only. Reviewed by `code-reviewer` and `security-reviewer`.
 
+*Picked by the owner 2026-11-30, in session, for M24.*
+
 ## [ ] M16-87 — [IMPL] A whole restore never brings back a temp the journal left behind
-**Size:** S · **Depends on:** M16-87T · **Sources:** as M16-87T · **owner** (deferred under ADR-0037, 2026-11-11: picked again only when someone actually hits the case, or before outside users are invited)
+**Size:** S · **Depends on:** M16-87T · **Sources:** as M16-87T · (deferred under ADR-0037 on 2026-11-11; picked again by the owner for M24 on 2026-11-30)
 
 **Acceptance:** M16-87T's graders activated by marker deletion only; the full suite green (`guard.py`); reviewed by `code-reviewer` and `security-reviewer`.
 
-## [ ] M16-88 — Re-record the performance baselines from `ubuntu-latest`
+*Picked by the owner 2026-11-30, in session, for M24.*
+
+## [x] M16-88 — Re-record the performance baselines from `ubuntu-latest`
 **Size:** XS · **Depends on:** M16-27 · **Sources:** the M16-27 reviews (#447); LAB_PLAN §6.12
 
 The §6.12 baselines were recorded in the dev container and are marked provisional. The first run on `main` (run 42904800039, 2026-11-10) measured these ratios, each 20 to 26 % below the provisional baseline:
@@ -2690,6 +2694,8 @@ The §6.12 baselines were recorded in the dev container and are marked provision
 The gate's check took 2.764 s. After at least three nightly runs, set each baseline to the highest ratio recorded on `ubuntu-latest`, rounded up to one decimal as §6.12 does, in one change to `BASELINE` and the §6.12 table. Drop the "provisional" note.
 
 **Acceptance:** `BASELINE` and §6.12 agree, and cite the runs used. `test_perf_budget.py` passes. Reviewed by `code-reviewer`.
+
+*Picked by the owner 2026-11-30, in session, for M24; found already done: #546 (039ff704, 2026-11-13) re-recorded the baselines from four `ubuntu-latest` runs.*
 
 ## [x] M16-89 — A docs-only PR still checks for bidi controls
 **Size:** XS · **Depends on:** M16-83 · **Sources:** the M16-83 code review (#448)
@@ -3685,13 +3691,15 @@ Tests only, before any addon code, by a session that does not write M20-05: the 
 ---
 
 ## [ ] M20-06 — Owner: one battleground, and a login timing
-**Size:** S · **Depends on:** M20-11 · **owner** (a short in-game check)
+**Size:** S · **Depends on:** M20-11, M24-O1 · **owner** (a short in-game check)
 
 *Changed 2026-11-20:* this check now comes after M20-11, with the addon that records real matches. Play one battleground to its end, log out, then `wowlab crew sync` and `wowlab crew matches`: the check is whether the match, both teams and what was kept of each player are right. The probe block in `doctor` is still there to read if something is missing.
 
 With the conductor's runbook: install the addon from `main`, play one battleground to its end; after the end stay on the scoreboard, out of combat, for about 30 seconds before leaving or being moved out, so the second probe runs; log out, and read the probe block that `wowlab doctor` prints. Note how long a login takes as the book stands, which will be small: the 20,000 limit is not tested at full size here (§21.7, decision 18).
 
 **Acceptance:** every [verify] of §21.2 and §21.5 resolved or kept with what was seen, dated; the conductor then writes M20-07 and M20-08's exact calls into §21.2.
+
+*Played 2026-11-30 (owner):* one Arathi Basin to its end, a death and a kill in it; the scoreboard dump and the 30 s wait were missed; a login took about 8 s. `doctor`'s probe read the scoreboard after the winner (30 rows, names present, 21 named fields plus `gender`), but every kept match, this one and the ten before it, has empty `team` and `foes` and a `rows_unkeyed` count (29 here). Cause, from a read-only domain review: `Crew.lua` `recordMatch` keys a scoreboard row only when its name has a `-` or `homeRealm()` gives a realm, and on Forever neither holds (`GetNormalizedRealmName()` returns an empty string, seen in game the same day). Fix in M24-01 and M24-02; this check stays open for one battleground played with them.
 
 ---
 
@@ -3802,11 +3810,13 @@ Filed and built from the run (#677). `wowlab char show` said `Action bars: 0 of 
 ---
 
 ## [ ] M20-15 — Owner: one capture at schema 5
-**Size:** S · **Depends on:** M20-13 · **owner** (one in-game session, then the capture tool)
+**Size:** S · **Depends on:** M20-13, M24-06 · **owner** (one in-game session, then the capture tool)
 
 M20-13 (#669) was merged graded on constructed files and the real schema 4 fixtures; the real schema 5 fixture and its provenance row are owed (L8). Before: 2 account and 2 character macros (one plain `/say` text, one `#showtooltip` with a spell, one about 250 characters over several lines), both kinds on bars; a spell dragged onto a key, a macro on a key and a normal action button bound, with character-specific bindings on; no bar addon; in a guild; one crafted item worn; `/wowlab debug on`, then `/reload`. In game: wait 20 s, change a macro, fight once, log out normally. Then the capture, and these settled, dated, in the plan: whether `GetBinding` lists `MACRO`, `SPELL`, `ITEM` and `CLICK` commands; macro indices and whether a body ends in a line break; a plain macro's bar slot id against its index; `identity.guild` present; a `Player-` GUID in a gear link; whether `written_at` moves when the client is closed with Alt-F4.
 
 **Acceptance:** the capture committed through `scripts/lab_capture.py` with its provenance row; each not-yet-confirmed fact of M20-13 resolved or kept with what was seen; the conductor files what the capture shows wrong.
+
+*In game 2026-11-30 (owner):* the setup was done (two account and two character macros, one `#showtooltip`, one about 250 characters, both kinds on bars; a spell, a macro and an action button bound with character-specific bindings on; no bar addon; in a guild; Brown Linen Shirt, crafted, worn; `/wowlab debug on`, `/reload`, 20 s, a macro changed, a battleground fought, a normal logout, a second login and logout). The capture through `scripts/lab_capture.py` and the facts it settles are M24-06.
 
 ---
 
@@ -3986,6 +3996,8 @@ Click each new link on one of your characters and on one opponent; copy one wowf
 
 
 *Owner, 2026-11-24:* done in one session with M22-O1's batched check, once v0.4 is ready.
+
+*Owner, 2026-11-30:* the Raider.IO link is not shown for Sandgraal-Rizzen: the Blizzard profile holds the ruleset's name and no slug, so no ruleset key is known (M24-03). The WoWSims import was skipped.
 
 ---
 
@@ -4187,10 +4199,12 @@ M22-06 uses the same index for item sources.
 
 ---
 
-## [ ] M22-09 — Owner: Blizzard API client
+## [x] M22-09 — Owner: Blizzard API client
 **Size:** XS · **owner**
 
 At develop.battle.net, create an API client: name "wowlab (personal)", any redirect URL. Paste the client ID and secret into `wowlab blizzard login`, which M22-11 provides, or into the UI's field. They stay in the user config directory and never in the repository or a log.
+
+*Done (owner):* a client is kept. `wowlab blizzard fetch Sandgraal-Rizzen` worked on 2026-11-30 and returned the ruleset as "Roleplay PvP" with no `slug` (see M24-03).
 
 ---
 
@@ -4242,7 +4256,7 @@ The desk reads all four into crewdb. The UI gets a "Messages" panel on a crew pl
 ---
 
 ## [ ] M22-13 — Coach in the UI
-**Size:** L · **Sources:** ADR-0040 (4), ADR-0032
+**Size:** L · **owner** (deferred by the owner) · **Sources:** ADR-0040 (4), ADR-0032
 
 A "Coach" panel in `wowlab ui` sends a question, along with the character's packet (gear, talents, binds, macros, PvP record, twink gaps), to an engine:
 - the local `claude` CLI (Claude Code), run headless as a child process with the packet on stdin, using the player's own subscription; or
@@ -4285,6 +4299,8 @@ One session, from a checklist the conductor writes. It covers:
 - one real share string from each addon you use, through `scripts/lab_capture.py --file` with a provenance row (M22-19; owner decision 2026-11-29: merged on constructed strings, the gap recorded).
 
 *Amended 2026-11-30 (conductor):* done by the conductor, read-only or in its own browser: `WowLabDeskDB` survives logout (the game rewrote `WowLab.lua` at logout with the table, count 7); the armory, guild, talents (`b=` kept after load, 21 Affliction matching the armory), Wowhead, Journey and Purist links land; open-world player melee is written as a pair, and players' spell, ranged and periodic damage and player deaths are written (real slices captured). Still owed: the Raider.IO click (its bot check bars the conductor), the WoWSims oracle, real share strings, a kill or death inside a battleground match, the M22-12 chat events with `/etrace`, and the list's other dumps.
+
+*Owner, 2026-11-30, in game:* `/dump UnitFullName("player")` gives the first and second name as two values; `/dump GetNormalizedRealmName()` gives an empty string; `C_GameRules.GetActiveGameMode()` exists and gives 1. A battleground was played with logging on (the switch's chat line showed); a kill and a death happened in it. Skipped by the owner: the scoreboard dump, the group and `UnitName("party1")`, the chat events, the WoWSims oracle, real share strings (no exported GSE sequence). The Raider.IO click waits on M24-03.
 
 ---
 
@@ -4492,7 +4508,7 @@ Reviewed by `code-reviewer` and `security-reviewer` (the release workflow). User
 
 ---
 
-## [ ] M22-32 — The art client refuses every redirect
+## [x] M22-32 — The art client refuses every redirect
 **Size:** XS · **Depends on:** M22-31 · **Sources:** the v0.5.0 security review of #765
 
 `artsgdb`'s requests go through `httpsget.fetch` with `SameHostRedirect`, which follows up to 10 same-host redirects inside one budget slot. So "at most 12 requests a fill, one a second" counts slots, not requests. The v0.5.0 text was reworded to say so.
@@ -4502,6 +4518,8 @@ Give `SgdbClient` an opener that refuses every redirect, so that one slot is one
 `bnet` keeps its own redirect rule.
 
 **Acceptance:** a constructed test shows that a 3xx from either SteamGridDB host is refused and counted as one request. The disclosure and SECURITY.md sentences are pinned. Reviewed by `code-reviewer` and `security-reviewer`. User-facing: yes (the network disclosure).
+
+*Merged 2026-11-30 as #780.*
 
 ---
 
@@ -4541,7 +4559,7 @@ ADR-0041 (accepted) and `docs/handoffs/M23-art-proposal.md`, and this section.
 
 ---
 
-## [ ] M23-O1 — Owner: a SteamGridDB key and a look at the picks
+## [x] M23-O1 — Owner: a SteamGridDB key and a look at the picks
 **Size:** XS · **owner**
 
 - Create a key at steamgriddb.com/profile/preferences and add `SGDB_API_KEY=…` to `.env`. Once M23-06 has merged, store it with `wowlab art key set`.
@@ -4549,6 +4567,8 @@ ADR-0041 (accepted) and `docs/handoffs/M23-art-proposal.md`, and this section.
 - Settle the defaults in the plan's "Defaults to settle" if any should change.
 
 *Amendment 2026-11-30 (conductor):* agents cannot read `.env` (a deny rule protects it), so M23-08 shipped `art_picks.toml` with its schema and no picks. Once M23-06 has merged and the owner has run `wowlab art key set`, a follow-up ticket drafts the picks through wowlab's own key store and records the SteamGridDB fixtures. The owner then reviews the picks.
+
+*Done 2026-11-30 (owner, in session):* the key is stored with `wowlab art key set`. The owner kept all eleven drafted picks. For a Forever character the faction's picks stay ahead of `game:forever`'s, which is the order already built. The two `@live` tests passed on the owner's install (install art 6.6 s for every slot; SteamGridDB 9 of 12 requests). A cold `art fill` for Sandgraal-Rizzen took 3.5 s, warm 0.6 s (its lists were already kept). The owner ruled that the 10 s target applies to a normal fill; the 12-request worst case, at least 11 s at one a second, is accepted.
 
 ---
 
@@ -4849,3 +4869,82 @@ Reviewed by `security-reviewer`. User-facing: yes.
 **Size:** S · **Depends on:** M23-02 to M23-14, M23-16, M23-17
 
 `docs/handoffs/M23-review.md`.
+
+---
+
+# Milestone M24 — Fixes from the 2026-11-30 check
+
+*Owner decision, 2026-11-30, in session:* after going through every open item with the conductor, the owner picked the next wave: the two bugs that session found (battleground teams on Forever, the Raider.IO ruleset), the M23 wave review's follow-ups (`docs/handoffs/M23-review.md`), and M16's leftovers (M16-87T, M16-87 and M16-88, above). Every ticket is reviewed by `code-reviewer`; extra reviewers are named per ticket.
+
+## [ ] M24-01 — The addon keeps both teams of a Forever battleground
+**Size:** S · **Sources:** M20-06's play on 2026-11-30 and its domain review
+
+On Forever a scoreboard row's `name` has no `-` and `GetNormalizedRealmName()` returns an empty string, so `recordMatch` in `lab/addon/WowLab/Crew.lua` (about lines 1645-1660) counts every row but the player's own as `rows_unkeyed`, and `team` and `foes` stay empty. Key such a row by its `guid` instead: first a player already in `WowLabCrewDB.players` with that `guid` (the roster's `First-Second` keys carry it); else, out of combat, `GetPlayerInfoByGUID(guid)`, whose sixth value is `"First Second"` on Forever (M21-12), turned into `First-Second` by its one space; else unkeyed, as now. Never key a row by the player's own second name (M21-11's rule stands). The README and §21.2 mark the GUID path [verify] until M24-O1.
+
+**Acceptance:** the addon's tests (stub client) cover a scoreboard of rows without a dash, with and without the GUID in the book, a name with no space or two spaces (unkeyed), and the player's own row; `make lint-lua` green. Reviewed by `code-reviewer` and `domain-reviewer`. User-facing: yes (the addon; reinstall needed).
+
+## [ ] M24-02 — `crew matches` says why no player was kept, and the 22nd scoreboard field
+**Size:** S · **Sources:** as M24-01
+
+`crewbook.py` reads a match's `rows_unkeyed`, but `crewdb` does not keep it and `crew matches` prints "With you: none kept / Against you: none kept" (`_cmd_crew.py` about lines 1600-1619), so the player cannot tell an empty match from a dropped one. Keep the count in the match row (a schema step through the existing `_migrate`, with its `.before-schema-N` copy) and say it in the text, the UI and `--json` (a new field, null for a match synced before), e.g. "29 players on the scoreboard were not kept: the game gave no name wowlab could key". Also add `gender` (a number) to `PROBE_SCORE_FIELDS` (`crewbook.py` about line 778) so `doctor` names all 22 fields, and settle the [verify] at `crewbook.py:775` and in LAB_PLAN §21.2 with what the 2026-11-30 match showed.
+
+**Acceptance:** tests on a constructed account file with `rows_unkeyed`, the migration from the current schema, the three surfaces; UI parity green. Reviewed by `code-reviewer`, `domain-reviewer` and `security-reviewer` (the UI). User-facing: yes.
+
+## [ ] M24-03 — The Raider.IO link from a Forever profile's ruleset
+**Size:** XS · **Sources:** the owner's fetch, 2026-11-30
+
+`wowlab blizzard fetch Sandgraal-Rizzen` saved `ruleset: "Roleplay PvP"` and `ruleset_slug: null`: Forever's profile gives the realm type without a `slug` (or in a shape `_slug_of` does not read; `bnet.py` about line 760). So `_saved_ruleset` returns None and the Raider.IO link is never shown. Read the slug from whatever the answer carries, and fall back to the four known names (Normal, PvP, Roleplay, Roleplay PvP) mapped to the `[rulesets]` keys; an unknown name stays None. Profiles already saved gain the link without a new fetch.
+
+**Acceptance:** tests on labelled constructed replies of each shape (a name only; a name and a slug; a name and a `type`), citing the owner's 2026-11-30 fetch, as `test_bnet.py`'s replies are constructed (no Blizzard reply is recorded; recording one would be an owner step with a provenance row and `security-reviewer`); the character page and `char show` show the Raider.IO link for a saved profile with the name only. Reviewed by `code-reviewer` and `domain-reviewer`. User-facing: yes.
+
+## [ ] M24-04 — Art follow-ups from the M23 review
+**Size:** S · **Sources:** `docs/handoffs/M23-review.md`
+
+- The SteamGridDB disclosure row (`disclosure.py`, so INSTALL.md) and SECURITY.md say a picture request sends "only" its address; every request also sends `User-Agent: wowlab/<version>`. Say so, and the same for the wago row's User-Agent.
+- "1 more pictures" in `page.js`'s browse line: a singular.
+- Pinning while another fill runs skips the pin's fill silently: say so on the page.
+- The UI server bounds `art fill` from the page only by the page's flag and the one-a-second lock: refuse a second fill while one runs, server-side.
+- A pinned thumbnail's full-size picture, downloaded by the pin's fill, is not protected from the cap or `art clear`: protect it with the pin.
+- `_cmd_doctor.py`'s docstring naming `bnet` as the only other network client.
+
+Not filed: the review's deep-page picks (a pick past a list's fifth page spends most of a fill's budget); every kept pick is on page 0.
+
+**Acceptance:** a test for each; the shell budget holds. Reviewed by `code-reviewer` and `security-reviewer`. User-facing: yes (the disclosure, the page).
+
+## [ ] M24-05 — The SteamGridDB key in a folder of its own
+**Size:** S · **Depends on:** M24-04 (both change `doctor` and the art key's words) · **Sources:** as M24-04
+
+On macOS and Windows platformdirs gives one folder for config and data, so `key.json` sits in the same `steamgriddb/` folder as the list cache, and a player clearing "the cache" by hand loses the key. Keep the key in a folder that holds nothing else, move an existing key once (refused into an install, links refused, 0600 and 0700 kept), and name the folder in `doctor` and `art key set`'s words.
+
+**Acceptance:** tests for the move, a second run, a link, and both folders on each platform's layout; the test audit that keeps the real key out of reach (the root `conftest.py`'s `_no_real_sgdb_key` and `lab/core/tests/_user_dirs.py`) covers the new key folder and the old one. Lands before M24-08, which edits the same two files. Reviewed by `code-reviewer` and `security-reviewer`. User-facing: yes.
+
+## [ ] M24-06 — The schema 5 capture from the owner's session
+**Size:** S · **Sources:** M20-15
+
+The owner did M20-15's setup and session on 2026-11-30 (see M20-15). Capture the account and character files of that session through `scripts/lab_capture.py`, with a provenance row, and settle M20-15's facts in the plan, dated: whether `GetBinding` lists `MACRO`, `SPELL`, `ITEM` and `CLICK` commands; macro indices and whether a body ends in a line break; a plain macro's bar slot against its index; `identity.guild`; a `Player-` GUID in a gear link. Whether `written_at` moves on Alt-F4 was not tried and stays [verify]. Read the install read-only; never write into it.
+
+**Acceptance:** the capture committed with its provenance row and graded by M20-13's reader; each fact resolved or kept with what was seen; anything the capture shows wrong reported to the conductor. Reviewed by `code-reviewer`, `domain-reviewer` and `security-reviewer` (fixtures). Closes M20-15.
+
+## [ ] M24-07 — Docs from the M23 review
+**Size:** XS · conductor lane (docs only)
+
+`lab/core/README.md`'s "only network traffic" sentence; LAB_PLAN §2 (Forever's launch) and §3 (releases on PyPI since M22-31; the browse trigger).
+
+**Acceptance:** reviewed by `code-reviewer`.
+
+## [ ] M24-08 — The test audit hooks keep what they saw before the fixture
+**Size:** XS · **Depends on:** M24-05 · **Sources:** as M24-04
+
+The two autouse fixtures in the root `conftest.py` (about lines 373-438: manager folders, the SteamGridDB key; their helpers in `lab/core/tests/_user_dirs.py`) clear the recorded opens after patching, so an open recorded earlier on the worker is lost. Fail on such an open instead of discarding it.
+
+**Acceptance:** a probe showing an early open is reported; a full `make ci` green (the root `conftest.py` changes). Reviewed by `code-reviewer` and `security-reviewer`.
+
+## [ ] M24-09 — Wave review
+**Size:** S · **Depends on:** M24-01 to M24-08, M16-87
+
+`docs/handoffs/M24-review.md`.
+
+## [ ] M24-O1 — Owner: one battleground with M24-01
+**Size:** XS · **owner** · **Depends on:** M24-01, M24-02, M24-03
+
+Reinstall the addon, play one battleground to its end, `/dump C_PvP.GetScoreInfo(1)` on the scoreboard, stay 30 s out of combat, log out; then `wowlab crew sync` and `crew matches`, and click the Raider.IO link. Closes M20-06 with its [verify] items.

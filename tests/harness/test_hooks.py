@@ -574,6 +574,30 @@ def test_session_start_reports_frontier(tmp_path: Path) -> None:
     assert "/conduct" in result.stdout
 
 
+def test_session_start_reads_owner_items_and_ranges(tmp_path: Path) -> None:
+    """An `M<n>-O<k>` heading is a ticket of its own, never folded into the one
+    above; `Ma-x to Ma-y` depends on every ticket between (2026-11-30)."""
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "docs").mkdir()
+    (repo / "docs" / "BACKLOG.md").write_text(
+        "## [x] M24-01 — One\n**Size:** S\n\n"
+        "## [ ] M24-02 — Two\n**Size:** S\n\n"
+        "## [x] M24-03 — Three\n**Size:** S\n\n"
+        "## [ ] M24-09 — Review\n**Size:** S · **Depends on:** M24-01 to M24-03\n\n"
+        "## [ ] M24-O1 — Owner check\n**Size:** XS · **owner** · **Depends on:** M24-01\n"
+    )
+    result = run_hook(
+        "session_start.py",
+        {"hook_event_name": "SessionStart", "cwd": str(repo)},
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert result.returncode == 0, result.stderr
+    assert "blocked M24-09 Review (needs M24-02)" in result.stdout
+    assert "owner   M24-O1 Owner check" in result.stdout
+    assert "owner   M24-09" not in result.stdout
+
+
 def test_session_start_prints_every_eligible_ticket_and_cuts_blocked_at_eight(
     tmp_path: Path,
 ) -> None:
