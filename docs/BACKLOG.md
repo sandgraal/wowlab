@@ -4769,7 +4769,7 @@ Reviewed by `security-reviewer`. User-facing: yes.
 
 ---
 
-## [ ] M23-12 — Choose art: the picker, pins, the level and attribution
+## [x] M23-12 — Choose art: the picker, pins, the level and attribution
 **Size:** M · **Depends on:** M23-06, M23-11 · **Sources:** ADR-0041 (2, 5)
 
 "Choose art" opens a thumbnail grid of SteamGridDB choices. Thumbnails are fetched only on that click. Each shows its author, set through `textContent`, and a link to its SteamGridDB page. The player can pin per character or per faction, unpin, and set the art level, all through the `art` commands.
@@ -4829,7 +4829,7 @@ Reviewed by `security-reviewer`. User-facing: yes (the picks).
 
 ---
 
-## [ ] M23-17 — Browse SteamGridDB in the picker
+## [x] M23-17 — Browse SteamGridDB in the picker
 **Size:** M · **Depends on:** M23-12, M23-16 · **Sources:** ADR-0041 (2) and its amendment of 2026-11-30
 
 Add `wowlab art fill --choices` (or an equivalent option). It fetches the thumbnails of a slot's SteamGridDB list into the art store, up to 20 per call, one at a time, at least one second apart, through the shared request lock, the failure cache and the sniffer. The picker runs it on its click, shows the fetched thumbnails with their authors, and pages on through the list with a "More" button. It also reads the pages after page 0, so a pick that slides off page 0 is not reported gone.
@@ -4845,7 +4845,7 @@ Reviewed by `security-reviewer`. User-facing: yes.
 
 ---
 
-## [ ] M23-15 — Wave review
+## [x] M23-15 — Wave review
 **Size:** S · **Depends on:** M23-02 to M23-14, M23-16, M23-17
 
 `docs/handoffs/M23-review.md`.
