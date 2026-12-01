@@ -1,7 +1,7 @@
 """The talent model and its check (M12-05, carried as M25-27).
 
-Graded on the recorded tables of build 1.60.1.70058 (`fixtures/wago/Trait*`
-and the `SpellName` subset, served through `GameData.table` into a cache and
+Graded on the recorded tables of build 1.60.1.70058 (`fixtures/wago/Trait*`,
+including `TraitNodeGroupXTraitNode`, and the `SpellName` subset, served through `GameData.table` into a cache and
 a lake under `tmp_path`) and on the `macos-70058` lab-addon capture, whose
 class config is tree 1116. Cases labelled `constructed` are plans made by
 hand against those real tables, one per refusal and per note; the one gate
@@ -89,6 +89,9 @@ def test_every_tree_loads_with_the_tables_counts(data: TalentData) -> None:
     assert sum(len(t.edges) for t in data.trees) == 96
     assert len(data.entries) == 655
     assert sum(len(t.gates) for t in data.trees) == 172
+    assert sum(len(t.groups) for t in data.trees) == 347
+    class_tree = data.tree(CLASS_TREE)
+    assert class_tree is not None and len(class_tree.groups) == 36
     assert data.problems == ()
 
 
@@ -160,8 +163,8 @@ def test_check_of_the_captured_plan_has_no_refusal(
     result = check(plan, data)
     assert result.ok, result.refusals
     assert result.spent == 4
-    assert {n.kind for n in result.notes} <= {"gate_unmet"}
-    assert all("TraitNodeGroupXTraitNode" in n.unverified for n in result.notes)
+    # Node 105924 is in the top row, which no gate locks: no note either.
+    assert result.notes == ()
 
 
 # ─── refusals, one constructed plan each ─────────────────────────────────────
@@ -233,6 +236,11 @@ def test_constructed_imported_unknown_ids_are_noted_not_refused(data: TalentData
     assert len(unknown) == 2
     assert all("unknown to build 1.60.1.70058 (possibly a hotfix)" in n.message for n in unknown)
     assert check(_plan(999_999, imported=True), data).ok
+    other = check(plan.model_copy(update={"build": "1.60.1.70009"}), data)
+    worded = [n.message for n in other.notes if n.kind == "unknown_to_build"]
+    assert len(worded) == 2
+    assert all("the plan was made against build 1.60.1.70009" in m for m in worded)
+    assert not any("hotfix" in m for m in worded)
 
 
 def test_constructed_no_purchased_neighbour_is_noted(data: TalentData) -> None:
@@ -253,39 +261,129 @@ def test_constructed_required_neighbour_is_noted(data: TalentData) -> None:
     assert len(edge) == 1 and "required neighbour 104927" in edge[0].message
 
 
-def test_constructed_unmet_gate_on_a_node_is_noted(data: TalentData) -> None:
-    result = check(_plan(1111, PlanNode(node=105709, rank=1)), data)
-    gates = [n for n in result.notes if n.kind == "gate_unmet" and n.node == 105709]
-    assert len(gates) == 1 and "TraitCond 50984" in gates[0].message
-    assert "TraitNodeGroupXTraitNode" not in gates[0].unverified
-
-
-def test_constructed_unmet_group_gate_is_noted_and_a_met_one_is_not(data: TalentData) -> None:
-    one = check(_plan(CLASS_TREE, PlanNode(node=105924, rank=1)), data)
-    asks = sorted(int(n.message.split(" asks ")[1].split()[0]) for n in one.notes)
-    assert asks and min(asks) == 5
+def test_constructed_prerequisite_below_max_ranks_is_noted(data: TalentData) -> None:
     tree = data.tree(CLASS_TREE)
     assert tree is not None
-    ranked: list[PlanNode] = []
+    edge = next(
+        e
+        for e in tree.edges
+        if e.type == talents.EDGE_SUFFICIENT
+        and (left := tree.node(e.left)) is not None
+        and left.entries[0].max_ranks > 1
+    )
+    short = check(
+        _plan(CLASS_TREE, PlanNode(node=edge.left, rank=1), PlanNode(node=edge.right, rank=1)), data
+    )
+    notes = [n for n in short.notes if n.kind == "neighbour_not_full_rank"]
+    assert len(notes) == 1 and notes[0].node == edge.right
+    assert "may need to be fully ranked" in notes[0].message
+    assert "LeftTraitNodeID (the upper row) is the prerequisite" in notes[0].unverified
+    left = tree.node(edge.left)
+    assert left is not None
+    full = PlanNode(node=edge.left, rank=left.entries[0].max_ranks)
+    ranked = check(_plan(CLASS_TREE, full, PlanNode(node=edge.right, rank=1)), data)
+    assert "neighbour_not_full_rank" not in _kinds(ranked)[1]
+
+
+def _gate(data: TalentData, tree_id: int, gate_id: int) -> tuple[talents.Gate, talents.GateScope]:
+    tree = data.tree(tree_id)
+    assert tree is not None
+    gate = next(g for g in tree.gates if g.id == gate_id)
+    scope = talents.gate_scope(tree, gate)
+    assert scope is not None
+    return gate, scope
+
+
+def test_gate_scopes_on_the_recorded_groups(data: TalentData) -> None:
+    """Tree 1116's subtree of node 105924: the 5-point gate (43502) counts the
+    top row (group 12809, 3 nodes, holding 105924) and locks the next row;
+    the 30-point gate (43497) counts the whole subtree and locks its last."""
+    tree = data.tree(CLASS_TREE)
+    assert tree is not None
+    _, top = _gate(data, CLASS_TREE, 43502)
+    assert 105924 in top.counted and len(top.counted) == 3
+    assert not top.counted & top.locked
+    top_y = {n.pos_y for n in tree.nodes if n.id in top.counted}
+    locked_y = {n.pos_y for n in tree.nodes if n.id in top.locked}
+    assert max(top_y) < min(locked_y)
+    _, whole = _gate(data, CLASS_TREE, 43497)
+    assert len(whole.counted) == 17 and whole.locked <= whole.counted
+    assert max(n.pos_y for n in tree.nodes if n.id in whole.counted) in {
+        n.pos_y for n in tree.nodes if n.id in whole.locked
+    }
+
+
+def test_constructed_unmet_gate_on_a_node_is_noted(data: TalentData) -> None:
+    gate, scope = _gate(data, 1111, 50984)
+    assert scope.locked == {105709} and gate.node_group_id == 11576
+    result = check(_plan(1111, PlanNode(node=105709, rank=1)), data)
+    # Its row's gate (TraitCond 43441, 20 points) is unmet too.
+    gates = [n for n in result.notes if n.kind == "gate_unmet" and "TraitCond 50984" in n.message]
+    assert len(gates) == 1 and gates[0].node == 105709
+    assert "node group 11576" in gates[0].message
+
+
+def test_constructed_points_in_another_subtree_do_not_meet_a_gate(data: TalentData) -> None:
+    """The domain reviewer's case: 5 points in another subtree's top row and
+    1 in the next row of 105924's subtree: gate 43502 (group 12809) is unmet."""
+    tree = data.tree(CLASS_TREE)
+    assert tree is not None
+    _, scope = _gate(data, CLASS_TREE, 43502)
+    _, other_top = _gate(data, CLASS_TREE, 43508)  # the 5-point gate of another subtree
+    assert not other_top.counted & scope.counted
+    spent: list[PlanNode] = []
     total = 0
-    for node in tree.nodes:
-        if total >= 30:
-            break
-        ranked.append(PlanNode(node=node.id, rank=node.entries[0].max_ranks))
-        total += node.entries[0].max_ranks
-    many = check(_plan(CLASS_TREE, *ranked), data)
-    assert "gate_unmet" not in _kinds(many)[1]
+    for node_id in sorted(other_top.counted):
+        node = tree.node(node_id)
+        assert node is not None
+        rank = min(node.entries[0].max_ranks, 5 - total)
+        if rank > 0:
+            spent.append(PlanNode(node=node_id, rank=rank))
+            total += rank
+    assert total == 5
+    behind = min(scope.locked)
+    result = check(_plan(CLASS_TREE, *spent, PlanNode(node=behind, rank=1)), data)
+    unmet = [n for n in result.notes if n.kind == "gate_unmet"]
+    assert [n.message.split("TraitCond ")[1].split(",")[0] for n in unmet] == ["43502"]
+    assert "node group 12809" in unmet[0].message
+    assert "counted" in unmet[0].unverified and "classic tree" in unmet[0].unverified
+    # The same plan with its 5 points in 105924's own top row meets the gate.
+    own: list[PlanNode] = []
+    total = 0
+    for node_id in sorted(scope.counted):
+        node = tree.node(node_id)
+        assert node is not None
+        rank = min(node.entries[0].max_ranks, 5 - total)
+        if rank > 0:
+            own.append(PlanNode(node=node_id, rank=rank))
+            total += rank
+    assert total == 5
+    met = check(_plan(CLASS_TREE, *own, PlanNode(node=behind, rank=1)), data)
+    assert "gate_unmet" not in _kinds(met)[1]
+
+
+def test_constructed_condtype_not_read_is_its_own_kind(data: TalentData) -> None:
+    """Constructed table: gate 43502 with CondType 1 (0 on every recorded row)."""
+    tree = data.tree(CLASS_TREE)
+    assert tree is not None
+    gate, _ = _gate(data, CLASS_TREE, 43502)
+    changed = tree.model_copy(update={"gates": (gate.model_copy(update={"cond_type": 1}),)})
+    tables = data.model_copy(update={"trees": (changed,)})
+    result = check(_plan(CLASS_TREE, PlanNode(node=105924, rank=1)), tables)
+    assert _kinds(result)[1] == ["gate_unread"]
+    assert "CondType 1" in result.notes[0].unverified
 
 
 def test_constructed_required_level_is_noted(data: TalentData) -> None:
-    """Constructed table: a real tree with one gate's RequiredLevel set to 20
-    (0 on every recorded row)."""
+    """Constructed table: gate 43502 with RequiredLevel 20 and no points asked
+    (RequiredLevel is 0 on every recorded row)."""
     tree = data.tree(CLASS_TREE)
     assert tree is not None
-    gate = tree.gates[0].model_copy(update={"required_level": 20, "spent_required": 0})
+    real, scope = _gate(data, CLASS_TREE, 43502)
+    gate = real.model_copy(update={"required_level": 20, "spent_required": 0})
     changed = tree.model_copy(update={"gates": (gate,)})
     tables = data.model_copy(update={"trees": (changed,)})
-    plan = _plan(CLASS_TREE, PlanNode(node=105924, rank=1), level=13)
+    plan = _plan(CLASS_TREE, PlanNode(node=min(scope.locked), rank=1), level=13)
     notes = [n for n in check(plan, tables).notes if n.kind == "required_level"]
     assert len(notes) == 1 and "level 20" in notes[0].message and "level 13" in notes[0].message
     unknown = check(plan.model_copy(update={"level": None}), tables)

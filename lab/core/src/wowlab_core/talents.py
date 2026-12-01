@@ -12,10 +12,11 @@ tree, ``PosX``/``PosY``, ``Type``, ``Flags``), ``TraitNodeXTraitNodeEntry``
 (``TraitDefinitionID``, ``MaxRanks``, ``NodeEntryType``), ``TraitDefinition``
 (``SpellID``, ``OverrideName_lang``), ``TraitEdge`` (``LeftTraitNodeID`` →
 ``RightTraitNodeID``, ``Type``), ``TraitCond`` (the gates), ``TraitCurrency``
-(``SourcedMax``) and ``TraitTreeXTraitCurrency`` (a tree's point pools); and,
-for names only, ``SpellName``. What a join does not close (an entry a node
-names that ``TraitNodeEntry`` lacks, a node of a tree ``TraitTree`` lacks, an
-edge between unknown nodes) is kept in ``TalentData.problems``, never dropped
+(``SourcedMax``), ``TraitTreeXTraitCurrency`` (a tree's point pools) and
+``TraitNodeGroupXTraitNode`` (the nodes of each node group); and, for names
+only, ``SpellName``. What a join does not close (an entry a node names that
+``TraitNodeEntry`` lacks, a node of a tree ``TraitTree`` lacks, an edge
+between unknown nodes) is kept in ``TalentData.problems``, never dropped
 silently.
 
 **The check follows the ``looks`` principle (§13.2).** It *refuses* only what
@@ -23,20 +24,30 @@ the tables decide: a tree, node or entry the build does not have, a node of
 another tree, an entry that is not on its node, a rank above the entry's
 ``MaxRanks`` (a node with no entry has none), and more points spent than the
 tree currency's ``SourcedMax``. It *notes* the rest, each note saying what
-stays unverified: a ranked node with no purchased neighbour along an edge, an
-unmet ``TraitCond`` gate, a ``RequiredLevel``, more points than the character
-holds, a choice node ranked without a chosen entry, a tree without a point
-pool, and a plan made against another build. A plan imported from a
+stays unverified: a ranked node with no purchased neighbour along an edge or
+a prerequisite below its ``MaxRanks``, an unmet ``TraitCond`` gate (or one
+it cannot read), a ``RequiredLevel``, more points than the character held at
+its last save, a choice node ranked without a chosen entry, a tree without a
+point pool, and a plan made against another build. A plan imported from a
 character's record (``Plan.imported``) whose ids the build lacks is not
-refused: each such id is "unknown to build V (possibly a hotfix)".
+refused: each such id is "unknown to build V (possibly a hotfix)", or, for a
+plan made against another build, says so.
 
-**What stays [verify]** (community documentation, not the tables): one point
-per rank (``TraitCost`` is not read; the ``macos-70058`` capture spent 4 on
-one node at rank 4), the meaning of ``TraitEdge.Type`` (2 "sufficient", 3
-"required", 0 visual only) and whether a neighbour must be fully ranked,
-``TraitCond.CondType`` 0 as "available when", and which nodes a gate on a node
-group holds back: ``TraitNodeGroupXTraitNode`` is not among the tables read,
-so a gate on a group is compared with the points the whole plan spends.
+**Gates.** Forever's class tree is three classic trees in one ``C_Traits``
+tree. A ``TraitCond`` names the node group whose points it *counts* (the
+``macos-70058`` capture bought node 105924, in the 5-point gate's group
+12809, with 4 points spent), and the nested groups of each classic tree are
+its tiers from the top row down. Which nodes a gate locks is not in the
+tables: ``gate_scope`` takes the row below the counted group in the same
+classic tree (the tree's largest group holding it), or the node a gate names.
+
+**What stays [verify]** (community documentation or inference, not the
+tables): one point per rank (``TraitCost`` is not read; the capture spent 4
+on one node at rank 4), the meaning of ``TraitEdge.Type`` (2 "sufficient", 3
+"required", 0 visual only), that ``LeftTraitNodeID`` (the upper row) is the
+prerequisite and whether it must be fully ranked, ``TraitCond.CondType`` 0 as
+"available when", which side of a gate its group is, that points are counted
+per classic tree, the locked row, and ``active_rank`` as the committed rank.
 
 **Which class a tree is** is not in the tables (§14.3 amendment of
 2026-12-01): a tree is labelled by its id, its trait system and the names of
@@ -68,7 +79,9 @@ __all__ = [
     "Edge",
     "Entry",
     "Gate",
+    "GateScope",
     "Node",
+    "NodeGroup",
     "Note",
     "NoteKind",
     "Plan",
@@ -79,6 +92,7 @@ __all__ = [
     "TalentTablesError",
     "TalentTree",
     "check",
+    "gate_scope",
     "load",
     "plan_from_config",
 ]
@@ -93,8 +107,10 @@ TABLES: Final = (
     "TraitCond",
     "TraitCurrency",
     "TraitTreeXTraitCurrency",
+    "TraitNodeGroupXTraitNode",
 )
-"""The tables the model is built from (docs/LAB_PLAN.md §14.3)."""
+"""The tables the model is built from (docs/LAB_PLAN.md §14.3 and its
+amendment of 2026-12-01, which adds the node groups the gates count)."""
 
 NAME_TABLE: Final = "SpellName"
 """Read only for names (``load(..., names=True)``)."""
@@ -191,6 +207,14 @@ class CurrencyCap(_Model):
     sourced_max: int
 
 
+class NodeGroup(_Model):
+    """One ``TraitNodeGroup`` of a tree and its nodes
+    (``TraitNodeGroupXTraitNode``), in file order."""
+
+    id: int
+    nodes: tuple[int, ...]
+
+
 class TalentTree(_Model):
     id: int
     system_id: int
@@ -198,10 +222,14 @@ class TalentTree(_Model):
     nodes: tuple[Node, ...]
     edges: tuple[Edge, ...]
     gates: tuple[Gate, ...]
+    groups: tuple[NodeGroup, ...]
     currencies: tuple[CurrencyCap, ...]
 
     def node(self, node_id: int) -> Node | None:
         return next((n for n in self.nodes if n.id == node_id), None)
+
+    def group(self, group_id: int) -> NodeGroup | None:
+        return next((g for g in self.groups if g.id == group_id), None)
 
     def top_nodes(self) -> tuple[Node, ...]:
         """The nodes of the top row (``PosY`` within ``ROW_TOLERANCE`` of the
@@ -411,6 +439,24 @@ def load(lake: Lake, *, names: bool = True) -> TalentData:
         key = (_int(row, table, "_Index", empty=0), _int(row, table, "ID"))
         pools.setdefault(tree_id, []).append((*key, currencies[currency]))
 
+    members: dict[int, list[int]] = {}
+    table = "TraitNodeGroupXTraitNode"
+    for row in _read(lake, table, ("ID", "TraitNodeGroupID", "TraitNodeID")):
+        node_id = _int(row, table, "TraitNodeID")
+        if node_id not in node_tree:
+            problems.append(f"{table} {_int(row, table, 'ID')}: node {node_id} not found")
+            continue
+        in_group = members.setdefault(_int(row, table, "TraitNodeGroupID"), [])
+        if node_id not in in_group:
+            in_group.append(node_id)
+    groups_of: dict[int, set[int]] = {}
+    for group, in_group in members.items():
+        homes = {node_tree[n] for n in in_group}
+        if len(homes) != 1:
+            problems.append(f"node group {group}: nodes of trees {sorted(homes)}")
+        for home in homes:
+            groups_of.setdefault(home, set()).add(group)
+
     trees = tuple(
         TalentTree(
             id=tree_id,
@@ -419,6 +465,10 @@ def load(lake: Lake, *, names: bool = True) -> TalentData:
             nodes=tuple(nodes_of.get(tree_id, ())),
             edges=tuple(edges_of.get(tree_id, ())),
             gates=tuple(gates_of.get(tree_id, ())),
+            groups=tuple(
+                NodeGroup(id=group, nodes=tuple(members[group]))
+                for group in sorted(groups_of.get(tree_id, ()))
+            ),
             currencies=tuple(c for _, _, c in sorted(pools.get(tree_id, []), key=lambda p: p[:2])),
         )
         for tree_id, row in zip(tree_ids, tree_rows, strict=True)
@@ -442,8 +492,8 @@ class PlanNode(_Model):
 
 class Plan(_Model):
     """A name, a tree, the build it was made against, and per node a rank
-    and the chosen entry. ``points_held`` is what the character holds in the
-    tree's pool and ``level`` its level, when known. ``imported`` marks a
+    and the chosen entry. ``points_held`` is what the character held in the
+    tree's pool at its last save and ``level`` its level, when known. ``imported`` marks a
     plan read from a character's record, whose ids the tables may lack."""
 
     name: str = Field(min_length=1)
@@ -474,7 +524,9 @@ NoteKind = Literal[
     "unknown_to_build",
     "build_differs",
     "no_purchased_neighbour",
+    "neighbour_not_full_rank",
     "gate_unmet",
+    "gate_unread",
     "required_level",
     "over_points_held",
     "choice_without_entry",
@@ -516,7 +568,9 @@ class CheckResult(_Model):
         return not self.refusals
 
 
-def _unknown(build: str, what: str) -> str:
+def _unknown(build: str, plan_build: str, what: str) -> str:
+    if plan_build != build:
+        return f"{what} is unknown to build {build}; the plan was made against build {plan_build}"
     return f"{what} is unknown to build {build} (possibly a hotfix)"
 
 
@@ -547,7 +601,7 @@ def check(plan: Plan, data: TalentData) -> CheckResult:
         )
     tree = data.tree(plan.tree)
     if tree is None:
-        what = _unknown(build, f"tree {plan.tree}")
+        what = _unknown(build, plan.build, f"tree {plan.tree}")
         if plan.imported:
             notes.append(Note(kind="unknown_to_build", message=what, unverified="the whole plan"))
         else:
@@ -557,6 +611,7 @@ def check(plan: Plan, data: TalentData) -> CheckResult:
     known_entries = {e.id for e in data.entries}
     tree_of = {n.id: t.id for t in data.trees for n in t.nodes}
     ranks: dict[int, int] = {}
+    maxes: dict[int, int] = {}  # the MaxRanks each ranked node was checked against
 
     for chosen in plan.nodes:
         node = tree.node(chosen.node)
@@ -575,7 +630,7 @@ def check(plan: Plan, data: TalentData) -> CheckResult:
                     Note(
                         kind="unknown_to_build",
                         node=chosen.node,
-                        message=_unknown(build, f"node {chosen.node}"),
+                        message=_unknown(build, plan.build, f"node {chosen.node}"),
                         unverified=f"its rank {chosen.rank} and entry",
                     )
                 )
@@ -584,7 +639,7 @@ def check(plan: Plan, data: TalentData) -> CheckResult:
                     Refusal(
                         kind="unknown_node",
                         node=chosen.node,
-                        message=_unknown(build, f"node {chosen.node}"),
+                        message=_unknown(build, plan.build, f"node {chosen.node}"),
                     )
                 )
             continue
@@ -608,7 +663,7 @@ def check(plan: Plan, data: TalentData) -> CheckResult:
                             kind="unknown_to_build",
                             node=node.id,
                             entry=chosen.entry,
-                            message=_unknown(build, f"entry {chosen.entry}"),
+                            message=_unknown(build, plan.build, f"entry {chosen.entry}"),
                             unverified=f"the rank {chosen.rank} on node {node.id}",
                         )
                     )
@@ -618,7 +673,7 @@ def check(plan: Plan, data: TalentData) -> CheckResult:
                             kind="unknown_entry",
                             node=node.id,
                             entry=chosen.entry,
-                            message=_unknown(build, f"entry {chosen.entry}"),
+                            message=_unknown(build, plan.build, f"entry {chosen.entry}"),
                         )
                     )
                 continue
@@ -639,6 +694,7 @@ def check(plan: Plan, data: TalentData) -> CheckResult:
                 )
         else:
             max_ranks = node.entries[0].max_ranks if node.entries else 0
+        maxes[node.id] = max_ranks
         if chosen.rank > max_ranks:
             entry_id = chosen.entry if chosen.entry is not None else None
             if entry_id is None and len(node.entries) == 1:
@@ -659,8 +715,8 @@ def check(plan: Plan, data: TalentData) -> CheckResult:
 
     spent = sum(ranks.values())
     _pool(tree, spent, plan, refusals, notes)
-    _edges(tree, ranks, notes)
-    _gates(tree, ranks, spent, plan, notes)
+    _edges(tree, ranks, maxes, notes)
+    _gates(tree, ranks, plan, notes)
     return result(spent)
 
 
@@ -699,35 +755,59 @@ def _pool(
         notes.append(
             Note(
                 kind="over_points_held",
-                message=(f"the plan spends {spent} points; the character holds {plan.points_held}"),
+                message=(
+                    f"the plan spends {spent} points; the character held {plan.points_held} "
+                    "at its last save"
+                ),
                 unverified=f"{_ONE_POINT}, and what the character holds when it applies the plan",
             )
         )
 
 
-def _edges(tree: TalentTree, ranks: Mapping[int, int], notes: list[Note]) -> None:
-    edge_rule = (
-        f"that TraitEdge.Type {EDGE_SUFFICIENT} means one purchased neighbour is enough and "
-        f"{EDGE_REQUIRED} that the neighbour is required, and whether a neighbour must be "
-        "fully ranked"
-    )
+_EDGE_RULE: Final = (
+    f"that TraitEdge.Type {EDGE_SUFFICIENT} means one purchased neighbour is enough and "
+    f"{EDGE_REQUIRED} that the neighbour is required, that LeftTraitNodeID (the upper row) "
+    "is the prerequisite, and that a prerequisite may need to be fully ranked"
+)
+
+
+def _edges(
+    tree: TalentTree, ranks: Mapping[int, int], maxes: Mapping[int, int], notes: list[Note]
+) -> None:
+    def full(left: int) -> bool:
+        return ranks.get(left, 0) >= maxes.get(left, 1)
+
+    def short(node_id: int, left: int) -> Note:
+        return Note(
+            kind="neighbour_not_full_rank",
+            node=node_id,
+            message=(
+                f"node {node_id} is ranked and its prerequisite {left} is at rank "
+                f"{ranks.get(left, 0)} of {maxes.get(left, 0)}; it may need to be fully ranked"
+            ),
+            unverified=_EDGE_RULE,
+        )
+
     for node_id, rank in ranks.items():
         if rank <= 0:
             continue
         incoming = [e for e in tree.edges if e.right == node_id]
-        sufficient = [e.left for e in incoming if e.type == EDGE_SUFFICIENT]
-        if sufficient and not any(ranks.get(left, 0) > 0 for left in sufficient):
+        sufficient = sorted({e.left for e in incoming if e.type == EDGE_SUFFICIENT})
+        bought = [left for left in sufficient if ranks.get(left, 0) > 0]
+        if sufficient and not bought:
             notes.append(
                 Note(
                     kind="no_purchased_neighbour",
                     node=node_id,
                     message=(
                         f"node {node_id} is ranked and none of its neighbours "
-                        f"{sorted(set(sufficient))} along an edge is purchased"
+                        f"{sufficient} along an edge is purchased"
                     ),
-                    unverified=edge_rule,
+                    unverified=_EDGE_RULE,
                 )
             )
+        elif bought and not any(full(left) for left in bought):
+            notes.extend(short(node_id, left) for left in bought)
         for left in sorted({e.left for e in incoming if e.type == EDGE_REQUIRED}):
             if ranks.get(left, 0) <= 0:
                 notes.append(
@@ -738,81 +818,143 @@ def _edges(tree: TalentTree, ranks: Mapping[int, int], notes: list[Note]) -> Non
                             f"node {node_id} is ranked and its required neighbour {left} "
                             "is not purchased"
                         ),
-                        unverified=edge_rule,
+                        unverified=_EDGE_RULE,
                     )
                 )
+            elif not full(left):
+                notes.append(short(node_id, left))
 
 
-def _gates(
-    tree: TalentTree, ranks: Mapping[int, int], spent: int, plan: Plan, notes: list[Note]
-) -> None:
-    if spent <= 0:
+def _rows(nodes: Iterable[Node]) -> list[list[int]]:
+    """Node ids by row, top first: a row is the nodes whose ``PosY`` lies
+    within ``ROW_TOLERANCE`` of the row's first."""
+    out: list[list[int]] = []
+    first = 0
+    for node in sorted(nodes, key=lambda n: (n.pos_y, n.pos_x, n.id)):
+        if out and node.pos_y <= first + ROW_TOLERANCE:
+            out[-1].append(node.id)
+        else:
+            out.append([node.id])
+            first = node.pos_y
+    return out
+
+
+class GateScope(_Model):
+    """Where a gate counts points and which nodes it locks (inferred)."""
+
+    counted: frozenset[int]
+    """The gate's node group: the nodes whose points it counts."""
+    locked: frozenset[int]
+    """The node a gate names; else the row below the counted group's lowest
+    row in the same classic tree (the largest group of the tree holding the
+    counted one), or that tree's last row when the counted group already
+    reaches it. **[verify]**: an inference from ``PosY``."""
+
+
+def gate_scope(tree: TalentTree, gate: Gate) -> GateScope | None:
+    """The scope of ``gate`` on ``tree``, or ``None`` when the tables do
+    not say (a group gate whose group lists no node)."""
+    group = tree.group(gate.node_group_id) if gate.node_group_id else None
+    if gate.node_id:
+        counted = set(group.nodes) if group is not None else {n.id for n in tree.nodes}
+        return GateScope(counted=frozenset(counted), locked=frozenset({gate.node_id}))
+    if group is None or not group.nodes:
+        return None
+    counted = set(group.nodes)
+    holders = [set(g.nodes) for g in tree.groups if counted <= set(g.nodes)]
+    classic = max(holders, key=len, default=counted)
+    rows = _rows(n for n in tree.nodes if n.id in classic)
+    reached = [i for i, row in enumerate(rows) if counted.intersection(row)]
+    if not reached:
+        return None
+    below = reached[-1] + 1
+    locked = rows[below] if below < len(rows) else rows[-1]
+    return GateScope(counted=frozenset(counted), locked=frozenset(locked))
+
+
+_GATE_RULE: Final = (
+    "that a gate's node group is where its points are counted, not what it locks; "
+    "that it locks the next row of the same classic tree (inferred from PosY); "
+    f"and {_ONE_POINT}"
+)
+
+
+def _gates(tree: TalentTree, ranks: Mapping[int, int], plan: Plan, notes: list[Note]) -> None:
+    if not any(rank > 0 for rank in ranks.values()):
         return
     pools = {c.id for c in tree.currencies}
     for gate in tree.gates:
-        if gate.node_id and ranks.get(gate.node_id, 0) <= 0:
-            continue  # a gate on one node the plan does not rank
-        where = (
-            f"node {gate.node_id}"
-            if gate.node_id
-            else f"node group {gate.node_group_id}"
-            if gate.node_group_id
-            else f"tree {tree.id}"
-        )
-        group_unknown = (
-            ""
-            if gate.node_id
-            else "; which nodes the gate holds back (TraitNodeGroupXTraitNode is not read)"
-        )
+        if not (gate.cond_type or gate.spent_required or gate.required_level):
+            continue  # an all-zero row asks nothing
         if gate.cond_type != _COND_AVAILABLE:
             notes.append(
                 Note(
-                    kind="gate_unmet",
+                    kind="gate_unread",
                     node=gate.node_id or None,
-                    message=f"TraitCond {gate.id} on {where} has CondType {gate.cond_type}",
-                    unverified=f"what CondType {gate.cond_type} asks{group_unknown}",
+                    message=f"TraitCond {gate.id} has CondType {gate.cond_type}, which is not read",
+                    unverified=f"what CondType {gate.cond_type} asks",
                 )
             )
             continue
+        scope = gate_scope(tree, gate)
+        if scope is None:
+            notes.append(
+                Note(
+                    kind="gate_unread",
+                    message=(
+                        f"TraitCond {gate.id} names node group {gate.node_group_id}, which "
+                        "TraitNodeGroupXTraitNode does not list on this tree"
+                    ),
+                    unverified="which nodes the gate counts and locks",
+                )
+            )
+            continue
+        hit = sorted(n for n in scope.locked if ranks.get(n, 0) > 0)
+        if not hit:
+            continue
+        group = (
+            f"node group {gate.node_group_id}" if gate.node_group_id else f"tree {tree.id}"
+        ) + f" ({len(scope.counted)} nodes)"
         if gate.required_level > 0 and (plan.level is None or plan.level < gate.required_level):
             have = "an unknown level" if plan.level is None else f"level {plan.level}"
             notes.append(
                 Note(
                     kind="required_level",
-                    node=gate.node_id or None,
+                    node=hit[0],
                     message=(
-                        f"TraitCond {gate.id} on {where} asks level {gate.required_level}; "
-                        f"the plan is for {have}"
+                        f"node(s) {hit} are behind TraitCond {gate.id}, which asks level "
+                        f"{gate.required_level}; the plan is for {have}"
                     ),
-                    unverified=f"the character's level when it applies the plan{group_unknown}",
+                    unverified=f"the character's level when it applies the plan; {_GATE_RULE}",
                 )
             )
         if gate.spent_required <= 0:
             continue
-        counted = spent - (ranks.get(gate.node_id, 0) if gate.node_id else 0)
         if gate.currency_id and gate.currency_id not in pools:
             notes.append(
                 Note(
-                    kind="gate_unmet",
-                    node=gate.node_id or None,
+                    kind="gate_unread",
+                    node=hit[0],
                     message=(
-                        f"TraitCond {gate.id} on {where} asks {gate.spent_required} points of "
-                        f"currency {gate.currency_id}, which is not tree {tree.id}'s pool"
+                        f"TraitCond {gate.id} asks {gate.spent_required} points of currency "
+                        f"{gate.currency_id}, which is not tree {tree.id}'s pool"
                     ),
-                    unverified=f"how those points are earned{group_unknown}",
+                    unverified="how those points are earned",
                 )
             )
-        elif counted < gate.spent_required:
+            continue
+        have_spent = sum(ranks.get(n, 0) for n in scope.counted - scope.locked)
+        if have_spent < gate.spent_required:
             notes.append(
                 Note(
                     kind="gate_unmet",
-                    node=gate.node_id or None,
+                    node=hit[0],
                     message=(
-                        f"TraitCond {gate.id} on {where} asks {gate.spent_required} points "
-                        f"spent; the plan spends {counted}"
-                        + ("" if not gate.node_id else " on other nodes")
+                        f"node(s) {hit} are ranked behind TraitCond {gate.id}, which asks "
+                        f"{gate.spent_required} points spent in {group}; the plan spends "
+                        f"{have_spent} there"
                     ),
-                    unverified=f"{_ONE_POINT}, the order the points are spent in{group_unknown}",
+                    unverified=_GATE_RULE,
                 )
             )
 
@@ -824,7 +966,9 @@ def plan_from_config(
     tree: labaddon.TraitTree, *, name: str, build: str, level: int | None = None
 ) -> Plan:
     """The plan a recorded class-talent tree holds: every recorded node at
-    its ``active_rank`` (the committed rank; 0 when missing) with its
+    its ``active_rank`` (read as the committed rank, **[verify]**: it may
+    include ranks the client grants; ``TraitCond.GrantedRanks`` is 0 on every
+    recorded row; 0 when missing) with its
     ``active_entry``. ``points_held`` is the recorded pool, unspent plus
     spent (else the client's ``max_quantity``), when the record has exactly
     one pool."""
