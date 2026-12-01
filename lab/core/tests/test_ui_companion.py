@@ -290,6 +290,11 @@ _ABOUT = re.compile(
     r"</details>\n</section>\n$",
     flags=re.DOTALL,
 )
+# M25-01: the roster's disclosure is a short list of sources, with no prose.
+_SOURCES = re.compile(
+    r'<details class="about"><summary>Where this comes from</summary>\n'
+    r'<ul id="roster-sources" class="roster-sources"></ul>\n</details>\n</section>\n$'
+)
 
 
 def test_every_view_ends_with_one_closed_about_this_data() -> None:
@@ -311,7 +316,7 @@ def test_every_view_ends_with_one_closed_about_this_data() -> None:
     ]
     for name, body in views.items():
         assert body.count('<details class="about">') == 1, name
-        assert _ABOUT.search(body), name
+        assert (_SOURCES if name == "account-view" else _ABOUT).search(body), name
         assert "<details open" not in body and 'class="about" open' not in body, name
     # No intro paragraph is left outside a disclosure.
     outside = re.sub(r'<details class="about">.*?</details>', "", html, flags=re.DOTALL)

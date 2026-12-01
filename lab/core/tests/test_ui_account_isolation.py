@@ -9,8 +9,8 @@ load.
 The page is driven under Node with the harness of
 `test_ui_account_patch_day.py`, fed what the real CLI printed through the
 real server, on that module's two-capture install. The failures are
-`constructed` (L8): a copy of the templates in `tmp_path` whose `drawHub`
-throws, or whose `takePatchDay` fails after its first await. Each run is
+`constructed` (L8): a copy of the templates in `tmp_path` whose `drawRoster`
+(the source list, which took the table's place in M25-01) throws, or whose `takePatchDay` fails after its first await. Each run is
 compared with a run of the unchanged page on the same scenario. Nothing
 reads or writes a real install.
 """
@@ -36,10 +36,10 @@ FAILED = "This part of the page could not be drawn: "
 _STEPS = r"""
       } else if (step.lines !== undefined) {
         out.steps.push({ lines: {
-          hub: ids["hub-status"].textContent,
+          hub: ids["cards-status"].textContent,
           backup: ids["backup-status"].textContent,
           patchDay: ids["patch-day-status"].textContent,
-        }, hubRows: ids["hub-table"].all().filter((e) => e.tagName === "tr" && has(e, "hub-row")).length,
+        }, hubRows: ids["roster-sources"].children.length,
           patchBlocks: ids["patch-day-lines"].children.length, treeRoot: snap().treeRoot });
 """
 
@@ -94,10 +94,10 @@ def baseline(
     ("old", "new", "failing", "error"),
     [
         (
-            "  function drawHub(focusKey) {\n",
-            '  function drawHub(focusKey) {\n    throw new Error("constructed drawHub failure");\n',
+            "  function drawRoster() {\n",
+            '  function drawRoster() {\n    throw new Error("constructed drawRoster failure");\n',
             "hub",
-            "Error: constructed drawHub failure",
+            "Error: constructed drawRoster failure",
         ),
         (
             "  async function takePatchDay(report) {\n",
@@ -107,7 +107,7 @@ def baseline(
             "Error: constructed patch-day failure",
         ),
     ],
-    ids=["drawHub-throws-constructed", "takePatchDay-rejects-constructed"],
+    ids=["drawRoster-throws-constructed", "takePatchDay-rejects-constructed"],
 )
 def test_a_card_that_fails_says_so_and_the_rest_still_load(
     baseline: tuple[dict[str, Any], dict[str, Any]],

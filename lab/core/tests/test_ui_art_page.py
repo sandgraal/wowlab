@@ -1,8 +1,9 @@
 """Art in the page of `wowlab ui` (M23-11, ADR-0041 (2), COMPANION.md "Art").
 
 `page.js` reads `art show --all` once for the cards, sets the current
-character's side on `<html data-faction>`, shows the class and spec icons on
-the cards, the hero banner, crest, logo and race, class and spec icons on the
+character's side on `<html data-faction>`, shows the class, race and spec
+icons on the cards (the spec's left out when it is the class's own file,
+M25-01), the hero banner, crest, logo and race, class and spec icons on the
 character page, and the background in the art layer (decoded first, then
 swapped). It asks `art fill` only for the character whose page is shown, once
 a page session, when a slot is still on its gradient and art is not off.
@@ -70,10 +71,12 @@ function artView() {
     faction: faction === undefined ? null : faction,
     ground: artGround.children.map((img) => ({ src: img.src === undefined ? null : String(img.src), on: has(img, "on") })),
     hero: { cls: hero.className, pic: pic(hero),
-      boxes: hero.children.filter((c) => c.tagName !== "img").map((b) => ({ cls: b.className, pic: pic(b) })) },
+      boxes: hero.children.filter((c) => c.tagName !== "img").map((b) => ({ cls: b.className, pic: pic(b),
+        hidden: Boolean(b.hidden) })) },
     cards: ids["char-cards"].all().filter((e) => has(e, "char-card")).map((card) => ({
       name: (card.all().find((e) => has(e, "card-name")) || { textContent: null }).textContent,
       tiles: card.all().filter((e) => has(e, "art-icon")).map((b) => pic(b)),
+      tilesHidden: card.all().filter((e) => has(e, "art-icon")).map((b) => Boolean(b.hidden)),
       tilesIn: [...new Set(card.all().filter((e) => has(e, "art-icon")).map((b) =>
         b.parentElement.className + " " + b.parentElement.parentElement.className))] })),
     artRuns: requests.filter((r) => r.body && r.body.command[0] === "art").map((r) => r.body),
@@ -308,7 +311,9 @@ def test_no_key_and_an_empty_store_show_every_gradient_and_fill_once(
     assert start["faction"] is None
     assert [g["on"] for g in start["ground"]] == [False, False]
     recorded = [c for c in start["cards"] if c["tiles"]]
-    assert len(recorded) == 2 and all(c["tiles"] == [None, None] for c in recorded)
+    assert len(recorded) == 2 and all(c["tiles"] == [None, None, None] for c in recorded)
+    # With no picture, nothing is the class's file: every tile is shown.
+    assert all(c["tilesHidden"] == [False, False, False] for c in recorded)
     # The page of the latest played: one fill, whose report holds its art.
     assert opened["artRuns"] == [
         {"command": SHOW, "params": ALL},
@@ -351,7 +356,7 @@ def test_offline_every_art_run_fails_and_the_page_keeps_its_gradients(
     assert [r["command"] for r in opened["artRuns"]] == [SHOW, SHOW]
     assert opened["artRuns"][1]["params"] == _one(NEWER)
     assert len(opened["hero"]["boxes"]) == 5 and opened["hero"]["pic"] is None
-    assert all(c["tiles"] in ([], [None, None]) for c in opened["cards"])
+    assert all(c["tiles"] in ([], [None, None, None]) for c in opened["cards"])
     assert out["images"] == []
     assert "wowlab art" not in opened["text"]
 
@@ -379,7 +384,7 @@ def test_the_side_follows_the_current_character_constructed(scene: Any, tmp_path
 def test_pictures_show_in_their_boxes_from_the_art_route_constructed(
     scene: Any, tmp_path: Path
 ) -> None:
-    """Stored pictures: the cards' class and spec icons, the hero banner and
+    """Stored pictures: the cards' class, race and spec icons, the hero banner and
     its five boxes, and the background, decoded in the hidden layer and
     then swapped on. No fill: no slot is on its gradient."""
     steps = [{"art": True}, {"char_tab": True}, {"art": True}, {"art": "break"}]
@@ -398,11 +403,14 @@ def test_pictures_show_in_their_boxes_from_the_art_route_constructed(
     assert start["ground"] == [{"src": bg, "on": True}, {"src": None, "on": False}]
     assert start["pendingTimers"] == 0  # the swap waited on the decode only
     first = start["cards"][0]
+    # M25-01: one tile per meaning, class, race, then spec.
     assert first["tiles"] == [
         {"src": _address("class_icon"), "hidden": False, "alt": ""},
+        {"src": _address("race_icon"), "hidden": False, "alt": ""},
         {"src": _address("spec_icon"), "hidden": False, "alt": ""},
     ]
-    assert start["cards"][1]["tiles"] == [None, None]
+    assert first["tilesHidden"] == [False, False, False]
+    assert start["cards"][1]["tiles"] == [None, None, None]
     hero = opened["hero"]
     assert hero["pic"] == {"src": _address("hero", "webp"), "hidden": False, "alt": ""}
     assert [b["pic"]["src"] for b in hero["boxes"]] == [
@@ -415,6 +423,63 @@ def test_pictures_show_in_their_boxes_from_the_art_route_constructed(
     assert all(b["pic"]["hidden"] is True for b in broken["hero"]["boxes"])
     assert set(out["images"]) <= {_address(s, k) for s in SLOTS for k in EXT}
     assert all(r["url"].startswith(("/api/commands", "/api/run")) for r in out["requests"])
+
+
+def _same_file(slot: str) -> dict[str, Any]:
+    """Constructed: the class icon's stored picture, offered for `slot`
+    (WoW Forever's one spec per class, whose spec icon is the class icon's
+    own file, `art_install.toml`'s first range)."""
+    ready = _ready("class_icon")
+    return dict(ready, source="install") if slot == "spec_icon" else ready
+
+
+@pytest.mark.parametrize(
+    "same", [True, False], ids=["spec-is-class-constructed", "spec-differs-constructed"]
+)
+def test_the_spec_tile_is_left_out_when_it_is_the_class_file(
+    scene: Any, tmp_path: Path, same: bool
+) -> None:
+    """M25-01: one icon per meaning. When the spec's picture is the class
+    icon's own file (the same stored image, compared by its hash, never by
+    a name) the spec tile is left out, on the card and on the character
+    page: one class tile. A spec with its own picture keeps its tile: two."""
+    steps = [{"art": True}, {"char_tab": True}, {"art": True}]
+    scenario = scene(steps)
+    chosen = {s: _ready(s) for s in ("class_icon", "race_icon", "spec_icon")}
+    if same:
+        chosen["spec_icon"] = _same_file("spec_icon")
+    _stock_both(scenario, NEWER, "neutral", chosen)
+    out = _drive(tmp_path / "node", scenario)
+    start, opened = _views(out)
+    card = start["cards"][0]
+    shown = [
+        t["src"] for t, hidden in zip(card["tiles"], card["tilesHidden"], strict=True) if not hidden
+    ]
+    spec = _address("class_icon") if same else _address("spec_icon")
+    if same:
+        assert shown == [_address("class_icon"), _address("race_icon")]
+        assert card["tilesHidden"] == [False, False, True]
+    else:
+        assert shown == [_address("class_icon"), _address("race_icon"), spec]
+    # The character page: the class and spec boxes, by what they show.
+    page = [b for b in opened["hero"]["boxes"] if b["cls"] == "art-icon"]
+    icons = [b["pic"]["src"] for b in page if not b["hidden"]]
+    assert icons.count(_address("class_icon")) == 1
+    assert _address("race_icon") in icons
+    assert len(icons) == (2 if same else 3)
+    if not same:
+        assert spec in icons
+    # The other card, with no picture, keeps all three tiles.
+    assert start["cards"][1]["tilesHidden"] == [False, False, False]
+
+
+def test_the_rule_compares_pictures_never_names() -> None:
+    script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
+    rule = script[script.index("function artSpecIsClass(") : script.index("function artTiles(")]
+    assert 'artAddress(slots.get("class_icon"))' in rule
+    assert 'cls === artAddress(slots.get("spec_icon"))' in rule
+    for word in ("name", "spec_id", "class_file", "class_id"):
+        assert f".{word}" not in rule, word
 
 
 def test_a_new_background_crossfades_through_the_other_layer_constructed(
@@ -500,7 +565,11 @@ def test_a_picture_appears_after_a_fill_constructed(scene: Any, tmp_path: Path) 
     assert [r["command"] for r in view["artRuns"]] == [SHOW, FILL]
     assert view["hero"]["pic"]["src"] == _address("hero")
     newer = next(c for c in view["cards"] if c["tiles"])
-    assert [t["src"] for t in newer["tiles"]] == [_address("class_icon"), _address("spec_icon")]
+    assert [t and t["src"] for t in newer["tiles"]] == [
+        _address("class_icon"),
+        None,
+        _address("spec_icon"),
+    ]
 
 
 HOSTILE: list[dict[str, Any]] = [
