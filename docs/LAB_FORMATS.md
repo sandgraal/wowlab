@@ -2460,3 +2460,19 @@ Dated entries, newest last. Each names the fixture that prompted it.
     with a player's `PARTY_KILL` or `UNIT_DIED` read on a battleground map,
     so it leaves this slice out and stays strict-xfail until such a slice
     is committed.
+- **2026-11-30, §4, the first real schema-5 lab-addon files (M24-06,
+  closing M20-15; fixtures
+  `macos-71139/forever/WTF/Account/LABACCOUNTA/SavedVariables/WowLab.lua`
+  and `…/1/Sandgraal-Rizzen/SavedVariables/WowLab.lua`, build
+  1.60.1.71139).** Grammar as §4.2 amended (CRLF, leading blank line, no
+  indentation); the account file, which holds the crew book after
+  `WowLabDB`, is UTF-8 with other players' non-ASCII names, the character
+  file ASCII only. Both read as schema 5 with no unknown key, and the
+  book as book schema 4. What the capture settles is in `docs/LAB_PLAN.md`
+  §13.1, note of 2026-11-30. One answer changes the 2026-10-16 entry
+  above, item 7: on 71139 a `#showtooltip` macro slot whose macro casts a
+  known spell has the subtype `spell` and that spell's id (five slots),
+  and a plain `/say` macro's slot has no subtype and its macro index (1).
+  Item 8's dragged spell is still open: neither the live binding list nor
+  the character's `bindings-cache.wtf` shows a key bound straight to a
+  spell or macro.
