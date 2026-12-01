@@ -74,6 +74,8 @@ SERIAL_FILES: frozenset[str] = frozenset(
         "lab/core/tests/review/test_review_m22_08_drop_corrections_scan_quadratic_time_target.py",
         # CPU time of a forget's chat scan at the database's limits (M22-12).
         "lab/core/tests/review/test_review_m22_12_forget_chat_scan_time_at_the_limits.py",
+        # CPU time of a proposal's line rules on a long unclosed rank (M25-17).
+        "lab/core/tests/review/test_review_m25_17_rank_regex_is_quadratic.py",
     }
 )
 

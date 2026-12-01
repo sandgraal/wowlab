@@ -30,15 +30,19 @@ may repeat one. `body` is the macro text, lines joined by LF
 
 What is checked (each refusal is a `Reason` with a `rule`):
 
-- `size`, `toml`, `format`: at most `MAX_BYTES`, UTF-8 TOML, this shape.
+- `size`, `toml`, `format`: at most `MAX_BYTES` and `MAX_CHANGES`, UTF-8
+  TOML, this shape.
 - `character`: the proposal names the character it is validated against.
 - `conflict`: one key, one macro or one file changed twice in a proposal.
-- `key`: a key name the client writes: modifiers (`ALT-`, `CTRL-`,
-  `SHIFT-`, `META-`, and their `L`/`R` forms) and one key, a single
-  printable character or an upper-case name such as `F12` or `BUTTON3`.
+- `key`: a key name the client writes: modifiers, each at most once and in
+  the client's order (`ALT-`, `CTRL-`, `SHIFT-`, `META-`, each also in its
+  `L`/`R` form; META's place is [verify]), and one key, a single printable
+  character or an upper-case name such as `F12` or `BUTTON3`. One spelling
+  per chord, so the conflict rule compares the text.
 - `command`: a command the character's lab-addon record lists, exactly.
 - `macro-missing`: a `macro set` or `macro remove` whose scope and id the
-  character does not have.
+  character does not have; `macro-address` when two of its macros share
+  that scope and id (ambiguous, ruling R1).
 - `macro-name`: a new macro's name: 1 to `NAME_LIMIT` characters, no control
   character and no `"` (the `VER` line could not hold it).
 - `macro-body`: a control character in a body (C0 but LF, DEL, C1, U+2028,
@@ -49,6 +53,8 @@ What is checked (each refusal is a `Reason` with a `rule`):
 The rules below read only the new or changed lines of a body (ruling R2): a
 line of a `macro set` byte-identical to one in the same current macro was
 the player's own and is kept as it is; every line of a `macro add` is new.
+A line over `macrocheck.LENGTH_LIMIT` is not read by them: its body is
+already refused for `macro-length`.
 
 - `unbalanced-brackets`: a command line whose `[` and `]` do not pair up
   (chat commands, `macrocheck.CHAT_COMMANDS`, are free text).
@@ -60,7 +66,9 @@ the player's own and is kept as it is; every line of a `macro add` is new.
 - `code` (§16.5 amendment of 2026-10-21, ADR-0032 item 2): a line whose
   command is any spelling, in any client language, of the client's SCRIPT,
   CONSOLE, DUMP or TABLEINSPECT commands (`clientlists`, ruling R3), or of
-  CLICK on a frame the record does not list (frame names compared exactly).
+  CLICK on a frame the record does not list (frame names compared exactly,
+  split on ASCII white space only). A command is compared case-folded and
+  upper-cased then case-folded, so a dotless `U+0131` does not hide `/script`.
 
 A `patch` (ADR-0044), read under the `addons` folder the caller gives (the
 flavor's `Interface/AddOns`), opened read-only (L1):
@@ -80,7 +88,15 @@ flavor's `Interface/AddOns`), opened read-only (L1):
 - `patch-hash`: `sha256` is not the file's current digest; refused, never
   merged.
 - `patch-apply`: a hunk whose old lines are not the file's lines at exactly
-  the place it states (no offset, no fuzz), or hunks out of order.
+  the place it states (no offset, no fuzz; an insertion past the file's
+  end included), or hunks out of order.
+- `patch-text`: an added line holding a character a terminal or a browser
+  does not show as itself (C0 but TAB and a CR before the LF, DEL, C1,
+  U+2028, U+2029, bidi controls, zero-width characters, U+FEFF), so the
+  diff the player reads is the bytes written (ADR-0044 (2)).
+
+Each `(addon, file)` is claimed for the conflict rule before it is read, so
+a file named again is refused without another read.
 
 A validated patch carries the file's bytes after the patch (`after`); the
 caller plans the write through `guard` (L2). This module writes nothing.
@@ -104,6 +120,7 @@ from wowlab_core import clientlists, labaddon, longpath, macrocheck, toc
 
 __all__ = [
     "MAX_BYTES",
+    "MAX_CHANGES",
     "MAX_FILE_BYTES",
     "NAME_LIMIT",
     "OPS",
@@ -125,6 +142,7 @@ __all__ = [
 
 MAX_BYTES = 1 << 20  # a proposal larger than this is refused unread
 MAX_FILE_BYTES = 8 << 20  # an addon file larger than this is not patched
+MAX_CHANGES = 500  # a proposal listing more changes is refused unchecked
 NAME_LIMIT = 16  # the macro name box's limit [verify]
 TEXT_SUFFIXES = frozenset({".lua", ".xml", ".toc", ".txt"})
 _KEY_LIMIT = 64
@@ -143,6 +161,7 @@ Rule = Literal[
     "macro-body",
     "macro-length",
     "macro-missing",
+    "macro-address",
     "unbalanced-brackets",
     "spell",
     "code",
@@ -152,6 +171,7 @@ Rule = Literal[
     "patch-version",
     "patch-hash",
     "patch-apply",
+    "patch-text",
 ]
 RULES: tuple[Rule, ...] = (
     "toml",
@@ -165,6 +185,7 @@ RULES: tuple[Rule, ...] = (
     "macro-body",
     "macro-length",
     "macro-missing",
+    "macro-address",
     "unbalanced-brackets",
     "spell",
     "code",
@@ -174,6 +195,7 @@ RULES: tuple[Rule, ...] = (
     "patch-version",
     "patch-hash",
     "patch-apply",
+    "patch-text",
 )
 Scope = Literal["account", "character"]
 _SCOPES: frozenset[str] = frozenset({"account", "character"})
@@ -313,19 +335,13 @@ class _Reasons:
 
 # ─── keys and commands ───────────────────────────────────────────────────────
 
-_MODIFIERS = (
-    "ALT-",
-    "CTRL-",
-    "SHIFT-",
-    "META-",
-    "LALT-",
-    "RALT-",
-    "LCTRL-",
-    "RCTRL-",
-    "LSHIFT-",
-    "RSHIFT-",
-    "LMETA-",
-    "RMETA-",
+# The modifier groups in the order the client writes them (`ALT-CTRL-X`,
+# `CTRL-SHIFT-PAGEDOWN`); each at most once. Where META falls is [verify].
+_MODIFIERS: tuple[tuple[str, ...], ...] = (
+    ("ALT-", "LALT-", "RALT-"),
+    ("CTRL-", "LCTRL-", "RCTRL-"),
+    ("SHIFT-", "LSHIFT-", "RSHIFT-"),
+    ("META-", "LMETA-", "RMETA-"),
 )
 _KEY_NAME = re.compile(r"[A-Z][A-Z0-9]{1,31}")
 
@@ -345,13 +361,11 @@ def _key_problem(key: str) -> str | None:
     if len(key) > _KEY_LIMIT:
         return f"a key name of {len(key)} characters; the client's are short names"
     rest = key
-    while True:
-        for mod in _MODIFIERS:
+    for group in _MODIFIERS:
+        for mod in group:
             if rest.startswith(mod) and len(rest) > len(mod):
                 rest = rest[len(mod) :]
                 break
-        else:
-            break
     if len(rest) == 1 and _single_key(rest):
         return None
     if _KEY_NAME.fullmatch(rest) is not None:
@@ -363,15 +377,37 @@ def _key_problem(key: str) -> str | None:
 
 _COMMAND = re.compile(r"([/#][^\s\[\]]+)(.*)", re.DOTALL)
 _CONDITIONS = re.compile(r"\s*(?:\[[^\[\]]*\]\s*)*")
-_RANK = re.compile(r"(.*?)\s*\([^()]*\)\s*", re.DOTALL)
 _VER_LINE = re.compile(r"VER\s+[0-9]")
+# A frame name ends at ASCII white space only: a name holding another space
+# is a different name, never a listed one followed by more text.
+_ASCII_SPACE = re.compile(r"[ \t\n\v\f\r]+")
 
 
 def _command(line: str) -> tuple[str, str] | None:
+    """A command line's command, as written, and the rest of the line."""
     match = _COMMAND.fullmatch(line.lstrip())
     if match is None:
         return None
-    return match.group(1).casefold(), match.group(2)
+    return match.group(1), match.group(2)
+
+
+def _spellings(command: str) -> frozenset[str]:
+    """`command` folded two ways: case-folded, and upper-cased then
+    case-folded (so a dotless `U+0131` reads as `i`, as an upper-casing
+    comparison would)."""
+    return frozenset({command.casefold(), command.upper().casefold()})
+
+
+def _unranked(name: str) -> str | None:
+    """`name` without a trailing parenthesised suffix (`Spell(Rank 3)`), or
+    None when it has none. Linear in the name's length."""
+    text = name.rstrip()
+    if not text.endswith(")"):
+        return None
+    opening = text.rfind("(")
+    if opening < 0 or ")" in text[opening + 1 : -1]:
+        return None
+    return text[:opening].rstrip()
 
 
 def _balanced(text: str) -> bool:
@@ -406,29 +442,37 @@ class _Book:
         self.spells = frozenset(s.casefold() for s in character.spells)
         self.code = _slash_texts(_CODE_KEYS) | {"/run", "/script", "/console", "/dump", "/tinspect"}
         self.click = _slash_texts(_CLICK_KEYS) | {"/click"}
-        self.macros = {(m.scope, m.macro.macro_id): m for m in character.macros}
+        # By scope and id; an address two macros share is ambiguous (R1).
+        self.macros: dict[tuple[str, str], macrocheck.SourceMacro] = {}
+        self.shared: set[tuple[str, str]] = set()
+        for m in character.macros:
+            address = (m.scope, m.macro.macro_id)
+            if address in self.macros:
+                self.shared.add(address)
+            self.macros[address] = m
 
     def knows_spell(self, name: str) -> bool:
-        folded = name.casefold()
-        if folded in self.spells:
+        if name.casefold() in self.spells:
             return True
-        ranked = _RANK.fullmatch(name)
-        return ranked is not None and ranked.group(1).casefold() in self.spells
+        base = _unranked(name)
+        return base is not None and base.casefold() in self.spells
 
     def code_problem(self, line: str) -> str | None:
         parsed = _command(line)
         if parsed is None:
             return None
         command, rest = parsed
-        if command in self.code:
-            return f"{command} runs code or a console command"
-        if command in self.click:
+        spellings = _spellings(command)
+        if spellings & self.code:
+            return f"{_shown(command)} runs code or a console command"
+        if spellings & self.click:
             for clause in rest.split(";"):
                 conditions = _CONDITIONS.match(clause)
-                frame = clause[conditions.end() if conditions else 0 :].split()
+                text = clause[conditions.end() if conditions else 0 :]
+                frame = [w for w in _ASCII_SPACE.split(text) if w]
                 if not frame or frame[0] not in self.character.frames:
                     named = _shown(frame[0]) if frame else "no frame"
-                    return f"{command} clicks {named}, a frame the record does not list"
+                    return f"{_shown(command)} clicks {named}, a frame the record does not list"
         return None
 
 
@@ -449,7 +493,9 @@ def _check_lines(
 ) -> None:
     """The rules that read only new or changed lines (ruling R2)."""
     for k, line in enumerate(lines):
-        if line in kept:
+        if line in kept or len(line) > macrocheck.LENGTH_LIMIT:
+            # A line over the limit makes its body over it: `macro-length`
+            # refuses it, and these rules need not read it.
             continue
         at = k + 1
         if "|" in line:
@@ -460,7 +506,8 @@ def _check_lines(
         if code is not None:
             reasons.add("code", i, f"body line {at}: {code}", at)
         parsed = _command(line)
-        if parsed is not None and parsed[0] not in macrocheck.CHAT_COMMANDS and not _balanced(line):
+        chat = parsed is not None and parsed[0].casefold() in macrocheck.CHAT_COMMANDS
+        if parsed is not None and not chat and not _balanced(line):
             reasons.add("unbalanced-brackets", i, f"body line {at}: its [ and ] do not pair up", at)
         for name in macrocheck.spell_names(line.lstrip()):
             if not book.knows_spell(name):
@@ -673,6 +720,34 @@ def _header_name(line: str, mark: str, prefix: str, file: str) -> None:
 
 _Hunk = tuple[int, list[str], list[str], int]  # old start (0-based), old, new, diff line
 
+# Characters an added line may not hold: what a terminal or a browser does
+# not show as itself, so the diff the player reads would differ from the
+# bytes written (ADR-0044 (2)). TAB is allowed, and a CR just before the
+# line's LF (a CRLF file).
+_HIDDEN = frozenset(
+    {chr(c) for c in range(0x20) if c != 0x09}
+    | {chr(c) for c in range(0x7F, 0xA0)}
+    | {chr(c) for c in (0x2028, 0x2029, 0x061C, 0x200E, 0x200F)}
+    | {chr(c) for c in range(0x202A, 0x202F)}
+    | {chr(c) for c in range(0x2066, 0x206A)}
+    | {chr(c) for c in (0x200B, 0x200C, 0x200D, 0xFEFF)}
+)
+
+
+def _check_added(text: str, at: int) -> None:
+    """Refuse an added line holding a hidden character (`patch-text`)."""
+    if text.endswith("\r\n"):
+        text = text[:-2]
+    elif text.endswith("\n"):
+        text = text[:-1]
+    for ch in text:
+        if ch in _HIDDEN:
+            raise _PatchRefusedError(
+                "patch-text",
+                f"the hunk at diff line {at} adds the hidden character U+{ord(ch):04X}",
+                at,
+            )
+
 
 def _hunks(diff: str, file: str) -> list[_Hunk]:
     lines = _split_lines(diff)
@@ -719,6 +794,9 @@ def _hunks(diff: str, file: str) -> list[_Hunk]:
                     raise _PatchRefusedError("format", f"diff line {k + 1} is out of place", k + 1)
                 body[-1] = (kind, text[:-1])
                 k += 1
+        for kind, text in body:
+            if kind == "+":
+                _check_added(text, at)
         old = [t for kind, t in body if kind in " -"]
         new = [t for kind, t in body if kind in " +"]
         start = old_start if old_count == 0 else old_start - 1
@@ -740,7 +818,7 @@ def _apply(data: bytes, hunks: list[_Hunk]) -> bytes:
             raise _PatchRefusedError(
                 "patch-apply", f"the hunk at diff line {at} overlaps or is out of order", at
             )
-        if lines[start : start + len(old)] != old:
+        if start > len(lines) or lines[start : start + len(old)] != old:
             raise _PatchRefusedError(
                 "patch-apply",
                 f"the hunk at diff line {at} does not match the file at line {start + 1}",
@@ -843,6 +921,11 @@ def _changes(doc: Mapping[str, object], reasons: _Reasons) -> list[tuple[int, di
         return []
     if not raw:
         reasons.add("format", None, "the proposal lists no change")
+    if len(raw) > MAX_CHANGES:
+        reasons.add(
+            "size", None, f"the proposal lists {len(raw)} changes; the limit is {MAX_CHANGES}"
+        )
+        return []
     out: list[tuple[int, dict[str, str]]] = []
     for i, entry in enumerate(raw):
         op = entry.get("op")
@@ -904,13 +987,16 @@ def _one(
         return UnbindChange(key=f["key"])
 
     if op == "patch":
+        # Claimed before anything is read, so a file named again is refused
+        # without being read again.
+        claim(("patch", f["addon"].casefold(), f["file"].casefold()), f"{f['addon']}/{f['file']}")
+        if len(reasons.items) > before:
+            return None
         try:
-            change = _patch(f, addons)
+            return _patch(f, addons)
         except _PatchRefusedError as refused:
             reasons.add(refused.rule, i, refused.detail, refused.line)
             return None
-        claim(("patch", f["addon"].casefold(), f["file"].casefold()), f"{f['addon']}/{f['file']}")
-        return None if len(reasons.items) > before else change
 
     scope: Scope = "account" if f["scope"] == "account" else "character"
     if op == "macro add":
@@ -925,6 +1011,13 @@ def _one(
     current = book.macros.get((scope, f["id"]))
     if current is None:
         reasons.add("macro-missing", i, f"no {scope} macro has the id {_shown(f['id'])}")
+        return None
+    if (scope, f["id"]) in book.shared:
+        reasons.add(
+            "macro-address",
+            i,
+            f"more than one {scope} macro has the id {_shown(f['id'])}: the address is ambiguous",
+        )
         return None
     claim(("macro", scope, f["id"]), f"the {scope} macro {f['id']}")
     if op == "macro remove":
