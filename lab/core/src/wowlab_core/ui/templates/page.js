@@ -4730,14 +4730,16 @@
     return hub.asked;
   }
 
-  // One source line: the character, its file's path with a Copy button,
-  // and when the page read it (or that it could not).
+  // One source line: the character, its file's path in the game folder
+  // (the report's path, under its flavor folder) with a Copy button, and
+  // when the page read it (or that it could not).
   function rosterSource(row) {
     const item = make("li");
     item.className = "roster-source";
+    const path = hubStr(row.flavor) ? row.flavor + "/" + row.file : row.file;
     item.appendChild(make("span", cardName(row) + ": "));
-    item.appendChild(make("code", shown(row.file)));
-    item.appendChild(copyButton(row.file, "Copy the path of " + cardName(row) + "'s file"));
+    item.appendChild(make("code", shown(path)));
+    item.appendChild(copyButton(path, "Copy the path of " + cardName(row) + "'s file"));
     const when = localTime(hub.readAt);
     item.appendChild(make("span", recorded(row) ? " read " + when : " could not be read, " + when));
     return item;

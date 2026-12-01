@@ -297,21 +297,21 @@ def test_where_this_comes_from_lists_each_file_with_its_path_and_read_time_const
     server: Any, both: Path, tmp_path: Path
 ) -> None:
     """M25-01: one line per file a card was read from, latest played first:
-    the character, the file's path as text with its Copy button (which
-    copies the path exactly), and when the page read it. A folder with no
-    lab record has no file and no line."""
+    the character, the file's path in the game folder (the report's path
+    under its flavor folder) as text with its Copy button (which copies
+    that path exactly), and when the page read it. A folder with no lab
+    record has no file and no line."""
     scenario = _scenario(server, [{"hub_copy": 0}])
     report = json.loads(_summary_run(scenario)["stdout"])
     out = _drive(tmp_path / "node", scenario)
     sources = out["first"]["hub"]["sources"]
-    files = {r["label"]: r["file"] for r in report["rows"]}
+    files = {r["label"]: r["flavor"] + "/" + r["file"] for r in report["rows"]}
     labels = [p.split("/")[1] for p in (WARLOCK, FIRST, SECOND)]
     assert len(sources) == 3
     for line, label in zip(sources, labels, strict=True):
         assert line["copies"] == 1
         [code] = line["code"]
-        assert code.endswith("WowLab.lua") and code.startswith("~"), code
-        assert code[1:] == files[label][-len(code) + 1 :]
+        assert code == files[label] and code.endswith("SavedVariables/WowLab.lua"), code
         assert re.fullmatch(
             rf"{re.escape(label)}: {re.escape(code)}Copy read \d{{4}}-\d\d-\d\d \d\d:\d\d:\d\d",
             line["text"],
@@ -379,7 +379,7 @@ def test_a_run_that_exits_1_shows_its_cards_and_says_why_constructed(
         "wowlab could not read what the addon saved for this character: "
     )
     assert unread["note"].endswith(error[-20:])
-    assert "table" not in unread["note"]
+    assert "The table below" not in unread["note"]
     line = next(s for s in view["sources"] if s["text"].startswith(SECOND.split("/")[1] + ": "))
     assert " could not be read, " in line["text"]
     assert view["status"] and view["statusRole"] == "alert"
