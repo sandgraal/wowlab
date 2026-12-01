@@ -122,6 +122,8 @@ ADR-0001 to ADR-0011 and ADR-0015 to ADR-0018 belonged to Bronze, retired 2026-0
 
 **Amendment (2026-11-23, M21; Accepted 2026-11-23 — owner decision in session: "this is my data and my game! remove all restrictions on name and location and all of that. we are only storing character names, not anyones personal information. i want to be able to do things like know who i fought in bgs and open world and then deep dive into them and their profile on forevertwinking.com … stop limiting things for unneeded reasons! go through and remove any limitations that you can now", then approval of the conductor's plan naming this amendment; the status edit was made by the conductor on the owner's explicit instruction):** the 2026-10-19 amendment's limit on what a player-clicked link may carry is lifted. A link `wowlab ui` or the CLI shows may now carry, besides game identifiers, a character's name (first and second name on Forever), realm, region and guild name: the player's own characters' and those of any player the crew book or the PvP book recorded (ADR-0036). The words "public game identifiers only … never a character, realm or account name" no longer bind. What stays, because it is about the Lab's own traffic and the page's safety, not about names: the link opens in the player's browser only when the player clicks it; the Lab's server makes no request to it, fetches nothing from it and embeds nothing from it; the UI's CSP is unchanged, so no outside script, frame, image or tooltip loads into the page; a link never carries a path, the token, a Battle.net account folder name, an email or a BattleTag. Which sites get links, and their address formats, are data (`link_sites.toml`, M21-03), each with a recorded example. The disclosure text that says "never a name" (`disclosure.py`, `docs/INSTALL.md`) is reworded by M21-01.
 
+**Amended by (2026-12-01, ADR-0043; accepted with it on 2026-12-01):** the Lab may download addon archives from GitHub, Wago and CurseForge when the player clicks to check for or install an update, on ADR-0043's terms. What is sent is the player's key and the ids or repositories of the addons asked about, which may be read from the install's TOC files or the addon app's records; nothing else read from the install is sent.
+
 ---
 
 ## ADR-0020 — The core is a flavor-agnostic Python package in the uv workspace
@@ -149,6 +151,8 @@ ADR-0001 to ADR-0011 and ADR-0015 to ADR-0018 belonged to Bronze, retired 2026-0
 **Decision:** `wowlab_core.guard` is the only code in the repository that writes inside an install. A write happens inside a transaction that refuses when the client is running or its state is unknown, accepts only paths under an allowlist (`WTF/`, `Interface/AddOns/`, `Fonts/`, loose `Interface/` overrides), takes a content-addressed snapshot first, journals before/after hashes, replaces files atomically, and rolls back on error. There is no flag that skips the snapshot or the client check. `guard.py` is load-bearing: graders are written by `test-writer` before the implementation, and `security-reviewer` reviews every change.
 
 **Consequences:** Undo is a property of the platform, not of each tool. Tools cannot write while the game is open, by design. The snapshot store must be cheap enough to run on every transaction, which is why it deduplicates by content hash. A later tool that believes it needs to bypass the gate is mis-specified.
+
+**Amended by (2026-12-01, ADR-0043 and ADR-0044; accepted with them on 2026-12-01):** installing or updating a third-party addon from a downloaded archive (ADR-0043), and patching a third-party addon's files (ADR-0044), are guard transactions like any other: client closed, path under `Interface/AddOns/`, snapshot first, journaled, atomic, undoable. Neither adds a second write path.
 
 ---
 
@@ -238,6 +242,10 @@ When all three hold, the record keeps the command, the action slot number and th
 **Note (2026-11-22; owner decision in session: asked whether the addon may switch the combat log on and off by itself, and by what rule, the owner answered "yeah time only i agree, do it"):** the addon may call the client's `LoggingCombat()` to turn the combat log on and off. It is a game-side call that writes nothing into the install (L1, L2 are untouched) and is not input automation (L7). The rule is time and place only: on in the open world (outside any instance) and not in a raid group; off on entering an instance or a raid group, and off after a stated idle time with no combat, back on at the next combat. No trigger from the owner's PvP flag (the owner is always flagged) and none from who is near. The addon does not change the Advanced Combat Logging setting; it says once when that setting is off. Each switch prints one quiet chat line, and one setting turns the whole feature off. Where the client cannot set the log from an addon, the feature is dormant and says so; that is [verify] until the owner's client shows it.
 
 **Note (2026-11-23; owner decision in session, "yes, turn on combat logging in battlegrounds", after the conductor laid out the cost: larger log files, no gameplay effect):** the place rule of the note above gains battlegrounds and arenas: the addon also turns the combat log on in a battleground or arena instance, and off again on leaving it (then the open-world rule applies). Dungeons and raids stay off. Everything else in that note is unchanged. Ticket M22-15.
+
+**Amended by (2026-12-01, ADR-0044; accepted with it on 2026-12-01):** wowlab may write a patch into a third-party addon's Lua file through guard, as text the player approves. The patch is data kept in the user data directory, never Lab source; the Lab's own Lua still lives only under `lab/addon/`, and nothing in the Lab runs Lua.
+
+**Amended by (2026-12-01, ADR-0047; accepted the same day):** the lab-addon may record addon errors (default on), per-addon memory and CPU, and macro or button intent counts (both default off), each behind its own switch, on ADR-0047's terms.
 
 ## ADR-0027 — Generated local pages are self-contained static HTML
 
@@ -353,6 +361,8 @@ The decision itself is unchanged. This amendment only stages it, so that the fir
 
 **Note (2026-11-19, M19-09; owner decision in session, recorded in `docs/LAB_PLAN.md` §20.8 decision 9):** the owner ruled that `wowlab snap rm` is built on the command line only and that `wowlab ui` does not offer it. So the Parity bullet's "every `--yes` command goes through the confirm step" has one stated exception: a `--yes` leaf may be kept out of the UI by an owner ruling, listed in the parity test's `EXCLUDED_YES` with its reason, and refused by the server (403) for a plan run, a confirm and any request that sets `--yes`. The decision is otherwise unchanged.
 
+**Amended by (2026-12-01, ADR-0045; accepted the same day):** one keyless read-only route, `GET /site-icon/<site>.<png|ico>`, serves the shipped site icons. ADR-0046 (accepted the same day) adds one write route, `POST /api/art/add`, that runs `wowlab art add -` with the request body as standard input; it is the first route to pass a body to a command, and no other command may be given standard input this way without a new decision.
+
 ---
 
 ## ADR-0030 — Languages: one per purpose, each admitted by an ADR
@@ -390,6 +400,8 @@ The decision itself is unchanged. This amendment only stages it, so that the fir
 **Amended by (2026-11-30; Accepted with ADR-0042 the same day):** ADR-0042 admits Node's Playwright and a Chromium headless shell as a CI-only test tool for the browser UI tests, pinned under `.github/playwright`. It is never shipped, never a runtime dependency, and not needed for `make test`.
 
 **Amended by (2026-11-30; Accepted with ADR-0031's and ADR-0038's amendments the same day):** PyInstaller is no longer admitted. The apps it built are withdrawn (ADR-0031, amendment of 2026-11-30), and M22-31 removes it from `packaging/` and the release workflow.
+
+**Amended by (2026-12-01, ADR-0045; accepted the same day):** linked sites' favicons are shipped as small image files (data, not a language), used only beside a link to that site.
 
 ---
 
@@ -450,6 +462,8 @@ Consequences: a release grows by two downloads of tens of megabytes each, and th
 **Amendment (2026-11-24; Accepted 2026-11-24 — owner decision in session: "lets drop the windows version and the tests for it for now. lets come back to it later"; the status edit was made by the conductor on the owner's explicit instruction):** the Windows frozen binary (item 2 of the 2026-11-12 amendment) and the Windows test suite are paused. Releases carry the wheel, the sdist and the macOS app only; the release workflow builds no Windows app, and the nightly Windows suite and the Windows-app pull-request workflow do not run. The README and INSTALL.md say Windows is not supported for now. The code keeps its cross-platform paths (nothing Windows-specific is deleted from the library), so resuming is a matter of turning the workflows back on and fixing what the paused suite found (crew-database "file in use" errors since 2026-11-20). Ticket M22-24.
 
 **Amendment (2026-11-30; Accepted 2026-11-30 — owner decision in session: "drop both apps and ship PyPI only"; the status edit was made by the conductor on the owner's explicit instruction):** the 2026-11-12 amendment is withdrawn. Releases carry the wheel, the sdist and `SHA256SUMS` on GitHub, and the same wheel and sdist on PyPI, and nothing else. There is no macOS app and no Windows binary. Why: wowlab is unannounced and used by the owner, who installs from PyPI. Before v0.5.0, the Mac zip was downloaded 6 to 13 times a release. Each release spent build, smoke-test and attach jobs on it, plus docs and test pins that followed its text. The removal covers `packaging/`, `.github/workflows/macos-app.yml` and `windows-app.yml`, the app jobs in `release.yml`, the PyInstaller dependency group, `tests/packaging/`, and the app helper scripts, and the app text in the README, `INSTALL.md`, `docs/LAB_PLAN.md`, `docs/DATA_SOURCES.md` and the release-notes template (ticket M22-31). The suites that run the Lab on macOS (`macos.yml`) and the paused Windows suite are not app builds and are unchanged. Unchanged: no installer, no auto-update, the trust model, and L1 to L8. Bringing an app back needs a new amendment; the removed files stay in the history.
+
+**Amended by (2026-12-01, ADR-0043; accepted with it on 2026-12-01):** the Lab may download addon archives from GitHub, Wago and CurseForge on the player's click, sending the player's key and the ids of the addons asked about. Nothing is uploaded; the trust model's other terms stand.
 
 ---
 
@@ -842,3 +856,136 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 - One more supply-chain input. The npm packages are pinned with sha512. The browser archive is pinned by revision but not hash-checked by us. `security-reviewer` reviews every change to it.
 - ADR-0030 gains an "Amended by" line, and AGENTS.md's list of admitted languages and toolchains gains this entry. Any other use of Node or npm still needs its own ADR.
 - Ticket: M23-14.
+
+## ADR-0043 — Addon updates downloaded from GitHub, Wago and CurseForge, on the player's click
+
+**Status:** Accepted (2026-12-01). This is the owner's decision in session: asked which addon hosts a new ADR should allow, the owner chose "GitHub, Wago, CurseForge", then wrote "i accept all adrs". The conductor made the status edit on the owner's explicit instruction.
+
+**Context:** On 2026-12-01 the owner reviewed `wowlab ui` and asked for wowlab to become a full addon manager: back up and restore addons, update an addon "when the owner takes too long", find addon errors and fix them, and flag addons that look suspicious, badly written or heavy (`docs/handoffs/M25-ui-review-proposal.md`). Backup and restore already exist through profiles and guard. Updating needs a download, and ADR-0019 allows only the network traffic its amendments name. `LAB_IDEAS.md`'s addon-manager row ("install, update and pin addons from GitHub releases, CurseForge or Wago, with every change going through guard") needed exactly this. ADR-0040 (2) and ADR-0041 set the pattern for an outside fetch: the player's own credentials, stdlib `urllib` over verified https, no redirect to an unnamed host, a cache under the user data directory, a stated trigger.
+
+**Decision:**
+1. **Sources.** Three, each with its own reader and recorded replies:
+   - **GitHub releases**, from a repository the player names or one an addon's TOC or the WowUp/CurseForge app record names (`addonsource.py`). No key is needed; a personal token is optional and raises the rate limit.
+   - **Wago Addons**, with the player's own Wago key.
+   - **CurseForge**, with the player's own CurseForge API key.
+   Keys are set only in a terminal (`wowlab addons key set <source>`; the UI refuses it, as for `blizzard login` and `art key set`), kept under `user_config_path("wowlab")/addon-keys/` with mode 0600, never in argv, a log or `doctor`.
+2. **Hosts.** Only the API and download hosts each source names, listed in a packaged data file with a provenance row each. A redirect is followed only to a host listed for the same source, and an `Authorization` header is dropped on any redirect. The exact hosts are [verify] until recorded replies show them.
+3. **Trigger.** A fetch happens only when the player clicks "Check for updates" (one addon or all) or "Install this version", or runs the matching command. Never at start, never on a timer, never in the background. No auto-update.
+4. **What is sent.** The source learns the player's address, their key, and the ids or repositories of the addons the player asked about. Those may be read from the install (a TOC's `X-Wago-ID` or `X-Curse-Project-ID`, or the addon app's record). Nothing else read from the install is sent: no character, account or realm name, and no id of an addon the player did not ask about.
+5. **The archive.** A download is capped (50 MiB compressed, 200 MiB and 5,000 files unpacked) and stored by content hash under the user data directory, never in the install (L1). Unpacking refuses absolute paths, `..`, links, device files and names that differ only in case. Only top-level folders that hold a TOC named after the folder are kept: `<Folder>.toc` or `<Folder>_<Suffix>.toc` (`docs/LAB_FORMATS.md` §3); the legacy `-<Suffix>` forms are kept too until a capture settles them ([verify]). Nothing in it is run (L3, ADR-0026).
+6. **The install.** Before anything is written, the page shows the version change, the folders added, changed and removed, and a file diff. The install is one guard transaction (ADR-0021): client closed, `Interface/AddOns/` only, snapshot first, undoable as a whole; an undo restores the previous code and leaves SavedVariables alone unless the player asks. A version can be pinned so "Update all" skips it. A file patched under ADR-0044 is named before it is replaced.
+7. **Tests.** Readers are graded on recorded replies with any personal data removed (derived fixtures, provenance rows), the unpacker's refusals on constructed, labelled archives, and an owner-run `@live` test per source. CI never calls a source (ADR-0012).
+
+**Consequences:**
+- ADR-0019, ADR-0021 and ADR-0031 gain "Amended by" lines. The trust sentence in the README, INSTALL.md's disclosure and `doctor` name the three sources when the feature ships; `doctor` says which keys are set, never a key.
+- `security-reviewer` reviews the fetchers, the unpacker and the install path; `domain-reviewer` the addon folder and TOC rules.
+- Each source's terms are read before its reader ships, and a source that forbids this use is dropped from the data file, not worked around.
+- Tickets: the addon manager part of M25 (`docs/handoffs/M25-ui-review-proposal.md`), filed after M25's first part.
+
+## ADR-0044 — wowlab may patch a third-party addon's files, through guard, with the player's approval
+
+**Status:** Accepted (2026-12-01). This is the owner's decision in session: asked whether wowlab may write into another author's Lua files to fix an addon error, the owner chose "Allow with diff + undo", then wrote "i accept all adrs". The conductor made the status edit on the owner's explicit instruction.
+
+**Context:** The owner wants addon errors found and fixed from the UI (`docs/handoffs/M25-ui-review-proposal.md`). ADR-0021 already allows writes under `Interface/AddOns/`, and ADR-0023 lists addon folders as user configuration, but no decision said whether wowlab may change another author's code. L3 and ADR-0026 forbid running Lua in the Lab; editing a Lua file as text does not run it.
+
+**Decision:**
+1. **What may be patched.** A text file inside one installed third-party addon folder under `Interface/AddOns/`. Never the lab-addon through this path, never anything outside `Interface/AddOns/`, never a file under `Data/` or an executable (ADR-0023).
+2. **Where a patch comes from.** The player's own edit in the UI, or a proposal file (a unified diff naming one installed addon, its version and the file's hash before the patch) written by the player, a suggestion rule, or the Coach (ADR-0040 (4)). Every patch is shown as a diff and applied only on the player's confirm; nothing applies a patch on its own.
+3. **How it is written.** One guard transaction per patch: client closed, snapshot first, journaled, atomic, undoable. The diff must apply cleanly to the file's current bytes; a mismatched hash is refused, not merged.
+4. **Kept on record.** A ledger under the user data directory keeps each patch: addon, version, file, hashes before and after, the diff and where it came from. The UI marks the addon "patched locally". An update under ADR-0043 that would replace a patched file says so first and offers to re-apply the patch if it still applies.
+5. **Never run.** wowlab does not load, evaluate or execute the patched Lua, to check it or for any other reason (L3). A syntax check, if added, is a parser that rejects, not an interpreter.
+6. **A patch is data, not Lab source.** A diff is text the player reviews and owns, kept in the ledger under the user data directory, never a file in the repository. No patch text is shipped in the package, generated into a template, or kept under `lab/`; a suggestion rule that proposes one names the error it answers and is graded on constructed, labelled addon files. ADR-0026's rule that Lua *source* of the Lab lives only under `lab/addon/` stands.
+
+**Consequences:**
+- ADR-0021 and ADR-0026 gain "Amended by" lines; ADR-0030 needs none, since no new language is admitted (decision 6). The undo and snapshot rules are unchanged.
+- The patch proposal reader extends ADR-0032's F3 proposal validator in `proposal.py`, a load-bearing file (ADR-0013 amendment): its `[TEST]` ticket lands before the `[IMPL]` one.
+- The owner's patched addon differs from its author's release; the ledger and the mark keep that visible, and an author's update wins unless the player re-applies.
+- `security-reviewer` reviews the patch path and the proposal reader; patches proposed by the Coach go through the same validator and confirm as any other.
+- Tickets: the addon manager part of M25, filed after M25's first part.
+
+## ADR-0045 — Linked sites' own icons, shipped as small image files
+
+**Status:** Accepted (2026-12-01). The owner accepted the first text in session ("Accept ADR-0045"). Review the same day found that it did not say how the icons reach the page, so decision 2 (the route) and the licence line were added; the owner then answered "A5 yes do it" in session, accepting the decision as it now stands. The conductor made the status edits on the owner's explicit instruction.
+
+**Context:** The character page links out to the Armory, Raider.IO, Wowhead, ForeverTwinking, Journey Companion, Purist, WoWSims and wowforeverbuilds (`link_sites.toml`). They render as a row of text links that the owner called ugly, and asked for the links to "use icons from the actual site being linked if possible". Each site has a small favicon that identifies it. Loading it from each site in the browser would add an `img-src` host per site and tell each site the page was opened; ADR-0040 (1) admits only two image hosts. ADR-0035 shipped font files as data, not a language. The page's CSP is `img-src 'self'` plus those two hosts, with no `data:`.
+
+**Decision:**
+1. **The files.** Ship each linked site's favicon as a small file in the package (PNG or ICO, at most 16 KiB each, no SVG), one per `[sites.*]` entry, with a provenance row naming where and when it was taken. The icon is used only beside a link to that site, to identify it, never as decoration or in wowlab's own branding. A site without a shipped icon shows an original neutral glyph. The icons are their owners' marks, not covered by the repository's licence; a `NOTICE` row says so.
+2. **How they reach the page.** One read-only route, `GET /site-icon/<site>.<png|ico>`, where `<site>` is a key of `link_sites.toml` that has a shipped file. It takes no query, makes no network call, reads only that packaged file, and sends its fixed type. Like `/favicon.svg` and ADR-0041's art route, it needs no session key, because an `<img>` cannot send one; it keeps the Host and Origin checks and `Cross-Origin-Resource-Policy: same-origin`. `img-src 'self'` already covers it, so the CSP is unchanged.
+3. Nothing is fetched at run time.
+
+**Consequences:**
+- A few kilobytes of third-party marks in the repository and the release, used only to name the link target. A site that objects has its icon removed.
+- ADR-0029 gains one keyless read-only route (after `/favicon.svg` and `/api/art/`). ADR-0030 gains an "Amended by" line, and AGENTS.md's Conventions list names the icons beside the fonts.
+- Ticket: M25-05. A site with no shipped icon shows the neutral glyph.
+
+## ADR-0046 — `wowlab ui` may hand an uploaded image to `wowlab art add`
+
+**Status:** Accepted (2026-12-01). Drafted by the conductor for M25-04 ("Use my image"), from the owner's review of 2026-12-01 ("pull more from my custom character images"). Owner decision in session ("i accept ADR-0046, ADR-0047 and ADR-0048"); the conductor made the status edit on the owner's explicit instruction.
+
+**Context:** ADR-0029 lets the UI run CLI commands only, and its 2026-09-30 amendment makes every change the UI causes to an install or to the store a CLI write command. A picture the player chooses in the browser exists only as bytes in the page: the server cannot be given a path to it, and a CLI argument cannot carry 6 MiB. ADR-0041 decision 4 added a read-only art route; nothing yet lets the page send bytes.
+
+**Decision:**
+1. A new CLI command, `wowlab art add <file|-> --slot <slot> [--character <name>]`, stores one image in the art store (ADR-0041 decision 4: sniffed, PNG, JPEG or still WebP, at most 4096 × 4096 and 6 MiB, SVG and animated images refused, never inside an install) and pins it. `-` reads the image from standard input.
+2. The UI gains one write route, `POST /api/art/add`, with the session key, the Host and Origin checks, and a body of at most 6 MiB. It does nothing itself but run `wowlab art add - --slot … [--character …]` as any other UI command runs, with the body as the command's standard input and the slot and character checked against the page's known values. The command does the sniffing and the write, so ADR-0029's rule that every change is a CLI command stands.
+
+**Consequences:**
+- ADR-0029 gains an "Amended by" line: one write route, the first to pass a body to a command.
+- `security-reviewer` reviews the route and the command.
+- Ticket: M25-04.
+
+## ADR-0047 — The lab-addon may record addon errors and per-addon resource use
+
+**Status:** Accepted (2026-12-01). Owner decision in session ("i accept ADR-0046, ADR-0047 and ADR-0048"); the conductor made the status edit on the owner's explicit instruction. Drafted by the conductor for M25-23, from the owner's review of 2026-12-01 ("identify errors produced by the addons and fix them"; "tell me if any addons … use too much system resources").
+
+**Context:** The Lab reads the install offline and cannot see an addon's runtime errors or its memory and CPU. The client gives addons both: an error handler (`seterrorhandler`, chained so BugSack and the default UI still see errors) and the per-addon counters `GetAddOnMemoryUsage` and, when the `scriptProfile` CVar is on, `GetAddOnCPUUsage`. ADR-0026 and its amendments name each kind of record the lab-addon may keep; ADR-0040 (3) lets it read more, each kind behind its own switch.
+
+**Decision:**
+1. The lab-addon may record, each behind its own `/wowlab` switch:
+   - **Errors:** message, stack, the addon it names, a count, first and last seen. At most 200 distinct errors and 4 KiB per stack; older ones dropped first. Default on.
+   - **Resource use:** per-addon memory, and CPU only where `scriptProfile` is already on, sampled out of combat at most once a minute and kept as a short history (at most 60 samples per addon). Default off. The addon never turns `scriptProfile` on by itself; the page explains what it costs and how to turn it on.
+   - **Intent (M25-34):** per macro or action slot, how many presses led to the intended cast and the most common failure reason, from the client's cast events, aggregated in memory and saved as counts only; never a per-press log, never read in a path the client protects in combat. Default off.
+2. The handler is chained: the previous handler is always called, and a failure in wowlab's own code never hides the original error.
+3. Records stay in the lab-addon's SavedVariables on the player's machine (ADR-0019); the Lab reads them as data (L3). Secret values are never read (ADR-0026's rule stands).
+
+**Consequences:**
+- ADR-0026 gains an "Amended by" line. The lab-addon's schema grows; its reader is graded on constructed records and an owner capture (L8).
+- `domain-reviewer` reviews the addon side; `security-reviewer` the reader.
+- Tickets: M25-23, M25-34.
+
+## ADR-0048 — `wowlab` may run the player's own SimulationCraft
+
+**Status:** Accepted (2026-12-01). Drafted by the conductor for M25-36, from the owner's pick of simc-bridge from the ideas menu on 2026-12-01. Owner decision in session ("i accept ADR-0046, ADR-0047 and ADR-0048"); the conductor made the status edit on the owner's explicit instruction.
+
+**Context:** SimulationCraft (`simc`) is a separate open-source program the player may install. The Lab runs only itself and, under ADR-0040 (4), the player's own Claude Code CLI. ADR-0030 admits languages and toolchains in the repository; it says nothing about running a program the player installed.
+
+**Decision:**
+1. With the player's `simc` path set (`wowlab char simc --set-path`, a terminal or UI setting kept in the user config directory), `wowlab char simc` runs that executable as a child process on the player's click: a profile file written under the user data directory as its only input, a time limit, no shell, an environment stripped of secrets, and its output read as text. wowlab never downloads, ships or updates `simc`.
+2. The result is data, stored beside the character; it is never written into the install.
+3. No test or CI job runs a real `simc`; the runner is tested with a stub executable.
+
+**Consequences:**
+- A second player-installed program the Lab may start, after Claude Code. Any other needs its own decision.
+- `security-reviewer` reviews the runner.
+- Ticket: M25-36.
+
+**Amendment (2026-12-01, from the review of the M25 docs PR; narrows the accepted text, widens nothing; Accepted 2026-12-01 — owner decision in session ("i accept the note"); the status edit was made by the conductor on the owner's explicit instruction):**
+- Decision 1: the `simc` path is set **in a terminal only**. The UI refuses `char simc --set-path`, as it refuses `art key set`, so the page can never choose a program to run. The path must be a regular file outside any install.
+- New decision 4, simc's own writes stay out of the install: simc runs with its working directory under the user data directory. Every output option (`output=`, `html=`, `json2=`, `save=` and any other that names a file) is set only by wowlab, to a path in that directory. The profile writer refuses or escapes a newline, `=` at the start of a line, or any control character in a string read from the install (character, realm, item names), so no such string can add an option (L1).
+
+## ADR-0049 — lab-mcp: the player's own Claude Code may read the player's data through a local MCP server
+
+**Status:** Accepted (2026-12-01). Drafted by the conductor for M25-40, from the owner's pick of lab-mcp from the ideas menu on 2026-12-01. Owner decision in session ("Accept ADR-0049"); the conductor made the status edit on the owner's explicit instruction.
+
+**Context:** An MCP server on stdio would let the player's own Claude Code read their install inventory, characters, gear, binds, macros, crew book and snapshots. Claude Code sends what it reads to its model provider. ADR-0040 (4) allows a model to see the player's data only with "the packet shown before it is sent", and ADR-0036's note of 2026-11-23 lets recorded names of other players travel only in the `advise --send` packet and in player-clicked links. MCP has no preview step: the agent chooses which tools to call.
+
+**Decision:**
+1. `wowlab mcp` is started only by the player (it is configured in their own Claude Code), never by wowlab itself or a workflow; tests run it against a stub client. It listens on stdio only, never on a network socket.
+2. **What it may hand over.** Read-only tools, each a thin call into an existing `--json` report: install inventory, characters, gear, binds, macros, matches, snapshots. The crew book (other players' names, notes, ratings) is behind its own switch, off by default, set in a terminal (`wowlab mcp allow crew`). Account-level identifiers stay redacted as in ADR-0032 (account folder, email, BattleTag, home path).
+3. **In place of a preview,** every tool call is logged to a local file the player can open (`wowlab mcp log`): the tool, its arguments and the size of what was returned, never the content.
+4. **No writes.** The one write-shaped tool writes a proposal file (F3) under the user data directory for the player to review and apply in the UI. Nothing it does reaches `guard`.
+
+**Consequences:**
+- ADR-0040 (4)'s preview rule gains this exception: the player turns the channel on in their own agent, and the log is the record. ADR-0036's note gains the crew switch as a third channel for other players' names.
+- `security-reviewer` reviews the server and the switches.
+- Ticket: M25-40.
