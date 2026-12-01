@@ -1596,12 +1596,18 @@ end
 -- First the book's player with that GUID (keysByGuid: the roster keys a
 -- member `<First>-<Second>` and keeps their GUID); else GetPlayerInfoByGUID's
 -- sixth value, "<First> <Second>" on Forever (the owner's check of
--- 2026-11-23), turned into `<First>-<Second>` at its one space; else nil.
--- A name with no space, two spaces, any other blank or a `-` gives nil. The
--- key is always the row's own player's, never built from the owner's own
--- second name (M21-11's rule). Out of combat only (the gate). [verify] in
--- a battleground on Forever (M24-O1).
-local function rowKeyByGuid(guid)
+-- 2026-11-23), turned into `<First>-<Second>` at its one space, and only when
+-- its seventh value (the realm) is nil or empty; else nil. A name with no
+-- space, two spaces, any other blank or a `-` gives nil; the blanks are
+-- listed, not `%s`, so no locale can take a byte of an accented name for
+-- one. The key is kept only when the row's own name is its first part or
+-- the whole "<First> <Second>" (which of the two a row holds is not yet
+-- known), so a key can never name another player than the row's. Never
+-- built from the owner's own second name (M21-11's rule; recordMatch asks
+-- only when the player's own GUID is known, so the own row is never sent
+-- here). Out of combat only (the gate). [verify] in a battleground on
+-- Forever (M24-O1).
+local function rowKeyByGuid(guid, rowName)
     if not crewOn() then
         return
     end
@@ -1611,24 +1617,42 @@ local function rowKeyByGuid(guid)
     if type(guid) ~= "string" or string.find(guid, "^Player%-") == nil then
         return nil
     end
+    if type(rowName) ~= "string" then
+        return nil
+    end
     if guidKeys == nil then
         guidKeys = keysByGuid()
     end
+    local key = nil
     if type(guidKeys) == "table" and type(guidKeys[guid]) == "string" then
-        return ns.String(guidKeys[guid])
+        key = ns.String(guidKeys[guid])
+    elseif type(GetPlayerInfoByGUID) == "function" then
+        local _, _, _, _, _, name, realm = GetPlayerInfoByGUID(guid)
+        if secret(name) or secret(realm) then
+            addSkipped()
+        end
+        if
+            not secret(name)
+            and not secret(realm)
+            and type(name) == "string"
+            and name ~= UNKNOWNOBJECT
+            and (realm == nil or realm == "")
+        then
+            local first, second = string.match(name, "^([^ \t\n\r\v\f%-]+) ([^ \t\n\r\v\f%-]+)$")
+            if type(first) == "string" and type(second) == "string" then
+                key = first .. "-" .. second
+            end
+        end
     end
-    if type(GetPlayerInfoByGUID) ~= "function" then
+    if type(key) ~= "string" then
         return nil
     end
-    local _, _, _, _, _, name = GetPlayerInfoByGUID(guid)
-    if secret(name) then
-        addSkipped()
+    local keyFirst, keySecond = string.match(key, "^([^%-]+)%-(.+)$")
+    if type(keyFirst) ~= "string" or type(keySecond) ~= "string" then
+        return nil
     end
-    if not secret(name) and type(name) == "string" and name ~= UNKNOWNOBJECT then
-        local first, second = string.match(name, "^([^%s%-]+) ([^%s%-]+)$")
-        if type(first) == "string" and type(second) == "string" then
-            return first .. "-" .. second
-        end
+    if rowName == keyFirst or rowName == keyFirst .. " " .. keySecond then
+        return key
     end
     return nil
 end
@@ -1724,7 +1748,11 @@ local function recordMatch()
             elseif home ~= nil then
                 key = name .. "-" .. home
             elseif not ownGuid then
-                key = rowKeyByGuid(score.guid)
+                -- Only with the player's own GUID known: without it the own
+                -- row cannot be told from the others here.
+                if mine ~= nil then
+                    key = rowKeyByGuid(score.guid, name)
+                end
                 if key == nil then
                     unkeyed = unkeyed + 1
                 end

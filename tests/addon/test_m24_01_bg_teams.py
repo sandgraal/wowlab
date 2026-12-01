@@ -49,21 +49,32 @@ KEYS_BY_GUID = (
     "if byGuid [ entry . guid ] == nil then byGuid [ entry . guid ] = ns . String ( key ) "
     "else byGuid [ entry . guid ] = false end end end return byGuid end"
 )
+_BLANKS = " \t\n\r\x0b\x0c"  # as the renderer gives the Lua escapes
 ROW_KEY_BY_GUID = (
-    "function rowKeyByGuid ( guid ) if not crewOn ( ) then return end "
+    "function rowKeyByGuid ( guid , rowName ) if not crewOn ( ) then return end "
     "if crewBlocked ( ) then return end "
     'if type ( guid ) ~= "string" or string . find ( guid , "^Player%-" ) == nil then '
     "return nil end "
-    "if guidKeys == nil then guidKeys = keysByGuid ( ) end "
+    'if type ( rowName ) ~= "string" then return nil end '
+    "if guidKeys == nil then guidKeys = keysByGuid ( ) end local key = nil "
     'if type ( guidKeys ) == "table" and type ( guidKeys [ guid ] ) == "string" then '
-    "return ns . String ( guidKeys [ guid ] ) end "
-    'if type ( GetPlayerInfoByGUID ) ~= "function" then return nil end '
-    "local _ , _ , _ , _ , _ , name = GetPlayerInfoByGUID ( guid ) "
-    "if secret ( name ) then addSkipped ( ) end "
-    'if not secret ( name ) and type ( name ) == "string" and name ~= UNKNOWNOBJECT then '
-    'local first , second = string . match ( name , "^([^%s%-]+) ([^%s%-]+)$" ) '
+    "key = ns . String ( guidKeys [ guid ] ) "
+    'elseif type ( GetPlayerInfoByGUID ) == "function" then '
+    "local _ , _ , _ , _ , _ , name , realm = GetPlayerInfoByGUID ( guid ) "
+    "if secret ( name ) or secret ( realm ) then addSkipped ( ) end "
+    "if not secret ( name ) and not secret ( realm ) and "
+    'type ( name ) == "string" and name ~= UNKNOWNOBJECT and '
+    '( realm == nil or realm == "" ) then '
+    f'local first , second = string . match ( name , "^([^{_BLANKS}%-]+) '
+    f'([^{_BLANKS}%-]+)$" ) '
     'if type ( first ) == "string" and type ( second ) == "string" then '
-    'return first .. "-" .. second end end return nil end'
+    'key = first .. "-" .. second end end end '
+    'if type ( key ) ~= "string" then return nil end '
+    'local keyFirst , keySecond = string . match ( key , "^([^%-]+)%-(.+)$" ) '
+    'if type ( keyFirst ) ~= "string" or type ( keySecond ) ~= "string" then '
+    "return nil end "
+    'if rowName == keyFirst or rowName == keyFirst .. " " .. keySecond then '
+    "return key end return nil end"
 )
 ROW_LOOP = (
     "local unkeyed = 0 guidKeys = nil for i = 1 , # rows do "
@@ -72,8 +83,8 @@ ROW_LOOP = (
     'if type ( name ) == "string" and name ~= "" and name ~= UNKNOWNOBJECT then '
     'if string . find ( name , "-" , 1 , true ) ~= nil then key = name '
     'elseif home ~= nil then key = name .. "-" .. home '
-    "elseif not ownGuid then key = rowKeyByGuid ( score . guid ) "
-    "if key == nil then unkeyed = unkeyed + 1 end end end "
+    "elseif not ownGuid then if mine ~= nil then key = rowKeyByGuid ( score . guid , name ) "
+    "end if key == nil then unkeyed = unkeyed + 1 end end end "
     "local isOwn = ( ownKey ~= nil and key == ownKey ) or ownGuid "
     "if isOwn then key = nil ownAt = i end keys [ i ] = ns . String ( key ) "
     'if type ( score . guid ) == "string" then resolveSeen [ score . guid ] = true end end '
@@ -124,10 +135,12 @@ def test_m24_01_the_real_file_keeps_crew_lua_s_own_rules() -> None:
 
 
 _EDITS = {
+    # Source text, matched as written (it holds Lua escapes).
     "two-spaces-allowed": (
-        '"^([^%s%-]+) ([^%s%-]+)$"',
-        '"^(%S+) (.+)$"',
+        r'"^([^ \t\n\r\v\f%-]+) ([^ \t\n\r\v\f%-]+)$"',
+        r'"^(%S+) (.+)$"',
     ),
+    # Rendered (space-joined) fragments, matched over any layout.
     "no-space-allowed": (
         'if type ( first ) == "string" and type ( second ) == "string" then',
         'if type ( first ) == "string" then',
@@ -137,9 +150,15 @@ _EDITS = {
         "if false then",
     ),
     "still-unkeyed": (
-        "elseif not ownGuid then key = rowKeyByGuid",
-        "elseif not ownGuid then key = nil and rowKeyByGuid",
+        "if mine ~= nil then key = rowKeyByGuid",
+        "if mine ~= nil then key = nil and rowKeyByGuid",
     ),
+    "own-guid-unchecked": (
+        "if mine ~= nil then key = rowKeyByGuid",
+        "if true then key = rowKeyByGuid",
+    ),
+    "realm-ignored": ('( realm == nil or realm == "" )', "true"),
+    "row-name-unchecked": ("if rowName == keyFirst or", "if true or"),
     "index-kept": ("guidKeys = nil local ownSide", "local ownSide"),
 }
 
@@ -154,7 +173,10 @@ def _source_form(rendered: str) -> str:
 def test_m24_01_constructed_edits_fail_the_pins(tag: str, tmp_path: Path) -> None:
     old, new = _EDITS[tag]
     source = CREW.read_text(encoding="utf-8")
-    edited, count = re.subn(_source_form(old), lambda _m: new, source, count=1)
+    if old in source:
+        edited, count = source.replace(old, new, 1), 1
+    else:
+        edited, count = re.subn(_source_form(old), lambda _m: new, source, count=1)
     assert count == 1, tag
     copy = tmp_path / "Crew.lua"
     copy.write_text(edited, encoding="utf-8")
@@ -164,15 +186,20 @@ def test_m24_01_constructed_edits_fail_the_pins(tag: str, tmp_path: Path) -> Non
 # ─── 2. the model and the stub client ───────────────────────────────────────
 
 
+ME = "Player-1-FFFFFFFF"
+
+
 @dataclass
 class Client:
-    """The game and the book as the match pass sees them."""
+    """The game and the book as the match pass sees them. `info` maps a
+    GUID to GetPlayerInfoByGUID's sixth value, or to its (sixth, seventh)
+    values; a bare sixth value comes with a nil seventh."""
 
     rows: list[dict[str, Any]]
-    mine: str | None = None  # UnitGUID("player")
+    mine: str | None = ME  # UnitGUID("player"); None when nil, empty or secret
     home: str | None = None  # homeRealm(): None on Forever
     players: dict[str, dict[str, Any]] = field(default_factory=dict)
-    info: dict[str, Any] = field(default_factory=dict)  # GUID -> sixth value
+    info: dict[Any, Any] = field(default_factory=dict)
     has_info: bool = True  # GetPlayerInfoByGUID exists
     asked: list[str] = field(default_factory=list)
     index_built: int = 0
@@ -191,29 +218,40 @@ def keys_by_guid(c: Client) -> dict[str, str | bool]:
     return by_guid
 
 
-_SPLIT = re.compile(r"^([^\s\-]+) ([^\s\-]+)$")
+# The Lua pattern's listed blanks (space, \t, \n, \r, \v, \f) and `-`; not
+# Python's \s, which also takes Unicode spaces the Lua list does not.
+_SPLIT = re.compile(r"^([^ \t\n\r\x0b\x0c\-]+) ([^ \t\n\r\x0b\x0c\-]+)$")
+_KEY = re.compile(r"^([^\-]+)-(.+)$")
 
 
-def row_key_by_guid(c: Client, guid: Any, cache: dict[str, Any]) -> str | None:
+def row_key_by_guid(c: Client, guid: Any, row_name: Any, cache: dict[str, Any]) -> str | None:
     if not isinstance(guid, str) or not guid.startswith("Player-"):
+        return None
+    if not isinstance(row_name, str):
         return None
     if cache.get("keys") is None:
         cache["keys"] = keys_by_guid(c)
+    key = None
     known = cache["keys"].get(guid)
     if isinstance(known, str):
-        return known
-    if not c.has_info:
+        key = known
+    elif c.has_info:
+        c.asked.append(guid)
+        answer = c.info.get(guid)
+        name, realm = answer if isinstance(answer, tuple) else (answer, None)
+        if name is SECRET or realm is SECRET:
+            c.skipped += 1
+        elif isinstance(name, str) and name != UNKNOWNOBJECT and realm in (None, ""):
+            m = _SPLIT.match(name)
+            if m:
+                key = f"{m.group(1)}-{m.group(2)}"
+    if not isinstance(key, str):
         return None
-    c.asked.append(guid)
-    name = c.info.get(guid)
-    if name is SECRET:
-        c.skipped += 1
+    m = _KEY.match(key)
+    if not m:
         return None
-    if isinstance(name, str) and name != UNKNOWNOBJECT:
-        # Lua's %s is space, \t, \n, \v, \f, \r; Python's \s covers those.
-        m = _SPLIT.match(name)
-        if m:
-            return f"{m.group(1)}-{m.group(2)}"
+    if row_name in (m.group(1), f"{m.group(1)} {m.group(2)}"):
+        return key
     return None
 
 
@@ -222,7 +260,6 @@ def match_keys(c: Client) -> tuple[list[str | None], int | None]:
     keys: list[str | None] = []
     unkeyed = 0
     cache: dict[str, Any] = {}
-    own_key = None  # ownKey needs a home realm; the cases with one set it below
     for row in c.rows:
         name = row.get("name")
         key = None
@@ -233,10 +270,13 @@ def match_keys(c: Client) -> tuple[list[str | None], int | None]:
             elif c.home is not None:
                 key = f"{name}-{c.home}"
             elif not own_guid:
-                key = row_key_by_guid(c, row.get("guid"), cache)
+                if c.mine is not None:
+                    key = row_key_by_guid(c, row.get("guid"), name, cache)
                 if key is None:
                     unkeyed += 1
-        if own_guid or (own_key is not None and key == own_key):
+        # ownKey (UnitName("player")-home) is left out here: every case
+        # with a home realm has no row of the player's own name.
+        if own_guid:
             key = None
         keys.append(key)
     return keys, (unkeyed if unkeyed > 0 else None)
@@ -252,9 +292,6 @@ def sides(c: Client, keys: list[str | None]) -> tuple[list[str], list[str]]:
         if key is not None and side is not None:
             (team if side == own_side else foes).append(key)
     return team, foes
-
-
-ME = "Player-1-FFFFFFFF"
 
 
 def _row(name: str, guid: str, faction: int = 0) -> dict[str, Any]:
@@ -422,3 +459,86 @@ def test_m24_01_a_forever_scoreboard_keeps_both_teams() -> None:
     assert "P5-Book" in team and "P20-Book" in foes
     assert "P1-Second" in team and "P29-Second" in foes
     assert all(k is None or k.count("-") == 1 for k in keys)
+
+
+def test_m24_01_without_the_own_guid_no_row_is_keyed_by_guid() -> None:
+    """Review round 1: UnitGUID("player") nil, empty or secret leaves `mine`
+    nil; on Forever the own row cannot then be told from the others, so no
+    row takes the GUID path and the owner is never recorded as a teammate
+    or foe under their own second name. Each row is counted, as before."""
+    c = Client(
+        rows=[_row("Me", "Player-1-0000000A"), _row("Tay", "Player-1-0000000B")],
+        mine=None,
+        players={"Tay-Soulrend": {"guid": "Player-1-0000000B"}},
+        info={"Player-1-0000000A": "Me Second", "Player-1-0000000B": "Tay Soulrend"},
+    )
+    assert match_keys(c) == ([None, None], 2)
+    assert c.asked == [] and c.index_built == 0
+
+
+@pytest.mark.parametrize(
+    ("realm", "key"),
+    [(None, "Tay-Soulrend"), ("", "Tay-Soulrend"), ("Some Realm", None), (0, None)],
+    ids=["constructed-nil", "constructed-empty", "constructed-a-realm", "constructed-number"],
+)
+def test_m24_01_a_seventh_value_with_a_realm_leaves_the_row_unkeyed(
+    realm: Any, key: str | None
+) -> None:
+    c = Client(
+        rows=[_row("Me", ME), _row("Tay", "Player-1-0000000B")],
+        info={"Player-1-0000000B": ("Tay Soulrend", realm)},
+    )
+    assert match_keys(c) == ([None, key], None if key else 1)
+
+
+def test_m24_01_a_secret_seventh_value_is_a_skip_and_unkeyed() -> None:
+    c = Client(
+        rows=[_row("Tay", "Player-1-0000000B")],
+        info={"Player-1-0000000B": ("Tay Soulrend", SECRET)},
+    )
+    assert match_keys(c) == ([None], 1)
+    assert c.skipped == 1
+
+
+@pytest.mark.parametrize(
+    ("row_name", "key"),
+    [
+        ("Tay", "Tay-Soulrend"),  # the first name alone
+        ("Tay Soulrend", "Tay-Soulrend"),  # the whole name
+        ("Rizz", None),  # another player's name
+        ("Soulrend", None),  # the second part alone
+        ("TaySoulrend", None),
+    ],
+    ids=[
+        "constructed-first",
+        "constructed-whole",
+        "constructed-other",
+        "constructed-second",
+        "constructed-joined",
+    ],
+)
+def test_m24_01_the_key_must_match_the_row_s_name(row_name: str, key: str | None) -> None:
+    """Review round 1: which of `First` and `First Second` a row's `name`
+    holds on Forever is not yet known, so both are taken and nothing else;
+    from the client and from the book alike."""
+    guid = "Player-1-0000000B"
+    for c in (
+        Client(rows=[_row(row_name, guid)], info={guid: "Tay Soulrend"}),
+        Client(rows=[_row(row_name, guid)], players={"Tay-Soulrend": {"guid": guid}}),
+    ):
+        assert match_keys(c) == ([key], None if key else 1)
+
+
+@pytest.mark.parametrize(
+    ("row_name", "answer", "key"),
+    [
+        # Accented letters are not blanks (Lua sees their UTF-8 bytes).
+        ("Zoë", "Zoë Ånd", "Zoë-Ånd"),
+        # A no-break space is not the one space.
+        ("Tay", "Tay" + chr(0xA0) + "Soulrend", None),
+    ],
+    ids=["constructed-accented", "constructed-no-break-space"],
+)
+def test_m24_01_only_the_listed_blanks_split(row_name: str, answer: str, key: str | None) -> None:
+    c = Client(rows=[_row(row_name, "Player-1-0000000B")], info={"Player-1-0000000B": answer})
+    assert match_keys(c) == ([key], None if key else 1)

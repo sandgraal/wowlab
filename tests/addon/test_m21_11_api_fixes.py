@@ -136,7 +136,8 @@ ROWS_UNKEYED = (
     # M24-01: such a row is keyed by its GUID first, counted only when that
     # gives none (test_m24_01_bg_teams.py pins rowKeyByGuid).
     'elseif home ~= nil then key = name .. "-" .. home elseif not ownGuid then '
-    "key = rowKeyByGuid ( score . guid ) if key == nil then unkeyed = unkeyed + 1 end",
+    "if mine ~= nil then key = rowKeyByGuid ( score . guid , name ) end "
+    "if key == nil then unkeyed = unkeyed + 1 end",
     "local isOwn = ( ownKey ~= nil and key == ownKey ) or ownGuid",
     "if unkeyed > 0 then record . rows_unkeyed = unkeyed end",
 )

@@ -7043,9 +7043,14 @@ call between, for the desk (M20-12) to read:
   the row's `guid`: the key of the book's player with that `guid` (none when
   two hold it), else, out of combat, `GetPlayerInfoByGUID(guid)`'s sixth
   value `"<First> <Second>"` turned into `<First>-<Second>` at its one space
-  (no space, two spaces, another blank or a `-`: no key); else no key and
-  counted in `rows_unkeyed`, as before. Never the owner's own second name
-  (M21-11). The GUID path is **[verify]** until M24-O1. Added as §20.1 adds (`{ met = 0 }`;
+  when its seventh value (the realm) is nil or empty (no space, two spaces,
+  another blank, a `-` or a realm: no key); either key kept only when the
+  row's `name` is `<First>` or `<First> <Second>`; else no key and counted
+  in `rows_unkeyed`, as before. Taken only when `UnitGUID("player")` gave
+  the own GUID, so the own row never reaches it and no row is keyed with
+  the owner's own second name (M21-11). The GUID path is **[verify]** until
+  M24-O1, with that the seventh value is empty for scoreboard players and
+  which of the two shapes a row's `name` has. Added as §20.1 adds (`{ met = 0 }`;
   the drop order uses `pvp_last` when `last` is unset and never drops a
   player of the match being written; the book is counted once per match):
   `allied` or `faced` +1; `allied_won` or `faced_won` +1 when your side
