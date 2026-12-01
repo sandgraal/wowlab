@@ -1562,10 +1562,13 @@ class CrewMatchesReport(_Out):
     won; null when the game gave no winner, and always for a shuffle), and
     the stored keys `team` (with you) and `foes` (against you); a solo
     shuffle has no sides, so everyone in it is in `team` and `foes` is
-    empty. `rows_unkeyed` counts the players on its scoreboard
-    that were not kept because the game gave no name wowlab could store
-    them under (0 when every one was; null for a match synced before
-    wowlab kept the count). `total` counts the matches listed. `lines`
+    empty. `rows_unkeyed` counts the players on its scoreboard that were
+    dropped because the game gave only part of their names (a row with no
+    name at all is dropped without being counted); null when the book gave
+    no count, which is so when every row was kept (the lab-addon then
+    leaves it out), for a match recorded before the lab-addon counted, and
+    for a match synced before wowlab kept the count. `total` counts the
+    matches listed. `lines`
     are the lines the text output prints, `words` the one it opens with."""
 
     flavor_folder: str | None
@@ -1603,15 +1606,18 @@ _MATCH_KIND_WORDS = {"bg": "battleground", "arena": "arena", "shuffle": "solo sh
 
 def _unkeyed_line(m: crewdb.CrewMatchRow) -> list[str]:
     """The line under a match's sides that says how many players on its
-    scoreboard were not kept (M24-02), so a match whose sides are empty
-    because no name could be stored is told from one with no one in it.
-    Nothing when every row was kept, or the count is not known (a match
-    synced before wowlab kept it)."""
+    scoreboard were dropped for an incomplete name (M24-02), so a match
+    whose sides are empty for that reason is told from one with no one in
+    it. Nothing when the book gave no count (every row kept, or a match
+    recorded or synced before the count was kept) or a count of 0."""
     n = m.rows_unkeyed
     if not n:
         return []
-    who = "1 player on the scoreboard was" if n == 1 else f"{n} players on the scoreboard were"
-    return [f"    {who} not kept: the game gave no name wowlab could store them under"]
+    if n == 1:
+        who, names = "1 player on the scoreboard was", "only part of their name"
+    else:
+        who, names = f"{n} players on the scoreboard were", "only part of their names"
+    return [f"    {who} not kept: the game gave {names}, too little for wowlab to keep them by"]
 
 
 def _match_lines(m: crewdb.CrewMatchRow) -> list[str]:

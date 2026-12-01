@@ -1113,8 +1113,8 @@ def test_the_scoreboard_players_not_kept_show_in_the_history_constructed(
     assert report["matches"][0]["rows_unkeyed"] == 29
     assert history["matches"]["lines"] == [line.strip() for line in report["lines"]]
     assert (
-        "29 players on the scoreboard were not kept: the game gave no name wowlab could store "
-        "them under"
+        "29 players on the scoreboard were not kept: the game gave only part of their names, "
+        "too little for wowlab to keep them by"
     ) in history["matches"]["lines"]
 
 

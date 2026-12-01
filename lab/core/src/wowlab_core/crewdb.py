@@ -983,11 +983,14 @@ class CrewMatchRow(_Model):
     won: bool | None
     team: list[str]
     foes: list[str]
-    # M24-02: how many scoreboard rows of this match the lab-addon could
-    # not key (the game gave a name with no second part and no realm), the
-    # player's own row left out; 0 when every row was kept; None when the
-    # match was synced by a wowlab older than schema 11 and not read again
-    # since, or the book did not say.
+    # M24-02: the book's count of this match's scoreboard rows the lab-addon
+    # dropped for an incomplete name (no second part and no realm to add),
+    # the player's own row left out. It covers those rows only: a row with
+    # no name, an empty one or the client's unknown-object text is dropped
+    # without being counted. None when the book gave no count: the lab-addon
+    # leaves it out when every row was kept, a match recorded before the
+    # addon counted (M21-11) has none, and a match synced by a wowlab older
+    # than schema 11 has none until a later sync reads it again.
     rows_unkeyed: int | None = None
 
 

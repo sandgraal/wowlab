@@ -32,8 +32,8 @@ from test_crewdb import before_schema_11
 make = test_crew_matches.make  # the fixture, as `test_crew_matches` builds it
 
 LINE_29 = (
-    "29 players on the scoreboard were not kept: the game gave no name wowlab could store "
-    "them under"
+    "29 players on the scoreboard were not kept: the game gave only part of their names, "
+    "too little for wowlab to keep them by"
 )
 
 
@@ -66,6 +66,25 @@ def test_the_reader_gives_the_count_on_the_match_constructed(make: Any) -> None:
     env = make(_owner_like())
     (m,) = env.book().matches
     assert (m.team, m.foes, m.rows_unkeyed) == ([], [], 29)
+
+
+def test_a_fully_kept_match_has_no_count_and_reads_null_constructed(make: Any) -> None:
+    """CONSTRUCTED, in the shape the lab-addon writes when every row was
+    kept: `recordMatch` sets `rows_unkeyed` only when it is above 0
+    (`Crew.lua`), so the entry has no such key at all, and the count reads
+    null in the database, in `--json` and in the text (no line)."""
+    entry = match([KEY_A], [KEY_C])
+    assert "rows_unkeyed" not in entry
+    env = make(book({KEY_A: player(allied=1), KEY_C: player(faced=1)}, schema=2, matches=[entry]))
+    assert b"rows_unkeyed" not in env.data()
+    (m,) = env.book().matches
+    assert m.rows_unkeyed is None
+    report = env.json("crew", "matches")
+    (got,) = report["matches"]
+    assert "rows_unkeyed" in got and got["rows_unkeyed"] is None
+    assert (got["team"], got["foes"]) == ([KEY_A], [KEY_C])
+    assert not any("not kept: the game" in line for line in report["lines"])
+    assert _db(env, "SELECT rows_unkeyed FROM matches") == [(None,)]
 
 
 def test_a_sync_keeps_the_count_and_none_when_the_book_says_none_constructed(
@@ -204,11 +223,11 @@ def test_crew_matches_says_the_players_not_kept_constructed(make: Any) -> None:
     lines = [line.strip() for line in result.stdout.splitlines()]
     assert lines.count(LINE_29) == 1, result.stdout
     one = (
-        "1 player on the scoreboard was not kept: the game gave no name wowlab could store "
-        "them under"
+        "1 player on the scoreboard was not kept: the game gave only part of their name, "
+        "too little for wowlab to keep them by"
     )
     assert lines.count(one) == 1, result.stdout
-    assert sum("not kept: the game" in line for line in lines) == 2
+    assert sum("not kept: the game gave only part" in line for line in lines) == 2
     # The line follows the empty sides of the match it is about.
     at = lines.index(LINE_29)
     assert lines[at - 2 : at] == ["With you: none kept", "Against you: none kept"]
@@ -230,8 +249,8 @@ def test_a_solo_shuffle_says_it_too_constructed(make: Any) -> None:
     assert report["matches"][0]["rows_unkeyed"] == 2
     lines = [line.strip() for line in report["lines"]]
     at = lines.index(
-        "2 players on the scoreboard were not kept: the game gave no name wowlab could "
-        "store them under"
+        "2 players on the scoreboard were not kept: the game gave only part of their "
+        "names, too little for wowlab to keep them by"
     )
     assert lines[at - 1] == f"In it with you: {KEY_A}"
 
@@ -242,7 +261,7 @@ def test_a_match_synced_before_says_nothing_new_constructed(make: Any) -> None:
     _as_schema_10(env)
     report = env.json("crew", "matches")
     assert report["matches"][0]["rows_unkeyed"] is None
-    assert not any("not kept: the game" in line for line in report["lines"])
+    assert not any("not kept: the game gave only part" in line for line in report["lines"])
 
 
 # ─── the 22nd scoreboard field ───────────────────────────────────────────────
