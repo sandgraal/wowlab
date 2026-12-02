@@ -428,6 +428,10 @@ FORM_ONLY: Mapping[str, str] = {
     "blizzard status": "the Blizzard profile panels say whether a client is kept, and how to add one, from blizzard show",
     "art list": _ART,
     "art clear": _ART,
+    "addons updates": (
+        "the Addons table's Check for updates button comes with that table; until then the "
+        "form asks GitHub about the addons named"
+    ),
     "mcp log": "the log of what your Claude Code asked wowlab mcp for has no panel yet",
 }
 """Commands the UI offers in the Commands form only, each with why it has no

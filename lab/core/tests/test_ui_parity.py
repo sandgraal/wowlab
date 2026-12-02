@@ -95,6 +95,9 @@ EXCLUDED: Mapping[tuple[str, ...], str] = {
     # Blizzard secret is; removing it is the command line's, as logout is.
     ("art", "key", "set"): "the SteamGridDB key is typed in a terminal, not into a page",
     ("art", "key", "remove"): "removing the SteamGridDB key is offered on the command line only",
+    # M25-24: an addon site's key, as the SteamGridDB key.
+    ("addons", "key", "set"): "an addon site's key is typed in a terminal, not into a page",
+    ("addons", "key", "remove"): "removing an addon site's key is offered on the command line only",
     # M25-40 (ADR-0049): what `wowlab mcp` may hand the player's Claude Code
     # is set only in a terminal; `wowlab mcp` itself is no leaf.
     ("mcp", "allow"): "what wowlab mcp may hand your Claude Code is set in a terminal only",

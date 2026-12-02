@@ -18,6 +18,8 @@ Snapshot store: <tmp>/userdata/wowlab/store
 Art: no SteamGridDB key is kept (`wowlab art key set` keeps one in
   ~/userconfig/wowlab/steamgriddb-key)
   Art folder: <tmp>/userdata/wowlab/art (not created yet)
+Addon updates: no GitHub key is kept, which is optional
+  (`wowlab addons key set github` keeps one in ~/userconfig/wowlab/addon-keys)
 Problems:
   1 damaged snapshot manifest(s)
 Next steps:

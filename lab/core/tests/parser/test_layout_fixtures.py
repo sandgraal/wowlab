@@ -32,9 +32,10 @@ INDEX = FIXTURES / "README.md"
 # wowsims' database (M22-23), and addon managers' records, which live
 # outside any install: WowUp's (M22-16) and the CurseForge app's (M22-25).
 # `images` holds the project's own images for the image sniffer (M23-04),
-# `steamgriddb` SteamGridDB's recorded API replies (M23-16).
+# `steamgriddb` SteamGridDB's recorded API replies (M23-16), `github`
+# GitHub's (M25-24).
 NOT_INSTALL = frozenset(
-    {"wago", "wowsims", "wowup", "curseforge", "images", "steamgriddb", "incoming"}
+    {"wago", "wowsims", "wowup", "curseforge", "images", "steamgriddb", "github", "incoming"}
 )
 
 # Paths (relative to fixtures/) that classify() leaves Unclassified on
