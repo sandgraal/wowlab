@@ -6,9 +6,10 @@ plan is saved under the user data directory (`talentstore`), never in an
 install. Nothing here reaches the game: the client keeps talents on the
 server, so the player applies a plan in the game."""
 
+import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 import typer
 from pydantic import ValidationError
@@ -76,15 +77,32 @@ _TALENTS_IMPORTED = (
     "Plan {name} was imported from a character's lab-addon record: each node's rank and "
     "chosen entry as the addon recorded them at the character's last logout or /reload, not "
     "changes made since. The recorded rank is taken as the one the character committed; "
-    "wowlab cannot yet tell whether it also counts a change not yet applied."
+    "wowlab cannot yet tell whether it also counts a change not yet applied, or ranks the "
+    "game grants rather than the character buys."
 )
 _TALENTS_CLASS_FROM_SPEC = (
     "The class is the one the build's specialization table gives the recorded spec {spec}."
 )
 _TALENTS_NO_NAMES = (
-    "The class is not named: the specialization or class table of build {version} is not "
-    "in wowlab's cache (wowlab names fetch downloads it)."
+    "The class is not named: build {version}'s {table} table is not in wowlab's cache "
+    "(wowlab names fetch downloads it)."
 )
+_TALENTS_SPEC_UNKNOWN = (
+    "The class is not named: the recorded spec {spec} is not in build {version}'s "
+    "specialization table."
+)
+_TALENTS_CLASSIC = (
+    "A class tree is three trees side by side in one: wowlab reads them, left to right, from "
+    "the tables' outermost node groups, and counts a gate's points in its own tree [verify]."
+)
+# Hotfix wording for an id a plan imported from a record holds, when the
+# recording client was another build than the one checking the plan.
+_TALENTS_MODEL_HOTFIX = " (possibly a hotfix)"
+_TALENTS_RECORDED_BY = (
+    " (recorded by client {client}, not the build of these tables: the id may exist only in "
+    "that build, or come from a hotfix)"
+)
+_TALENTS_SIDE_WORDS = ("left", "middle", "right")
 # How a note is grouped in text output, by its kind; the gate notes of a plan
 # (it is on one tree) are said under one heading.
 _TALENTS_NOTE_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
@@ -120,9 +138,24 @@ class TalentsTreesReport(_Out):
     notes: list[str]
 
 
+class TalentClassicTree(_Out):
+    """One of the trees side by side in a class tree, read from the tables'
+    outermost node groups, left to right (inferred, not confirmed)."""
+
+    label: str  # "left", "middle", "right" (or "tree 1", ... for another count)
+    node_group_id: int
+    nodes: int
+
+
+class TalentClassicPoints(_Out):
+    label: str
+    spent: int
+
+
 class TalentTreeNode(_Out):
     id: int
     name: str | None
+    classic: str | None  # the side-by-side tree it is in; None: in none of them
     row: int | None  # 1 is the top row; None: placed off the tree's rows
     pos_x: int
     pos_y: int
@@ -143,6 +176,7 @@ class TalentTreeGate(_Out):
     # them (inferred, not confirmed); None when the tables do not say.
     counted: list[int] | None
     locked: list[int] | None
+    classic: str | None  # the side-by-side tree whose points it counts, when one holds them
 
 
 class TalentsTreeReport(_Out):
@@ -153,6 +187,7 @@ class TalentsTreeReport(_Out):
     system_id: int
     label: str
     pools: list[talents.CurrencyCap]
+    classic_trees: list[TalentClassicTree]
     nodes: list[TalentTreeNode]
     edges: list[talents.Edge]
     gates: list[TalentTreeGate]
@@ -205,6 +240,7 @@ class TalentPlanReport(_Out):
     tree: int
     tree_label: str | None  # None: the tree is not in this build
     spent: int
+    classic_points: list[TalentClassicPoints]  # per side-by-side tree; empty when not read
     pool: int | None  # the tree's one pool's maximum, when it has exactly one
     points_held: int | None
     level: int | None
@@ -282,6 +318,7 @@ class TalentsImportReport(_Out):
     spec_id: int | None
     class_id: int | None  # from the spec, through the cached specialization table
     class_name: str | None
+    class_absent: str | None  # why the class is not named; None when it is
     saved: bool
     plan: TalentPlanReport
 
@@ -383,6 +420,55 @@ def _cached_talent_data(data: gamedata.GameData, build: str) -> talents.TalentDa
             return talents.load(lake, names=False)
     except (talents.TalentTablesError, db2lake.LakeError, gamedata.GameDataError) as exc:
         return f"build {build}'s talent tables cannot be read: {exc}"
+
+
+class _ClassicTree(NamedTuple):
+    label: str
+    group: int
+    nodes: frozenset[int]
+
+
+def _classic_trees(tree: talents.TalentTree) -> list[_ClassicTree]:
+    """The trees side by side in `tree`: its outermost node groups (held by
+    no larger group), when there are two or more and no two share a node,
+    left to right by their leftmost node. None otherwise (the system-45
+    trees have one). An inference from the tables, not confirmed."""
+    on_tree = {n.id: n for n in tree.nodes}
+    groups = [(g.id, frozenset(n for n in g.nodes if n in on_tree)) for g in tree.groups]
+    groups = [(gid, nodes) for gid, nodes in groups if nodes]
+    outer: dict[frozenset[int], int] = {}
+    for gid, nodes in groups:
+        if not any(nodes < other for _, other in groups):
+            outer.setdefault(nodes, gid)
+    if len(outer) < 2:
+        return []
+    sets = list(outer)
+    if any(a & b for i, a in enumerate(sets) for b in sets[i + 1 :]):
+        return []
+    ordered = sorted(sets, key=lambda nodes: min(on_tree[n].pos_x for n in nodes))
+    words = (
+        _TALENTS_SIDE_WORDS
+        if len(ordered) == len(_TALENTS_SIDE_WORDS)
+        else tuple(f"tree {i}" for i in range(1, len(ordered) + 1))
+    )
+    return [_ClassicTree(w, outer[nodes], nodes) for w, nodes in zip(words, ordered, strict=True)]
+
+
+def _classic_of(classics: Sequence[_ClassicTree], nodes: Iterable[int]) -> str | None:
+    """The side-by-side tree that holds every node of `nodes`, if one does."""
+    wanted = set(nodes)
+    return next((c.label for c in classics if wanted and wanted <= c.nodes), None)
+
+
+def _classic_points(
+    classics: Sequence[_ClassicTree], plan: talents.Plan
+) -> list[TalentClassicPoints]:
+    return [
+        TalentClassicPoints(
+            label=c.label, spent=sum(max(n.rank, 0) for n in plan.nodes if n.node in c.nodes)
+        )
+        for c in classics
+    ]
 
 
 def _tree_or_fail(model: talents.TalentData, text: str) -> talents.TalentTree:
@@ -531,6 +617,16 @@ def _plan_report(
         if before is not None and saved.saved_build != model.build
         else None
     )
+    notes = list(result.notes)
+    client = saved.recorded_client_build
+    if plan.imported and client is not None and client != model.build:
+        tail = _TALENTS_RECORDED_BY.format(client=client)
+        notes = [
+            n.model_copy(update={"message": n.message[: -len(_TALENTS_MODEL_HOTFIX)] + tail})
+            if n.kind == "unknown_to_build" and n.message.endswith(_TALENTS_MODEL_HOTFIX)
+            else n
+            for n in notes
+        ]
     return TalentPlanReport(
         name=plan.name,
         path=str(path) if path is not None else None,
@@ -540,20 +636,25 @@ def _plan_report(
         tree=plan.tree,
         tree_label=tree.label() if tree is not None else None,
         spent=result.spent,
+        classic_points=_classic_points(_classic_trees(tree), plan) if tree is not None else [],
         pool=pool,
         points_held=plan.points_held,
         level=plan.level,
         nodes=_plan_nodes(plan, tree),
         refused=not result.ok,
         refusals=list(result.refusals),
-        notes=list(result.notes),
+        notes=notes,
         changes=changes,
         remarks=list(remarks),
     )
 
 
 def _standing_notes(
-    notes: Iterable[talents.Note], version: str, extra: Sequence[str] = ()
+    notes: Iterable[talents.Note],
+    version: str,
+    extra: Sequence[str] = (),
+    *,
+    classic: bool = False,
 ) -> list[str]:
     """What the notes leave unconfirmed, once each, the standing remarks
     (`extra`), and the tables-only note."""
@@ -561,38 +662,115 @@ def _standing_notes(
     return [
         *(_TALENTS_UNCONFIRMED.format(what=what) for what in seen),
         *extra,
+        *([_TALENTS_CLASSIC] if classic else []),
         _TALENTS_EXPORTED_ONLY.format(version=version),
         _TALENTS_IN_GAME,
     ]
 
 
-def _node_words(node: int | None, names: dict[int, str | None]) -> str:
-    if node is None:
-        return ""
-    name = names.get(node)
-    return f"{name} (node {node}): " if name else f"node {node}: "
+class _TalentWords(NamedTuple):
+    """What text output names a plan's nodes and gates by: every node of the
+    tree by its name, and each gate by the side-by-side tree it counts."""
+
+    names: dict[int, str | None]
+    sides: dict[int, str | None]  # gate id -> "left", ... or None
+    classic: bool  # whether the tree is read as trees side by side
+
+
+def _words_for(model: talents.TalentData, tree_id: int) -> _TalentWords:
+    tree = model.tree(tree_id)
+    if tree is None:
+        return _TalentWords({}, {}, classic=False)
+    classics = _classic_trees(tree)
+    sides: dict[int, str | None] = {}
+    for gate in tree.gates:
+        scope = talents.gate_scope(tree, gate)
+        sides[gate.id] = _classic_of(classics, scope.counted) if scope is not None else None
+    return _TalentWords({n.id: n.name for n in tree.nodes}, sides, classic=bool(classics))
+
+
+def _talent_named(node: int, words: _TalentWords) -> str:
+    name = words.names.get(node)
+    return f"{name} (node {node})" if name else f"node {node}"
+
+
+def _node_words(node: int | None, words: _TalentWords) -> str:
+    return "" if node is None else f"{_talent_named(node, words)}: "
+
+
+_TALENT_IDS = re.compile(r"\[([0-9, ]*)\]")
+
+
+def _finding_text(kind: str, message: str, words: _TalentWords) -> str:
+    """A finding in the player's terms: what the node needs first, the
+    tables' ids after. The model's own words when no pattern fits, without
+    list brackets."""
+    if kind == "no_purchased_neighbour":
+        required = re.search(r"required neighbour (\d+)", message)
+        if required:
+            return f"needs {_talent_named(int(required.group(1)), words)}"
+        listed = re.search(r"neighbours \[([0-9, ]+)\]", message)
+        if listed:
+            ids = [int(i) for i in listed.group(1).split(",")]
+            lead = "needs " if len(ids) == 1 else "needs one of "
+            return lead + ", ".join(_talent_named(i, words) for i in ids)
+    if kind == "neighbour_not_full_rank":
+        short = re.search(r"prerequisite (\d+) is at rank (\d+) of (\d+)", message)
+        if short:
+            node, rank, most = short.groups()
+            return (
+                f"may need {_talent_named(int(node), words)} at full rank; the plan has it at "
+                f"rank {rank} of {most}"
+            )
+    if kind == "gate_unmet":
+        gate = re.search(
+            r"TraitCond (\d+), which asks (\d+) points.*the plan spends (\d+)", message
+        )
+        if gate:
+            gid, asks, have = gate.groups()
+            side = words.sides.get(int(gid))
+            where = f"the {side} tree" if side else "this tree"
+            return f"needs {asks} points in {where} above it; the plan spends {have} there (gate {gid})"
+    if kind == "required_level":
+        level = re.search(
+            r"TraitCond (\d+), which asks level (\d+); the plan is for (.+)$", message
+        )
+        if level:
+            gid, asks, have = level.groups()
+            return f"needs level {asks}; the plan is for {have} (gate {gid})"
+    return _TALENT_IDS.sub(lambda m: m.group(1), message)
 
 
 def _say_findings(
     refusals: Sequence[talents.Refusal],
     notes: Sequence[talents.Note],
-    names: dict[int, str | None],
+    words: _TalentWords,
     pad: str,
 ) -> None:
     # A finding is the tables' words about the tables' ids; a name is theirs.
-    keep = [n for n in names.values() if n]
+    keep = [n for n in words.names.values() if n]
+
+    def said(kind: str, node: int | None, message: str) -> str:
+        return _node_words(node, words) + _player_copy(_finding_text(kind, message, words), keep)
+
     for r in refusals:
-        _say(f"{pad}refused: {_node_words(r.node, names)}{_player_copy(r.message, keep)}")
+        _say(f"{pad}refused: {said(r.kind, r.node, r.message)}")
     for title, kinds in _TALENTS_NOTE_GROUPS:
         group = [n for n in notes if n.kind in kinds]
         if not group:
             continue
         _say(f"{pad}{title} ({len(group)}):")
         for n in group:
-            _say(f"{pad}  - {_node_words(n.node, names)}{_player_copy(n.message, keep)}")
+            _say(f"{pad}  - {said(n.kind, n.node, n.message)}")
 
 
-def _say_plan(report: TalentPlanReport, *, heading: str, standing: Sequence[str] = ()) -> None:
+def _say_plan(
+    report: TalentPlanReport,
+    words: _TalentWords,
+    *,
+    heading: str,
+    standing: Sequence[str] = (),
+) -> None:
     """The plan in text; a remark in `standing` is left to --notes."""
     _say(f"{heading} {report.name} (checked against build {report.build})")
     if report.path is not None:
@@ -606,13 +784,19 @@ def _say_plan(report: TalentPlanReport, *, heading: str, standing: Sequence[str]
     _say(f"  tree:      {tree}")
     pool = f" of {report.pool}" if report.pool is not None else ""
     held = (
-        f"; the character held {report.points_held} at its last save"
+        f"; the character had {report.points_held} in all (spent and unspent) at its last save"
         if report.points_held is not None
         else ""
     )
-    _say(f"  points:    {report.spent}{pool} spent{held}")
+    sides = (
+        " (" + " / ".join(f"{p.spent} {p.label}" for p in report.classic_points) + ")"
+        if report.classic_points
+        else ""
+    )
+    _say(f"  points:    {report.spent}{pool} spent{sides}{held}")
     if report.level is not None:
-        _say(f"  level:     {report.level}")
+        when = " (at its last save)" if report.origin == "imported" else ""
+        _say(f"  level:     {report.level}{when}")
     ranked = [n for n in report.nodes if n.rank > 0]
     rest = len(report.nodes) - len(ranked)
     tail = f" ({rest} more at rank 0)" if rest else ""
@@ -626,27 +810,26 @@ def _say_plan(report: TalentPlanReport, *, heading: str, standing: Sequence[str]
         f"refused ({_plural(len(report.refusals), 'reason')})" if report.refused else "not refused"
     )
     _say(f"  verdict:   {verdict}, {_plural(len(report.notes), 'note')}")
-    names = {n.node: n.name for n in report.nodes}
-    _say_findings(report.refusals, report.notes, names, "    ")
+    _say_findings(report.refusals, report.notes, words, "    ")
     if report.changes is not None:
-        _say_changes(report.changes, names)
+        _say_changes(report.changes, words)
     for remark in report.remarks:
         if remark not in standing:
             _say(_player_copy(remark))
 
 
-def _say_changes(changes: TalentChanges, names: dict[int, str | None]) -> None:
+def _say_changes(changes: TalentChanges, words: _TalentWords) -> None:
     if not changes.compared:
         _say(f"  since build {changes.since}: {changes.why_not}")
         return
-    said = (
+    anything = (
         changes.nodes
         or changes.refusals_added
         or changes.refusals_gone
         or changes.notes_added
         or changes.notes_gone
     )
-    if not said:
+    if not anything:
         _say(f"  since build {changes.since}: nothing changed for this plan")
         return
     _say(f"  since build {changes.since}:")
@@ -655,15 +838,19 @@ def _say_changes(changes: TalentChanges, names: dict[int, str | None]) -> None:
         now = "not in this build" if c.after is None else f"maximum rank {c.after}"
         name = f"{c.name} " if c.name else ""
         _say(f"    {name}(node {c.node}): {was}, now {now}")
-    keep = [n for n in names.values() if n]
+    keep = [n for n in words.names.values() if n]
+
+    def said(kind: str, node: int | None, message: str) -> str:
+        return _node_words(node, words) + _player_copy(_finding_text(kind, message, words), keep)
+
     for r in changes.refusals_added:
-        _say(f"    now refused: {_node_words(r.node, names)}{_player_copy(r.message, keep)}")
+        _say(f"    now refused: {said(r.kind, r.node, r.message)}")
     for r in changes.refusals_gone:
-        _say(f"    no longer refused: {_node_words(r.node, names)}{_player_copy(r.message, keep)}")
+        _say(f"    no longer refused: {said(r.kind, r.node, r.message)}")
     for n in changes.notes_added:
-        _say(f"    new note: {_node_words(n.node, names)}{_player_copy(n.message, keep)}")
+        _say(f"    new note: {said(n.kind, n.node, n.message)}")
     for n in changes.notes_gone:
-        _say(f"    note gone: {_node_words(n.node, names)}{_player_copy(n.message, keep)}")
+        _say(f"    note gone: {said(n.kind, n.node, n.message)}")
 
 
 def _check_plan_name(name: str) -> None:
@@ -760,8 +947,17 @@ def talents_tree(
     for i, row in enumerate(talents._rows(n for n in tree.nodes if n.id not in strays), 1):
         row_of.update(dict.fromkeys(row, i))
     by_id = {n.id: n for n in tree.nodes}
+    classics = _classic_trees(tree)
+    side_of = {node: i for i, c in enumerate(classics) for node in c.nodes}
     ordered = sorted(
-        tree.nodes, key=lambda n: (row_of.get(n.id, len(row_of) + 1), n.pos_x, n.pos_y, n.id)
+        tree.nodes,
+        key=lambda n: (
+            side_of.get(n.id, len(classics)),
+            row_of.get(n.id, len(row_of) + 1),
+            n.pos_x,
+            n.pos_y,
+            n.id,
+        ),
     )
     gates: list[TalentTreeGate] = []
     for g in tree.gates:
@@ -776,13 +972,15 @@ def talents_tree(
                 node_id=g.node_id,
                 counted=sorted(scope.counted) if scope is not None else None,
                 locked=sorted(scope.locked) if scope is not None else None,
+                classic=_classic_of(classics, scope.counted) if scope is not None else None,
             )
         )
     standing = [
         "Rows are read from each node's height in the tables; an edge leads from a node to "
-        "the node it opens, which is read as the next one down.",
+        "the node it opens, which is read as the lower one.",
         "A gate's counted nodes and the nodes it locks are wowlab's reading of the tables, "
         "not yet confirmed in the game.",
+        *([_TALENTS_CLASSIC] if classics else []),
         _TALENTS_EXPORTED_ONLY.format(version=version),
     ]
     report = TalentsTreeReport(
@@ -791,10 +989,15 @@ def talents_tree(
         system_id=tree.system_id,
         label=tree.label(),
         pools=list(tree.currencies),
+        classic_trees=[
+            TalentClassicTree(label=c.label, node_group_id=c.group, nodes=len(c.nodes))
+            for c in classics
+        ],
         nodes=[
             TalentTreeNode(
                 id=n.id,
                 name=n.name,
+                classic=classics[side_of[n.id]].label if n.id in side_of else None,
                 row=row_of.get(n.id),
                 pos_x=n.pos_x,
                 pos_y=n.pos_y,
@@ -821,33 +1024,49 @@ def talents_tree(
 def _say_tree(report: TalentsTreeReport, by_id: dict[int, talents.Node]) -> None:
     pool = ", ".join(f"{p.sourced_max} points" for p in report.pools) or "no point pool"
     _say(f"Talent {report.label} (build {report.build})")
-    _say(f"  {_plural(len(report.nodes), 'node')}, {pool}")
+    sides = ", ".join(f"{c.label} {c.nodes}" for c in report.classic_trees)
+    split = f" in {len(report.classic_trees)} trees side by side ({sides})" if sides else ""
+    _say(f"  {_plural(len(report.nodes), 'node')}{split}, {pool}")
+    pad = "  " if report.classic_trees else ""
+    side: str | None = "-"
     shown: int | None = -1
     for n in report.nodes:
+        if report.classic_trees and n.classic != side:
+            side, shown = n.classic, -1
+            _say(f"  {side} tree:" if side is not None else "  in none of the trees:")
         if n.row != shown:
             shown = n.row
-            _say(f"  row {shown}:" if shown is not None else "  off the rows:")
-        _say(f"    {n.name or 'unnamed'} (node {n.id})")
-        if not n.entries:
-            _say("      no entry: it cannot be ranked")
-        for e in n.entries:
-            label = e.name or (f"spell {e.spell_id}" if e.spell_id else "unnamed")
-            _say(f"      entry {e.id}: {label}, up to rank {e.max_ranks}")
+            _say(f"{pad}  row {shown}:" if shown is not None else f"{pad}  off the rows:")
+        if len(n.entries) == 1:
+            e = n.entries[0]
+            label = n.name or e.name or (f"spell {e.spell_id}" if e.spell_id else "unnamed")
+            _say(f"{pad}    {label} (node {n.id}), entry {e.id}, up to rank {e.max_ranks}")
+        else:
+            _say(f"{pad}    {n.name or 'unnamed'} (node {n.id})")
+            if not n.entries:
+                _say(f"{pad}      no entry: it cannot be ranked")
+            for e in n.entries:
+                label = e.name or (f"spell {e.spell_id}" if e.spell_id else "unnamed")
+                _say(f"{pad}      entry {e.id}: {label}, up to rank {e.max_ranks}")
         if n.after:
-            _say(f"      after: {_tree_nodes(n.after, by_id)}")
+            _say(f"{pad}      after: {_tree_nodes(n.after, by_id)}")
         if n.before:
-            _say(f"      opens: {_tree_nodes(n.before, by_id)}")
+            _say(f"{pad}      opens: {_tree_nodes(n.before, by_id)}")
     for gate in report.gates:
         asks = []
         if gate.spent_required:
-            asks.append(f"{gate.spent_required} points spent")
+            where = (
+                f" in the {gate.classic} tree"
+                if gate.classic is not None
+                else (f" in {_plural(len(gate.counted), 'node')}" if gate.counted else "")
+            )
+            asks.append(f"{gate.spent_required} points{where}")
         if gate.required_level:
             asks.append(f"level {gate.required_level}")
         if not asks:
             continue
-        where = f" in {_plural(len(gate.counted), 'node')}" if gate.counted is not None else ""
-        locks = f", before {_tree_nodes(gate.locked, by_id)}" if gate.locked is not None else ""
-        _say(f"  gate {gate.id}: {' and '.join(asks)}{where}{locks}")
+        locks = f", before {_tree_nodes(gate.locked, by_id)}" if gate.locked else ""
+        _say(f"  gate {gate.id}: {' and '.join(asks)}{locks}")
 
 
 def _tree_nodes(ids: Sequence[int], by_id: dict[int, talents.Node]) -> str:
@@ -936,15 +1155,15 @@ def talents_save(
         if json_out:
             _emit(report)
         else:
-            _say_plan(report, heading="Not saved: the tables refuse plan")
+            _say_plan(report, _words_for(model, tree), heading="Not saved: the tables refuse plan")
         raise CliError(f"plan {name} is refused by build {version}'s tables; nothing was saved")
     path = talentstore.PlanStore().save(saved, replace=replace)
     report = _plan_report(model, saved, path, remarks)
     if json_out:
         _emit(report)
         return
-    _say_plan(report, heading="Saved talent plan")
-    _say_notes(_standing_notes(report.notes, version), notes)
+    _say_plan(report, _words_for(model, tree), heading="Saved talent plan")
+    _say_notes(_standing_notes(report.notes, version, classic=bool(report.classic_points)), notes)
 
 
 @talents_app.command("show", short_help="One saved talent plan, or every one, with its verdict.")
@@ -984,8 +1203,11 @@ def talents_show(
         if json_out:
             _emit(report)
             return
-        _say_plan(report, heading="Talent plan", standing=kept)
-        _say_notes(_standing_notes(report.notes, version, kept), notes)
+        _say_plan(report, _words_for(model, one.plan.tree), heading="Talent plan", standing=kept)
+        _say_notes(
+            _standing_notes(report.notes, version, kept, classic=bool(report.classic_points)),
+            notes,
+        )
         return
     found, damaged = store.entries()
     summaries: list[TalentPlanSummary] = []
@@ -1034,7 +1256,7 @@ def talents_show(
             ) + f", {_plural(item.notes, 'note')}"
             _say(
                 f"  {item.name}  tree {item.tree}, {_plural(item.ranked, 'node')} ranked, "
-                f"{item.spent} points: {verdict}"
+                f"{_plural(item.spent, 'point')}: {verdict}"
             )
         for remark in list_remarks:
             _say(remark)
@@ -1116,7 +1338,12 @@ def talents_compare(
         _say(f"  tree:      {ra.tree_label or ra.tree}")
     else:
         _say(f"  trees:     {ra.tree} | {rb.tree} (different trees)")
-    _say(f"  points:    {ra.spent} | {rb.spent}")
+
+    def points(r: TalentPlanReport) -> str:
+        sides = " / ".join(f"{p.spent} {p.label}" for p in r.classic_points)
+        return f"{r.spent} ({sides})" if sides else str(r.spent)
+
+    _say(f"  points:    {points(ra)} | {points(rb)}")
     _say(f"  same rank on {_plural(len(same), 'node')}:")
     for n in same:
         _say(f"    {n.name or 'unnamed'} (node {n.node}): {side(n)}")
@@ -1127,10 +1354,17 @@ def talents_compare(
     for r in (ra, rb):
         verdict = f"refused ({_plural(len(r.refusals), 'reason')})" if r.refused else "not refused"
         _say(f"  {r.name}: {verdict}, {_plural(len(r.notes), 'note')}")
-        _say_findings(r.refusals, r.notes, {n.node: n.name for n in r.nodes}, "    ")
+        _say_findings(r.refusals, r.notes, _words_for(model, r.tree), "    ")
     for remark in remarks:
         _say(remark)
-    _say_notes(_standing_notes([*ra.notes, *rb.notes], version), notes)
+    _say_notes(
+        _standing_notes(
+            [*ra.notes, *rb.notes],
+            version,
+            classic=bool(ra.classic_points or rb.classic_points),
+        ),
+        notes,
+    )
 
 
 # ─── import-char ─────────────────────────────────────────────────────────────
@@ -1158,33 +1392,41 @@ def _class_tree(record: labaddon.CharDB, who: str) -> tuple[int, labaddon.TraitT
         )
     if len(config.trees) != 1:
         raise CliError(
-            f"{nothing}: the class talent config holds {_plural(len(config.trees), 'tree')}, "
-            "not one; nothing was saved"
+            f"{who}: cannot be imported: the class talent config holds "
+            f"{_plural(len(config.trees), 'tree')}, and wowlab imports a config of one tree; "
+            "nothing was saved"
         )
     return config.id, config.trees[0]
 
 
-def _spec_class(data: gamedata.GameData, build: str, spec_id: int) -> tuple[int | None, str | None]:
-    """The class the cached specialization table gives `spec_id`, and its
-    name from the cached class table; never downloads."""
+def _spec_class(
+    data: gamedata.GameData, build: str, spec_id: int
+) -> tuple[int | None, str | None, str | None]:
+    """The class the cached specialization table gives `spec_id`, its name
+    from the cached class table, and why either is missing (None when both
+    are there); never downloads."""
     try:
         rows = gamedata.cached_rows("ChrSpecialization", build, cache_dir=data.cache_dir)
+        if rows is None:
+            return None, None, _TALENTS_NO_NAMES.format(version=build, table="specialization")
         class_id: int | None = None
-        for row in rows or ():
+        for row in rows:
             if row.get("ID") == str(spec_id):
                 value = (row.get("ClassID") or "").strip()
                 class_id = int(value) if value.isdecimal() else None
                 break
         if class_id is None:
-            return None, None
-        name: str | None = None
-        for row in gamedata.cached_rows("ChrClasses", build, cache_dir=data.cache_dir) or ():
+            return None, None, _TALENTS_SPEC_UNKNOWN.format(spec=spec_id, version=build)
+        classes = gamedata.cached_rows("ChrClasses", build, cache_dir=data.cache_dir)
+        if classes is None:
+            return class_id, None, _TALENTS_NO_NAMES.format(version=build, table="class")
+        for row in classes:
             if row.get("ID") == str(class_id):
                 name = (row.get("Name_lang") or "").strip() or None
-                break
-        return class_id, name
-    except (ValueError, OSError, gamedata.GameDataError):
-        return None, None
+                return class_id, name, None
+        return class_id, None, f"Class {class_id} is not in build {build}'s class table."
+    except (ValueError, OSError, gamedata.GameDataError) as exc:
+        return None, None, f"The class is not named: the cached tables cannot be read ({exc})."
 
 
 @talents_app.command(
@@ -1226,8 +1468,10 @@ def talents_import_char(
     with _open_gamedata() as data:
         version, remarks = _talents_build(data, build, root, flavor)
         model = _talent_data(data, version)
-        class_id, class_name = (
-            _spec_class(data, version, spec_id) if spec_id is not None else (None, None)
+        class_id, class_name, class_absent = (
+            _spec_class(data, version, spec_id)
+            if spec_id is not None
+            else (None, None, "The record holds no spec, so the class is not named.")
         )
     try:
         plan = talents.plan_from_config(
@@ -1239,15 +1483,10 @@ def talents_import_char(
             f"({exc.errors()[0]['msg']}); nothing was saved"
         ) from None
     standing = [_TALENTS_IMPORTED.format(name=name)]
-    if spec_id is not None and class_id is not None:
+    if class_id is not None:
         standing.append(_TALENTS_CLASS_FROM_SPEC.format(spec=spec_id))
-    elif spec_id is not None:
-        remarks.append(_TALENTS_NO_NAMES.format(version=version))
-    if client is not None and client != version:
-        remarks.append(
-            f"Recorded by client build {client}; checked against build {version}'s tables: a "
-            "node they lack may exist only in the recording build, or come from a hotfix."
-        )
+    if class_absent is not None:
+        remarks.append(class_absent)
     remarks.extend(standing)
     saved = talentstore.SavedPlan(saved_build=version, recorded_client_build=client, plan=plan)
     report = _plan_report(model, saved, None, remarks)
@@ -1267,6 +1506,7 @@ def talents_import_char(
         spec_id=spec_id,
         class_id=class_id,
         class_name=class_name,
+        class_absent=class_absent,
         saved=path is not None,
         plan=report,
     )
@@ -1281,7 +1521,10 @@ def talents_import_char(
         heading = (
             "Imported talent plan" if path is not None else "Not saved: the tables refuse plan"
         )
-        _say_plan(report, heading=heading, standing=standing)
-        _say_notes(_standing_notes(report.notes, version, standing), notes)
+        _say_plan(report, _words_for(model, plan.tree), heading=heading, standing=standing)
+        _say_notes(
+            _standing_notes(report.notes, version, standing, classic=bool(report.classic_points)),
+            notes,
+        )
     if path is None:
         raise CliError(f"plan {name} is refused by build {version}'s tables; nothing was saved")

@@ -32,7 +32,7 @@ import pytest
 from pydantic import BaseModel
 from typer.testing import CliRunner
 
-from wowlab_core import cli, db2lake, install, labaddon, talents, talentstore
+from wowlab_core import cli, db2lake, install, labaddon, luadata, talents, talentstore
 from wowlab_core.gamedata import GameData, TableNotPublished
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -206,17 +206,35 @@ def test_tree_lists_nodes_with_names_ranks_entries_and_edges() -> None:
     assert incinerate.after == [105876]
     havoc = next(n for n in report.nodes if n.id == 105876)
     assert havoc.before == [UNREACHABLE]
-    rows = [n.row for n in report.nodes]
-    assert rows == sorted(rows, key=lambda r: r if r is not None else 99)
+    # Three trees side by side: the outermost node groups, left to right.
+    assert [(c.label, c.nodes) for c in report.classic_trees] == [
+        ("left", 17),
+        ("middle", 19),
+        ("right", 16),
+    ]
+    assert ranked.classic == "left" and incinerate.classic == "right"
+    for side in ("left", "middle", "right"):
+        rows = [n.row for n in report.nodes if n.classic == side]
+        assert rows == sorted(rows, key=lambda r: r if r is not None else 99)
     gate = next(g for g in report.gates if g.id == 43509)
     assert gate.spent_required == 30 and gate.locked is not None and UNREACHABLE in gate.locked
+    assert gate.classic == "right"
 
     text = ok("talents", "tree", str(TREE), "--build", BUILD).stdout
-    assert "  row 1:" in text
-    assert f"    {RANKED_NAME} (node {RANKED})" in text
-    assert f"      entry {RANKED_ENTRY}: {RANKED_NAME}, up to rank 5" in text
-    assert "      after: Bane of Havoc (105876)" in text
-    assert "  gate 43509: 30 points spent in 16 nodes, before " in text
+    assert "  52 nodes in 3 trees side by side (left 17, middle 19, right 16), 51 points" in text
+    assert "  left tree:\n    row 1:" in text
+    assert f"      {RANKED_NAME} (node {RANKED}), entry {RANKED_ENTRY}, up to rank 5" in text
+    assert "        after: Bane of Havoc (105876)" in text
+    assert "  gate 43509: 30 points in the right tree, before Incinerate (105874)" in text
+    with_notes = ok("talents", "tree", str(TREE), "--build", BUILD, "--notes").stdout
+    assert "which is read as the lower one" in with_notes
+    assert "outermost node groups" in with_notes and "(not yet confirmed)" in with_notes
+
+
+def test_a_choice_node_lists_each_entry() -> None:
+    text = ok("talents", "tree", "1188", "--build", BUILD).stdout
+    assert "(node 110298)\n" in text
+    assert text.count("      entry ") + text.count("        entry ") >= 5
 
 
 def test_tree_refuses_an_unknown_or_malformed_id() -> None:
@@ -282,12 +300,14 @@ def test_save_shows_a_note_for_an_unreachable_node(user_data: Path) -> None:
     text = result.stdout
     assert "Saved talent plan incinerate" in text
     assert "  prerequisites (1):" in text
-    assert (
-        f"Incinerate (node {UNREACHABLE}): node {UNREACHABLE} is ranked and none of its "
-        "neighbours [105876] along an edge is purchased"
-    ) in text
+    assert f"- Incinerate (node {UNREACHABLE}): needs Bane of Havoc (node 105876)\n" in text
     assert "  gates (1):" in text
-    assert "which asks 30 points spent in node group 11637" in text
+    assert (
+        f"- Incinerate (node {UNREACHABLE}): needs 30 points in the right tree above it; the "
+        "plan spends 0 there (gate 43509)"
+    ) in text
+    assert "[" not in text
+    assert "  points:    1 of 51 spent (0 left / 0 middle / 1 right)" in text
     assert _plans(user_data) == ["incinerate.json"]
     with_notes = run(
         "talents", "show", "incinerate", "--build", BUILD, "--notes"
@@ -527,3 +547,99 @@ def test_a_damaged_or_hostile_plan_file_is_named_constructed(user_data: Path) ->
 def test_the_talents_folder_is_private(user_data: Path) -> None:
     assert _save("a", f"{RANKED}=1").exit_code == 0
     assert stat.S_IMODE((user_data / "talents").stat().st_mode) == 0o700
+
+
+# ─── review round 1 ──────────────────────────────────────────────────────────
+
+
+def _record_dict() -> dict[str, Any]:
+    value = luadata.parse(CHAR_FILE.read_bytes()).to_python()["WowLabCharDB"]
+    assert isinstance(value, dict)
+    return value
+
+
+def test_a_config_of_several_trees_is_not_imported_constructed() -> None:
+    """Constructed: the record's one class tree listed twice."""
+    char = _record_dict()
+    trees = char["talents"]["class"]["config"]["trees"]
+    trees.append(trees[0])
+    record = labaddon.load_char(char)
+    with pytest.raises(cli.CliError) as caught:
+        cli._class_tree(record, "1/Who")
+    assert str(caught.value) == (
+        "1/Who: cannot be imported: the class talent config holds 2 trees, and wowlab imports "
+        "a config of one tree; nothing was saved"
+    )
+
+
+def test_the_listing_says_one_point(user_data: Path) -> None:
+    assert _save("one", f"{RANKED}=1").exit_code == 0
+    assert _save("two", f"{RANKED}=2").exit_code == 0
+    text = ok("talents", "show", "--build", BUILD).stdout
+    assert "  one  tree 1116, 1 node ranked, 1 point: not refused" in text
+    assert "  two  tree 1116, 1 node ranked, 2 points: not refused" in text
+
+
+def test_import_text_says_points_and_level_as_of_the_last_save(root: Path) -> None:
+    text = ok("talents", "import-char", "warlock").stdout
+    assert (
+        "  points:    4 of 51 spent (4 left / 0 middle / 0 right); the character had 4 in all "
+        "(spent and unspent) at its last save"
+    ) in text
+    assert "  level:     13 (at its last save)" in text
+    shown = ok("talents", "show", "warlock", "--build", BUILD, "--notes").stdout
+    assert "  level:     13 (at its last save)" in shown
+    assert "ranks the game grants" in shown
+
+
+def test_the_class_says_which_name_table_is_missing(root: Path, user_data: Path) -> None:
+    none = _json(cli.TalentsImportReport, "talents", "import-char", "a")
+    assert none.class_id is None
+    assert "specialization table is not in wowlab's cache" in (none.class_absent or "")
+    assert "wowlab names fetch" in (none.class_absent or "")
+    GameData(_Source(), cache_dir=user_data / "gamedata").table("ChrSpecialization", BUILD)
+    half = _json(cli.TalentsImportReport, "talents", "import-char", "b")
+    assert (half.class_id, half.class_name) == (9, None)
+    assert "class table is not in wowlab's cache" in (half.class_absent or "")
+    GameData(_Source(), cache_dir=user_data / "gamedata").table("ChrClasses", BUILD)
+    whole = _json(cli.TalentsImportReport, "talents", "import-char", "c")
+    assert (whole.class_id, whole.class_name, whole.class_absent) == (9, "Warlock", None)
+
+
+def test_a_spec_the_cached_table_lacks_is_said_so_constructed(root: Path, user_data: Path) -> None:
+    """Constructed: the record's spec id replaced by one no table row has."""
+    target = root / FLAVOR / CHAR_FILE.relative_to(CAPTURE / "forever")
+    body = target.read_bytes()
+    assert body.count(b'["id"] = 1490,') == 1
+    target.write_bytes(body.replace(b'["id"] = 1490,', b'["id"] = 999999,'))
+    GameData(_Source(), cache_dir=user_data / "gamedata").table("ChrSpecialization", BUILD)
+    report = _json(cli.TalentsImportReport, "talents", "import-char", "a")
+    assert report.class_id is None
+    assert "the recorded spec 999999 is not in build" in (report.class_absent or "")
+
+
+def test_an_id_from_another_recording_build_is_worded_so_constructed(user_data: Path) -> None:
+    """Constructed: an imported plan recorded by another client build holding
+    a node the checking build lacks."""
+    plan = talents.Plan(
+        name="old",
+        tree=TREE,
+        build=BUILD,
+        nodes=(talents.PlanNode(node=RANKED, rank=1), talents.PlanNode(node=999999, rank=1)),
+        imported=True,
+    )
+    store = talentstore.PlanStore()
+    store.save(
+        talentstore.SavedPlan(saved_build=BUILD, recorded_client_build="1.60.1.69999", plan=plan)
+    )
+    report = _json(cli.TalentPlanReport, "talents", "show", "old", "--build", BUILD)
+    (note,) = [n for n in report.notes if n.kind == "unknown_to_build"]
+    assert note.message == (
+        f"node 999999 is unknown to build {BUILD} (recorded by client 1.60.1.69999, not the "
+        "build of these tables: the id may exist only in that build, or come from a hotfix)"
+    )
+    same = talentstore.SavedPlan(saved_build=BUILD, recorded_client_build=BUILD, plan=plan)
+    store.save(same, replace=True)
+    report = _json(cli.TalentPlanReport, "talents", "show", "old", "--build", BUILD)
+    (note,) = [n for n in report.notes if n.kind == "unknown_to_build"]
+    assert note.message.endswith("(possibly a hotfix)")
