@@ -334,7 +334,11 @@ def test_every_icon_lists_each_playable_race_once_by_its_real_name(tmp_path: Pat
     names = [i.name for i in got.races if i.sex == "male"]
     assert len(names) == len(set(names))
     assert {"Pandaren", "Dracthyr", "Undead", "Night Elf", "High Order Skyborne"} <= set(names)
-    assert not {"Gilnean", "Visage", "Haranir"} & set(names)
+    # Rows no player can pick (PlayableRaceBit -1) are left out.
+    assert not {"Gilnean", "Visage"} & set(names)
+    # Haranir is playable (race 86) but absent for another reason: the
+    # recorded build's atlas rows name no icon for it.
+    assert "Haranir" not in set(names)
     for icon in got.races:
         assert icon.sex is not None
         assert icon.image is not None and icon.image.sha256 == held[(icon.key, icon.sex)], icon

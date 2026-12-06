@@ -456,9 +456,35 @@ def test_the_friends_list_opens_from_the_card_itself_constructed(
     assert a["portraits"] == [[PORTRAIT]]
     assert [i["word"] for i in a["icons"]] == ["Mage", "Human"]
     (c_facts,) = rows[KEY_C]["facts"]
-    assert "2 groups, of them, 1 on your side in a match, 1 fight, 1-0 against you" in c_facts
+    assert "2 groups (1 a match on your side) · 1 fight, 1-0 against you" in c_facts
     assert back["side"]["hidden"] is True and back["friends"]["hidden"] is False
     assert back["active"] == "crew-enemies-open"
+
+
+def test_matches_on_your_side_beyond_the_groups_are_said_apart_constructed(
+    crew_at: Any, tmp_path: Path
+) -> None:
+    # KEY_A: no group kept, two matches on your side. KEY_C: two groups and
+    # three matches, so the matches cannot all be among the groups.
+    patch = {k: dict(v) for k, v in PATCH.items()}
+    patch[KEY_A].update(met=0, allied=2, pvp_side="with")
+    patch[KEY_C].update(allied=3)
+    crew = crew_at(_book())
+    landing, opened = _drive(
+        crew, tmp_path / "node", [{"side_open": "crew-friends-open"}], patch=patch
+    )
+    rows = _rows(opened)
+    (a_facts,) = rows[KEY_A]["facts"]
+    assert " · 2 matches on your side" in a_facts
+    assert "0 group" not in a_facts and "(" not in a_facts
+    (c_facts,) = rows[KEY_C]["facts"]
+    assert "2 groups · 3 matches on your side · 1 fight, 1-0 against you" in c_facts
+    assert "of them" not in c_facts and "(" not in c_facts
+    # Counted by the larger of groups and matches, never their sum.
+    assert landing["friends"]["top"] == [
+        f"{KEY_C} with you 3 times",
+        f"{KEY_A} with you 2 times",
+    ]
 
 
 def test_a_player_in_both_lists_is_in_both_constructed(crew_at: Any, tmp_path: Path) -> None:

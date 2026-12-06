@@ -2650,7 +2650,7 @@
     const got = await runJson(command, params, false, true);
     byId("art-note").textContent = visible(got.error);
     // The Crew tab's icons follow the art level (M25-08): read again.
-    if (command[1] === "level") crew.icons.clear();
+    if (command[1] === "level") crew.icons = new Map();
     art.asked = null;
     artLoadAll();
     await art.asked;
@@ -6165,10 +6165,10 @@
 
   // How often you met them on that side: an enemy's fights (the record's,
   // else matches against you and open-world fights), Spy's sightings kept
-  // apart; a friend's groups (a battleground on your side is one of them)
-  // and open-world fights beside you.
+  // apart; a friend's groups (a battleground on your side is usually one of
+  // them, so the larger of the two) and open-world fights beside you.
   function crewTimes(p, side) {
-    if (side !== "enemies") return crewN(p.met) + crewN(p.world_allied);
+    if (side !== "enemies") return Math.max(crewN(p.met), crewN(p.allied)) + crewN(p.world_allied);
     const r = crewObj(p.record);
     return r && crewN(r.fights) ? crewN(r.fights) : crewN(p.faced) + crewN(p.world_faced);
   }
@@ -6200,11 +6200,15 @@
     const record = fights ? pluralWord(fights, " fight") + ", " + crewN(me.kills) + "-" + crewN(me.deaths) : "";
     if (side === "enemies") return record || "no fight kept";
     const parts = [];
-    if (crewN(p.met)) parts.push(pluralWord(crewN(p.met), " group"));
-    if (crewN(p.allied)) parts.push("of them, " + crewN(p.allied) + " on your side in a match");
+    const met = crewN(p.met);
+    const allied = crewN(p.allied);
+    const matches = allied === 1 ? "1 a match on your side" : allied + " matches on your side";
+    // A match on your side is one of the groups when there are as many groups.
+    if (met) parts.push(pluralWord(met, " group") + (allied && allied <= met ? " (" + matches + ")" : ""));
+    if (allied && allied > met) parts.push((allied === 1 ? "1 match" : allied + " matches") + " on your side");
     if (crewN(p.world_allied)) parts.push(pluralWord(crewN(p.world_allied), " fight") + " beside you");
     if (record) parts.push(record + " against you");
-    return parts.join(", ") || "no group kept";
+    return parts.join(" · ") || "no group kept";
   }
 
   // The latest time anything placed them, and where.
@@ -6327,6 +6331,12 @@
       const said = side === "enemies"
         ? [times ? "fought " + pluralWord(times, " time") : "", seen(p) ? "seen " + pluralWord(seen(p), " time") + " by Spy" : ""]
         : ["with you " + pluralWord(times, " time")];
+      // An enemy with no fight and no sighting kept is one for another reason.
+      if (!said.some(Boolean)) {
+        if (crewObj(p.spy) && p.spy.kos === true) said.push("on Spy's kill-on-sight list");
+        else if (p.pvp_side === "against") said.push("against you in the latest match");
+        else if (crewObj(p.spy) && p.spy.is_enemy === true) said.push("an enemy to Spy");
+      }
       const li = make("li");
       li.append(crewOpen(p.key), " " + said.filter(Boolean).join(", "));
       return li;
@@ -6392,7 +6402,13 @@
     const flavor = crew.report ? hubStr(crew.report.flavor_folder) : null;
     if (!flavor || crew.icons.has(flavor) || !offeredCommands.some((c) => c && samePath(c.path, ["art", "icons"]) && !c.excluded)) return;
     crew.icons.set(flavor, null);
+    const asked = crew.icons;
     const data = (await runJson(["art", "icons"], { flavor: flavor }, true, true)).data;
+    // Cleared while it ran (the art level changed, names arrived): a newer read decides.
+    if (crew.icons !== asked) {
+      if (crew.icons.size === 0) crewArt();
+      return;
+    }
     if (!data || !Array.isArray(data.classes) || !Array.isArray(data.races)) {
       crew.icons.delete(flavor);
       return;
@@ -6901,7 +6917,7 @@
       return;
     }
     // The game tables the Crew tab's icons need may have just arrived (M25-08).
-    crew.icons.clear();
+    crew.icons = new Map();
     namesSay("Names downloaded.", false);
     hub.asked = null;
     loadHub();
