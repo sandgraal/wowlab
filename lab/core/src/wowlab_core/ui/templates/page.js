@@ -5278,8 +5278,8 @@
     if (o.killed_you === true) how.push("they killed you");
     if (facts) {
       const won = hubNum(facts.faced_won);
-      how.push(hubNum(facts.faced) ? plural(facts.faced, "match", "matches") + " against you in your crew book (as of your last save)" +
-        (won === null ? "" : ", your side won " + won) : "no match against you in your crew book");
+      how.push(hubNum(facts.faced) ? plural(facts.faced, "match", "matches") + " against you kept by wowlab (as of your last save)" +
+        (won === null ? "" : ", your side won " + won) : "no match against you kept by wowlab");
     }
     li.appendChild(make("span", how.filter(Boolean).join(" · ")));
     const badges = facts ? [[facts.nemesis, "Nemesis", " badge-nemesis"], [facts.rival, "Rival team", " badge-rival"]] : [[true, "Not in your crew book", ""]];

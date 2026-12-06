@@ -1874,9 +1874,13 @@ def pending_faced(
     plus what the saved file added since the last sync, by the rule a sync
     adds counters by (`_added`), so a view between two syncs shows the
     count the book already holds. A book that is not the one last synced
-    (another start or account) adds its whole counts. A book put back from
-    a backup, whose sync waits for the player, is counted as the usual
-    case. A player the database does not hold yet: the book's counts.
+    (another start or account) adds its whole counts. A book put back by
+    `snap restore`, `undo` or `sv merge`, whose sync waits for the player,
+    is counted as the usual case, so until that held sync is confirmed this
+    can count more than the sync then stores (it takes the larger of the
+    two). That is on purpose: telling a put-back book needs the guard's
+    journal, which a read for the Live view does not open. A player the
+    database does not hold yet: the book's counts.
     Reads only; empty when there is no database (the caller takes the
     book's own counts then)."""
 

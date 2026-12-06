@@ -308,18 +308,18 @@ def test_an_opponent_in_the_book_and_one_not_constructed(tmp_path: Path) -> None
     assert (name["tag"], name["text"]) == ("button", "Inventedd-Otherfakerealm")
     assert name["title"] == "Open this player in Crew"
     assert how["text"] == (
-        "Rogue Orc · 3 hits · you killed them · 3 matches against you in your crew book "
+        "Rogue Orc · 3 hits · you killed them · 3 matches against you kept by wowlab "
         "(as of your last save), your side won 1"
     )
     assert (badge["text"], badge["cls"]) == ("Nemesis", "badge badge-nemesis")
     # A class with no icon from the game folder: its name in the tile, once.
     icon, name, how = mage["kids"]
     assert (icon["tag"], icon["text"], icon["kids"]) == ("span", "Mage", [])
-    assert how["text"] == "1 hit · you killed them · no match against you in your crew book"
+    assert how["text"] == "1 hit · you killed them · no match against you kept by wowlab"
     # A count with no number of wins leaves that clause out.
     icon, name, how = lock["kids"]
     assert icon["text"] == "Warlock"
-    assert how["text"].endswith("2 matches against you in your crew book (as of your last save)")
+    assert how["text"].endswith("2 matches against you kept by wowlab (as of your last save)")
     # Not in the book: no link, no class, said so.
     icon, name, how, badge = stranger["kids"]
     assert (icon["tag"], icon["text"]) == ("span", "?")
