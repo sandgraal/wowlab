@@ -146,7 +146,7 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > Character",
-        "Hero banner, crest, logo, icons and background",
+        "Banner: its art, its mark (crest or class icon) and the background",
         "char-art",
         "art (M23-11",
         ("art show", "art fill"),
@@ -432,6 +432,7 @@ FORM_ONLY: Mapping[str, str] = {
         "the Addons table's Check for updates button comes with that table; until then the "
         "form asks GitHub about the addons named"
     ),
+    "mcp log": "the log of what your Claude Code asked wowlab mcp for has no panel yet",
 }
 """Commands the UI offers in the Commands form only, each with why it has no
 control of its own. A command with a control is not listed here."""

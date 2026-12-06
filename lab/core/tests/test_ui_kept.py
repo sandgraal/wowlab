@@ -199,8 +199,8 @@ def test_a_kept_card_opens_a_read_only_page_from_the_backup_constructed(
     )
     char = step["char"]
     assert char["hero"]["name"] == "Sangraal-Sett"
-    assert char["hero"]["who"] == "Warlock · race 5 · WoW Classic Beta"
-    assert char["hero"]["tile"] == "Level 15"
+    assert char["hero"]["who"] == "Level 15 Warlock · race 5 · WoW Classic Beta"
+    assert char["hero"]["tile"] == "15"
     assert char["rows"], "the backup's gear is drawn"
     assert char["errors"] == []
     # No action bar (its keys are not read), and no button that writes.

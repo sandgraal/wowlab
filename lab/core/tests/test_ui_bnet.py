@@ -33,7 +33,7 @@ import test_ui_crew as crew_tab
 import test_ui_home as home_tab
 from test_ui_explorer import _node, _page_ids
 
-from wowlab_core import bnet, cli, ui
+from wowlab_core import bnet, cli, pictures, ui
 
 both = page_tab.both
 home = page_tab.home
@@ -44,6 +44,7 @@ SHOW = ["blizzard", "show"]
 FETCH = ["blizzard", "fetch"]
 CHAR_PARAMS = {"name": "Sandgraal-Rizzen", "flavor": FOREVER}
 RLO = chr(0x202E)
+ICON_ORIGIN = pictures.ICON_ORIGIN + "/"
 _TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
 
 _STEPS = r"""
@@ -70,6 +71,10 @@ function bnetView(where) {
     gear: id("gear").children.map((c) => c.textContent),
     portraitHidden: id("portrait").hidden,
     portraitChildren: id("portrait").children.length,
+    // The character banner's mark (M25-03): its class and picture.
+    mark: { cls: ids["char-mark"].className, imgs: ids["char-mark"].children.filter((c) => c.tagName === "img")
+      .map((img) => ({ src: img.src === undefined ? null : String(img.src), hidden: img.hidden, alt: img.alt,
+        referrer: img.referrerPolicy === undefined ? null : img.referrerPolicy })) },
     drawn: drawn.map((e) => ({ tag: e.tagName, cls: e.className, id: e.id, title: e.title,
       attrs: Object.keys(e.attrs), href: e.href === undefined ? null : String(e.href),
       src: e.src === undefined ? null : String(e.src) })),
@@ -255,6 +260,106 @@ def test_a_report_of_another_shape_is_an_error_line_constructed(
     assert shown["statusError"] is True and shown["lines"] == []
     assert shown["fetchHidden"] is True
     assert not out["traps"]
+
+
+# ─── the banner's portrait (M25-03) ─────────────────────────────────────────
+
+
+def test_a_saved_portrait_sits_in_the_banner_frame_instead_of_the_crest_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Opening the character shows no portrait and runs nothing of
+    Blizzard's; the saved profile's `avatar` then fills the banner's mark,
+    checked as a portrait address, with no referrer. A later report with no
+    portrait takes it out again; the panel itself still draws text only."""
+    profile = _profile()
+    none = _profile(media=recorded.reply(404))
+    assert none.portrait == []
+    scenario = page_tab._scenario(server, [{"bnet": "look"}, {"bnet": "show"}, {"bnet": "fetch"}])
+    scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
+    scenario["runs"].append(
+        _run(FETCH, CHAR_PARAMS, _report(configured=True, fetched=True, profile=none))
+    )
+    out = _char_drive(tmp_path / "node", scenario)
+    looked, shown, fetched = _bnet_steps(out)
+    assert looked["mark"]["imgs"] == [] and "mark-portrait" not in looked["mark"]["cls"]
+    avatar = f"{recorded.RENDER}-avatar.jpg"
+    assert shown["mark"]["cls"] == "art-mark card-level mark-portrait"
+    assert shown["mark"]["imgs"] == [
+        {"src": avatar, "hidden": False, "alt": "", "referrer": "no-referrer"}
+    ]
+    # The gear's item icons aside, the one picture asked for is the avatar.
+    assert [i for i in out["images"] if not i.startswith(ICON_ORIGIN)] == [avatar]
+    _inert(shown)
+    assert fetched["mark"]["imgs"] == [] and "mark-portrait" not in fetched["mark"]["cls"]
+    assert not out["traps"]
+
+
+@pytest.mark.parametrize(
+    "assets",
+    [
+        [("avatar", "https://evil.example/forever-us/character/x-avatar.jpg")],
+        [("avatar", f"{recorded.RENDER}-avatar.jpg?x=1")],
+        [("avatar", "http://render.worldofwarcraft.com/x-avatar.jpg")],
+        [("banner", f"{recorded.RENDER}-banner.jpg")],
+    ],
+    ids=[
+        "constructed: another host",
+        "constructed: a query",
+        "constructed: http",
+        "constructed: a key not shown",
+    ],
+)
+def test_a_portrait_address_the_page_refuses_leaves_the_frame_empty_constructed(
+    server: Any, both: Path, tmp_path: Path, assets: list[tuple[str, str]]
+) -> None:
+    """The frame takes only `avatar`, `inset` or `main-raw`, and only an
+    address `imageAddress` passes for a portrait; anything else, even one
+    the CLI would never give, loads nothing."""
+    profile = _profile().model_copy(
+        update={"portrait": [bnet.BnetAsset(key=k, url=u) for k, u in assets]}
+    )
+    scenario = page_tab._scenario(server, [{"bnet": "show"}])
+    scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
+    out = _char_drive(tmp_path / "node", scenario)
+    (shown,) = _bnet_steps(out)
+    assert shown["mark"]["imgs"] == [] and "mark-portrait" not in shown["mark"]["cls"]
+    assert [i for i in out["images"] if not i.startswith(ICON_ORIGIN)] == []
+    assert not out["traps"]
+
+
+def test_the_next_portrait_key_is_taken_when_the_first_is_missing_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    inset = f"{recorded.RENDER}-inset.jpg"
+    profile = _profile().model_copy(
+        update={
+            "portrait": [
+                bnet.BnetAsset(key="main-raw", url=f"{recorded.RENDER}-main-raw.png"),
+                bnet.BnetAsset(key="inset", url=inset),
+            ]
+        }
+    )
+    scenario = page_tab._scenario(server, [{"bnet": "show"}])
+    scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
+    out = _char_drive(tmp_path / "node", scenario)
+    (shown,) = _bnet_steps(out)
+    assert [i["src"] for i in shown["mark"]["imgs"]] == [inset]
+    assert not out["traps"]
+
+
+def test_a_crew_profile_never_fills_the_character_banner_constructed(
+    crew_at: Any, tmp_path: Path
+) -> None:
+    crew = crew_at(crew_tab._three())
+    key = crew_tab.KEY_A
+    candidates = [{"name": key}, {"name": key, "flavor": crew_tab.FLAVOR}]
+    runs = [_run(SHOW, p, _report(configured=True, profile=_profile())) for p in candidates]
+    steps = [{"crew_tab": True}, {"crew_open": 0}, {"bnet": "show", "where": "crew"}]
+    out = _crew_drive(crew, tmp_path / "node", steps, runs)
+    (shown,) = _bnet_steps(out)
+    assert shown["lines"][0].startswith("Level 29 Undead Warlock")
+    assert shown["mark"]["imgs"] == []
 
 
 # ─── a crew player ───────────────────────────────────────────────────────────
