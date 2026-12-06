@@ -8118,6 +8118,258 @@
     byId("sources-lines").replaceChildren(...sources.flavors.map((r) => sourcesBlock(r, several)));
   }
 
+  // ─── the confirm step (M14-02) ───
+
+  // The note under a plan or a confirmed run. `#confirm-note` is a status
+  // line inside `#confirm-box`: the box is shown first and the words set on
+  // a later tick, because a status line that is hidden when its words change
+  // is not read aloud. A note cleared in between is not written (EV-27).
+  let confirmNoteSeq = 0;
+  function confirmSay(text) {
+    const seq = ++confirmNoteSeq;
+    const note = byId("confirm-note");
+    note.textContent = "";
+    byId("confirm-box").hidden = false;
+    setTimeout(() => {
+      if (seq === confirmNoteSeq) note.textContent = text;
+    }, 50);
+  }
+
+  function clearConfirm() {
+    pending = null;
+    confirmNoteSeq += 1;
+    byId("confirm-box").hidden = true;
+    byId("confirm-note").textContent = "";
+    byId("plan-box").hidden = true;
+    byId("plan-lines").textContent = "";
+    byId("plan-lines").hidden = true;
+    const button = byId("confirm");
+    button.hidden = true;
+    button.disabled = true;
+    button.textContent = "Confirm";
+    for (const { box } of inputs) box.classList.remove("needed");
+  }
+
+  // What the server said about a plan run: its note, and when it minted a
+  // token, the plan under its heading, then Confirm named by the server's
+  // label; the field to fill when it named one. The page adds no rule of its
+  // own: no token, no plan heading and no Confirm. Focus goes to the plan's
+  // heading, or to the field to fill.
+  function showOffer(offer, command, params) {
+    if (!offer || offer.stage !== "plan") return;
+    const note = typeof offer.note === "string" ? offer.note : "";
+    const token = typeof offer.token === "string" && offer.token ? offer.token : null;
+    if (!note && !token) return;
+    confirmSay(shown(note));
+    if (token) {
+      pending = { command: command, params: params, token: token };
+      const lines = Array.isArray(offer.plan_lines)
+        ? offer.plan_lines.filter((line) => typeof line === "string")
+        : [];
+      const planLines = byId("plan-lines");
+      planLines.textContent = lines.map(shown).join("\n");
+      planLines.hidden = lines.length === 0;
+      byId("plan-box").hidden = false;
+      const button = byId("confirm");
+      if (typeof offer.label === "string" && offer.label) button.textContent = offer.label;
+      button.hidden = false;
+      button.disabled = false;
+      byId("plan-heading").focus();
+    }
+    if (typeof offer.needs === "string") {
+      for (const { param, input, box } of inputs) {
+        if (param.name === offer.needs) {
+          box.classList.add("needed");
+          input.focus();
+        }
+      }
+    }
+  }
+
+  function pick(command, button) {
+    runSeq += 1;
+    clearConfirm();
+    current = command;
+    inputs = [];
+    for (const other of byId("commands").querySelectorAll("button")) {
+      other.setAttribute("aria-pressed", "false");
+    }
+    button.setAttribute("aria-pressed", "true");
+    byId("title").textContent = "wowlab " + command.path.join(" ");
+    byId("help").textContent = command.help || "";
+    const fields = byId("fields");
+    fields.replaceChildren();
+    for (const param of command.params) {
+      if (!param.refused) {
+        fields.appendChild(field(param));
+      } else {
+        const note = make("p", param.label + " is not offered here: " + param.refused);
+        note.className = "field-refused";
+        fields.appendChild(note);
+      }
+    }
+    byId("run").disabled = false;
+    byId("run").textContent = command.confirm ? "Show the plan" : "Run";
+    showResult(null);
+    byId("stderr").textContent = "";
+    say("");
+  }
+
+  function collect() {
+    const params = {};
+    for (const { param, input } of inputs) {
+      if (param.kind === "flag") {
+        if (input.checked) params[param.name] = true;
+      } else if (param.multiple) {
+        const values = input.value.split("\n").filter((line) => line !== "");
+        if (values.length) params[param.name] = values;
+      } else if (input.value !== "") {
+        params[param.name] = input.value;
+      }
+    }
+    return params;
+  }
+
+  // The first field the command declares required that is empty, or null.
+  function missing() {
+    for (const entry of inputs) {
+      const { param, input } = entry;
+      if (!param.required || param.kind === "flag") continue;
+      const empty = param.multiple
+        ? input.value.split("\n").every((line) => line === "")
+        : input.value === "";
+      if (empty) return entry;
+    }
+    return null;
+  }
+
+  // One run from the form, or, with `confirming`, the confirmed run of the
+  // plan the server offered: the same command and parameters, and its token.
+  // A form with a required field left empty is not run: the field is marked
+  // and focused, and the status line says which.
+  async function run(confirming) {
+    if (current === null) return;
+    const command = current;
+    let body;
+    if (confirming) {
+      if (pending === null || pending.command !== command) return;
+      body = { command: command.path, params: pending.params, confirm: pending.token };
+    } else {
+      const empty = missing();
+      if (empty !== null) {
+        for (const { box } of inputs) box.classList.remove("needed");
+        empty.box.classList.add("needed");
+        say(empty.param.label + " is required: fill it in first.", true);
+        empty.input.focus();
+        return;
+      }
+      body = { command: command.path, params: withFlavor(command.path, collect()) };
+    }
+    clearConfirm();
+    const seq = ++runSeq;
+    const button = byId("run");
+    button.disabled = true;
+    const what = "wowlab " + command.path.join(" ");
+    say(confirming ? "Running " + what + " --yes…" : command.confirm ? "Planning " + what + "…" : "Running " + what + "…");
+    showResult(null);
+    byId("stderr").textContent = "";
+    try {
+      const reply = await fetch(api("/api/run"), {
+        method: "POST",
+        cache: "no-store",
+        credentials: "omit",
+        headers: keyed({ "Content-Type": "application/json" }),
+        body: JSON.stringify(body),
+      });
+      const result = await reply.json();
+      if (reply.ok) backup.stale = true;
+      if (seq !== runSeq) return;
+      if (!reply.ok) {
+        say("The server refused this request: " + (result.error || reply.status), true);
+        return;
+      }
+      // A failed run's error report repeats the error line shown below it,
+      // and names a class: it is not drawn.
+      // A run of the confirm step keeps its report behind a closed
+      // "Details": the plan above Confirm is what it shows first.
+      showResult(errorReport(result) ? null : result.stdout, !result.confirm);
+      byId("stderr").textContent = result.stderr;
+      const stage = result.confirm && result.confirm.stage;
+      // How the run ended, in the server's words (exit codes as words, and
+      // "Plan" only for a plan that ended with its marker).
+      const outcome = result.outcome && typeof result.outcome.text === "string" ? result.outcome : null;
+      say(outcome ? outcome.text : "", Boolean(outcome && outcome.alert));
+      // A field changed while the plan ran: the form no longer says what was
+      // planned, so nothing is offered until the plan is shown again.
+      if (stage === "plan" && JSON.stringify(withFlavor(command.path, collect())) === JSON.stringify(body.params)) {
+        showOffer(result.confirm, command, body.params);
+      } else if (stage === "plan") {
+        confirmSay("A field changed while the plan ran: show the plan again to be offered Confirm.");
+      } else if (stage === "confirmed" && typeof result.confirm.note === "string" && result.confirm.note) {
+        // The journal record and the `wowlab undo` hint, or what to do after
+        // a run stopped at its limit (M14-03); never a Confirm.
+        confirmSay(shown(result.confirm.note));
+      }
+    } catch (error) {
+      if (seq === runSeq) say("The request failed: " + error, true);
+    } finally {
+      if (seq === runSeq) {
+        button.disabled = false;
+        // After Confirm (which is gone now), focus goes to the sentence
+        // that says how it ended, a refusal included.
+        if (confirming) byId("status").focus();
+      }
+    }
+  }
+
+  async function load() {
+    // With no key the server refuses, and the 403 below says what to do.
+    let reply;
+    try {
+      reply = await fetch(api("/api/commands"), { cache: "no-store", credentials: "omit", headers: keyed() });
+    } catch (error) {
+      say("The server could not be reached: " + error, true);
+      explorerSay("The server could not be reached: " + error, true);
+      hubSay("The server could not be reached: " + error, true);
+      return;
+    }
+    if (!reply.ok) {
+      const refused = reply.status === 403 ? NO_SESSION : "The server refused the request (" + reply.status + ").";
+      say(refused, true);
+      explorerSay(refused, true);
+      hubSay(refused, true);
+      return;
+    }
+    const data = await reply.json();
+    takeLinkOrigins(data.link_origins);
+    takeImageOrigins(data.image_origins);
+    if (typeof data.home === "string") home = data.home;
+    if (typeof data.sep === "string" && data.sep) sep = data.sep;
+    offeredCommands = Array.isArray(data.commands) ? data.commands : [];
+    const list = byId("commands");
+    for (const command of data.commands) {
+      const button = make("button", command.path.join(" "));
+      button.type = "button";
+      button.setAttribute("aria-pressed", "false");
+      if (command.excluded) {
+        button.disabled = true;
+        button.title = "Not offered in this version: " + command.excluded;
+      } else {
+        button.title = command.help || "";
+        button.addEventListener("click", () => pick(command, button));
+      }
+      list.appendChild(button);
+    }
+    drawUndo();
+    // The home tab first, then the whole install's tree, one run at a time.
+    try {
+      await loadHub();
+    } catch (error) {
+      hubSay(drawFailed(error), true);
+    }
+    await loadTree();
+  }
+
   // ─── installing the wowlab addon from the roster (M25-02) ───
   // The missing card's "Install the wowlab addon" opens this dialog. It
   // reads the install's flavor folders from `install show --json`, asks
@@ -8459,258 +8711,6 @@
   byId("addon-dialog").addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeAddonDialog();
   });
-
-  // ─── the confirm step (M14-02) ───
-
-  // The note under a plan or a confirmed run. `#confirm-note` is a status
-  // line inside `#confirm-box`: the box is shown first and the words set on
-  // a later tick, because a status line that is hidden when its words change
-  // is not read aloud. A note cleared in between is not written (EV-27).
-  let confirmNoteSeq = 0;
-  function confirmSay(text) {
-    const seq = ++confirmNoteSeq;
-    const note = byId("confirm-note");
-    note.textContent = "";
-    byId("confirm-box").hidden = false;
-    setTimeout(() => {
-      if (seq === confirmNoteSeq) note.textContent = text;
-    }, 50);
-  }
-
-  function clearConfirm() {
-    pending = null;
-    confirmNoteSeq += 1;
-    byId("confirm-box").hidden = true;
-    byId("confirm-note").textContent = "";
-    byId("plan-box").hidden = true;
-    byId("plan-lines").textContent = "";
-    byId("plan-lines").hidden = true;
-    const button = byId("confirm");
-    button.hidden = true;
-    button.disabled = true;
-    button.textContent = "Confirm";
-    for (const { box } of inputs) box.classList.remove("needed");
-  }
-
-  // What the server said about a plan run: its note, and when it minted a
-  // token, the plan under its heading, then Confirm named by the server's
-  // label; the field to fill when it named one. The page adds no rule of its
-  // own: no token, no plan heading and no Confirm. Focus goes to the plan's
-  // heading, or to the field to fill.
-  function showOffer(offer, command, params) {
-    if (!offer || offer.stage !== "plan") return;
-    const note = typeof offer.note === "string" ? offer.note : "";
-    const token = typeof offer.token === "string" && offer.token ? offer.token : null;
-    if (!note && !token) return;
-    confirmSay(shown(note));
-    if (token) {
-      pending = { command: command, params: params, token: token };
-      const lines = Array.isArray(offer.plan_lines)
-        ? offer.plan_lines.filter((line) => typeof line === "string")
-        : [];
-      const planLines = byId("plan-lines");
-      planLines.textContent = lines.map(shown).join("\n");
-      planLines.hidden = lines.length === 0;
-      byId("plan-box").hidden = false;
-      const button = byId("confirm");
-      if (typeof offer.label === "string" && offer.label) button.textContent = offer.label;
-      button.hidden = false;
-      button.disabled = false;
-      byId("plan-heading").focus();
-    }
-    if (typeof offer.needs === "string") {
-      for (const { param, input, box } of inputs) {
-        if (param.name === offer.needs) {
-          box.classList.add("needed");
-          input.focus();
-        }
-      }
-    }
-  }
-
-  function pick(command, button) {
-    runSeq += 1;
-    clearConfirm();
-    current = command;
-    inputs = [];
-    for (const other of byId("commands").querySelectorAll("button")) {
-      other.setAttribute("aria-pressed", "false");
-    }
-    button.setAttribute("aria-pressed", "true");
-    byId("title").textContent = "wowlab " + command.path.join(" ");
-    byId("help").textContent = command.help || "";
-    const fields = byId("fields");
-    fields.replaceChildren();
-    for (const param of command.params) {
-      if (!param.refused) {
-        fields.appendChild(field(param));
-      } else {
-        const note = make("p", param.label + " is not offered here: " + param.refused);
-        note.className = "field-refused";
-        fields.appendChild(note);
-      }
-    }
-    byId("run").disabled = false;
-    byId("run").textContent = command.confirm ? "Show the plan" : "Run";
-    showResult(null);
-    byId("stderr").textContent = "";
-    say("");
-  }
-
-  function collect() {
-    const params = {};
-    for (const { param, input } of inputs) {
-      if (param.kind === "flag") {
-        if (input.checked) params[param.name] = true;
-      } else if (param.multiple) {
-        const values = input.value.split("\n").filter((line) => line !== "");
-        if (values.length) params[param.name] = values;
-      } else if (input.value !== "") {
-        params[param.name] = input.value;
-      }
-    }
-    return params;
-  }
-
-  // The first field the command declares required that is empty, or null.
-  function missing() {
-    for (const entry of inputs) {
-      const { param, input } = entry;
-      if (!param.required || param.kind === "flag") continue;
-      const empty = param.multiple
-        ? input.value.split("\n").every((line) => line === "")
-        : input.value === "";
-      if (empty) return entry;
-    }
-    return null;
-  }
-
-  // One run from the form, or, with `confirming`, the confirmed run of the
-  // plan the server offered: the same command and parameters, and its token.
-  // A form with a required field left empty is not run: the field is marked
-  // and focused, and the status line says which.
-  async function run(confirming) {
-    if (current === null) return;
-    const command = current;
-    let body;
-    if (confirming) {
-      if (pending === null || pending.command !== command) return;
-      body = { command: command.path, params: pending.params, confirm: pending.token };
-    } else {
-      const empty = missing();
-      if (empty !== null) {
-        for (const { box } of inputs) box.classList.remove("needed");
-        empty.box.classList.add("needed");
-        say(empty.param.label + " is required: fill it in first.", true);
-        empty.input.focus();
-        return;
-      }
-      body = { command: command.path, params: withFlavor(command.path, collect()) };
-    }
-    clearConfirm();
-    const seq = ++runSeq;
-    const button = byId("run");
-    button.disabled = true;
-    const what = "wowlab " + command.path.join(" ");
-    say(confirming ? "Running " + what + " --yes…" : command.confirm ? "Planning " + what + "…" : "Running " + what + "…");
-    showResult(null);
-    byId("stderr").textContent = "";
-    try {
-      const reply = await fetch(api("/api/run"), {
-        method: "POST",
-        cache: "no-store",
-        credentials: "omit",
-        headers: keyed({ "Content-Type": "application/json" }),
-        body: JSON.stringify(body),
-      });
-      const result = await reply.json();
-      if (reply.ok) backup.stale = true;
-      if (seq !== runSeq) return;
-      if (!reply.ok) {
-        say("The server refused this request: " + (result.error || reply.status), true);
-        return;
-      }
-      // A failed run's error report repeats the error line shown below it,
-      // and names a class: it is not drawn.
-      // A run of the confirm step keeps its report behind a closed
-      // "Details": the plan above Confirm is what it shows first.
-      showResult(errorReport(result) ? null : result.stdout, !result.confirm);
-      byId("stderr").textContent = result.stderr;
-      const stage = result.confirm && result.confirm.stage;
-      // How the run ended, in the server's words (exit codes as words, and
-      // "Plan" only for a plan that ended with its marker).
-      const outcome = result.outcome && typeof result.outcome.text === "string" ? result.outcome : null;
-      say(outcome ? outcome.text : "", Boolean(outcome && outcome.alert));
-      // A field changed while the plan ran: the form no longer says what was
-      // planned, so nothing is offered until the plan is shown again.
-      if (stage === "plan" && JSON.stringify(withFlavor(command.path, collect())) === JSON.stringify(body.params)) {
-        showOffer(result.confirm, command, body.params);
-      } else if (stage === "plan") {
-        confirmSay("A field changed while the plan ran: show the plan again to be offered Confirm.");
-      } else if (stage === "confirmed" && typeof result.confirm.note === "string" && result.confirm.note) {
-        // The journal record and the `wowlab undo` hint, or what to do after
-        // a run stopped at its limit (M14-03); never a Confirm.
-        confirmSay(shown(result.confirm.note));
-      }
-    } catch (error) {
-      if (seq === runSeq) say("The request failed: " + error, true);
-    } finally {
-      if (seq === runSeq) {
-        button.disabled = false;
-        // After Confirm (which is gone now), focus goes to the sentence
-        // that says how it ended, a refusal included.
-        if (confirming) byId("status").focus();
-      }
-    }
-  }
-
-  async function load() {
-    // With no key the server refuses, and the 403 below says what to do.
-    let reply;
-    try {
-      reply = await fetch(api("/api/commands"), { cache: "no-store", credentials: "omit", headers: keyed() });
-    } catch (error) {
-      say("The server could not be reached: " + error, true);
-      explorerSay("The server could not be reached: " + error, true);
-      hubSay("The server could not be reached: " + error, true);
-      return;
-    }
-    if (!reply.ok) {
-      const refused = reply.status === 403 ? NO_SESSION : "The server refused the request (" + reply.status + ").";
-      say(refused, true);
-      explorerSay(refused, true);
-      hubSay(refused, true);
-      return;
-    }
-    const data = await reply.json();
-    takeLinkOrigins(data.link_origins);
-    takeImageOrigins(data.image_origins);
-    if (typeof data.home === "string") home = data.home;
-    if (typeof data.sep === "string" && data.sep) sep = data.sep;
-    offeredCommands = Array.isArray(data.commands) ? data.commands : [];
-    const list = byId("commands");
-    for (const command of data.commands) {
-      const button = make("button", command.path.join(" "));
-      button.type = "button";
-      button.setAttribute("aria-pressed", "false");
-      if (command.excluded) {
-        button.disabled = true;
-        button.title = "Not offered in this version: " + command.excluded;
-      } else {
-        button.title = command.help || "";
-        button.addEventListener("click", () => pick(command, button));
-      }
-      list.appendChild(button);
-    }
-    drawUndo();
-    // The home tab first, then the whole install's tree, one run at a time.
-    try {
-      await loadHub();
-    } catch (error) {
-      hubSay(drawFailed(error), true);
-    }
-    await loadTree();
-  }
 
   // ─── the result: a generic JSON tree (M13-26) ─────────────────────────────
   // One run's stdout, when it is one JSON document, drawn as a collapsible,

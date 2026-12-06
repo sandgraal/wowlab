@@ -507,7 +507,7 @@ def test_close_and_escape_hide_the_dialog_and_give_focus_back_constructed(
 def _section() -> str:
     script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
     start = script.index("// ─── installing the wowlab addon from the roster (M25-02)")
-    return script[start : script.index("// ─── the confirm step (M14-02)", start)]
+    return script[start : script.index("// ─── the result: a generic JSON tree", start)]
 
 
 def test_the_dialog_writes_only_through_the_confirm_step() -> None:
