@@ -47,6 +47,7 @@ GEAR = ["char", "gear"]
 LEFT, RIGHT, WEAPONS = char_tab.SHEET[:8], char_tab.SHEET[8:16], char_tab.SHEET[16:]
 
 _VIEW = r"""
+ctx.URL = URL;  // as test_ui_pictures.py gives it: an icon's address is parsed
 // Whether `e` or a box it sits in, up to `top`, is hidden.
 function shut(e, top) {
   for (let p = e; p && p !== top; p = p.parentElement) if (p.hidden) return true;
@@ -173,7 +174,8 @@ def test_full_gear_stands_round_the_figure_with_icons_levels_and_tips_constructe
     report = _gear(scenario)
     _with_icons(report)
     art_page._set(scenario, GEAR, art_page._one(NEWER), report)
-    [view] = _dolls(_drive(tmp_path / "node", scenario))
+    out = _drive(tmp_path / "node", scenario)
+    [view] = _dolls(out)
     assert view["parts"] == [
         "gear-col doll-left",
         "art-hero doll-figure",
@@ -203,6 +205,7 @@ def test_full_gear_stands_round_the_figure_with_icons_levels_and_tips_constructe
             expected.append("Gem ids " + ", ".join(map(str, slot["gem_ids"])))
         assert tip == expected, number
         assert colour in shown["tip"][1]["cls"].split()
+        assert _icon(number) in out["images"]
         # The detail leads with the name (the Wowhead link when there is one).
         assert shown["detailHidden"] is True and shown["detailFirst"].startswith("gear-name")
 
@@ -294,9 +297,10 @@ def test_the_keyboard_reaches_the_squares_in_sheet_order_and_escape_closes(
     # after its square.
     opened = first_open["tabs"]
     assert opened[0] == f"button|gear-more|Details of {in_order[0]}"
-    assert opened[1].split("|")[1] == "gear-name" and opened[1].endswith(in_order[0])
+    assert opened[1] == f"a|gear-name|{in_order[0]}"
     assert opened[2].startswith("button|copy|")
     assert opened[3] == f"button|gear-more|Details of {in_order[1]}"
+    assert opened[4:] == closed["tabs"][2:]
     expanded = [
         s["tile"]["expanded"]
         for c in second_open["columns"]
