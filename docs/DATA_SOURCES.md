@@ -230,7 +230,7 @@ only), kept by `wowlab addons key set github`.
   which answered a HEAD with a 302 to
   `release-assets.githubusercontent.com` (signed query). Unauthenticated
   replies carry `x-ratelimit-limit: 60`. Questie's archive is about 89 MB,
-  over ADR-0043 (5)'s 50 MiB download cap; AdvancedInterfaceOptions ships
+  over ADR-0043 (5)'s 50 MiB download cap (raised to 200 MiB on 2026-12-06, ADR-0043 amendment); AdvancedInterfaceOptions ships
   one zip per game type (`-cata`, `-classic`, none) beside a `release.json`.
 - **Terms** (read 2026-12-01: Terms of Service section H, REST API best
   practices): third-party use of the API is allowed; no excessive or
