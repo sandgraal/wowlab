@@ -466,14 +466,22 @@ def test_each_item_name_is_its_wowhead_link(server: Any, forever: Path, tmp_path
         assert item["hidden"] is False
         assert item["className"].split()[:2] == ["gear-name", "gear-wowhead"]
         # Since M25-06 the Details button is the slot's square: its icon and,
-        # in a corner, the item level (the label still names it).
-        levels = {s["name"]: s["item_level"] for s in report["slots"]}
-        assert item["more"] == {
-            "tag": "button",
-            "text": "" if levels[item["text"]] is None else f"item level {levels[item['text']]}",
-            "expanded": "false",
-            "label": "Details of " + item["text"],
-        }
+        # in a corner, the item level; its label names the slot, the item
+        # and its level.
+        # (Two slots may hold items of one name: any of them.)
+        alike = [s for s in report["slots"] if s["name"] == item["text"]]
+        assert any(
+            item["more"]
+            == {
+                "tag": "button",
+                "text": "" if s["item_level"] is None else f"item level {s['item_level']}",
+                "expanded": "false",
+                "label": f"{s['slot_name']}: {item['text']}"
+                + ("" if s["item_level"] is None else f", item level {s['item_level']}")
+                + ", details",
+            }
+            for s in alike
+        ), (item["more"], alike)
         assert item["detailHidden"] is True and "Wowhead" not in item["facts"]
     # Each static link once, in the order the rows are drawn.
     assert [i["id"] for i in items] == [f"char-gear-wowhead-{n}" for n in range(len(items))]

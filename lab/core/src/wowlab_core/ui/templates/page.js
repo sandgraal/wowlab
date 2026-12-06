@@ -1886,7 +1886,13 @@
     li.className = "gear-row gear-row-empty";
     const empty = make("span", "Empty");
     empty.className = "gear-empty";
-    li.append(gearTile("span", null), gearTip([gearSlotLine(slot), empty]));
+    // A stop for the keyboard in the sheet's order, named for a screen
+    // reader; focus shows its tip.
+    const tile = gearTile("span", null);
+    tile.tabIndex = 0;
+    tile.setAttribute("role", "img");
+    tile.setAttribute("aria-label", slotLabel(slot) + ", empty");
+    li.append(tile, gearTip([gearSlotLine(slot), empty]));
     return li;
   }
 
@@ -1903,7 +1909,8 @@
     tile.type = "button";
     if (colour) tile.classList.add("item-name", colour);
     tile.setAttribute("aria-expanded", "false");
-    tile.setAttribute("aria-label", "Details of " + shownName);
+    const level = typeof slot.item_level === "number" ? ", item level " + slot.item_level : "";
+    tile.setAttribute("aria-label", slotLabel(slot) + ": " + shownName + level + ", details");
     const lines = [gearSlotLine(slot), make("span", shownName)];
     lines[1].className = colour ? "item-name " + colour : "item-name";
     if (typeof slot.item_level === "number") {

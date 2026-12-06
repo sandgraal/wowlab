@@ -68,7 +68,7 @@ function dollView() {
     return {
       line: (first(li, "gear-slot") || { textContent: null }).textContent,
       row: li.className,
-      tile: { tag: tile.tagName, cls: tile.className, label: tile.getAttribute("aria-label"),
+      tile: { tag: tile.tagName, cls: tile.className, label: tile.getAttribute("aria-label"), role: tile.getAttribute("role"),
         expanded: tile.getAttribute("aria-expanded"), imgs: imgs(tile), pics: tile.all().filter((x) => has(x, "pic")).length },
       level: level ? level.children[level.children.length - 1].textContent : null,
       tip: tip ? tip.children.map((c) => ({ text: c.textContent, cls: c.className })) : null,
@@ -85,7 +85,7 @@ function dollView() {
     figure: (() => { const f = first(doll, "doll-figure"); return f ? { imgs: imgs(f), children: f.children.length } : null; })(),
     // What Tab reaches inside the gear, in document order: the squares,
     // and any link or button in an open detail.
-    tabs: box.all().filter((e) => (e.tagName === "button" || e.tagName === "a") && !shut(e, box))
+    tabs: box.all().filter((e) => (e.tagName === "button" || e.tagName === "a" || e.tabIndex === 0) && !shut(e, box))
       .map((e) => e.tagName + "|" + e.className.split(" ")[0] + "|" + (e.getAttribute("aria-label") || e.textContent)),
     focused: documentStub.activeElement && has(documentStub.activeElement, "gear-tile") ? documentStub.activeElement.getAttribute("aria-label") : null,
   };
@@ -160,6 +160,22 @@ def _line(slot: dict[str, Any]) -> str:
     return char_tab._slot_line(slot)
 
 
+def _label(slot: dict[str, Any]) -> str:
+    """A square's name for a screen reader: the slot, the item and its
+    level, for a filled one; the slot and "empty" for an empty one."""
+    if not slot.get("filled", True):
+        return f"{slot['slot_name']}, empty"
+    level = "" if slot["item_level"] is None else f", item level {slot['item_level']}"
+    return f"{slot['slot_name']}: {slot['name']}{level}, details"
+
+
+def _stop(slot: dict[str, Any]) -> str:
+    """What the view lists for a square that Tab reaches."""
+    if slot["filled"]:
+        return f"button|gear-more|{_label(slot)}"
+    return f"span|gear-tile|{_label(slot)}"
+
+
 # ─── the layout ──────────────────────────────────────────────────────────────
 
 
@@ -193,7 +209,7 @@ def test_full_gear_stands_round_the_figure_with_icons_levels_and_tips_constructe
             continue
         tile = shown["tile"]
         assert tile["tag"] == "button" and tile["expanded"] == "false"
-        assert tile["label"] == "Details of " + slot["name"]
+        assert tile["label"] == _label(slot)
         assert tile["imgs"] == [_icon(number)] and tile["pics"] == 1
         colour = gear.colour_class(slot["colour"])
         assert colour is not None and colour in tile["cls"].split()
@@ -212,7 +228,8 @@ def test_full_gear_stands_round_the_figure_with_icons_levels_and_tips_constructe
 
 def test_empty_slots_show_their_outline_constructed(scene: Any, tmp_path: Path) -> None:
     """An empty slot is an outlined square that is not a button, with an
-    empty picture box, and its tip names the slot and says Empty."""
+    empty picture box, and its tip names the slot and says Empty. It is a
+    keyboard stop with a name ("Head, empty"), so focus shows its tip."""
     scenario = scene([{"char_tab": True}, {"doll": True}])
     report = _gear(scenario)
     _with_icons(report)
@@ -231,18 +248,20 @@ def test_empty_slots_show_their_outline_constructed(scene: Any, tmp_path: Path) 
         assert shown["tile"]["imgs"] == [] and shown["tile"]["pics"] == 1
         assert shown["level"] is None and shown["name"] is None
         assert [t["text"] for t in shown["tip"]] == [_line(rows[number]), "Empty"]
-    # No square for an empty slot is reachable: only the filled ones are.
-    assert len([t for t in view["tabs"] if t.startswith("button|gear-more")]) == len(rows) - len(
-        empty
-    )
+        assert shown["tile"]["label"] == _label(rows[number])
+        assert shown["tile"]["role"] == "img"
+    # Every square, filled or empty, is a stop, in the sheet's order.
+    assert view["tabs"] == [_stop(rows[n]) for n in char_tab.SHEET]
 
 
-def test_a_two_hander_leaves_the_off_hand_an_outline_in_its_place_constructed(
+def test_an_empty_off_hand_stays_an_outline_in_its_place_constructed(
     scene: Any, tmp_path: Path
 ) -> None:
-    """A two-handed weapon in the main hand: the record has no off hand, so
-    the weapons row keeps its three places, the main hand filled, the off
-    hand its outline, then the ranged slot."""
+    """The main hand filled and no off hand (as with a two-hander): the
+    weapons row keeps its three places, the main hand filled, the off hand
+    its outline, then the ranged slot."""
+    # Telling a real two-hander apart (the game shows it dimmed in the off
+    # hand) needs an item type that `char gear --json` does not carry yet.
     scenario = scene([{"char_tab": True}, {"doll": True}])
     report = _gear(scenario)
     _with_icons(report)
@@ -255,10 +274,8 @@ def test_a_two_hander_leaves_the_off_hand_an_outline_in_its_place_constructed(
     rows = _slots(report)
     assert [w["line"] for w in weapons] == [_line(rows[n]) for n in WEAPONS]
     main, off, ranged = weapons
-    assert (
-        main["tile"]["tag"] == "button"
-        and main["tile"]["label"] == "Details of " + by_slot[16]["name"]
-    )
+    assert main["tile"]["tag"] == "button" and main["tile"]["label"] == _label(rows[16])
+    assert by_slot[16]["name"] in main["tile"]["label"]
     assert off["tile"]["cls"] == "gear-tile gear-tile-empty"
     assert [t["text"] for t in off["tip"]] == [_line(rows[17]), "Empty"]
     assert ranged["line"] == _line(rows[18])
@@ -270,8 +287,8 @@ def test_a_two_hander_leaves_the_off_hand_an_outline_in_its_place_constructed(
 def test_the_keyboard_reaches_the_squares_in_sheet_order_and_escape_closes(
     scene: Any, tmp_path: Path
 ) -> None:
-    """Tab reaches the filled squares in the sheet's order, left column,
-    right column, weapons, and nothing else until a detail opens; then its
+    """Tab reaches every square in the sheet's order, left column, right
+    column, weapons, empty ones too, and nothing else until a detail opens; then its
     name link and its copy button follow its square. Opening another detail
     closes the first. Escape closes an open detail and puts focus back on
     its square; with none open it hides the tip (until the pointer or focus
@@ -290,17 +307,20 @@ def test_the_keyboard_reaches_the_squares_in_sheet_order_and_escape_closes(
     report = _gear(scenario)
     out = _drive(tmp_path / "node", scenario)
     closed, first_open, second_open, escaped, tip_off = _dolls(out)
-    names = {s["slot"]: s["name"] for s in report["slots"]}
-    in_order = [names[n] for n in char_tab.SHEET if n in names]
-    assert closed["tabs"] == [f"button|gear-more|Details of {name}" for name in in_order]
+    rows = _slots(report)
+    stops = [_stop(rows[n]) for n in char_tab.SHEET]
+    filled = [rows[n] for n in char_tab.SHEET if rows[n]["filled"]]
+    assert any(not s["filled"] for s in rows.values()), "the capture has empty slots"
+    assert closed["tabs"] == stops
     # The first detail open: its name link and its copy button come right
-    # after its square.
+    # after its square, then the rest as before.
     opened = first_open["tabs"]
-    assert opened[0] == f"button|gear-more|Details of {in_order[0]}"
-    assert opened[1] == f"a|gear-name|{in_order[0]}"
-    assert opened[2].startswith("button|copy|")
-    assert opened[3] == f"button|gear-more|Details of {in_order[1]}"
-    assert opened[4:] == closed["tabs"][2:]
+    at = stops.index(_stop(filled[0]))
+    assert opened[: at + 1] == stops[: at + 1]
+    assert opened[at + 1] == f"a|gear-name|{filled[0]['name']}"
+    assert opened[at + 2].startswith("button|copy|")
+    assert opened[at + 3 :] == stops[at + 1 :]
+    in_order = [_label(s) for s in filled]
     expanded = [
         s["tile"]["expanded"]
         for c in second_open["columns"]
@@ -310,10 +330,10 @@ def test_the_keyboard_reaches_the_squares_in_sheet_order_and_escape_closes(
     assert expanded.count("true") == 1 and expanded[1] == "true"
     after = [s for c in escaped["columns"] for s in c if s["tile"]["tag"] == "button"]
     assert all(s["tile"]["expanded"] == "false" and s["detailHidden"] for s in after)
-    assert escaped["focused"] == f"Details of {in_order[1]}"
+    assert escaped["focused"] == in_order[1]
     assert not any(s["tipOff"] for s in after)
     hidden_tip = [s for c in tip_off["columns"] for s in c if s["tipOff"]]
-    assert [s["tile"]["label"] for s in hidden_tip] == [f"Details of {in_order[1]}"]
+    assert [s["tile"]["label"] for s in hidden_tip] == [in_order[1]]
 
 
 # ─── the figure ──────────────────────────────────────────────────────────────
@@ -378,10 +398,17 @@ def test_the_paperdoll_is_a_list_until_40rem() -> None:
         re.findall(r"\.doll \.gear-(?:tip|detail)[^{]*\{[^}]*\}", outside)
     )
     assert 'grid-template-areas: "l f r" "w w w";' in wide
-    assert (
-        ".doll .gear-row:hover .gear-tip, .doll .gear-tile:focus-visible ~ .gear-tip { display: flex; }"
-        in wide
+    # From 40rem a tip is clipped, never `display: none`, so a screen reader
+    # still reads it; hover or focus on its square shows it.
+    hidden = re.search(
+        r"\.doll \.gear-row:not\(:hover\) \.gear-tile:not\(:focus-visible\)[^{]*\{([^}]*)\}", wide
     )
+    assert hidden is not None and "clip-path: inset(50%)" in hidden.group(1)
+    assert "display: none" not in "".join(re.findall(r"[^{}]*\.gear-tip[^{]*\{[^}]*\}", wide))
+    # An open square keeps its quality border; a ring marks it open.
+    opened = re.search(r'\.gear-more\[aria-expanded="true"\] \{([^}]*)\}', css)
+    assert opened is not None and "outline:" in opened.group(1)
+    assert "border-color" not in opened.group(1) and "color:" not in opened.group(1)
     # The quality colour frames the square: the border takes the text
     # colour, which the server's colour rule sets through `item-name`.
     assert re.search(r"\.doll \.gear-tile \{[^}]*border: 2px solid;", css)
