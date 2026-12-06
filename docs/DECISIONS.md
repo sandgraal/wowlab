@@ -991,3 +991,5 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 - ADR-0040 (4)'s preview rule gains this exception: the player turns the channel on in their own agent, and the log is the record. ADR-0036's note gains the crew switch as a third channel for other players' names.
 - `security-reviewer` reviews the server and the switches.
 - Ticket: M25-40.
+
+**Amendment (2026-12-06; Accepted 2026-12-06 — owner decision in session, "3 yes", answering whether match history should be readable over lab-mcp without the crew switch; the status edit was made by the conductor on the owner's explicit instruction):** decision 2 keeps "matches" among the default tools. The matches tool answers without `wowlab mcp allow crew`, though its rows name the other players on each team. Only the crew book itself (`crew_list`, `crew_show`: names, notes, ratings) stays behind the crew switch. ADR-0036's note gains the matches tool as a channel for other players' names.

@@ -5020,7 +5020,7 @@ The Crew landing becomes two cards, **Enemies** (`pvp_side` against, world encou
 
 **Acceptance:** UI tests on a constructed crew database for both lists, each badge, each action, and a player in both lists; class and race shown as icons, not tokens.
 
-*Amended 2026-12-06 (conductor, from the M25-08 review):* "mark Nemesis or Kill on sight" is deferred, not built here. No CLI write exists for either: Nemesis is computed from killing blows, and Kill on sight is the Spy addon's list in Spy's own SavedVariables, which guard does not allowlist. It waits on the owner's choice between a wowlab-own mark kept in the crew database and leaving it to the computed Nemesis and Spy. The other row actions stand.
+*Amended 2026-12-06 (owner decision in session, "2 no", answering whether to add a wowlab-own nemesis mark):* "mark Nemesis or Kill on sight" is dropped from this ticket. Nemesis stays computed from killing blows, and Kill on sight stays the Spy addon's own list (in Spy's SavedVariables, which guard does not allowlist). The other row actions stand.
 
 ## [ ] M25-09 — Crew lists that stay usable with thousands of people
 **Size:** M · **Depends on:** M25-08
