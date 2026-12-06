@@ -50,8 +50,9 @@ _TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
 _STEPS = r"""
       } else if (step.advise !== undefined) {
         const before = requests.length;
-        const fake = () => ({ name: step.file_name, size: step.file_size === undefined ? step.file_text.length : step.file_size,
-          text: async () => { if (step.file_unreadable) throw new Error("NotReadableError"); return step.file_text; } });
+        const raw = step.file_bytes !== undefined ? Uint8Array.from(step.file_bytes) : new TextEncoder().encode(step.file_text);
+        const fake = () => ({ name: step.file_name, size: step.file_size === undefined ? raw.length : step.file_size,
+          arrayBuffer: async () => { if (step.file_unreadable) throw new Error("NotReadableError"); return raw.slice().buffer; } });
         if (step.advise === "click") { ids["char-advise-button"].fire("click"); await tick(); }
         if (step.advise === "copy") {
           const buttons = ids["char-advise-copy"].all().filter((e) => e.tagName === "button");
@@ -71,6 +72,7 @@ _STEPS = r"""
 """
 
 _VIEW = r"""
+ctx.TextDecoder = TextDecoder;
 function adviseView() {
   const button = ids["char-advise-button"];
   const result = ids["char-advise-result"];
@@ -288,6 +290,23 @@ def test_an_unreadable_file_and_a_hostile_report_are_words_constructed(
     assert unreadable["lead"] == ["x⟨U+202E⟩.toml could not be read."]
     assert unreadable["newRequests"] == []
     assert hostile["items"] == ["<b>bind</b>: key ⟨U+202E⟩<script>"]
+    assert not out["traps"]
+
+
+def test_a_file_that_is_not_utf8_is_refused_on_the_page_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """The page decodes strictly, as the command reads a file: a byte that
+    is not UTF-8 is never replaced, and nothing is sent."""
+    raw = [*GOOD.encode("utf-8"), 0xFF, 0xFE]
+    steps = [
+        {"advise": "click"},
+        {"advise": "drop", "file_name": "plan.toml", "file_bytes": raw},
+    ]
+    out = _drive(tmp_path / "node", _scenario(server, steps))
+    _, dropped = _steps(out)
+    assert dropped["lead"] == ["plan.toml is not UTF-8 text, so it is not a proposal."]
+    assert dropped["newRequests"] == []
     assert not out["traps"]
 
 

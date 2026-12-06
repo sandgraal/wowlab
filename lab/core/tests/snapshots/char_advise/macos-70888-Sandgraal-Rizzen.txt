@@ -474,6 +474,8 @@ Example 3: remove a macro, and patch one line of an addon's file.
 
   character = "Sandgraal-Rizzen"
 
+  # This id is a made-up shape, not one of this character's macros: a real
+  # answer names an id from the macros above.
   [[change]]
   op = "macro remove"
   scope = "account"

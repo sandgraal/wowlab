@@ -3169,7 +3169,11 @@
   // proposal` as its TEXT argument, never a path (the server refuses
   // `--file`), and shows the verdict in the report's words. Nothing is
   // planned or written, and the page sends nothing anywhere but its server.
-  const ADVISE_MAX_BYTES = 30000; // a run's body and argument stay well inside the server's limits
+  // 30,000 bytes keeps a plain proposal inside the server's 64 KiB body and
+  // a Windows command line; text that escapes to more in the request's JSON
+  // (control characters, quotes) can still pass 64 KiB, and the server then
+  // refuses the run, which the page shows as it shows any refused run.
+  const ADVISE_MAX_BYTES = 30000;
 
   function clearAdvise() {
     character.adviseSeq += 1;
@@ -3232,7 +3236,7 @@
 
   async function checkProposal(file) {
     const params = character.params;
-    if (!params || character.kept || !file || typeof file.text !== "function") return;
+    if (!params || character.kept || !file || typeof file.arrayBuffer !== "function") return;
     const seq = character.seq;
     const mine = ++character.adviseSeq;
     const name = visible(typeof file.name === "string" && file.name ? file.name : "the file");
@@ -3242,15 +3246,24 @@
       return;
     }
     adviseSay("Checking " + name + "…");
-    let text;
+    let bytes;
     try {
-      text = await file.text();
+      bytes = await file.arrayBuffer();
     } catch (_) {
-      text = null;
+      bytes = null;
     }
     if (seq !== character.seq || mine !== character.adviseSeq) return;
-    if (typeof text !== "string") {
+    if (!bytes) {
       adviseSay(name + " could not be read.");
+      return;
+    }
+    // Strict, as the command reads a file: bytes that are not UTF-8 are
+    // refused here, never replaced, and a byte-order mark is kept.
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch (_) {
+      adviseSay(name + " is not UTF-8 text, so it is not a proposal.");
       return;
     }
     const reply = await runJson(["char", "proposal"], Object.assign({ text: text }, params), true);

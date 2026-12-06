@@ -8,8 +8,9 @@ table in use, and the proposal grammar with three worked examples. It reads
 the install as `char gear`, `char binds`, `char macros` and `binds coach`
 read it (their own report builders), makes no network request, holds no
 key, and writes nothing but the packet. The packet holds no path, no GUID
-and no account folder name; `advice.redactor` runs over it last (ADR-0032
-as amended 2026-11-23: character, realm and guild names stay).
+and no account folder name; `advice.redactor` runs on each field before it
+is escaped, and once more over the whole text (ADR-0032 as amended
+2026-11-23: character, realm and guild names stay; keys and tokens go).
 
 `char proposal` reads a proposal the player brought back, as text
 (an argument, `-` for standard input, or `--file`), and checks it with
@@ -24,6 +25,7 @@ import hashlib
 import os
 import stat
 from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Annotated
 
@@ -72,8 +74,8 @@ _ADVISE_NOTES = [
     "The packet is written on this machine only; wowlab sends it nowhere. Give it to the "
     "assistant you use yourself, and bring back the proposal it writes.",
     "Left out of the packet: your Battle.net account folder's name, email addresses, "
-    "BattleTags, your home folder and anything like a key or token. Character, realm "
-    "and guild names stay as they are.",
+    "BattleTags, your home folder and anything shaped like a key or token. Character, "
+    "realm and guild names stay as they are.",
     "The gear, keys and macros are the lab-addon's record as of its last save (logout or "
     "/reload) and the files the game wrote then, not the session in progress.",
 ]
@@ -102,11 +104,22 @@ class CharAdviseReport(_Out):
     notes: list[str]
 
 
+_REDACT: ContextVar[Callable[[str], str]] = ContextVar("_REDACT", default=lambda text: text)
+"""The packet's redactor while `_packet` runs: each field is redacted as
+read, before `advice.shown` escapes it, so an invisible character cannot
+split an address or a tag from its pattern."""
+
+
+def _shown(text: str) -> str:
+    """One field of the packet, redacted, then shown safely."""
+    return advice.shown(_REDACT.get()(text))
+
+
 def _t(text: str) -> str:
-    """Text wowlab wrote or read, shown safely (`advice.shown`), with the
+    """Text wowlab wrote or read, shown safely (`_shown`), with the
     spec's unconfirmed marker in words. Never a macro body: that is the
     player's own text, kept as it is."""
-    return advice.shown(text).replace("[verify]", "(not yet confirmed)")
+    return _shown(text).replace("[verify]", "(not yet confirmed)")
 
 
 def _version_words(version: str | None) -> str:
@@ -220,7 +233,7 @@ def _macros_part(report: CharMacrosReport) -> list[str]:
             keys = ", ".join(_t(k.key) for k in m.placement.keys)
             lines.append(f"  keys that may press it (not confirmed): {keys}")
         for text in m.body_lines:
-            lines.append(f"  | {advice.shown(text)}")
+            lines.append(f"  | {_shown(text)}")
         for f in m.findings:
             lines.append(f"  found{_body_line(m.line, f.line)}: {f.rule}: {_t(f.detail)}")
         for c in m.cannot_judge:
@@ -403,18 +416,23 @@ def char_advise(
             costs = f"the key-cost table cannot be used: {exc}"
             sections.append(AdviceSection(name="costs", included=False, why=costs))
     _, _, record, _ = _coach_record(lay, acct, who)
-    text = _packet(
-        name=folder,
-        character=who,
-        version=chosen.version,
-        gear=gear,
-        binds=binds,
-        commands=sorted(advice.character_for(folder, record, ()).binding_commands),
-        macros=macros,
-        coach=coach,
-        costs=costs,
-    )
-    text = advice.redactor(lay.install_root, [acct.folder])(text)
+    red = advice.redactor(lay.install_root, [acct.folder])
+    redacting = _REDACT.set(red)
+    try:
+        text = _packet(
+            name=folder,
+            character=who,
+            version=chosen.version,
+            gear=gear,
+            binds=binds,
+            commands=sorted(advice.character_for(folder, record, ()).binding_commands),
+            macros=macros,
+            coach=coach,
+            costs=costs,
+        )
+    finally:
+        _REDACT.reset(redacting)
+    text = red(text)  # the backstop: the whole text once more
     try:
         path = advice.save(text, (chosen.folder, acct.folder, realm, folder))
     except advice.AdviceError as exc:
@@ -551,6 +569,23 @@ def _addons_folder(lay: layout.Layout) -> Path | None:
     return at
 
 
+def _proposal_character(
+    lay: layout.Layout, acct: layout.Account, who: str
+) -> tuple[proposal.Character, Path | None]:
+    """What a proposal for the character `who` (`realm/character`) of
+    `acct` is checked against, for every caller (`char proposal`, the MCP
+    server): `advice.character_for` over its lab-addon record and its
+    account and character macros, and the flavor's `Interface/AddOns`
+    folder (`_addons_folder`), or None when there is none."""
+    realm, _, folder = who.partition("/")
+    _, _, record, _ = _coach_record(lay, acct, who)
+    sources: list[macrocheck.SourceMacro] = []
+    for where in (None, (realm, folder)):
+        _, read = _char_macros_file(lay, acct, where)
+        sources.extend(read)
+    return advice.character_for(folder, record, sources), _addons_folder(lay)
+
+
 def _proposal_row(change: proposal.Change) -> ProposalChangeRow:
     fields = {
         k: str(v)
@@ -595,14 +630,8 @@ def char_proposal(
     target, _, _ = _lab_char_file(acct, files, character)
     realm, folder = target.realm_folder or "", target.character_folder or ""
     who = f"{realm}/{folder}"
-    _, _, record, _ = _coach_record(lay, acct, who)
-    sources: list[macrocheck.SourceMacro] = []
-    for where in (None, (realm, folder)):
-        _, read = _char_macros_file(lay, acct, where)
-        sources.extend(read)
-    verdict = proposal.validate(
-        data, advice.character_for(folder, record, sources), addons=_addons_folder(lay)
-    )
+    checked, addons = _proposal_character(lay, acct, who)
+    verdict = proposal.validate(data, checked, addons=addons)
     report = ProposalCheckReport(
         flavor_folder=chosen.folder,
         character=who,

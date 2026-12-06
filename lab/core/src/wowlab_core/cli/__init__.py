@@ -1146,6 +1146,9 @@ if TYPE_CHECKING:
         _CHECK_NOTES as _CHECK_NOTES,
     )
     from wowlab_core.cli._cmd_charadvise import (
+        _REDACT as _REDACT,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
         AdviceSection as AdviceSection,
     )
     from wowlab_core.cli._cmd_charadvise import (
@@ -1191,7 +1194,13 @@ if TYPE_CHECKING:
         _proposal_bytes as _proposal_bytes,
     )
     from wowlab_core.cli._cmd_charadvise import (
+        _proposal_character as _proposal_character,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
         _proposal_row as _proposal_row,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _shown as _shown,
     )
     from wowlab_core.cli._cmd_charadvise import (
         _version_words as _version_words,

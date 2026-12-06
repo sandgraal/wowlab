@@ -12,10 +12,11 @@ no key and knows no provider (ADR-0032 stage one).
 
 What a packet leaves out (ADR-0032 as amended 2026-11-23, `redactor`): the
 Battle.net account folder's name, email addresses, BattleTags, GUIDs, the
-home folder and the login name inside a path. Character, realm and guild
-names, the player's own and other players' in macro lines, stay as they
-are. The packet is built without a path or a GUID; the redactor is the
-second line, run over the whole text.
+home folder, the login name inside a path, and anything shaped like a key
+or token (`KEY`). Character, realm and guild names, the player's own and
+other players' in macro lines, stay as they are. The packet is built
+without a path or a GUID; the redactor runs on each field before `shown`
+escapes it, and once more over the whole text.
 
 What it writes: only the packet file, under `default_folder()` (or the
 folder a test gives), whose folder `save` refuses, before and after making
@@ -30,9 +31,10 @@ The grammar the packet teaches is `proposal`'s, read from that module (its
 from __future__ import annotations
 
 import os
+import re
 import unicodedata
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 import platformdirs
@@ -43,6 +45,7 @@ from wowlab_core.snapshot import make_private_dirs
 
 __all__ = [
     "FORMAT",
+    "KEY",
     "OP_WORDS",
     "RULE_WORDS",
     "AdviceError",
@@ -229,6 +232,8 @@ Example 3: remove a macro, and patch one line of an addon's file.
 
   character = "{name}"
 
+  # This id is a made-up shape, not one of this character's macros: a real
+  # answer names an id from the macros above.
   [[change]]
   op = "macro remove"
   scope = "account"
@@ -267,18 +272,55 @@ def shown(text: str) -> str:
     return "".join(f"<U+{ord(c):04X}>" if unicodedata.category(c) in _HIDDEN else c for c in text)
 
 
-def redactor(root: Path | None, accounts: Iterable[str] = ()) -> redact.Redactor:
+KEY = "<KEY>"
+"""What a key or token in the packet is replaced with."""
+
+# Conservative shapes of a key or token (ADR-0032 as amended 2026-11-23,
+# "every key or token"): the prefixes of the common providers' keys, a
+# bearer token, a JSON web token, and the value after a word like `key=` or
+# `token:`. A false positive costs a placeholder in the player's own packet.
+_TOKEN_RES = (
+    re.compile(r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{16,}"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*"),
+    re.compile(r"(?i)(?<=\bbearer )[A-Za-z0-9._~+/-]{12,}=*"),
+)
+# The value after such a word is replaced only when it looks like a secret:
+# 16 or more hex digits, or 20 or more characters mixing lower case, upper
+# case and digits. A key binding such as CTRL-SHIFT-NUMPAD1 (all upper
+# case) is neither, so the grammar and the keys stay as they are.
+_KEYWORD_RE = re.compile(
+    r"(?i:(\b[a-z_-]*(?:key|token|secret|password|passwd)[a-z_-]*\s*[:=]\s*[\"']?))"
+    r"((?:[0-9A-Fa-f]{16,}|(?=[A-Za-z0-9_+/.=-]*[a-z])(?=[A-Za-z0-9_+/.=-]*[A-Z])"
+    r"(?=[A-Za-z0-9_+/.=-]*[0-9])[A-Za-z0-9_+/.=-]{20,})(?![A-Za-z0-9_+/.=-]))"
+)
+
+
+def _tokens(text: str) -> str:
+    """`text` with every key or token shape in it replaced by `KEY`."""
+    for pattern in _TOKEN_RES:
+        text = pattern.sub(KEY, text)
+    return _KEYWORD_RE.sub(lambda m: m[1] + KEY, text)
+
+
+def redactor(root: Path | None, accounts: Iterable[str] = ()) -> Callable[[str], str]:
     """ADR-0032 as amended 2026-11-23: the account folders (of the install
     at `root`, wowlab's store, and `accounts`), email addresses,
-    BattleTags, GUIDs, the home folder and the login name in a path are
-    replaced; character, realm and guild names are not."""
+    BattleTags, GUIDs, the home folder, the login name in a path and every
+    key or token shape (`KEY`) are replaced; character, realm and guild
+    names are not. Run it on a field's own text before `shown` escapes it,
+    so an invisible character cannot split an address from the pattern."""
     found = doctorredact.identities(root)
     users, _ = doctorredact.machine_names()
-    return redact.Redactor(
+    names = redact.Redactor(
         accounts=[*found.accounts, *accounts],
         users=users,
         homes=doctorredact.home_folders(),
     )
+    return lambda text: _tokens(names(text))
 
 
 # ─── what the validator checks a proposal against ────────────────────────────

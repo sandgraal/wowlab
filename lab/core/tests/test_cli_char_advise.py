@@ -264,6 +264,62 @@ def test_redaction_leaves_names_and_takes_account_level_identifiers_constructed(
     assert Path(report.file).read_text(encoding="utf-8") == text
 
 
+def test_an_invisible_character_does_not_hide_an_address_or_a_tag_constructed(
+    flavor: Path,
+) -> None:
+    """Each field is redacted before it is escaped, so a zero-width space
+    before `@` or `#` cannot split the address or tag from its pattern."""
+    zwsp = chr(0x200B)  # written by number, never as itself
+    macros = flavor / CHAR_DIR / "macros-cache.txt"
+    hostile = (
+        'VER 3 0100000000000097 "Mail" "134400"\n'
+        f"/w Othername lab.player{zwsp}@example.invalid or Labtag{zwsp}#12345\n"
+        "END\n"
+    )
+    macros.write_bytes(macros.read_bytes() + hostile.encode("utf-8"))
+    text = advise().text
+    assert "example.invalid" not in text and "#12345" not in text
+    assert "Labtag" not in text and "lab.player" not in text
+    assert "/w Othername <EMAIL> or <BATTLETAG>" in text
+
+
+def test_a_key_or_token_is_left_out_constructed(flavor: Path) -> None:
+    macros = flavor / CHAR_DIR / "macros-cache.txt"
+    tokens = (
+        "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2",
+        "sk-ant-" + "api03-abcdefGHIJKL0123456789",
+        "deadbeefcafef00d" + "0123456789abcdef",
+    )
+    hostile = (
+        'VER 3 0100000000000096 "Keys" "134400"\n'
+        f"/say {tokens[0]}\n/say {tokens[1]}\n/say api_key={tokens[2]}\n"
+        "END\n"
+    )
+    macros.write_bytes(macros.read_bytes() + hostile.encode("utf-8"))
+    report = advise()
+    for gone in tokens:
+        assert gone not in report.text, gone
+    assert "  | /say api_key=<KEY>\n" in report.text
+    assert report.text.count("<KEY>") == 3
+    # Key bindings and the grammar's examples are not key-shaped.
+    assert 'key = "SHIFT-2"' in report.text and 'key = "CTRL-F"' in report.text
+
+
+def test_the_token_pass_keeps_what_is_not_key_shaped_constructed() -> None:
+    red = advice._tokens
+    for kept in (
+        "key = " + '"CTRL-SHIFT-' + 'NUMPAD1"',  # split so a secret scanner reads no key
+        "keybind: ACTIONBUTTON12",
+        'id = "0100000000000002"',
+        "the sk-ill of a mage",
+        "token: Mageweave",
+    ):
+        assert red(kept) == kept, kept
+    made_up = "aB3dE5gH7j" + "K9mN1pQ3sT5"  # constructed, split for the secret scanner
+    assert red("token: " + made_up) == "token: <KEY>"
+    assert red("Authorization: Bearer abcdef123456.xyz") == "Authorization: Bearer <KEY>"
+
+
 def test_the_packet_names_no_path_and_no_account(flavor: Path, tmp_path: Path) -> None:
     text = advise().text
     assert str(tmp_path) not in text
@@ -395,6 +451,20 @@ def test_a_patch_is_read_from_the_flavors_addons_and_git_headers_are_refused_con
     assert result.exit_code == 1
     refused = cli.ProposalCheckReport.model_validate_json(result.stdout)
     assert [r.rule for r in refused.reasons] == ["format"]
+
+
+def test_the_shared_proposal_character_is_the_records_and_the_macros(flavor: Path) -> None:
+    """`_proposal_character`, the one builder every checker uses: the
+    record's binding commands, its learned spells (never a FutureSpell),
+    both macro files, no frame, and the flavor's AddOns folder."""
+    _, _, lay = cli._open_char(None, None, None)
+    acct = cli._select_account(lay, None)
+    checked, addons = cli._proposal_character(lay, acct, WHO)
+    assert checked.name == NAME and checked.frames == frozenset()
+    assert "ACTIONBUTTON8" in checked.binding_commands
+    assert checked.spells and checked.macros
+    assert "character" in {m.scope for m in checked.macros}  # the capture has no account file
+    assert addons is not None and addons.name == "AddOns" and addons.parent.name == "Interface"
 
 
 def test_checking_writes_nothing(flavor: Path, user_dirs: Path) -> None:
