@@ -557,6 +557,19 @@ app.add_typer(
     name="share",
     short_help="Addon share strings: show, compare and keep a copy.",
 )
+mcp_app = typer.Typer(
+    help="A local MCP server for your own Claude Code: wowlab mcp, with no command after it, "
+    "is what Claude Code starts (add it with: claude mcp add wowlab -- wowlab mcp). It talks "
+    "only over its own input and output, never over the network, and hands over the reports "
+    "wowlab prints with --json (your install, characters, gear, key bindings, macros, "
+    "matches and snapshots), with your account name, email, BattleTag and home folder replaced. Claude "
+    "Code sends what it reads to its model provider. The crew book is off until you run "
+    "wowlab mcp allow crew in a terminal. It changes nothing in your game folder: the one tool "
+    "that writes keeps a checked proposal in wowlab's own data folder for you to review. "
+    "wowlab mcp log lists every call.",
+    invoke_without_command=True,
+)
+app.add_typer(mcp_app, name="mcp", short_help="A local MCP server for your own Claude Code.")
 
 # The modules of this package in the order they register their commands when
 # all are imported, which is the order `wowlab --help` lists them in. Each
@@ -593,6 +606,7 @@ _PART_NAMES = (
     "_cmd_blizzard",
     "_cmd_art",
     "_cmd_share",
+    "_cmd_mcp",
     "_cmd_ui",
 )
 # The modules to import before a root command or group is looked up (M15-22):
@@ -627,6 +641,7 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "blizzard": ("_cmd_blizzard",),
     "art": ("_cmd_art",),
     "share": ("_cmd_share",),
+    "mcp": ("_cmd_mcp",),
 }
 
 
@@ -2469,3 +2484,17 @@ def main(
     """Local-only toolchain over a World of Warcraft install."""
     _new_report()
     ctx.with_resource(_library_log_on_stderr())
+
+
+# ─── mcp (M25-40) ────────────────────────────────────────────────────────────
+
+
+@mcp_app.callback()
+def mcp_main(ctx: typer.Context, root: RootOpt = None, flavor: FlavorOpt = None) -> None:
+    """Serve MCP on stdin and stdout for your own Claude Code, until it
+    closes the connection. With a command after it, run that command."""
+    if ctx.invoked_subcommand is not None:
+        return
+    from wowlab_core.cli._cmd_mcp import _mcp_serve
+
+    _handled(_mcp_serve)(root, flavor)

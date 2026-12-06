@@ -2476,3 +2476,13 @@ Dated entries, newest last. Each names the fixture that prompted it.
   Item 8's dragged spell is still open: neither the live binding list nor
   the character's `bindings-cache.wtf` shows a key bound straight to a
   spell or macro.
+- **2026-12-06, AddOns.txt, part 3 (M25-41; `macos-70888/…/1/Sandgraal-Rizzen/AddOns.txt`,
+  1.60.1.70888).** `disabled` is observed: that file holds 51 lines, 28
+  `disabled` and 23 `enabled`, all CRLF. This settles the "`disabled` is
+  **[verify]**" points of 2026-09-22 and above. The capture holds the file only
+  in the `<digits>/<First>-<Second>/` folder, with no `<Realm>/<First>/` copy.
+  The 2026-11-09 entry's "`enabled` is the only state observed" is superseded
+  here (the 2026-10-16 entry's run table above, M13-05, already
+  recorded disabled addons). Still
+  **[verify]**: an unlisted addon's effective state, and which copy the client
+  reads when a character has two.
