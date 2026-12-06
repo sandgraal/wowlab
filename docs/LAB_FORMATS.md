@@ -1913,6 +1913,13 @@ Dated entries, newest last. Each names the fixture that prompted it.
   written. Nothing here settles the 2026-09-22 open points: an unlisted
   addon is at the client's default, and which copy the client reads stays
   **[verify]**. No contradiction with this reference.
+- **2026-12-06, AddOns.txt, part 3 (M25-41; `macos-70888/…/1/Sandgraal-Rizzen/AddOns.txt`,
+  1.60.1.70888).** `disabled` is observed: that file holds 51 lines, 28
+  `disabled` and 23 `enabled`, all CRLF. This settles the "`disabled` is
+  **[verify]**" points of 2026-09-22 and above. The capture holds the file only
+  in the `<digits>/<First>-<Second>/` folder, with no `<Realm>/<First>/` copy.
+  Still **[verify]**: an unlisted addon's effective state, and which copy the
+  client reads when a character has two.
 - **2026-11-17, §11, BLP textures (M15-07; `lab/core/tests/fixtures/macos-70959/derived/blp.json`, Forever 1.60.1.70959, product `wowf`).**
   What `scripts/casc_facts.py --blp` read: 8,000 ids evenly spaced over the root (3,833 of them BLP2), and 300 of `ChrCustomizationMaterial`'s 25,116 textures (`TextureFileData` by `MaterialResourcesID`). The two samples may overlap. Seven points against the text above.
   (1) **Character textures are not all DXT.** Of the 300 character textures, 127 are DXT1, 87 DXT5 and 86 palette (alpha depth 0 or 8), from 128×32 and 64×128 up to 2048×1024. This contradicts "every character texture sampled at 70450 was DXT1 or DXT5 … 128² to 512²" for this build; the 70450 sample is not re-read here.

@@ -882,6 +882,8 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 - Each source's terms are read before its reader ships, and a source that forbids this use is dropped from the data file, not worked around.
 - Tickets: the addon manager part of M25 (`docs/handoffs/M25-ui-review-proposal.md`), filed after M25's first part.
 
+**Amendment (2026-12-06; Accepted 2026-12-06 — owner decision in session, "Raise to 200 MiB", answering the conductor's question whether to raise the cap or update Questie by hand; the status edit was made by the conductor on the owner's explicit instruction):** decision 5's download cap is raised from 50 MiB to 200 MiB compressed. Questie's GitHub release archive was about 89 MB on 2026-12-01 (M25-24's recording), so the old cap would have refused it. To keep the unpacked limits in the same proportion, the unpacked cap is raised from 200 MiB to 800 MiB and from 5,000 to 20,000 files. Every other term of decision 5 stands: content-addressed storage outside the install, and the refusals of absolute paths, `..`, links, devices and case clashes.
+
 ## ADR-0044 — wowlab may patch a third-party addon's files, through guard, with the player's approval
 
 **Status:** Accepted (2026-12-01). This is the owner's decision in session: asked whether wowlab may write into another author's Lua files to fix an addon error, the owner chose "Allow with diff + undo", then wrote "i accept all adrs". The conductor made the status edit on the owner's explicit instruction.
