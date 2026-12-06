@@ -1008,6 +1008,8 @@ def test_the_panels_request_only_read_commands_cross_capture(
                 k: v for k, v in body["params"].items() if k in ("character", "account", "flavor")
             }
             assert mine in (_gear_params(PICKED), _gear_params(NEWER)), body
+        elif body["command"] == gear_tab.ARMORY:
+            assert body["params"] in (_armory_params(PICKED), _armory_params(NEWER)), body
         elif body["command"] != ["char", "list"]:
             assert body["params"] in (_gear_params(PICKED), _gear_params(NEWER)), body
     for request in out["requests"]:
@@ -1061,7 +1063,8 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # wowlab's game-table cache, never the game folder (test_ui_talents.py).
     # Since M22-11, the Blizzard profile panel's two buttons, which run
     # `blizzard show` and `blizzard fetch` and change nothing in the game
-    # folder (test_ui_bnet.py). Since M23-12, Choose art, its pin and unpin
+    # folder (test_ui_bnet.py); since M25-07 only Fetch, beside the profile
+    # links (the save is read with the pick). Since M23-12, Choose art, its pin and unpin
     # buttons and its level and slot pickers, which run `art choices`,
     # `art fill`, `art pin`, `art unpin` and `art level`, changing only
     # wowlab's art folder (test_ui_art_picker.py); since M23-17 its More,
@@ -1074,7 +1077,6 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "art-unpin-me", "button"),
         ("button", "art-unpin-side", "button"),
         ("button", "bnet-char-fetch", "button"),
-        ("button", "bnet-char-show", "button"),
         ("button", "char-back", "button"),
         ("button", "char-saved-confirm", "button"),
         ("button", "char-saved-ft-build-forget", "button"),
@@ -1102,20 +1104,18 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         notes = re.findall(r'<p class="char-read-only">([^<]*)</p>\n</section>$', body.group(0))
         assert len(notes) == 1, panel
         assert notes[0].startswith("Read only in this version") and "later wave" in notes[0]
-    # The intro names the four commands.
-    intro = re.search(r'<p class="intro">(.*?)</p>', section, re.S)
+    # M25-07: the disclosure is Where this comes from, as the roster's: one
+    # sentence and the page's source list, naming no command.
+    intro = re.search(
+        r'<summary>Where this comes from</summary>\n<p class="intro">(.*?)</p>', section, re.S
+    )
     assert intro is not None
-    # M21-03: and the two that change wowlab's own links.json, said as such.
-    assert "never the game folder" in intro.group(1)
-    for command in (
-        "char list",
-        "char gear",
-        "char binds",
-        "char macros",
-        "char link set",
-        "char link forget",
-    ):
-        assert f"<code>wowlab {command}</code>" in intro.group(1), command
+    assert (
+        intro.group(1)
+        == "As the game last saved it, at logout or /reload; not a session in progress."
+    )
+    about = section[section.index("<summary>Where this comes from</summary>") :]
+    assert "<code>wowlab" not in about
 
 
 def test_the_live_region_is_the_status_line_only(server: Any) -> None:

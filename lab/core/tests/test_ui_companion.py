@@ -384,11 +384,9 @@ _KEPT = (
     "Runs the commands of the wowlab you started, on this machine only.",
     "The commands that only read, or save only to wowlab's own data (snapshots, profiles, saved "
     "looks, the db2 cache, pages, extracted game files), run directly.",
-    "One character as the lab-addon last saved it: the file it wrote at logout or /reload , "
-    "never the session in progress, beside the key bindings and macros the client last wrote, "
-    "and its earlier saves that your backups hold.",
-    "See it dressed opens an outside dressing room in your own browser, and only when you click "
-    "it; this page makes no request to it.",
+    # (The character page's intro went in M25-07, as the Account tab's: its
+    # disclosure is a list of sources. See it dressed keeps its own line,
+    # "Opens Wowhead in your browser; wowlab sends nothing.", beside the link.)
     "It downloads the build's public game tables from wago.tools when wowlab does not have them "
     "yet, sending your game version, then writes pages/looks.html in wowlab's own data folder, "
     "never touching your game folder, and shows that file here.",

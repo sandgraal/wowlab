@@ -705,8 +705,8 @@ def test_the_page_names_every_class_colour_it_draws() -> None:
         assert f"--class-{name}: {colour};" in css, name
         for part in ("card-stripe", "card-level", "card-class"):
             assert f".cls-{name} .{part} {{" in css, (name, part)
-    for step in range(21):
-        assert f".fill-{step} {{ width: {step * 5}%; }}" in css
+    # M25-07: professions are chips, so no bar widths are left.
+    assert ".fill-" not in css and ".bar-fill" not in css
 
 
 # ─── review round 1 on #566 ──────────────────────────────────────────────────
