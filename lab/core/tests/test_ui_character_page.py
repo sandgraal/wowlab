@@ -134,20 +134,20 @@ def test_the_header_names_the_character_as_its_card_does_constructed(
     row = _row(scenario)
     page = _page(_drive(tmp_path / "node", scenario))
     hero = page["char"]["hero"]
-    # The level tile in the class colour, read "Level <n>" by a screen reader.
-    assert hero["tile"] == f"Level {gear['level']}"
-    assert "cls-warlock" in hero["look"].split()
+    # The banner (M25-03) in the class colour; the level in the mark's frame
+    # (hidden from a screen reader) and on the band's line.
+    assert hero["tile"] == str(gear["level"])
+    assert hero["look"].split() == ["char-banner", "cls-warlock"]
     assert hero["name"] == WARLOCK.split("/")[1]
     # No name table in this home: the class token in words, the race's id,
     # then the game as people say it, never its folder.
     race = gear["identity"]["race_id"]
-    assert hero["who"] == f"Warlock · race {race} · WoW Forever"
-    profs = len(row["professions"])
-    assert profs >= 1
+    assert hero["who"] == f"Level {gear['level']} Warlock · race {race} · WoW Forever"
+    # The professions have their own section; the band keeps two figures.
+    assert len(row["professions"]) >= 1
     stats = dict(hero["stats"])
-    assert list(stats) == ["Item level", "Professions", "Last played"]
+    assert list(stats) == ["Item level", "Last played"]
     assert stats["Item level"] == f"{gear['average']['equipped']:.1f}"
-    assert stats["Professions"] == str(profs)
     assert re.fullmatch(r"[A-Z][a-z]{2} \d{1,2}(, \d{4})?", stats["Last played"])
 
 
@@ -166,7 +166,7 @@ def test_names_cached_name_race_class_and_professions_constructed(
                 p["name"] = next(names)
     home_tab._edit_summary(scenario, summary)
     page = _page(_drive(tmp_path / "node", scenario))
-    assert page["char"]["hero"]["who"] == "Undead Warlock · WoW Forever"
+    assert page["char"]["hero"]["who"] == f"Level {gear['level']} Undead Warlock · WoW Forever"
     heads = [p["text"] for p in page["char"]["profs"]]
     row = _row(scenario)
     assert len(heads) == len(row["professions"])

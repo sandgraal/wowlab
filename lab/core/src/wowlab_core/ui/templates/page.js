@@ -1575,6 +1575,9 @@
     character.params = null;
     clearTwink();
     clearBnet("char");
+    art.portrait = null;
+    byId("char-banner").className = "char-banner";
+    byId("char-mark-level").textContent = "";
     character.kept = null;
     byId("char-kept").textContent = "";
     byId("char-kept").hidden = true;
@@ -1712,41 +1715,37 @@
     list.appendChild(box);
   }
 
-  // The header: the level tile in the class colour, the name, "Race Class ·
-  // game", and the item level, the professions and when it was last played.
-  // Drawn from `char gear` and, once read, the character's card row.
+  // The banner's band (M25-03): in the class colour, the name, "Level 29
+  // Race Class · game", the item level and when it was last played; the
+  // level also in the mark's frame until a picture covers it. Drawn from
+  // `char gear` and, once read, the character's card row.
   function drawCharHeader() {
     const entry = character.entry;
     const report = character.gear;
     if (!entry || !report) return;
-    const header = byId("char-header");
     const row = identityRow(report);
     const card = hubRowOf(entry);
-    const head = make("div");
-    head.className = "char-head";
     const look = classLook(row);
-    if (look) head.classList.add(look);
-    head.appendChild(cardTile(row));
+    byId("char-banner").className = look ? "char-banner " + look : "char-banner";
+    const level = hubNum(row.level);
+    byId("char-mark-level").textContent = level !== null ? String(level) : "";
     const who = make("div");
     who.className = "char-who";
     who.appendChild(charTitle(card ? cardName(card) : visible(entry.label)));
     const flavor = charFlavor(entry);
-    const line = [cardWho(row), flavor ? visible(gameWords(flavor)) : null].filter((x) => x).join(" · ");
+    const kind = [level !== null ? "Level " + level : null, cardWho(row)].filter((x) => x).join(" ");
+    const line = [kind, flavor ? visible(gameWords(flavor)) : null].filter((x) => x).join(" · ");
     if (line) {
       const words = make("p", line);
       words.className = "card-class";
       who.appendChild(words);
     }
-    head.appendChild(who);
     const stats = make("dl");
     stats.className = "char-stats";
-    const average = charObj(report.average);
-    const ilvl = hubNum(average.equipped);
+    const ilvl = hubNum(charObj(report.average).equipped);
     charStat(stats, "Item level", ilvl !== null ? ilvl.toFixed(1) : "—");
-    const profs = card && Array.isArray(card.professions) ? objects(card.professions).length : null;
-    charStat(stats, "Professions", profs !== null ? String(profs) : "—");
     charStat(stats, "Last played", playedDay(report.mtime_ns) || "—");
-    header.replaceChildren(head, stats);
+    byId("char-header").replaceChildren(who, stats);
     drawProfessions();
   }
 
@@ -2166,14 +2165,12 @@
     img.src = checked;
   }
 
-  // A fixed-size box for one picture of `kind`, holding the picture when
-  // `value` passes `imageAddress`. The picture is decorative (empty alt):
-  // the row's own text names what it shows.
-  function picture(value, kind) {
-    const box = make("span");
-    box.className = kind === "portrait" ? "pic pic-portrait" : "pic";
+  // One picture of `kind` when `value` passes `imageAddress`, else null.
+  // The picture is decorative (empty alt): the text beside it names what it
+  // shows. One that fails to load is hidden.
+  function checkedImage(value, kind) {
     const checked = imageAddress(value, kind);
-    if (checked === null) return box;
+    if (checked === null) return null;
     const img = make("img");
     img.alt = "";
     img.decoding = "async";
@@ -2183,7 +2180,15 @@
       img.hidden = true;
     });
     pointImage(img, checked);
-    box.appendChild(img);
+    return img;
+  }
+
+  // A fixed-size box for one picture of `kind`, holding it when there is one.
+  function picture(value, kind) {
+    const box = make("span");
+    box.className = kind === "portrait" ? "pic pic-portrait" : "pic";
+    const img = checkedImage(value, kind);
+    if (img) box.appendChild(img);
     return box;
   }
 
@@ -2220,7 +2225,10 @@
   // its "More" (M23-17), never while another runs.
   const ART_EXT = { png: "png", jpeg: "jpg", webp: "webp" };
   const ART_SIDES = ["alliance", "horde", "neutral"];
-  const ART_PAGE = ["crest", "logo", "race_icon", "class_icon", "spec_icon"];
+  // The banner's one mark (M25-03): a saved portrait, else the crest, else
+  // the class icon; until one is ready its frame shows the level.
+  const ART_MARK = ["crest", "class_icon"];
+  const PORTRAIT_KEYS = ["avatar", "inset", "main-raw"];
   const art = {
     asked: null, // the one `art show --all`
     chars: [], // each character's art: {account, character, flavor, level, faction, slots}
@@ -2229,7 +2237,8 @@
     filled: new Set(), // characters `art fill` ran for this page session
     filling: false, // one fill at a time; artPaint after it looks again
     cards: [], // [row, class box, race box, spec box] of every card drawn
-    boxes: null, // the character page's boxes, by slot
+    boxes: null, // the banner's two boxes: `hero` (the art) and `mark`
+    portrait: null, // the picked character's saved portrait address, or null
     pics: new WeakMap(), // a box: its picture and that picture's address
     ground: "", // the background's address, "" for the gradient
     groundSeq: 0,
@@ -2417,25 +2426,52 @@
     const picked = artPicked();
     const shown = picked ? artOf(picked.account, picked.character, picked.flavor) : null;
     const boxes = artPage();
-    for (const slot of Object.keys(boxes)) artInto(boxes[slot], shown ? shown.slots.get(slot) : null);
-    if (boxes.spec_icon) boxes.spec_icon.hidden = artSpecIsClass(shown);
+    const slots = shown ? shown.slots : new Map();
+    // The first slot the player pinned a stored picture for, else the first
+    // with a stored picture, else the last slot's gradient.
+    const has = (s) => artAddress(slots.get(s)) !== null;
+    const ready = (names) => names.find((s) => has(s) && slots.get(s).source === "pin") ||
+      names.find(has) || names[names.length - 1];
+    artInto(boxes.hero, slots.get(ready(["hero", "background"])));
+    const mark = ready(ART_MARK);
+    artMark(boxes.mark, slots.get(mark), mark);
     const w = artWho();
     byId("art-open").hidden = !w || !artOffered();
     if (!w || w.k != art.pickFor) byId("art-pick").hidden = true;
     artFill();
   }
 
-  // The character page's hero banner and, on it, the crest, the logo and
-  // the race, class and spec icons: made once, kept while the page lives.
+  // The character page's banner (M25-03): the hero art, else the
+  // background, full width, and one framed mark on the band by the name.
   function artPage() {
-    if (art.boxes) return art.boxes;
-    const hero = byId("char-art");
-    art.boxes = { hero: hero };
-    for (const slot of ART_PAGE) {
-      art.boxes[slot] = artBox(slot.endsWith("_icon") ? "art-icon" : "art-" + slot);
-      hero.appendChild(art.boxes[slot]);
-    }
+    if (!art.boxes) art.boxes = { hero: byId("char-art"), mark: byId("char-mark") };
     return art.boxes;
+  }
+
+  // The mark: the saved portrait when its address passes `imageAddress`,
+  // else `c`'s stored picture (the crest or class icon, `slot`) through
+  // `artInto`; with neither, the frame's level shows.
+  function artMark(box, c, slot) {
+    const portrait = imageAddress(art.portrait, "portrait");
+    box.className = "art-mark card-level mark-" + (portrait ? "portrait" : slot === "crest" ? "crest" : "icon");
+    if (!portrait) return artInto(box, c);
+    const had = art.pics.get(box);
+    if (had && had.address === portrait) return;
+    if (had) had.img.remove();
+    const img = checkedImage(portrait, "portrait");
+    box.prepend(img);
+    art.pics.set(box, { img: img, address: portrait });
+  }
+
+  // The picked character's saved armory profile (`blizzard show` or
+  // `fetch`), or null: the first of `PORTRAIT_KEYS` it holds whose address
+  // passes `imageAddress` goes in the mark.
+  function artPortrait(profile) {
+    const assets = profile && typeof profile === "object" ? objects(profile.portrait) : [];
+    const ok = (key) => assets.find((a) => a.key === key && imageAddress(a.url, "portrait") !== null);
+    const found = PORTRAIT_KEYS.map(ok).find((a) => a);
+    art.portrait = found ? found.url : null;
+    artPaint();
   }
 
   // The cards' art, read once a page session: one `art show --all` for
@@ -2486,7 +2522,8 @@
     const who = tabShown === "character" ? artPicked() : null;
     const c = who ? artOf(who.account, who.character, who.flavor) : null;
     if (!c || c.level === "off" || !artOffered()) return;
-    if (![...c.slots.values()].some((s) => s.source === "gradient")) return;
+    // The logo is shown nowhere (M25-03): a logo alone on its gradient asks no fill.
+    if (![...c.slots].some(([slot, s]) => slot !== "logo" && s.source === "gradient")) return;
     const key = artKey(c.account, c.character, c.flavor);
     if (art.filled.has(key)) return;
     art.filled.add(key);
@@ -4513,8 +4550,11 @@
   // button, offered only when an API client is kept, runs `blizzard
   // fetch`. Nothing runs on a pick, a timer or at the start. Every word
   // about the profile is the report's, drawn as text; the portrait's
-  // address is shown as text, never loaded (the slot `bnet-*-portrait`
-  // stays empty: pictures are not drawn yet).
+  // address is shown as text in the panel (the slot `bnet-*-portrait`
+  // stays empty). The Crew panel never loads a portrait; the Character
+  // panel's saved portrait, only after Show or Fetch, goes into the
+  // banner's mark (M25-03) through `imageAddress(…, "portrait")`,
+  // `checkedImage` and `pointImage`.
 
   const bnetState = {
     char: { name: null, params: null, seq: 0 },
@@ -4590,6 +4630,8 @@
       return;
     }
     bnetSay(where, configured ? "" : bnetText(report.setup), false);
+    // The saved portrait sits in the character banner's frame (M25-03).
+    if (where === "char") artPortrait(p);
     const add = (text) => lines.appendChild(make("li", text));
     const c = p.character && typeof p.character === "object" ? p.character : null;
     if (c) {
