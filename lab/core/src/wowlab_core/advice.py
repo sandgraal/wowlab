@@ -285,7 +285,9 @@ _TOKEN_RES = (
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"),
-    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*"),
+    # Each part bounded, so a long run of `eyJa-eyJa-…` with no dot costs a
+    # bounded look from each start instead of a scan to its end.
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,4096}+\.[A-Za-z0-9_-]{8,4096}+\.[A-Za-z0-9_-]*+"),
     re.compile(r"(?i)(?<=\bbearer )[A-Za-z0-9._~+/-]{12,}=*"),
 )
 # The value after such a word is replaced only when it looks like a secret:
@@ -298,10 +300,12 @@ _TOKEN_RES = (
 # inside the run backtracked in cubic time on a long run of letters and
 # hyphens (`key-key-key-…`).
 _KEYWORD_RE = re.compile(
-    r"(?i:(?<![a-z_-])([a-z_-]++)(\s*+[:=]\s*+[\"']?))"
-    r"((?:[0-9A-Fa-f]{16,}|(?=[A-Za-z0-9_+/.=-]*[a-z])(?=[A-Za-z0-9_+/.=-]*[A-Z])"
-    r"(?=[A-Za-z0-9_+/.=-]*[0-9])[A-Za-z0-9_+/.=-]{20,})(?![A-Za-z0-9_+/.=-]))"
+    r"(?i:(?<![a-z_-])([a-z_-]++)(\s*+[:=]\s*+[\"']?))" r"([A-Za-z0-9_+/.=-]++)"
 )
+# The value is taken whole and possessively too, and judged in `_keyword`:
+# `=` is both a separator and a value character, so lookaheads on the value
+# rescanned `key=key=key=…` in quadratic time.
+_HEX_VALUE_RE = re.compile(r"[0-9A-Fa-f]{16,}")
 
 _SECRET_WORD_RE = re.compile(r"key|token|secret|passw(?:or)?d", re.IGNORECASE)
 
@@ -310,9 +314,22 @@ def _tokens(text: str) -> str:
     """`text` with every key or token shape in it replaced by `KEY`."""
     for pattern in _TOKEN_RES:
         text = pattern.sub(KEY, text)
-    return _KEYWORD_RE.sub(
-        lambda m: m[1] + m[2] + KEY if _SECRET_WORD_RE.search(m[1]) else m[0], text
+    return _KEYWORD_RE.sub(_keyword, text)
+
+
+def _keyword(m: re.Match[str]) -> str:
+    """One `word = value` match: the value replaced by `KEY` when the word
+    names a key, token, secret or password and the value looks like one."""
+    word, between, value = m[1], m[2], m[3]
+    if not _SECRET_WORD_RE.search(word):
+        return m[0]
+    secret = _HEX_VALUE_RE.fullmatch(value) is not None or (
+        len(value) >= 20
+        and any(c.islower() for c in value)
+        and any(c.isupper() for c in value)
+        and any(c.isdigit() for c in value)
     )
+    return word + between + KEY if secret else m[0]
 
 
 def redactor(root: Path | None, accounts: Iterable[str] = ()) -> Callable[[str], str]:
