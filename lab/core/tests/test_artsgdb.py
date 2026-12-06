@@ -366,7 +366,10 @@ def test_a_recorded_search_and_lists_fill_a_slot(
 def test_every_packaged_pick_is_on_the_recorded_first_page() -> None:
     """Every packaged pick is on page 0, where a fill looks first (since
     M23-17 it reads the pages after it too, at a request each): every
-    packaged pick's id is in its list's page-0 recording."""
+    packaged pick's id is in its list's page-0 recording. This is the
+    picks file's check (M25-30): a pick from a later page costs a fill a
+    request a page, and one on page 5 or later is never looked for
+    (`artsgdb.PICK_PAGES`), so it is refused here, with a message."""
     listed = {
         kind: {a.id for a in artsgdb.parse_assets(_recorded(name), kind)}
         for kind, name in RECORDED_LISTS.items()
@@ -374,7 +377,11 @@ def test_every_packaged_pick_is_on_the_recorded_first_page() -> None:
     picks = art.load_picks().pick
     assert picks
     for p in picks:
-        assert p.asset_id in listed[p.asset_type], f"{p.store_id} ({p.for_}, {p.slot})"
+        assert p.asset_id in listed[p.asset_type], (
+            f"{p.store_id} ({p.for_}, {p.slot}) is not on page 0 of the recorded"
+            f" {p.asset_type} list: choose a pick from the first page, which a fill"
+            f" reads first; a fill never looks past page {artsgdb.PICK_PAGES - 1}"
+        )
 
 
 def test_the_packaged_picks_resolve_and_none_is_gone(

@@ -3961,6 +3961,100 @@ string, once encoding is possible, §14.5 D6).
   overlaid, a tooltip per node from the tables. Planning is done with `save
   --rank NODE=RANK`, so every rule stays in graded Python.
 
+*Amended 2026-12-01 (M25-27, carrying M12-05; the model `wowlab_core.talents`):*
+what the recorded tables of 1.60.1.70058 settled, and what stays **[verify]**.
+
+- **Settled by the tables.** `load(lake)` reads the nine `Trait*` tables of
+  the Tables bullet and `TraitNodeGroupXTraitNode` (the nodes of each node
+  group, recorded at 1.60.1.70058 for this ticket) through `Lake.rows`, and
+  `SpellName` for names: 17 trees, 558 nodes, 655 entries, 96 edges, 172
+  `TraitCond` rows and 347 node groups (36 on tree 1116), every join closed (no node of an unknown tree, no entry a node names that
+  `TraitNodeEntry` lacks, every edge between two nodes of one tree). Tree
+  1116, the `macos-70058` capture's class config, has exactly the 52 node
+  ids the capture records, and the one ranked node (105924, rank 4, entry
+  130654) is under its `MaxRanks` of 5. Every edge joins two nodes of one
+  tree. Node 110298 (tree 1188) is the one choice node, with five entries;
+  node 104806 (tree 1083) has no entry at all. Ten trees draw on currency
+  3820 (`SourcedMax` 51) and three (1187 to 1189) on 4225 (16); 1066, 1081,
+  1083 and 1118 have no pool, and the model notes, rather than caps, points
+  spent there. The capture spent 4 on one node at rank 4, which fits one
+  point per rank.
+- **No direct tree-to-class column.** No recorded table has a column that
+  joins a tree to a class: `TraitTree` has no class or spec column
+  (`TraitTreeID`, `FirstTraitNodeID` and `PlayerConditionID` are 0 on every
+  row), `ChrClasses` and `ChrSpecialization` name no tree, and
+  `TraitCond.SpecSetID` is 0 on every row. A cross-build join by spell
+  through the classic `Talent` and `TalentTab` tables (recorded at
+  1.60.1.70888) names one class per class tree (domain review of M25-27);
+  it is **[verify]** and not used. A tree is labelled by id, system and the names of its
+  top row (`TalentTree.label`, e.g. "tree 1116, system 10: Improved Life Tap,
+  Suppression, …"); the class is said only where a capture says so (`spec.id`
+  → `ChrSpecialization.ClassID`), which is the CLI's (M25-45).
+- **The check.** Refusals: an unknown tree, node or entry, a node of another
+  tree, an entry not on its node, a rank above the entry's `MaxRanks` (0 for
+  a node with no entry), more points than the pool's `SourcedMax`. Notes, each
+  carrying what is unverified: no purchased neighbour along a type-2 edge, an
+  unpurchased neighbour along a type-3 edge, a prerequisite ranked below its
+  `MaxRanks` (it may need to be fully ranked), an unmet gate (`gate_unmet`),
+  a gate the check cannot read (`gate_unread`: a `CondType` other than 0, a
+  group the tables do not list, a currency that is not the tree's), a
+  `RequiredLevel`, more points than the character held at its last save
+  (`points_held`), a ranked choice node with no entry chosen, a tree with no
+  pool (or more than one), and a plan made against another build.
+  `Plan.imported` (set by `plan_from_config`, which reads `active_rank` and
+  `active_entry`) turns an id the build lacks into the note "unknown to
+  build V (possibly a hotfix)", or, when the plan was made against another
+  build, a note that says so; a plan made by hand with such an id is
+  refused, as the Model bullet's refusal list says.
+- **Gates.** Forever's class tree is three classic trees in one `C_Traits`
+  tree. Of the 172 `TraitCond` rows, 170 name a node group
+  (`TraitNodeGroupID`); 43478 and 50974 are zero in every column and ask
+  nothing. A gate's group is the group whose points it *counts*, not the
+  nodes it locks: on tree 1116 the six gated groups of each classic tree are
+  nested tiers from the top row down (3, 6, 10, 13, 15 and 17 nodes for the
+  tree of node 105924, asking 5, 10, 15, 20, 25 and 30 points; the same
+  nesting at 1.60.1.70888, `TraitNodeGroupXTraitNode.1.60.1.70888.csv`), and
+  the 5-point gate's group 12809 is the top row, holding node 105924, which
+  the `macos-70058` capture bought to rank 4 with 4 points spent. The tables
+  do not say what a gate locks: the model (`gate_scope`) takes the row below
+  the counted group's lowest row in the same classic tree (the largest group
+  of the tree holding the counted one), or that tree's last row when the
+  counted group reaches it (the 30-point gate counts the whole classic tree),
+  and the node a gate names (`TraitCond` 50984: node 105709 of tree 1111,
+  counted against its group 11576). A gate is noted only when the plan
+  ranks a node it locks and spends fewer points inside the counted group,
+  less the locked nodes' own. The captured plan, 4 points in a top row, has
+  no note. Two nodes sit far off their tree's rows (600 apart, ending at
+  `PosY` 5730): 105003 (Improved Serpent Sting, tree 1091, `PosY` 39300) and
+  105865 (Holy Specialization, tree 1114, 21300). `stray_nodes` sets aside
+  every row more than twice the tree's median row gap below the one above,
+  so the 30-point gate still locks the real last row (Sniper Shot, 104997,
+  on 1091); a ranked stray node gets `gate_unread`. The inference was
+  checked on the class trees (systems 10 and 0), not on system 45: on 1187,
+  1188 and 1189 the 5- and 10-point gates name one group and resolve to the
+  same one-node last row, leaving rows 1 and 2 locked by none, so gates of
+  one tree that resolve to the same locked nodes with different thresholds
+  are reported as `gate_unread` and not judged.
+- **Edges that point up.** Three type-2 edges run from a lower row to the
+  row above (124573 and 124574 on tree 1081, 124700 on 1091, e.g. Bestial
+  Wrath → Intimidation, where Intimidation is the prerequisite). They are
+  not read as prerequisites; a plan ranking either end gets `edge_unread`.
+- **Still [verify].** The cost of a rank (`TraitCost` is not read; one point
+  assumed); the meaning of `TraitEdge.Type` (2 "one purchased neighbour is
+  enough", 3 "required", 0 visual only: community documentation; 82, 1 and
+  13 rows); that `LeftTraitNodeID` (the upper row) is the prerequisite (three
+  recorded type-2 edges, 124573, 124574 and 124700, point upward); whether a
+  prerequisite must be fully ranked (the classic `Talent` table's
+  `PrereqRank` is the prerequisite's maximum less one for the warlock, e.g.
+  Intensity → Pyroclasm and Master Summoner → Fel Domination); `CondType` 0
+  (every row) as "available when"; which side of a gate its group is; that
+  points are counted per classic tree; that a gate locks the next row (read
+  from `PosY`); and `active_rank` as the committed rank (it may include
+  ranks the client grants; `GrantedRanks` is 0 on every row).
+  `RequiredLevel` is 0 on every row, so the level note is graded only on a
+  constructed gate. What system 45 is, and what `SourcedMax` caps, stay as
+  §14.1 says.
+
 ### 14.4 alt-dashboard
 
 A static local page over every character's `WowLab.lua`.

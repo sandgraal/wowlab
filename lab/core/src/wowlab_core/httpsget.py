@@ -13,7 +13,12 @@ this module, so the rules for an outside request live in one place:
 - A redirect is followed only to https on the same host and port, with no
   user name or password; any other is refused, and nothing is fetched from
   it. A call made with `follow_redirects=False` (the art client's, M22-32)
-  refuses every redirect (`NoRedirect`), so one call is one request.
+  refuses every redirect (`NoRedirect`), so one call is one request. A call
+  that names `redirect_hosts` (the addon sources', M25-24, ADR-0043 (2))
+  follows a redirect to https on one of those hosts instead, with no port,
+  user name or password, at most `MAX_LISTED_REDIRECTS` times, and drops
+  any `Authorization` header on every redirect it follows
+  (`ListedHostRedirect`).
 - Each call names how many bytes it reads. A body over the cap is cut at
   the cap and flagged `too_large`.
 - A call may name a total time (`deadline_s`) as well as the per-read
@@ -56,9 +61,11 @@ from wowlab_core.errors import WowlabError
 
 __all__ = [
     "DEFAULT_TIMEOUT_S",
+    "MAX_LISTED_REDIRECTS",
     "HttpsGetError",
     "HttpsRefusedError",
     "HttpsUnavailableError",
+    "ListedHostRedirect",
     "NoRedirect",
     "PrivateHeader",
     "Reply",
@@ -69,6 +76,7 @@ __all__ = [
 ]
 
 DEFAULT_TIMEOUT_S = 20.0
+MAX_LISTED_REDIRECTS = 3  # a `ListedHostRedirect` chain follows no more
 _PIECE = 64 * 1024  # the most one read takes when a deadline is set
 
 # The clock a deadline is measured on; a test replaces it.
@@ -204,6 +212,80 @@ class NoRedirect(SameHostRedirect):
         raise self.refusal()
 
 
+class ListedHostRedirect(SameHostRedirect):
+    """Follows a redirect only to https on one of `hosts` (compared without
+    case), with no port, user name or password, and refuses any other
+    (M25-24, ADR-0043 (2)): a download address that hands over to the
+    source's file host is followed, one to a host the source does not list
+    is not. The headers named in `drop`, and `Authorization` always, are not
+    copied onto the next request. A chain longer than
+    `MAX_LISTED_REDIRECTS` is refused, and so is a loop."""
+
+    max_redirections = MAX_LISTED_REDIRECTS
+    max_repeats = 1
+
+    def __init__(self, hosts: Collection[str], drop: Collection[str] = ()) -> None:
+        super().__init__(drop=(*drop, "Authorization"))
+        self._hosts = frozenset(h.lower() for h in hosts)
+        if not self._hosts:
+            raise ValueError("a listed-host redirect names at least one host")
+
+    @override
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        joined = urllib.parse.urljoin(req.full_url, newurl)
+        try:
+            new = urllib.parse.urlsplit(joined)
+            port = new.port
+        except ValueError:
+            raise self.refusal() from None
+        if (
+            new.scheme != "https"
+            or new.hostname is None
+            or new.hostname not in self._hosts
+            or port is not None
+            or new.username is not None
+            or new.password is not None
+        ):
+            raise self.refusal()
+        followed = urllib.request.HTTPRedirectHandler.redirect_request(
+            self, req, fp, code, msg, headers, joined
+        )
+        if followed is not None:
+            for name in list(followed.headers):
+                if name.lower() in self._drop:
+                    del followed.headers[name]
+            for name in list(followed.unredirected_hdrs):
+                if name.lower() in self._drop:
+                    del followed.unredirected_hdrs[name]
+        return followed
+
+    @override
+    def http_error_302(
+        self, req: urllib.request.Request, fp: Any, code: int, msg: str, headers: HTTPMessage
+    ) -> Any:
+        # urllib's own loop check counts against the handler's class
+        # attributes; a chain past them is refused with this module's words,
+        # never urllib's.
+        try:
+            return super().http_error_302(req, fp, code, msg, headers)
+        except urllib.error.HTTPError as exc:
+            if 300 <= exc.code < 400:
+                with contextlib.suppress(OSError):
+                    exc.close()
+                raise self.refusal() from None
+            raise
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
 class _TrackingHTTPSHandler(urllib.request.HTTPSHandler):
     """The https handler, keeping each connection it makes in
     `connections`, so a deadline can shut its socket down."""
@@ -317,6 +399,7 @@ def fetch(
     deadline_s: float | None = None,
     opener: urllib.request.OpenerDirector | None = None,
     follow_redirects: bool = True,
+    redirect_hosts: Collection[str] | None = None,
 ) -> Reply:
     """Send one request to `url`, which must be on one of `hosts`, and read
     up to `max_bytes` of the answer.
@@ -328,7 +411,10 @@ def fetch(
     cannot be reached, or an answer still coming `deadline_s` seconds after
     the call began, `HttpsUnavailableError`. With `follow_redirects`
     False every redirect is refused (`NoRedirect`), a same-host one
-    included, so the call is exactly one request. `opener` is for a caller
+    included, so the call is exactly one request. With `redirect_hosts`, a
+    redirect is followed to https on one of them instead of the same host
+    only (`ListedHostRedirect`), and never carries `private` or any
+    `Authorization` header. `opener` is for a caller
     that builds its own (with its own redirect rule); by default one is
     made for this call. An `opener` with `follow_redirects` False is a
     `ValueError`: the opener's own rule would decide, so the promise that
@@ -342,6 +428,8 @@ def fetch(
             "follow_redirects=False needs the opener fetch makes; a caller's opener "
             "keeps its own redirect rule"
         )
+    if redirect_hosts is not None and (opener is not None or not follow_redirects):
+        raise ValueError("redirect_hosts needs the opener fetch makes, and redirects followed")
     ends = None if deadline_s is None else _monotonic() + deadline_s
     host = check_url(url, hosts)
     plain = dict(headers or {})
@@ -353,8 +441,15 @@ def fetch(
     connections: list[http.client.HTTPConnection] = []
     if opener is None:
         drop = () if private is None else (private.name,)
+        handler: SameHostRedirect
+        if redirect_hosts is not None:
+            handler = ListedHostRedirect(redirect_hosts, drop=drop)
+        elif follow_redirects:
+            handler = SameHostRedirect(drop=drop)
+        else:
+            handler = NoRedirect(drop=drop)
         opener = make_opener(
-            SameHostRedirect(drop=drop) if follow_redirects else NoRedirect(drop=drop),
+            handler,
             connections=connections if deadline_s is not None else None,
         )
     if deadline_s is None or ends is None:

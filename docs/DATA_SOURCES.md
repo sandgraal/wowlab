@@ -214,6 +214,30 @@ host only) and downloads pictures from `cdn2.steamgriddb.com`, through
 - **Terms:** personal, non-commercial use; no redistribution, so no picture
   enters the repository; authors are named in the UI.
 
+## Addon sites: GitHub releases
+
+Added 2026-12-01 (M25-24, ADR-0043). `wowlab_core.addongithub` asks
+`api.github.com/repos/<owner>/<repo>/releases?per_page=10` through
+`addonfetch` and `httpsget`, only when the player runs `wowlab addons
+updates`; the hosts are listed, each with its provenance row, in the
+packaged `addon_sources.toml`. A personal token is optional (Bearer, API host
+only), kept by `wowlab addons key set github`.
+
+- **Recorded 2026-12-01** (`lab/core/tests/fixtures/github/`, provenance rows
+  in the fixtures README): Questie, DBM and AdvancedInterfaceOptions, 10
+  releases each, newest first, no pre-release; every asset carries a
+  `digest` (`sha256:<hex>`) and a `browser_download_url` on `github.com`,
+  which answered a HEAD with a 302 to
+  `release-assets.githubusercontent.com` (signed query). Unauthenticated
+  replies carry `x-ratelimit-limit: 60`. Questie's archive is about 89 MB,
+  over ADR-0043 (5)'s 50 MiB download cap; AdvancedInterfaceOptions ships
+  one zip per game type (`-cata`, `-classic`, none) beside a `release.json`.
+- **Terms** (read 2026-12-01: Terms of Service section H, REST API best
+  practices): third-party use of the API is allowed; no excessive or
+  concurrent requests; a User-Agent on every request; stop at the rate
+  limit; tokens are not shared to exceed it. `addons updates` asks one
+  repository at a time, at most 30 a run, and stops at a 403 or 429.
+
 ## Addon managers' records
 
 - **WowUp** (M22-16, 2026-11-23): the WowUp app's `addons.json` and, of
