@@ -146,7 +146,7 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > Character",
-        "Hero banner, crest, logo, icons and background",
+        "Banner: its art, its mark (crest or class icon) and the background",
         "char-art",
         "art (M23-11",
         ("art show", "art fill"),

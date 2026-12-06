@@ -258,8 +258,9 @@ def test_the_shell_holds_the_picker_with_a_static_link() -> None:
     levels = re.findall(r'<option value="([a-z_]+)">', html[html.index('id="art-level"') :])
     assert levels[:3] == ["full", "install", "off"]
     slots = re.findall(r'<option value="([a-z_]+)">', html[html.index('id="art-slot"') :])
-    # Every slot a pin can name, in the store's order.
-    assert slots[:6] == list(get_args(artstore.Slot))
+    # Every slot a pin can name, in the store's order, but the logo, which
+    # the page shows nowhere since M25-03 (the CLI still pins one).
+    assert slots[:5] == [s for s in get_args(artstore.Slot) if s != "logo"]
 
 
 def test_the_site_is_shipped_and_sent_to_the_page(server: Any) -> None:
@@ -649,11 +650,12 @@ def test_the_grid_follows_the_slot_select_with_no_request_constructed(
     tmp_path: Path,
 ) -> None:
     """The four heroes are offered for the background and the banner, the
-    logo for the logo and the crest, the game folder's picture for every
-    slot; changing the slot redraws the grid and asks nothing."""
+    logo for the crest (the Logo slot left the picker in M25-03: the page
+    shows no logo), the game folder's picture for every slot; changing the
+    slot redraws the grid and asks nothing."""
     _stock(home)
     ArtStore().put(_png("logo"), _Sniff(), source="steamgriddb", author="L", asset_id="logo-9")
-    steps = [*OPEN, {"picker": {"slot": "logo"}}, {"picker": {"slot": "hero"}}]
+    steps = [*OPEN, {"picker": {"slot": "crest"}}, {"picker": {"slot": "hero"}}]
     out = _drive(tmp_path / "node", _scene(server, steps))
     opened, logo, hero = _pickers(out)[1:]
     by = [t["text"] for t in opened["picker"]["tiles"]]
