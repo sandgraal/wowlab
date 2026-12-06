@@ -109,8 +109,8 @@ it), *refused* (with the reason), or *not offered*.
 | `blizzard logout` | `--json` | Command line only: removing the API client is offered on the command line only |
 | `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
 | `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
-| `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Art on each card (class, race and spec icons); Characters > Character > Hero banner, crest, logo, icons and background |
-| `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--choices`, `--page`, `--json` (always given) | Characters > Character > Hero banner, crest, logo, icons and background; Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
+| `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Art on each card (class, race and spec icons); Characters > Character > Banner: its art, its mark (crest or class icon) and the background |
+| `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--choices`, `--page`, `--json` (always given) | Characters > Character > Banner: its art, its mark (crest or class icon) and the background; Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
 | `art choices` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
 | `art pin` | `IMAGE`, `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art: Pin for this character, Pin for its side |
 | `art unpin` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art: Unpin for this character, Unpin for its side |
@@ -128,6 +128,9 @@ it), *refused* (with the reason), or *not offered*.
 | `talents show` | `NAME`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
 | `talents compare` | `A`, `B`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
 | `talents import-char` | `NAME`, `--character`, `--account`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
+| `mcp log` | `--last`, `--json` (always given) | Commands form only: the log of what your Claude Code asked wowlab mcp for has no panel yet |
+| `mcp allow` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
+| `mcp deny` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
 
 ## Controls
 
@@ -147,7 +150,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > All characters | Restore (backup card, opens its form) | `home-restore` | `snap restore` |
 | Characters > Character | Character picker | `char-picker` | `char list` |
 | Characters > Character | Gear | `char-gear-panel` | `char gear` |
-| Characters > Character | Hero banner, crest, logo, icons and background | `char-art` | `art show`, `art fill` |
+| Characters > Character | Banner: its art, its mark (crest or class icon) and the background | `char-art` | `art show`, `art fill` |
 | Characters > Character | Choose art (opens the picker) | `art-open` | `art choices`, `art fill` |
 | Characters > Character | Choose art: More (SteamGridDB's next pictures) | `art-more` | `art fill`, `art choices` |
 | Characters > Character | Choose art: Pin for this character, Pin for its side | `art-pin-me` | `art pin` |
@@ -191,4 +194,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (100) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (101) |
