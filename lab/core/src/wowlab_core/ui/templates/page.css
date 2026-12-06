@@ -459,11 +459,38 @@ pre:empty { display: none; }
 .char-stat-word { color: var(--faint); font-size: 13px; }
 .char-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); align-items: start; }
 .char-side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-.gear-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); }
 .gear-col { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.gear-weapons { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--space-2) var(--space-4); padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .gear-row { min-width: 0; padding: var(--space-2) var(--space-3); background: var(--gear-ground); border: 1px solid var(--line); border-radius: var(--radius-row); }
 .gear-row-empty { border-style: dashed; border-color: var(--empty-slot); }
+/* the paperdoll (M25-06): a list first, each square beside its tip; from
+   40rem the columns stand round the figure, the tip and the detail float */
+.doll { display: grid; gap: var(--space-2) var(--space-3); }
+.doll-figure { display: none; }
+.doll .gear-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.doll .gear-tile { position: relative; flex: none; width: 48px; height: 48px; padding: 0; background: var(--bar); border: 2px solid; border-radius: var(--radius-sm); }
+.doll .gear-tile-empty { border: 2px dashed var(--empty-slot); background: none; }
+.gear-tile .pic { width: 100%; height: 100%; border: 0; background: none; }
+.gear-tile .gear-level { position: absolute; right: 0; bottom: 0; padding: 0 3px; font-size: 12px; line-height: 16px; color: var(--gear-text); background: var(--gear-ground); }
+.gear-tip { display: flex; flex-direction: column; flex: 1 1 10rem; min-width: 0; color: var(--gear-text); font-size: 14px; overflow-wrap: anywhere; }
+.doll .gear-detail { flex-basis: 100%; }
+@media (min-width: 40rem) {
+  .doll { grid-template-columns: max-content minmax(6rem, 1fr) max-content; grid-template-areas: "l f r" "w w w"; }
+  .doll-left { grid-area: l; } .doll-right { grid-area: r; }
+  .doll .gear-weapons { grid-area: w; flex-direction: row; justify-content: center; }
+  .doll .doll-figure { display: block; grid-area: f; aspect-ratio: auto; border-radius: var(--radius-card); }
+  .doll-figure img { object-position: 50% 20%; }
+  .doll .gear-row { position: relative; padding: 0; border: 0; }
+  .doll .gear-tip, .doll .gear-detail {
+    position: absolute; z-index: 3; top: 0; left: 100%; width: max-content; max-width: 20rem; margin: 0;
+    padding: var(--space-2) var(--space-3); background: var(--gear-ground); border: 1px solid var(--line-strong); border-radius: var(--radius-row);
+  }
+  .doll .gear-detail { width: 20rem; }
+  .doll-right .gear-tip, .doll-right .gear-detail { left: auto; right: 100%; }
+  .doll .gear-weapons .gear-tip, .doll .gear-weapons .gear-detail { top: auto; bottom: 100%; }
+  .doll .gear-tip { display: none; }
+  .doll .gear-row:hover .gear-tip, .doll .gear-tile:focus-visible ~ .gear-tip { display: flex; }
+  .doll .tip-off .gear-tip, .doll .gear-row .gear-tile[aria-expanded="true"] ~ .gear-tip { display: none; }
+}
 .gear-main { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .gear-words { display: flex; flex-direction: column; min-width: 0; }
 /* Pictures (M22-10): a box of fixed size whether or not its picture loads,
@@ -536,7 +563,6 @@ span.gear-name { cursor: auto; }
   .char-banner > .art-hero { min-height: 0; }
 }
 @media (max-width: 40rem) {
-  .gear-grid { grid-template-columns: minmax(0, 1fr); }
   .char-hero { padding: var(--space-4); }
   .char-band { padding: var(--space-4) var(--space-3) var(--space-3); }
   .char-band .art-mark { width: 56px; height: 56px; font-size: 22px; }

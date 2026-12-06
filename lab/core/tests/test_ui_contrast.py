@@ -1191,8 +1191,15 @@ async function main() {
       banner.push(await page.evaluate(() => {
         const box = (s) => document.querySelector(s).getBoundingClientRect();
         const [art, band, mark] = [box("#char-art"), box(".char-band"), box("#char-mark")];
+        // M25-06: the paperdoll stacks into a list: every slot's row starts
+        // at the same left edge, one under the other, and the figure is not shown.
+        const rows = Array.from(document.querySelectorAll("#char-gear .doll .gear-row"), (r) => r.getBoundingClientRect());
+        const figure = document.querySelector("#char-gear .doll-figure");
         return { artBottom: art.bottom, artWidth: art.width, bandTop: band.top, bandRight: band.right,
-          markWidth: mark.width, markHeight: mark.height };
+          markWidth: mark.width, markHeight: mark.height,
+          dollRows: rows.length, dollLefts: [...new Set(rows.map((r) => Math.round(r.left)))].length,
+          dollStacked: rows.every((r, i) => i === 0 || r.top >= rows[i - 1].bottom - 0.5),
+          figureShown: figure ? getComputedStyle(figure).display !== "none" : null };
       }));
       // M23-12: Choose art, open (its level and slot pickers, its grid).
       if (await page.locator("#art-open").isVisible()) {
@@ -1299,6 +1306,10 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
         assert b["artWidth"] > 0 and b["bandTop"] >= b["artBottom"] - 0.5, b
         assert b["bandRight"] <= 320, b
         assert b["markWidth"] == b["markHeight"] == 56, b
+        # The paperdoll (M25-06) is a list at 320 px: the capture's 19 slots,
+        # one column, one under the other, and no figure.
+        assert b["dollRows"] == 19 and b["dollLefts"] == 1 and b["dollStacked"] is True, b
+        assert b["figureShown"] is False, b
 
 
 def test_constructed_a_container_ground_does_not_hang_on_another_rule() -> None:
