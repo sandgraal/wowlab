@@ -236,6 +236,8 @@ def test_constructed_a_bind_line_that_cannot_hold_it_is_refused(key: str, action
         '/cast X\nVER 3 0100000000000099 "evil" "134400"',
         "VER 3",
         "VER\t7 x",
+        " VER 3",
+        "\tVER 3",
     ],
 )
 def test_constructed_a_body_line_the_file_would_misread_is_refused(body: str) -> None:

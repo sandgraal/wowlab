@@ -150,7 +150,11 @@ def test_plan_without_yes_shows_the_plan_and_writes_nothing(flavor: Path, tmp_pa
     assert "CTRL-F11: no line (the game's default) -> JUMP" in result.stdout
     assert "the character uses its own key bindings" in result.stdout
     # Clearing a key's default is unconfirmed, and said without --notes.
-    assert "clears the game's own default for that key is (not yet confirmed)" in result.stdout
+    assert "this may not clear the game's own default for that key" in result.stdout
+    # What was and was not tested, said without --notes whenever a key changes.
+    assert "Adding a key, clearing one, and the account's bindings file were not tested" in (
+        result.stdout
+    )
     assert "ALT-I: ITEMTREE_OPEN -> NONE" in result.stdout
     assert f"replace  {CHAR_BINDS}" in result.stdout
     assert result.stderr.endswith(f"\n{cli.CONFIRM_DECLINED}\n")
@@ -457,7 +461,24 @@ def test_a_new_macro_that_does_not_sort_last_shows_the_renumbering(
     assert cli._APPLY_RENUMBERED in rep.notes
     text = run("macros", "fix", "--apply", str(path), input="")
     assert text.exit_code == 1
-    assert "moves the macros after it up one place" in text.stdout
+    assert "A new macro can take another macro's place" in text.stdout
+
+
+def test_a_removal_and_an_add_in_one_file_show_the_renumbering(
+    flavor: Path, tmp_path: Path
+) -> None:
+    """Removing the last macro and adding one that sorts last: the new one
+    takes the removed one's place, so a button that held it may show the new
+    one; the plan says so (the change is written, with the caveat)."""
+    path = _proposal(
+        tmp_path,
+        {"op": "macro remove", "scope": "character", "id": ONE},
+        {"op": "macro add", "scope": "character", "name": "zzz new", "body": "/sit"},
+    )
+    rep = apply_json("macros", "fix", "--apply", str(path), code=1, input="")
+    assert cli._APPLY_RENUMBERED in rep.notes
+    text = run("macros", "fix", "--apply", str(path), input="")
+    assert "A new macro can take another macro's place" in text.stdout
 
 
 def test_a_new_macro_that_sorts_last_moves_nothing(flavor: Path, tmp_path: Path) -> None:

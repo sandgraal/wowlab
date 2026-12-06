@@ -359,7 +359,14 @@ def plan(
         # first, then by name); a new macro that does not sort after every
         # other moves those after it up one place [verify].
         order = [_sort_key(m.name) for m in kept]
-        for n in new:
+        if gone and new:
+            # A removal and an add in one file: the new macro takes a removed
+            # one's place, so a button that held the removed macro may show it.
+            renumbered.append(source.path)
+            new_to_sort: list[wtfedit.NewMacro] = []
+        else:
+            new_to_sort = new
+        for n in new_to_sort:
             key = _sort_key(n.name)
             if any(k >= key for k in order):
                 renumbered.append(source.path)

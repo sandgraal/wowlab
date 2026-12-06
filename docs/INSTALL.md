@@ -411,10 +411,11 @@ What to look for:
   the result. Every command is offered except `ui` itself,
   `log tail --follow`, `looks page --out` and `snap export`. The commands that change game
   files are `snap restore`, `undo`, `profile apply`, `sv merge`,
-  `macros fix`, `binds coach`, `addon install`, `addon remove`, `crew forget`, `crew rate`,
+  `macros fix`, `addon install`, `addon remove`, `crew forget`, `crew rate`,
   `crew note`, `crew send`, `addons disable`, `addons enable`, `cvar set` and
   `sv remove-orphans`: each shows its plan first, takes a
-  snapshot before it writes, and `wowlab undo` reverses it.
+  snapshot before it writes, and `wowlab undo` reverses it. There `binds coach`
+  only reads; `binds coach --apply` runs in a terminal.
 - **Character.** One character as the lab-addon last saved it, at logout
   or `/reload`: gear, key bindings and macros, the same answers
   `wowlab char gear`, `wowlab char binds` and `wowlab char macros` give.

@@ -961,6 +961,24 @@ def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
     assert status == 200 and "--pins" not in json.loads(payload["stdout"])
 
 
+@pytest.mark.parametrize(
+    ("path", "params"),
+    [(("binds", "coach"), {"apply": "/x"}), (("macros", "fix"), {"apply": "/x"})],
+    ids=["binds coach --apply", "macros fix --apply"],
+)
+def test_m25_18_the_page_never_reads_a_proposal_file(
+    real: _Served, path: tuple[str, ...], params: dict[str, object]
+) -> None:
+    """M25-18 security review: `--apply PROPOSAL` reads any file it is
+    named, so the page refuses it; the same leaf without it still runs."""
+    assert real.run(path, params) == (403, {"error": "excluded"})
+    status, payload = real.run(path, {})
+    assert status == 200, payload
+    argv = json.loads(payload["stdout"])
+    assert argv[: len(path)] == list(path), argv
+    assert not any(a.startswith("--apply") for a in argv), argv
+
+
 def test_log_tail_without_follow_still_runs(real: _Served) -> None:
     status, payload = real.run(("log", "tail"), {"follow": False})
     assert status == 200, payload

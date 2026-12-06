@@ -38,14 +38,15 @@ def ui_command() -> None:
 
     On the Commands tab, a command that asks first (--yes) runs as a plan
     that changes nothing, and runs for real only when you press Confirm
-    under it. snap gc and doctor change only wowlab's own store. The
+    under it. snap gc and doctor change only wowlab's own store, and binds
+    coach only reads there: binds coach --apply runs in a terminal. The
     commands that change game files are snap restore, undo, profile apply,
-    sv merge, macros fix, binds coach, addon install, addon remove, crew
-    forget, crew rate, crew note, crew send, addons disable, addons enable,
-    cvar set and sv remove-orphans, and `wowlab undo` reverses each of them.
-    Of these, undo, sv merge, macros fix, binds coach, crew forget, crew
+    sv merge, macros fix, addon install, addon remove, crew forget, crew
     rate, crew note, crew send, addons disable, addons enable, cvar set and
-    sv remove-orphans refuse when something changed after the plan;
+    sv remove-orphans, and `wowlab undo` reverses each of them. Of these,
+    undo, sv merge, macros fix, crew forget, crew rate, crew note, crew
+    send, addons disable, addons enable, cvar set and sv remove-orphans
+    refuse when something changed after the plan;
     the others apply what is there when you confirm. ui itself, log tail
     --follow, looks page --out, casc cat --out, char model --out, char
     sim-export --out, crew scan-log PATH, share show --file, share diff

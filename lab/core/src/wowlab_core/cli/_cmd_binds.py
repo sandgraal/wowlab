@@ -922,22 +922,23 @@ _APPLY_MACROS_KEPT = (
 )
 _APPLY_UNDO = "`wowlab undo` puts every file this changes back, in one step."
 _APPLY_RENUMBERED = (
-    "The game sorts macros by name when it next saves them, so a new macro whose name does not "
-    "sort last moves the macros after it up one place, and an action button holds a macro by "
-    "its place: a button that held one of them may show another [verify]. Check your action "
-    "bars after logging in."
+    "A new macro can take another macro's place: the game sorts macros by name when it next "
+    "saves them, and a new macro added where one was removed takes the removed one's place. "
+    "An action button holds a macro by its place, so a button may show a different macro "
+    "[verify]. Check your action bars after logging in."
 )
 _APPLY_ADDED = "A new macro goes at the end of its file with the question-mark icon."
 _APPLY_UNBIND = (
-    "An unbound key is written as NONE, as the game writes a cleared key; that this also "
-    "clears the game's own default for that key is [verify]."
+    "An unbound key is written as NONE, as the game writes a cleared key; this may not "
+    "clear the game's own default for that key [verify]."
 )
 _APPLY_NO_BINDING_SET = (
-    "wowlab cannot tell whether this character uses its own key bindings or the account's: "
-    "log in once on the character with the lab-addon installed, log out, and try again"
+    "the lab-addon record does not say whether this character uses its own key bindings or "
+    "the account's: log in once on the character with the lab-addon installed, log out, and "
+    "try again"
 )
 # Shown with the plan whether or not --notes is given.
-_APPLY_ALWAYS = (_APPLY_RENUMBERED, _APPLY_UNBIND)
+_APPLY_ALWAYS = (_APPLY_RENUMBERED, _APPLY_UNBIND, _APPLY_BINDS_KEPT)
 _APPLY_NO_RECORD = (
     "checking a proposal needs the character's lab-addon record (its binding commands and "
     "spellbook)"
