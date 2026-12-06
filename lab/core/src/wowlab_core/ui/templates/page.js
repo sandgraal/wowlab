@@ -8090,8 +8090,7 @@
   // refusal (the error report's `kind`) gets one plain sentence.
   // Every path and file name is shown as text.
 
-  // Split from one string: the first word quoted alone is a file-map row's id.
-  const ADDON_INSTALL = "addon install".split(" ");
+  const ADDON_INSTALL = ["addon", "install"];
   const ADDON_UNDO = ["undo"];
   const ADDON_RUNNING = "Close World of Warcraft first; wowlab never writes while it runs.";
   const addonDialog = {
@@ -8101,6 +8100,8 @@
     record: null, // the journal record of the install this dialog made
     undoPending: null, // the undo plan Confirm would run: { token }
     opener: null, // the button that opened the dialog, focused again on Close
+    busy: false, // a confirmed run (Install or Confirm undo) is in flight
+    flavor: null, // the game that run writes into, with several
   };
 
   function addonSay(text, isError) {
@@ -8118,10 +8119,15 @@
     }
   }
 
-  // A run the CLI refused because the game is (or may be) running.
+  // A run the CLI refused because the game is running: its refusal of that
+  // kind, with the words it uses when it saw the game. The same refusal when
+  // it could not tell (an unknown process, a failed check) keeps the CLI's
+  // own words, which say so.
+  const ADDON_RUNNING_SAID = "the game client is running; close it and try again";
   function addonRunning(result) {
     const report = errorReport(result) ? addonReport(result) : null;
-    return Boolean(report) && report.kind === "ClientRunningError";
+    return Boolean(report) && report.kind === "ClientRunningError" &&
+      typeof report.message === "string" && report.message.endsWith(ADDON_RUNNING_SAID);
   }
 
   // A run that did not do what was asked: the game running, else the
@@ -8231,19 +8237,32 @@
     byId("addon-dialog-plan-heading").focus();
   }
 
+  // While a confirmed run is in flight, nothing else may start or hide its
+  // result: the game picker, Check again and Close are off, Escape and the
+  // card's button do nothing, and a changed picker goes back to the game
+  // the run writes into. The run's result is always drawn.
+  function addonBusy(on) {
+    addonDialog.busy = on;
+    byId("addon-dialog-flavor").disabled = on;
+    byId("addon-dialog-close").disabled = on;
+    byId("addon-dialog-again").disabled = on;
+  }
+
   // The plan's own command and parameters, and the server's token; one
   // click, one run.
   async function confirmAddon() {
     const plan = addonDialog.pending;
-    if (plan === null) return;
+    if (plan === null || addonDialog.busy) return;
     addonDialog.pending = null;
-    const seq = ++addonDialog.seq;
+    ++addonDialog.seq;
+    addonDialog.flavor = typeof plan.params.flavor === "string" ? plan.params.flavor : null;
     const install = byId("addon-dialog-install");
     install.disabled = true;
     install.hidden = true;
+    addonBusy(true);
     addonSay("Installing…", false);
     const reply = await postRun({ command: ADDON_INSTALL, params: plan.params, confirm: plan.token });
-    if (seq !== addonDialog.seq) return;
+    addonBusy(false);
     if (reply.error) {
       addonSay(reply.error, true);
       byId("addon-dialog-again").hidden = false;
@@ -8264,6 +8283,7 @@
   // Undo: `undo`'s plan first, offered Confirm only when it takes back this
   // install; then the plan's token, which the server pins to that record.
   async function undoAddon() {
+    if (addonDialog.busy) return;
     if (addonDialog.undoPending !== null) {
       await confirmAddonUndo();
       return;
@@ -8300,14 +8320,15 @@
 
   async function confirmAddonUndo() {
     const plan = addonDialog.undoPending;
-    if (plan === null) return;
+    if (plan === null || addonDialog.busy) return;
     addonDialog.undoPending = null;
-    const seq = ++addonDialog.seq;
+    ++addonDialog.seq;
     const undo = byId("addon-dialog-undo");
     undo.disabled = true;
+    addonBusy(true);
     addonSay("Undoing…", false);
     const reply = await postRun({ command: ADDON_UNDO, params: {}, confirm: plan.token });
-    if (seq !== addonDialog.seq) return;
+    addonBusy(false);
     if (reply.error) {
       resetAddonUndo(true);
       addonSay(reply.error, true);
@@ -8330,6 +8351,10 @@
   // The dialog, opened from the missing card: the game folders first, then
   // the plan for the one picked (the header's game when it has one).
   async function openAddonDialog(opener) {
+    if (addonDialog.busy) {
+      byId("addon-dialog-title").focus();
+      return;
+    }
     const seq = ++addonDialog.seq;
     addonDialog.opener = opener || null;
     addonDialog.flavors = [];
@@ -8364,6 +8389,7 @@
   }
 
   function closeAddonDialog() {
+    if (addonDialog.busy) return;
     addonDialog.seq += 1;
     clearAddonPlan();
     resetAddonUndo(false);
@@ -8373,10 +8399,17 @@
     if (addonDialog.opener) addonDialog.opener.focus();
   }
 
-  byId("addon-dialog-flavor").addEventListener("change", () => planAddon());
+  byId("addon-dialog-flavor").addEventListener("change", () => {
+    if (!addonDialog.busy) {
+      planAddon();
+    } else if (addonDialog.flavor !== null) {
+      byId("addon-dialog-flavor").value = addonDialog.flavor;
+    }
+  });
   byId("addon-dialog-install").addEventListener("click", () => confirmAddon());
   byId("addon-dialog-undo").addEventListener("click", () => undoAddon());
   byId("addon-dialog-again").addEventListener("click", () => {
+    if (addonDialog.busy) return;
     if (addonDialog.flavors.length) planAddon();
     else openAddonDialog(addonDialog.opener);
   });

@@ -51,7 +51,8 @@ _SHIM = """\
 import json, sys, pathlib
 data = pathlib.Path(sys.argv.pop(1))
 log = pathlib.Path(sys.argv.pop(1))
-running = sys.argv.pop(1) == "running"
+mode = sys.argv.pop(1)
+running = mode == "running"
 with log.open("a", encoding="utf-8") as f:
     f.write(json.dumps(sys.argv[1:]) + "\\n")
 import platformdirs, psutil
@@ -62,7 +63,11 @@ class _Game:
     def exe(self): return "/constructed/World of Warcraft"
     def cmdline(self): return ["/constructed/World of Warcraft"]
     def status(self): return "running"
-psutil.process_iter = lambda *a, **k: iter([_Game()] if running else [])
+def _processes(*a, **k):
+    if mode == "unknown":
+        raise RuntimeError("constructed: the process table cannot be read")
+    return iter([_Game()] if running else [])
+psutil.process_iter = _processes
 from wowlab_core.cli import app
 app(prog_name="wowlab", args=sys.argv[1:])
 """
@@ -99,7 +104,7 @@ def serve(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.delenv(install.ENV_FLAVOR, raising=False)
     made: list[ui.UiServer] = []
 
-    def build(*, second: bool = False, running: bool = False) -> Served:
+    def build(*, second: bool = False, running: bool = False, unknown: bool = False) -> Served:
         folder = tmp_path / f"m25-02-{len(made)}"
         folder.mkdir()
         root = _install(folder, second=second)
@@ -113,7 +118,7 @@ def serve(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
             _SHIM,
             str(folder / "userdata"),
             str(log),
-            "running" if running else "closed",
+            "running" if running else "unknown" if unknown else "closed",
         ]
         server = ui.make_server(wowlab_argv=argv, timeout_s=120)
         thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
@@ -458,6 +463,22 @@ def test_the_game_running_is_said_plainly_and_nothing_is_offered_constructed(
         assert view["againHidden"] is False
         assert view["planHidden"] is True
     assert _addon_runs(again) == [{"command": INSTALL, "params": {"name": "lab"}}]
+    assert not (served.root / FLAVOR / TOC).exists()
+
+
+def test_a_game_wowlab_cannot_check_keeps_the_clis_own_words_constructed(
+    serve: Any, tmp_path: Path
+) -> None:
+    """The process table cannot be read (constructed): the refusal is the
+    same kind, but wowlab did not see the game, so the CLI's words, which
+    say it could not tell, are shown rather than "Close World of Warcraft"."""
+    served = serve(unknown=True)
+    (opened,) = _drive(served, tmp_path / "node", [{"addon_open": True}])
+    view = opened["addon"]
+    assert view["status"] != RUNNING
+    assert "could not tell whether the client is running" in view["status"], view
+    assert view["statusRole"] == "alert"
+    assert view["install"]["hidden"] is True and view["againHidden"] is False
     assert not (served.root / FLAVOR / TOC).exists()
 
 
