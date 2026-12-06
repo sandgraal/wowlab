@@ -249,6 +249,21 @@ def test_ui_help_names_the_commands_the_code_declares() -> None:
     assert _names(in_install.group(1).replace("`", "")) == page_writers
     assert "the seven" not in install_text.lower()
 
+    # M25-18 (round 3): the Commands tab's own intro counts the same writers
+    # and the same refusers, `binds coach --apply` among both.
+    page = (Path(ui.__file__).parent / "templates" / "page.html").read_text(encoding="utf-8")
+    (intro,) = [line for line in page.splitlines() if "Runs the commands of the" in line]
+    intro = re.sub(r"<[^>]+>", "", intro)
+    page_count = re.search(r"\b(\w+) commands can change game files", intro)
+    assert page_count is not None and page_count.group(1).lower() == _NUMBER_WORDS[len(writers)]
+    page_refuse = re.search(r"\b(\w+) of them refuse to run when something changed", intro)
+    assert page_refuse is not None, intro
+    assert page_refuse.group(1).lower() == _NUMBER_WORDS[len(refusers)]
+    after = intro.split("refuse to run when something changed after the plan", 1)[1]
+    for path in refusers:
+        name = " ".join(path) + (" --apply" if path in UI_READS_ONLY else "")
+        assert name in after, name
+
 
 def test_install_lists_character_and_looks() -> None:
     section = _install_ui_section()

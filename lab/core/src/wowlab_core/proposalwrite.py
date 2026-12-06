@@ -28,7 +28,9 @@ What a change becomes:
   record). The game sorts a file when it saves it (blank names first, then
   by name, as the 70888 capture shows, **[verify]**), so a new macro whose
   name does not sort last moves the later ones up one place at the game's
-  next save; the plan marks such a file `renumbered`. Its id is one more than the highest
+  next save; the plan marks such a file `renumbered`, and so a file with
+  both a removal and an add, where the new macro can take the removed one's
+  place. Its id is one more than the highest
   id in that file, or the first id of its scope as the captures show them
   when the file has none (`0000000000000001` for the account,
   `0100000000000001` for a character; **[verify]** that the client accepts
@@ -295,7 +297,7 @@ def plan(
             if moved:
                 raise PlanError(
                     f"removing the {scope} macro {macro_id} would move the {len(moved)} "
-                    "macro(s) after it down one place, and an action button holds a macro by "
+                    "macro(s) after it one place earlier, and an action button holds a macro by "
                     "its place: delete it in the game instead"
                 )
         limit = limits.get(scope)

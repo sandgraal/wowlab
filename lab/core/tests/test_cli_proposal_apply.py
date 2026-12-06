@@ -147,7 +147,7 @@ def test_plan_without_yes_shows_the_plan_and_writes_nothing(flavor: Path, tmp_pa
     path = _proposal(tmp_path, *BIND_CHANGES)
     result = run("binds", "coach", "--apply", str(path), input="")
     assert result.exit_code == 1, (result.stdout, result.stderr)
-    assert "CTRL-F11: no line (the game's default) -> JUMP" in result.stdout
+    assert "CTRL-F11: no line in this file -> JUMP" in result.stdout
     assert "the character uses its own key bindings" in result.stdout
     # Clearing a key's default is unconfirmed, and said without --notes.
     assert "this may not clear the game's own default for that key" in result.stdout
@@ -304,7 +304,8 @@ def test_real_70888_record_cannot_say_which_bindings_file_so_binds_are_refused(
     before = (flavor / CHAR_BINDS).read_bytes()
     result = run("binds", "coach", "--apply", str(_proposal(tmp_path, *BIND_CHANGES)), "--yes")
     assert result.exit_code == 3, (result.stdout, result.stderr)
-    assert "log in once on the character with the lab-addon" in result.stderr
+    assert "log in once on the character with the current lab-addon" in result.stderr
+    assert "wowlab addon install lab" in result.stderr
     assert (flavor / CHAR_BINDS).read_bytes() == before
     assert guard.history() == ()
 

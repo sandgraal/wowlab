@@ -925,20 +925,24 @@ _APPLY_RENUMBERED = (
     "A new macro can take another macro's place: the game sorts macros by name when it next "
     "saves them, and a new macro added where one was removed takes the removed one's place. "
     "An action button holds a macro by its place, so a button may show a different macro "
-    "[verify]. Check your action bars after logging in."
+    "[verify]. Check your action bars after logging in, and again after your next logout and "
+    "login."
 )
-_APPLY_ADDED = "A new macro goes at the end of its file with the question-mark icon."
+_APPLY_ADDED = (
+    "A new macro goes at the end of its file with the icon the game gave a new macro in a "
+    "capture (134400, believed to be the question mark [verify])."
+)
 _APPLY_UNBIND = (
     "An unbound key is written as NONE, as the game writes a cleared key; this may not "
     "clear the game's own default for that key [verify]."
 )
 _APPLY_NO_BINDING_SET = (
     "the lab-addon record does not say whether this character uses its own key bindings or "
-    "the account's: log in once on the character with the lab-addon installed, log out, and "
-    "try again"
+    "the account's: log in once on the character with the current lab-addon installed (`wowlab addon "
+    "install lab` updates it), log out, and try again"
 )
 # Shown with the plan whether or not --notes is given.
-_APPLY_ALWAYS = (_APPLY_RENUMBERED, _APPLY_UNBIND, _APPLY_BINDS_KEPT)
+_APPLY_ALWAYS = (_APPLY_RENUMBERED, _APPLY_UNBIND, _APPLY_BINDS_KEPT, _APPLY_MACROS_KEPT)
 _APPLY_NO_RECORD = (
     "checking a proposal needs the character's lab-addon record (its binding commands and "
     "spellbook)"
@@ -1293,7 +1297,7 @@ def _print_apply(show: Callable[[str], None], rep: ProposalApplyReport) -> None:
     if rep.binds:
         show(f"Key bindings in {rep.bindings_file} ({rep.bindings_file_because}):")
         for b in rep.binds:
-            was = ", ".join(b.before) if b.before else "no line (the game's default)"
+            was = ", ".join(b.before) if b.before else "no line in this file"
             show(f"  {b.key}: {was} -> {b.after}")
     if rep.macros:
         show("Macros:")
