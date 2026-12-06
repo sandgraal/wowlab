@@ -18,7 +18,7 @@ _BROWSER_WAIT_S = 1.0
 def ui_command() -> None:
     """Open the local UI in your browser and serve it until Ctrl-C.
 
-    Reading never changes anything. Eleven commands can change game files;
+    Reading never changes anything. Fifteen commands can change game files;
     each shows a plan and runs only when you confirm, after a snapshot.
 
     The server listens on 127.0.0.1 only, at a port the system picks, and
@@ -41,20 +41,23 @@ def ui_command() -> None:
     under it. snap gc and doctor change only wowlab's own store. The
     commands that change game files are snap restore, undo, profile apply,
     sv merge, macros fix, addon install, addon remove, crew forget, crew
-    rate, crew note and crew send, and `wowlab undo` reverses each of them.
-    Of these, undo, sv merge, macros fix, crew forget, crew rate, crew note
-    and crew send refuse when something changed after the plan;
+    rate, crew note, crew send, addons disable, addons enable, cvar set and
+    sv remove-orphans, and `wowlab undo` reverses each of them. Of these,
+    undo, sv merge, macros fix, crew forget, crew rate, crew note, crew
+    send, addons disable, addons enable, cvar set and sv remove-orphans
+    refuse when something changed after the plan;
     the others apply what is there when you confirm. ui itself, log tail
     --follow, looks page --out, casc cat --out, char model --out, char
     sim-export --out, crew scan-log PATH, share show --file, share diff
     --file, share save --file, snap export, snap rm, blizzard login,
-    blizzard logout, art key set, art key remove and art clear --pins are
-    not offered, so casc cat and char model write only to their default
-    places, char sim-export writes no file, crew scan-log reads every combat
-    log in the Logs folder it has not read before, a share string is pasted
-    rather than read from a file, a Blizzard API client and a SteamGridDB
-    key are added and removed in a terminal, and every art pin is dropped
-    at once only in a terminal.
+    blizzard logout, art key set, art key remove, addons key set, addons
+    key remove and art clear --pins are not offered, so casc cat and char
+    model write only to their default places, char sim-export writes no
+    file, crew scan-log reads every combat log in the Logs folder it has not
+    read before, a share string is pasted rather than read from a file, a
+    Blizzard API client, a SteamGridDB key and an addon site's key are added
+    and removed in a terminal, and every art pin is dropped at once only in
+    a terminal.
     If no browser opens, the URL is printed once on stdout."""
     # The browser is opened on a thread: `webbrowser` waits for a browser it
     # runs in the foreground (a text browser, or a `BROWSER` program), and

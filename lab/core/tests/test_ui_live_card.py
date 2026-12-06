@@ -54,8 +54,8 @@ const hubStr = (v) => (typeof v === "string" && v !== "" ? v : null);
 function objects(v) { return (Array.isArray(v) ? v : []).filter((n) => n && typeof n === "object"); }
 function plural(n, one, many) { return typeof n === "number" ? n + " " + (n === 1 ? one : many) : "? " + many; }
 function crewClass(t) { return t ? t.charAt(0) + t.slice(1).toLowerCase() : null; }
-const art = { chars: [{ classFile: "ROGUE", slots: new Map([["class_icon", { source: "install", state: "ready", sha256: "%SHA%", kind: "png" }]]) },
-                     { classFile: "MAGE", slots: new Map([["class_icon", { source: "pin", state: "ready", sha256: "%SHA%", kind: "png" }]]) }] };
+const art = { chars: [{ classFile: "ROGUE", own: new Map([["class_icon", { source: "install", state: "ready", sha256: "%SHA%", kind: "png" }]]) },
+                     { classFile: "MAGE", own: new Map() }] };
 function artAddress(c) { return c && c.state === "ready" ? "/api/art/" + c.sha256 + ".png" : null; }
 function artInto(box, c) { const img = new El("img"); img.src = artAddress(c); box.kids.unshift(img); }
 const opened = [];
@@ -281,7 +281,7 @@ def test_an_opponent_in_the_book_and_one_not_constructed(tmp_path: Path) -> None
         "Rogue Orc · 3 hits · you killed them · 3 matches against you, you won 1"
     )
     assert (badge["text"], badge["cls"]) == ("Nemesis", "badge badge-nemesis")
-    # A class whose only icon is a pin of yours: no icon, its letter.
+    # A class with no icon from the game folder: no icon, its letter.
     icon, name, how = mage["kids"]
     assert (icon["tag"], icon["text"], icon["kids"]) == ("span", "M", [])
     assert how["text"] == "Mage · 1 hit · you killed them · no match against you kept"

@@ -45,7 +45,16 @@ anything read from an install.
   (`limit`, with `total` counting every page). Each page is kept on its
   own. A fill reads page 0 for the game's top picture, and the pages after
   it (`SgdbClient.find`) only for a pick that is not on page 0, so a pick
-  that slides off the first page is not reported gone.
+  that slides off the first page is not reported gone. A fill looks for a
+  pick on the first `PICK_PAGES` pages only (M25-30): each page is one of
+  the fill's 12 requests, so a pick further down would spend most of them,
+  and SteamGridDB's API v2 documents no way to ask for one picture by its
+  id. A pick not found there, on a list that goes on, is reported as not
+  looked for further, never as gone. A pin (a picture the player chose in
+  the picker, which shows every page wowlab reads) is looked for on all
+  `MAX_LIST_PAGES`, within the same budget. The packaged picks' check
+  (`test_artsgdb`) refuses a pick that is not on its list's recorded
+  first page.
 - An image address from a list must be `https://cdn2.steamgriddb.com/` and
   a plain path: no port, no user name, no query, no fragment, no `..`
   (`check_image_url`); a list item whose address is not is dropped. An image
@@ -126,6 +135,7 @@ __all__ = [
     "MAX_LIST_PAGES",
     "MAX_REQUESTS",
     "MIN_INTERVAL_S",
+    "PICK_PAGES",
     "SEARCH_TERM",
     "SMALL_SLOTS",
     "USER_AGENT",
@@ -137,6 +147,7 @@ __all__ = [
     "Budget",
     "BudgetSpentError",
     "GameHit",
+    "KeyMove",
     "ListPage",
     "SgdbAsset",
     "SgdbCache",
@@ -156,6 +167,7 @@ __all__ = [
     "key_path",
     "list_url",
     "move_old_key",
+    "move_old_key_action",
     "old_key_dir",
     "parse_assets",
     "parse_page",
@@ -187,6 +199,7 @@ LIST_TTL = timedelta(days=30)
 MAX_LIST_ITEMS = 500
 API_PAGE_SIZE = 50  # SteamGridDB's `limit` (seen 2026-11-30); a reply's own wins
 MAX_LIST_PAGES = MAX_LIST_ITEMS // API_PAGE_SIZE  # pages 0 to 9 of a list, no further
+PICK_PAGES = 5  # a fill looks for a pick on pages 0 to 4 of its list, no further (M25-30)
 
 SMALL_SLOTS: frozenset[Slot] = art.THUMB_SLOTS
 """Slots shown small, which take a list item's `thumb`, stored apart from
@@ -403,6 +416,15 @@ class ApiKey:
 _KEY_WHAT = "the SteamGridDB key"
 
 
+# What `move_old_key_action` did (M25-29): moved the old key into the key's
+# own folder, or removed an old copy because the key's folder already held a
+# key (that key is the one kept). Nothing done is None.
+KeyMove = Literal["moved", "old_copy_removed"]
+# What `_move_old` did, with the case where another wowlab moved the key
+# between the checks and the move, which this process did not do.
+_Moved = Literal["moved", "old_copy_removed", "moved_by_another", "nothing"]
+
+
 def move_old_key() -> Path | None:
     """Move a key kept in `old_key_dir()` (where it was kept before M24-05)
     into the key's own folder, `config_dir()`; return where it now is, or
@@ -416,10 +438,33 @@ def move_old_key() -> Path | None:
     a plain file. When the key's folder already holds a key, that key is the
     one kept and the old file is removed (a leftover copy beside the lists
     would come back after `remove_key`)."""
+    done = _move_old()
+    path = key_path()
+    if done == "moved":
+        return path
+    if done == "moved_by_another" and path.is_file() and not path.is_symlink():
+        return path
+    return None
+
+
+def move_old_key_action() -> KeyMove | None:
+    """`move_old_key`, saying what this call did (M25-29): `moved`, the old
+    key renamed into the key's own folder; `old_copy_removed`, an old copy
+    removed because the key's folder already held a key, the one kept; None
+    when it did nothing, also when another wowlab moved the key meanwhile.
+    Raises as `move_old_key` does."""
+    done = _move_old()
+    if done == "moved" or done == "old_copy_removed":
+        return done
+    return None
+
+
+def _move_old() -> _Moved:
+    """The move `move_old_key` describes, and what it did."""
     old_folder = old_key_dir()
     old = old_folder / _KEY_FILE
     if not (old_folder.exists() or old_folder.is_symlink()) or not os.path.lexists(old):
-        return None
+        return "nothing"
     _refuse_place(old_folder, _KEY_WHAT)
     if old.is_symlink() or not old.is_file():
         raise SgdbKeyError(f"{old} is not a plain file; it was not moved")
@@ -429,22 +474,22 @@ def move_old_key() -> Path | None:
         raise SgdbKeyError(f"{path} is not a plain file; the key in {old} was not moved")
     if path.exists():
         old.unlink(missing_ok=True)
-        return None
+        return "old_copy_removed"
     try:
         _move_no_clobber(old, path)
     except FileExistsError:
         # Another wowlab kept a key meanwhile: that newer key is the one kept.
         old.unlink(missing_ok=True)
-        return None
+        return "old_copy_removed"
     except FileNotFoundError:
         # Another wowlab moved it meanwhile.
-        return path if path.is_file() and not path.is_symlink() else None
+        return "moved_by_another"
     except OSError as exc:
         why = f" ({exc.strerror})" if exc.strerror else ""
         raise SgdbKeyError(
             f"{old} could not be moved to {path.parent}{why}; it was left where it is"
         ) from None
-    return path
+    return "moved"
 
 
 # Where a file system has no hard links (or no more of them), the move
@@ -811,6 +856,19 @@ class AssetList(_Model):
         legacy = "page" not in self.model_fields_set
         return self.more or (legacy and len(self.assets) >= API_PAGE_SIZE)
 
+    @property
+    def ends_list(self) -> bool:
+        """Whether this page is the list's last, so a picture on none of
+        the pages up to it is gone. `more` is cut off at the last page
+        wowlab reads (page `MAX_LIST_PAGES` - 1), so there it ends the
+        list only when the list's `total` fits in `MAX_LIST_ITEMS`; past
+        item 500 a picture is not known to be gone (M25-30)."""
+        if self.may_have_more:
+            return False
+        if self.page < MAX_LIST_PAGES - 1:
+            return True
+        return self.total is not None and self.total <= MAX_LIST_ITEMS
+
 
 def _stamp(now: datetime) -> str:
     return now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1174,12 +1232,27 @@ class SgdbClient:
         """The picture ``asset_id`` of a list, looked for page by page
         (each kept or asked for, as `list_page`) while the list has more;
         None when no page has it."""
-        for page in range(MAX_LIST_PAGES):
+        return self.locate(game_id, asset_type, asset_id)[0]
+
+    def locate(
+        self,
+        game_id: int,
+        asset_type: art.AssetType,
+        asset_id: int,
+        pages: int = MAX_LIST_PAGES,
+    ) -> tuple[SgdbAsset | None, bool]:
+        """`find` on the first ``pages`` pages of a list only (1 to
+        `MAX_LIST_PAGES`), and whether the pages read were the whole list:
+        a picture not on a whole list is gone; one not on the first
+        ``pages`` pages of a list that goes on may only be further down."""
+        for page in range(min(max(int(pages), 1), MAX_LIST_PAGES)):
             kept = self.list_page(game_id, asset_type, page)
             found = next((a for a in kept.assets if a.id == asset_id), None)
-            if found is not None or not kept.may_have_more:
-                return found
-        return None
+            if found is not None:
+                return found, True
+            if not kept.may_have_more:
+                return None, kept.ends_list
+        return None, False
 
     def download(
         self, asset: SgdbAsset, *, small: bool = False
@@ -1262,7 +1335,7 @@ class SgdbGameSource:
                     seen.add(a.id)
                     out.append(a)
             if not kept.may_have_more:
-                return out, True
+                return out, kept.ends_list
         return out, False
 
     def _kept(self, asset_type: art.AssetType) -> list[SgdbAsset] | None:
@@ -1385,6 +1458,8 @@ class SgdbFiller:
         if game is None:
             return self._outcome(slot, "nothing", f"SteamGridDB has no game named {self._term}")
         gone: list[str] = []
+        deep: list[str] = []
+        far: list[str] = []
         skipped: list[str] = []
         for cand in wanted:
             if cand.asset_type is not None and cand.asset_id is not None:
@@ -1392,13 +1467,21 @@ class SgdbFiller:
             else:
                 kinds = _slot_kinds(store_slot)
             for kind in kinds:
+                whole = True
+                # A packaged pick is looked for on its list's first
+                # `PICK_PAGES` pages; any other picture by id (a pin, which
+                # the picker may show from any page wowlab reads) on all of
+                # them, as before M25-30, within the same budget.
+                is_pick = cand.source == "pick"
                 if cand.asset_id is not None:
-                    asset = client.find(game.id, kind, cand.asset_id)
+                    pages = PICK_PAGES if is_pick else MAX_LIST_PAGES
+                    asset, whole = client.locate(game.id, kind, cand.asset_id, pages)
                 else:
                     asset = _top(client.assets(game.id, kind))
                 if asset is None:
                     if cand.asset_id is not None:
-                        gone.append(art.sgdb_asset_id(kind, cand.asset_id))
+                        named = art.sgdb_asset_id(kind, cand.asset_id)
+                        (gone if whole else deep if is_pick else far).append(named)
                     continue
                 small = store_slot in SMALL_SLOTS
                 tried = _failure_key(asset, thumb=bool(small and asset.thumb))
@@ -1423,6 +1506,17 @@ class SgdbFiller:
         said = []
         if gone:
             said.append(f"no longer on SteamGridDB: {', '.join(gone)}")
+        if deep:
+            said.append(
+                f"not on the first {PICK_PAGES} pages of SteamGridDB's list (its first"
+                f" {PICK_PAGES * API_PAGE_SIZE} pictures), where a fill looks for a pick,"
+                f" and not looked for further: {', '.join(deep)}"
+            )
+        if far:
+            said.append(
+                f"not on the {MAX_LIST_PAGES} pages of SteamGridDB's list wowlab reads (its"
+                f" first {MAX_LIST_ITEMS} pictures): {', '.join(far)}"
+            )
         if skipped:
             said.append(f"refused in the last day, not asked again yet: {', '.join(skipped)}")
         detail = "; ".join(said) or "SteamGridDB lists no picture for this slot"

@@ -13,9 +13,10 @@ The first run prints this too, before it does anything else (ADR-0031):
   or lock file. One side effect to know about: if a sync service (OneDrive,
   Dropbox, iCloud Drive) keeps some of your files online-only, reading one
   makes the service download it.
-- **Only eleven commands change files in your install:** `snap restore`,
+- **Only fifteen commands change files in your install:** `snap restore`,
   `undo`, `profile apply`, `sv merge`, `macros fix`, `addon install`,
-  `addon remove`, `crew forget`, `crew rate`, `crew note` and `crew send`.
+  `addon remove`, `crew forget`, `crew rate`, `crew note`, `crew send`,
+  `addons disable`, `addons enable`, `cvar set` and `sv remove-orphans`.
   Each one shows what it will change and asks first (unless you pass
   `--yes`), refuses while the game is running, and takes a snapshot before
   it writes, so `wowlab undo` can put things back.
@@ -27,13 +28,14 @@ The first run prints this too, before it does anything else (ADR-0031):
   your install. `wowlab doctor` prints where that is.
 
 <!-- network:begin -->
-**What leaves your machine. Nothing is uploaded: these six are wowlab's only network traffic, and no other command makes a request.**
+**What leaves your machine. Nothing is uploaded: these seven are wowlab's only network traffic, and no other command makes a request.**
 
 - `wowlab doctor --check-builds` downloads the public list of game versions from wago.tools, a community-run public site of game data, and looks for your installed versions in it; nothing from your install is sent. Without `--check-builds`, `doctor` makes no network request.
 - `wowlab db2` and `wowlab looks` download public game data from wago.tools: its list of game versions, and tables for one version at a time. A table request names that version: your installed one, or the one you give with `--build`. `wowlab names fetch` downloads the tables that name races, classes, specs and professions the same way, for each version you have installed, and only the ones not already downloaded, with the four tables wowlab finds the art in your game folder through. `wowlab char model` downloads the tables it needs for your installed version, once, and `wowlab char twink` the item tables it scores with and the item icon tables, once. `wowlab lookup --fetch` downloads the item and zone tables (ItemSparse and AreaTable) for your installed version, only the ones not already downloaded; without `--fetch`, `wowlab lookup` makes no network request. In `wowlab ui`, the Character tab's Download the talent tables button, for Open my talents, downloads the talent tables, the Crew tab's Download the game's map table button downloads the game's map table, and the Practice tab's Download spell timings button downloads the spell timing table; `wowlab char sim-export` downloads nothing, and names the talent table it reads for `wowlab db2 fetch`. Each of these requests sends the table's name and a build string, the number of the game version the table is for, and names the program asking: wowlab, its version and its project page.
 - `wowlab blizzard fetch`, and the Blizzard profile panel's Fetch button, ask Blizzard's own API for one character's public profile, gear, guild and portrait address, only when you run it or press it, and only with the API client you created at develop.battle.net and gave to `wowlab blizzard login`: the request names your region, the game and the character's names; the client ID and secret go only to Blizzard's sign-in address; nothing else from your install is sent. Without an API client nothing is asked.
 - The pictures in `wowlab ui`, item icons on the gear and Twink rows and a portrait on a Crew row, are loaded by your browser from two sites only: Wowhead's icon site (wow.zamimg.com) and Blizzard's picture site (render.worldofwarcraft.com). An icon's request names the icon, the game's own name for it, so that site can tell which item you are looking at; a portrait's request is the picture's path Blizzard's API gave for that character, so Blizzard can tell whose portrait you are looking at. A portrait is shown only for a player whose Blizzard profile you fetched. Like any page, each request carries your IP address and any cookies your browser keeps for that site. wowlab itself sends nothing to either site, and without a network the page shows empty boxes.
 - `wowlab art fill` asks SteamGridDB, a community-run site of game artwork, for pictures only when the art level is `full` (the default; `wowlab art level` changes it) and you have kept a SteamGridDB key of your own with `wowlab art key set`; without a key, or at either of the other two art levels, it asks nothing. In `wowlab ui`, the Character tab runs the same `art fill` for the character shown when one of its pictures is still a plain gradient, once per character each time you open the page. Each click on Choose art, and each click on its More, runs `wowlab art fill --choices` once, which fetches up to 20 thumbnails of the pictures SteamGridDB lists for the chosen slot, in at most 20 requests (the next 20 on More). Pinning a SteamGridDB thumbnail to the background, banner or logo runs the same `art fill` once, for the character shown, to get that picture's full size; never at start, on a timer or for a character not on screen. One fill makes at most 12 requests, at most one a second, and follows no redirect: it looks up World of Warcraft by that name at www.steamgriddb.com (once; the answer is kept), asks there for the game's list of pictures of one kind by SteamGridDB's number for the game (each list is kept for 30 days), and downloads the pictures it chooses from SteamGridDB's image site (cdn2.steamgriddb.com). The requests to www.steamgriddb.com send your key, the game's name or number, the kind of picture and which page of its list, asking only for still pictures in PNG, JPEG or WebP, with adult, joke and flashing pictures left out; a picture's request sends the picture's address from that list. Every one of these requests also names the program asking: wowlab and its version. Your key goes to www.steamgriddb.com only, never to the image site; it is kept in wowlab's settings folder, readable by you only, and never shown or logged. Like any request, each carries your IP address. Nothing from your game folder and nothing about your characters is sent. Pictures from your game folder are read from the game's files on your computer and ask nothing, and the page loads every art picture from wowlab itself, never from another site.
+- `wowlab addons updates` asks GitHub's API (api.github.com) for the latest releases of the addons you name, or of every addon folder with a known GitHub repository with `--all`, only when you run it, or click it in `wowlab ui`; never at start, on a timer or in the background. One request per repository, one at a time, at most 30 in a run, and a redirect is followed only to another GitHub address wowlab lists. Each request names the repository (its owner and name, which may come from the addon's TOC file or from an addon app's record) and the program asking, wowlab and its version, and carries your GitHub token when you kept one with `wowlab addons key set github`; the token goes to api.github.com only, is kept in wowlab's settings folder, readable by you only, and is never shown or logged. Like any request, each carries your IP address. Nothing else from your game folder is sent: no character, account or realm name, and no addon you did not ask about. Nothing is downloaded or installed.
 - A link to another site, such as a dressing room or a character's profile, opens in your own browser, and only when you click it, carrying what that page needs: a character's name, realm, region and guild, and game ids such as race, body type, class, level and equipped item and bonus ids. wowlab itself makes no request to it.
 <!-- network:end -->
 
@@ -376,7 +378,7 @@ log in to, they can see the link in their process list while your browser
 starts, and can open it too, until you stop `wowlab ui`. From the page,
 `sv dump` reads only files inside your install.
 
-Reading never changes anything. Eleven commands can change game files; each
+Reading never changes anything. Fifteen commands can change game files; each
 shows a plan and runs only when you confirm, after a snapshot.
 
 The page reads the install exactly as the other commands do and writes
@@ -410,7 +412,8 @@ What to look for:
   `log tail --follow`, `looks page --out` and `snap export`. The commands that change game
   files are `snap restore`, `undo`, `profile apply`, `sv merge`,
   `macros fix`, `addon install`, `addon remove`, `crew forget`, `crew rate`,
-  `crew note` and `crew send`: each shows its plan first, takes a
+  `crew note`, `crew send`, `addons disable`, `addons enable`, `cvar set` and
+  `sv remove-orphans`: each shows its plan first, takes a
   snapshot before it writes, and `wowlab undo` reverses it.
 - **Character.** One character as the lab-addon last saved it, at logout
   or `/reload`: gear, key bindings and macros, the same answers

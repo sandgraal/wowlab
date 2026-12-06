@@ -30,8 +30,10 @@ it), *refused* (with the reason), or *not offered*.
 | `sv list` | `--account`, `--character`, `--orphans`, `--unreadable`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Patch day |
 | `sv dump` | `FILE`, `--path`, `--install-only` (always given), `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `sv merge` | `FILE`, `--into`, `--from`, `--base`, `--key`, `--replace`, `--take`, `--force-loader-check`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: an expert's change between two addon data files, by key path; the form shows its plan before Confirm |
+| `sv remove-orphans` | `--addon`, `--expect` (the plan and Confirm), `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: removes saved data no installed addon declares; the Addons page's button comes in a later change, until then the form shows its plan before Confirm |
 | `cvar list` | `--scope`, `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `cvar get` | `NAME`, `--scope`, `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Commands form only: one setting by name; the Explorer's Preview of a config file lists every setting in it |
+| `cvar set` | `NAME`, `VALUE`, `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: the game's "Load out of date AddOns" box; the Addons page's button comes in a later change, until then the form shows its plan before Confirm |
 | `binds list` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `binds coach` | `--account`, `--character`, `--log`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the key-binding coach has no panel yet |
 | `macros list` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
@@ -39,6 +41,11 @@ it), *refused* (with the reason), or *not offered*.
 | `macros fix` | `--expect` (the plan and Confirm), `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: a change to the game folder with no panel yet; the form shows its plan before Confirm |
 | `addons list` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Where they came from; Advanced > Explorer > Preview |
 | `addons check` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Patch day; Advanced > Explorer > Preview |
+| `addons disable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: turns an addon off for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm |
+| `addons enable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: turns an addon on for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm |
+| `addons updates` | `FOLDERS`, `--all`, `--repo`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Addons table's Check for updates button comes with that table; until then the form asks GitHub about the addons named |
+| `addons key set` | `SOURCE`, `--json` | Command line only: an addon site's key is typed in a terminal, not into a page |
+| `addons key remove` | `SOURCE`, `--json` | Command line only: removing an addon site's key is offered on the command line only |
 | `addon install` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Install the wowlab addon (opens its form) |
 | `addon remove` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: the Characters home offers installing the lab-addon; removing it is the form's plan and Confirm |
 | `db2 builds` | `--product`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
@@ -70,7 +77,7 @@ it), *refused* (with the reason), or *not offered*.
 | `looks import-char` | `NAME`, `--character`, `--account`, `--class`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the saved-looks tools have no panel yet; Advanced > Looks shows the looks page |
 | `looks page` | `--out` (refused: it can create a file anywhere outside an install), `--build`, `--root`, `--flavor`, `--json` (always given) | Advanced > Looks > Write the looks page |
 | `char show` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the Character tab's panels draw what this record holds |
-| `char list` | `--account`, `--root`, `--flavor`, `--json` (always given), `--brief`, `--summary`, `--notes` | Header > Game version picker; Characters > All characters > Character table; Characters > Character > Character picker |
+| `char list` | `--account`, `--root`, `--flavor`, `--json` (always given), `--brief`, `--summary`, `--notes` | Header > Game version picker; Characters > All characters > Character cards; Characters > Character > Character picker |
 | `char gear` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Gear; Characters > Character > Open my talents: download the talent tables |
 | `char sim-export` | `--character`, `--account`, `--out` (refused: from the UI the export is shown to copy, not written), `--link`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Copy for WoWSims, Open in WoWSims |
 | `char twink` | `--character`, `--account`, `--root`, `--flavor`, `--bracket`, `--weights`, `--top`, `--json` (always given), `--notes` | Characters > Character > Twink |
@@ -102,7 +109,7 @@ it), *refused* (with the reason), or *not offered*.
 | `blizzard logout` | `--json` | Command line only: removing the API client is offered on the command line only |
 | `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
 | `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
-| `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Art on each card (class and spec icons); Characters > Character > Hero banner, crest, logo, icons and background |
+| `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Art on each card (class, race and spec icons); Characters > Character > Hero banner, crest, logo, icons and background |
 | `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--choices`, `--page`, `--json` (always given) | Characters > Character > Hero banner, crest, logo, icons and background; Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
 | `art choices` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
 | `art pin` | `IMAGE`, `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art: Pin for this character, Pin for its side |
@@ -125,10 +132,10 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Where | Control | Element | Runs |
 | --- | --- | --- | --- |
 | Header | Game version picker | `run-flavor` | `char list` |
-| Characters > All characters | Character table | `hub-table` | `char list` |
+| Characters > All characters | Character cards | `char-cards` | `char list` |
 | Characters > All characters | Download names | `names-fetch` | `names fetch` |
 | Characters > All characters | Gains on each card | `card-gain` | `char history` |
-| Characters > All characters | Art on each card (class and spec icons) | `art-icon` | `art show` |
+| Characters > All characters | Art on each card (class, race and spec icons) | `art-icon` | `art show` |
 | Characters > All characters | Install the wowlab addon (opens its form) | `Install the wowlab addon` | `addon install` |
 | Characters > All characters | Back up now (backup card) | `home-backup-now` | `snap create`, `snap diff` |
 | Characters > All characters | Restore (backup card, opens its form) | `home-restore` | `snap restore` |
@@ -178,4 +185,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (89) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (94) |

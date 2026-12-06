@@ -140,9 +140,37 @@ def _inside(path: object, folders: list[str], *, parents: bool = False) -> str |
     return None
 
 
+# Where the run was when a hook first recorded each entry (M25-29), set by
+# the root `conftest.py` around every test's setup, call and teardown: a
+# report names it, so an open made outside any test's own check is
+# attributed to the test (or the collection) that made it.
+_PHASE = ["while the test modules were collected"]
+WHERE: dict[str, str] = {}
+
+
+def set_phase(text: str) -> None:
+    """Name where the run is now, for what the hooks record from here on."""
+    _PHASE[0] = text
+
+
+def describe(found: list[str]) -> str:
+    """`found` (sorted, once each) joined for a failure message, each entry
+    with where it was first recorded when that is known; the entries are
+    forgotten once described."""
+    return "; ".join(f"{p} ({WHERE.pop(p)})" if p in WHERE else p for p in found)
+
+
+def take(seen: list[str]) -> list[str]:
+    """What `seen` holds, sorted and once each; `seen` is emptied."""
+    found = sorted(set(seen))
+    del seen[:]
+    return found
+
+
 def _record(event: str, args: tuple[object, ...], folders: list[str], seen: list[str]) -> None:
     """Add to `seen` each path argument of `event` that reaches one of
-    `folders`: an open as its bare path, a change as `<event> <path>`."""
+    `folders`: an open as its bare path, a change as `<event> <path>`; and
+    to `WHERE` where the run was the first time it was seen."""
     watched = (0,) if event == "open" else WATCHED_EVENTS.get(event, ())
     if not watched:
         return
@@ -152,16 +180,17 @@ def _record(event: str, args: tuple[object, ...], folders: list[str], seen: list
             continue
         text = _inside(args[index], folders, parents=index in parents)
         if text is not None:
-            seen.append(text if event == "open" else f"{event} {text}")
+            entry = text if event == "open" else f"{event} {text}"
+            if entry not in seen:  # a stale place from an emptied record is replaced
+                WHERE[entry] = _PHASE[0]
+            seen.append(entry)
 
 
 def leftover() -> list[str]:
     """What either hook still holds (after the last test: nothing should),
     emptied once read."""
-    found = sorted(set(SGDB_OPENS) | set(MANAGER_OPENS))
-    del SGDB_OPENS[:]
-    del MANAGER_OPENS[:]
-    return found
+    found = sorted(set(take(SGDB_OPENS)) | set(take(MANAGER_OPENS)))
+    return [describe([entry]) for entry in found]
 
 
 # ─── the addon managers' own folders (M22-25) ────────────────────────────────
@@ -302,9 +331,7 @@ def early_opens(seen: list[str]) -> str | None:
     after it. Before M24-08 the fixtures emptied it without a word."""
     if not seen:
         return None
-    found = sorted(set(seen))
-    del seen[:]
     return (
         "before this test began, this test process opened or changed a path in "
-        "a real user folder that no test may touch: " + "; ".join(found)
+        "a real user folder that no test may touch: " + describe(take(seen))
     )

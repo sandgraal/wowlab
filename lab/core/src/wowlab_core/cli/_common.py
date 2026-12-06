@@ -375,17 +375,26 @@ app = _WowlabApp(
 )
 install_app = typer.Typer(help="The install and its flavors.", no_args_is_help=True)
 sv_app = typer.Typer(
-    help="SavedVariables files: list and dump read them; merge writes one through the write gate.",
+    help="SavedVariables files: list and dump read them; merge writes one and remove-orphans "
+    "deletes saved data no installed addon declares, through the write gate.",
     no_args_is_help=True,
 )
-cvar_app = typer.Typer(help="CVars in Config.wtf and config-cache.wtf.", no_args_is_help=True)
+cvar_app = typer.Typer(
+    help="CVars in Config.wtf and config-cache.wtf: list and get read them; set writes one "
+    "in Config.wtf through the write gate.",
+    no_args_is_help=True,
+)
 binds_app = typer.Typer(
     help="Key bindings in bindings-cache.wtf, and a coach over the combat log and the "
     "lab-addon's record of the action bars.",
     no_args_is_help=True,
 )
 macros_app = typer.Typer(help="Macros in macros-cache.txt.", no_args_is_help=True)
-addons_app = typer.Typer(help="Folders under Interface/AddOns/.", no_args_is_help=True)
+addons_app = typer.Typer(
+    help="Folders under Interface/AddOns/: list and check read them; disable and enable "
+    "write a character's AddOns.txt through the write gate.",
+    no_args_is_help=True,
+)
 addon_app = typer.Typer(
     help="Install or remove the lab-addon (Interface/AddOns/WowLab/) through the write gate. "
     "Its SavedVariables (WowLab.lua) are never touched.",
@@ -563,6 +572,7 @@ _PART_NAMES = (
     "_cmd_binds",
     "_cmd_macros",
     "_cmd_addons",
+    "_cmd_addonupdates",
     "_cmd_db2",
     "_cmd_names",
     "_changes",
@@ -600,7 +610,7 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "cvar": ("_cmd_cvar",),
     "binds": ("_cmd_binds",),
     "macros": ("_cmd_macros",),
-    "addons": ("_cmd_addons",),
+    "addons": ("_cmd_addons", "_cmd_addonupdates"),
     "addon": ("_cmd_addon",),
     "db2": ("_cmd_db2",),
     "names": ("_cmd_names",),
@@ -1473,6 +1483,12 @@ EXPECT_FIELDS: dict[tuple[str, ...], tuple[str, ...]] = {
     ("crew", "send"): ("target_sha256", "written_sha256"),
     # M22-07: a held crew sync; the saved file as read, and its plan's counts.
     ("crew", "sync"): ("target_sha256", "plan_sha256"),
+    # M25-41: the addon fixes. One file as read and the bytes the change
+    # writes; for `sv remove-orphans`, the files to remove and their contents.
+    ("addons", "disable"): ("target_sha256", "edited_sha256"),
+    ("addons", "enable"): ("target_sha256", "edited_sha256"),
+    ("cvar", "set"): ("target_sha256", "edited_sha256"),
+    ("sv", "remove-orphans"): ("orphans_sha256",),
 }
 """For each command that confirms through `_confirm` and declares `--expect`:
 the fields of its `--json` report whose values, joined by `:` and passed

@@ -301,6 +301,10 @@ _EXCLUDED_LEAVES: dict[tuple[str, ...], str] = {
     # forgets it at once, as `blizzard logout` does.
     ("art", "key", "set"): "the SteamGridDB key is typed in a terminal, not into a page",
     ("art", "key", "remove"): "removing the SteamGridDB key is offered on the command line only",
+    # M25-24 (ADR-0043 (1)): an addon site's key is typed in a terminal, as
+    # the SteamGridDB key is; removing it is the command line's too.
+    ("addons", "key", "set"): "an addon site's key is typed in a terminal, not into a page",
+    ("addons", "key", "remove"): "removing an addon site's key is offered on the command line only",
 }
 
 _JSON = "--json"
