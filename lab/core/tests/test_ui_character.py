@@ -115,10 +115,10 @@ function charView() {
     options: Array.from(picker.options, (o) => ({ text: o.textContent, value: o.value, disabled: o.disabled, title: o.title })),
     pickerDisabled: picker.disabled,
     header: hero.textContent,
-    // The header (M18-05): the level tile, the name, the line under it and
-    // the three figures, word and value.
-    hero: { tile: textOf(hero, "card-level"), name: textOf(hero, "char-name"), who: textOf(hero, "card-class"),
-      look: (firstOf(hero, "char-head") || { className: "" }).className,
+    // The banner's band (M25-03): the level in the mark's frame, the name,
+    // the line under it, the banner's class look and the figures, word and value.
+    hero: { tile: ids["char-mark-level"].textContent, name: textOf(hero, "char-name"), who: textOf(hero, "card-class"),
+      look: ids["char-banner"].className,
       stats: hero.all().filter((e) => has(e, "char-stat")).map((e) => [textOf(e, "char-stat-word"), textOf(e, "char-stat-value")]) },
     // What the old header held, under About this data since M18-05.
     headerFacts: sources.all().filter((e) => e.tagName === "dt" || e.tagName === "dd").map((e) => e.textContent),

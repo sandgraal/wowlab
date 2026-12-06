@@ -222,7 +222,10 @@ def test_the_script_sets_a_picture_only_through_its_check() -> None:
     assert script.count("pointImage(") == 2  # the helper and its one call
     call = script.index("pointImage(img, checked);")
     check = script.rindex("const checked = imageAddress(value, kind);", 0, call)
-    assert "if (checked === null) return box;" in script[check:call]
+    assert "if (checked === null) return null;" in script[check:call]
+    # M25-03: the picture is made in one place, for a row's box and for the
+    # character banner's portrait alike.
+    assert script.count("checkedImage(") == 3  # the helper and its two calls
     assert script.count('make("img")') == 2  # this one and the art box's (M23-11)
     assert 'img.referrerPolicy = "no-referrer";' in script
     assert "srcset" not in script and "new Image" not in script
