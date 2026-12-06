@@ -180,6 +180,10 @@ The `#sha256=` at the end of the install line is the wheel's hash from `SHA256SU
 
 Scripts that read `wowlab … --json` depend on the models behind it. Each release lists here every model whose shape changed, what changed, and what a script reading it has to do.
 
+**Since v0.6.0**, nothing was removed or renamed; every change adds something. Changes merged after v0.6.0 are listed here as they land, and checked again when the next release is cut:
+
+- New: `--json` output for the new commands `addons updates`, `addons disable`, `addons enable` and `sv remove-orphans`; the wiki's CLI Reference page names each format.
+
 **Since v0.5.0**, nothing was removed or renamed; every change adds something except those marked as a value change below, which change what a field already there holds:
 
 - `DoctorReport` (`doctor --json`): gains `art`, whether a SteamGridDB key is kept (`key_set`, `key_state`, `key_safe`, never the key, and `key_folder`, the folder it is kept in, replaced under `--redact`) and wowlab's art folder (`store_path`, `store_exists`, `store_images`, `store_bytes`, `store_error`).
