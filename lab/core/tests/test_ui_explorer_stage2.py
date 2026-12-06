@@ -999,14 +999,27 @@ def test_a_refused_command_is_never_offered_constructed(
     # So is the Crew tab's held-sync panel (M22-07): its Show the plan posts
     # `crew sync` with no parameter and no token, the declined plan run,
     # which writes nothing. The views above still hold for a `crew sync` view.
+    # So is the roster's install dialog (M25-02): opening it posts `addon
+    # install` for the lab-addon, with `name` "lab" and at most a `flavor`,
+    # and no token: the plan run, which writes nothing. Any token, any other
+    # name or any other parameter is still refused here.
     whole = {tuple(v["command"]) for v in refused if not v["params"]}
     by_param = {(tuple(v["command"]), name) for v in refused for name in v["params"]}
     held_plan = ("crew", "sync")
+    install_plan = ("addon", "install")
     for request in out["requests"]:
         if request["body"] is not None:
             command = tuple(request["body"]["command"])
             body = request["body"]
             if command == held_plan and not body.get("params") and "confirm" not in body:
+                continue
+            params = body.get("params") or {}
+            if (
+                command == install_plan
+                and "confirm" not in body
+                and params.get("name") == "lab"
+                and set(params) <= {"name", "flavor"}
+            ):
                 continue
             assert command not in whole, request
             for name in request["body"].get("params", {}):
