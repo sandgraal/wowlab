@@ -90,7 +90,12 @@ class LiveRecapReport(_Out):
     (M22-22). Each opponent of `match` and of `session` carries `crew`
     (M25-10): what the crew book and wowlab's crew database hold of them,
     null for one not in them; `crew_words` says why none could be joined
-    when the crew database could not be read."""
+    when the crew database could not be read. `crew_book`: the account's
+    crew book as read (`on`, `off` or `not_turned_on`, the book's own
+    state), not there (`missing`), or not readable (`unreadable`); the
+    session's matches are counted only from a book that is on. `result_words`: the text output's line on the
+    match's result (its result and source, or why there is none), null
+    with no match."""
 
     flavor_folder: str
     account: str
@@ -116,6 +121,8 @@ class LiveRecapReport(_Out):
     world_set_aside: int = 0
     world_set_aside_maps: list[int] = pydantic.Field(default_factory=list)
     crew_words: str | None = None
+    crew_book: Literal["on", "off", "not_turned_on", "missing", "unreadable"] = "missing"
+    result_words: str | None = None
 
 
 def _set_aside_words(count: int, ids: list[int]) -> str:
@@ -167,10 +174,13 @@ def _live_crew(
     flavor_folder: str, account: str, book: crewbook.CrewBook | None, second_names: bool
 ) -> tuple[dict[str, live.OpponentCrew], str | None]:
     """What the crew book and wowlab's crew database hold of each player,
-    by stored key (M25-10): the saved book's entry first, then the
-    database's row over it (its counts are added up across syncs, and only
-    it holds the record that makes a nemesis). The words say why the
-    database was not read, when it could not be."""
+    by stored key (M25-10). The matches against you and the ones your side
+    won are what the next sync would store (`crewdb.pending_faced`): the
+    database's totals plus what the saved book added since the last sync,
+    so a /reload shows at once. Class and race: the database's, else the
+    book's. Nemesis and rival team: the database's record (only it adds
+    one up). The words say why the database was not read, when it could
+    not be; the book's own entries are kept then."""
     from wowlab_core import crewdb  # lazy, as in `live_recap`
 
     crew: dict[str, live.OpponentCrew] = {}
@@ -184,16 +194,20 @@ def _live_crew(
         )
     try:
         rows = crewdb.read(flavor_folder, account, book, second_names=second_names)
+        pending = crewdb.pending_faced(flavor_folder, account, book) if book is not None else {}
     except crewdb.CrewDbError as exc:
         return crew, str(exc)
+    for key, (faced, won) in pending.items():
+        if key in crew:
+            crew[key] = crew[key].model_copy(update={"faced": faced, "faced_won": won})
     for r in rows:
         held = crew.get(r.key)
         record = r.record
         crew[r.key] = live.OpponentCrew(
             class_token=r.class_token or (held.class_token if held is not None else None),
             race=r.race or (held.race if held is not None else None),
-            faced=r.faced,
-            faced_won=r.faced_won,
+            faced=held.faced if held is not None else r.faced,
+            faced_won=held.faced_won if held is not None else r.faced_won,
             nemesis=record is not None and record.personal.nemesis,
             rival=record is not None and record.team.rival,
         )
@@ -260,6 +274,14 @@ def _live_when(seconds: int | None) -> str:
     return _local_time(seconds * 1_000_000_000) if seconds is not None else "an unknown time"
 
 
+def _live_result_line(m: live.MatchRecap, book: _LiveBook) -> str:
+    """The text output's line on the match's result."""
+    if m.result is not None:
+        source = "the combat log" if m.result_from == "log" else "the crew book"
+        return f"  Result: {m.result} (from {source})."
+    return _live_result_words(m, book)
+
+
 def _live_result_words(m: live.MatchRecap, book: _LiveBook) -> str:
     """Where the result is when neither the log nor the book gave it."""
     if not book.on:
@@ -302,11 +324,7 @@ def _live_match_lines(m: live.MatchRecap, book: _LiveBook) -> list[str]:
     else:  # the log was off: only when it left is known
         span = f"from {_live_when(m.start)}, over by {_live_when(m.end_at_latest)} at the latest"
     lines = [f"{kind}: {where}, {span}, {ended}."]
-    if m.result is not None:
-        source = "the combat log" if m.result_from == "log" else "the crew book"
-        lines.append(f"  Result: {m.result} (from {source}).")
-    else:
-        lines.append(_live_result_words(m, book))
+    lines.append(_live_result_line(m, book))
     if m.killing_blows is None or m.deaths is None:
         lines.append(
             "  Your killing blows and deaths: not known. The combat log holds nothing of this "
@@ -540,6 +558,12 @@ def live_recap(
         world_set_aside=len(aside),
         world_set_aside_maps=aside_ids[: worldpvp.MAX_UNKNOWN_MAPS],
         crew_words=crew_words,
+        crew_book=book.book.state
+        if book.book is not None
+        else "unreadable"
+        if book_note
+        else "missing",
+        result_words=_live_result_line(match, book).strip() if match is not None else None,
     )
     if json_out:
         _emit(report)

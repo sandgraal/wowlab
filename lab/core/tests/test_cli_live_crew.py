@@ -9,6 +9,8 @@ a race and match counters. The nemesis case reads a CONSTRUCTED database row
 through a stand-in for `crewdb.read`, since the record that makes a nemesis
 is `nemesis.py`'s to add up and its own tests grade it. The user data
 directory is redirected into `tmp_path`; nothing reads a real install.
+The counts between two syncs are graded on a real sync of the constructed
+book into the redirected crew database.
 """
 
 # ruff: noqa: F811 - `make` is test_crewdb's fixture, imported and requested by name
@@ -58,8 +60,8 @@ def _battle_log() -> bytes:
     )
 
 
-def _book(**d: Any) -> bytes:
-    entry = player(race="Orc", faced=3, faced_won=1, **d)
+def _book(faced: int = 3, won: int = 1) -> bytes:
+    entry = player(race="Orc", faced=faced, faced_won=won)
     entry["class"] = "ROGUE"
     return book(
         {KEY_C: player(), KEY_D: entry},
@@ -106,7 +108,7 @@ def test_an_opponent_not_in_the_book_has_null_crew_constructed(make: Any, owner:
     assert met["Inventeda-Fakerealm"]["crew"] is None  # open world, not in the book
 
 
-def test_the_database_row_wins_and_carries_the_nemesis_constructed(
+def test_the_database_row_gives_class_race_and_the_nemesis_constructed(
     make: Any, owner: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     env = _env(make)
@@ -129,13 +131,15 @@ def test_the_database_row_wins_and_carries_the_nemesis_constructed(
         return [row]
 
     monkeypatch.setattr(crewdb, "read", read)
+    # The counts are what the next sync would store (`pending_faced`).
+    monkeypatch.setattr(crewdb, "pending_faced", lambda f, a, b: {KEY_D: (8, 3)})
     data = _json(env)
     (d,) = [o for o in data["match"]["opponents"] if o["key"] == KEY_D]
     assert d["crew"] == {
         "class_token": "ROGUE",
         "race": "Orc",
-        "faced": 7,
-        "faced_won": 2,
+        "faced": 8,
+        "faced_won": 3,
         "nemesis": True,
         "rival": True,
     }
@@ -216,3 +220,102 @@ def test_join_crew_is_pure_and_keys_exactly() -> None:
     assert session is None and got is not None
     assert [o.crew for o in got.opponents] == [facts, None]
     assert recap.opponents[0].crew is None  # the input is not changed
+
+
+def test_counts_after_a_reload_are_what_the_next_sync_would_store_constructed(
+    make: Any, owner: Any
+) -> None:
+    """The database holds 3 matches against them (and 1 won) from its last
+    sync; the book, saved again at a /reload, now shows 5 and 2. The card
+    shows 5 and 2 at once, as `crew sync` would store them."""
+    env = _env(make)
+    env.sync()
+    (row,) = [r for r in crewdb.read(base.FLAVOR, base.ACCOUNT) if r.key == KEY_D]
+    assert (row.faced, row.faced_won) == (3, 1)
+    env.save(_book(faced=5, won=2))
+    data = _json(env)
+    (d,) = [o for o in data["match"]["opponents"] if o["key"] == KEY_D]
+    assert (d["crew"]["faced"], d["crew"]["faced_won"]) == (5, 2)
+    # The next sync stores the same.
+    env.sync()
+    (row,) = [r for r in crewdb.read(base.FLAVOR, base.ACCOUNT) if r.key == KEY_D]
+    assert (row.faced, row.faced_won) == (5, 2)
+    assert _json(env)["match"]["opponents"][0]["crew"]["faced"] == 5
+
+
+def test_the_database_total_carries_past_a_book_that_started_again_constructed(
+    make: Any, owner: Any
+) -> None:
+    """The game dropped the player and the book counts them from 1 again:
+    the database's 3 plus the book's new 1, as the next sync adds them."""
+    env = _env(make)
+    env.sync()
+    env.save(_book(faced=1, won=0))
+    data = _json(env)
+    (d,) = [o for o in data["match"]["opponents"] if o["key"] == KEY_D]
+    assert (d["crew"]["faced"], d["crew"]["faced_won"]) == (4, 1)
+    env.sync()
+    (row,) = [r for r in crewdb.read(base.FLAVOR, base.ACCOUNT) if r.key == KEY_D]
+    assert (row.faced, row.faced_won) == (4, 1)
+
+
+def test_the_book_state_and_the_result_line_are_in_the_json_constructed(
+    make: Any, owner: Any
+) -> None:
+    data = _json(_env(make))
+    assert data["crew_book"] == "on"
+    assert data["result_words"] == "Result: won (from the crew book)."
+    assert "  " + data["result_words"] in data["lines"]
+
+
+def test_a_result_not_yet_saved_says_why_in_the_json_constructed(make: Any, owner: Any) -> None:
+    env = _env(make)
+    # The book holds the map but no match near this one: no result yet.
+    env.save(
+        book(
+            {KEY_D: player()},
+            schema=2,
+            matches=[match([], [KEY_D], at=base.BASE - 90_000, won=True)],
+        )
+    )
+    data = _json(env)
+    assert data["match"]["result"] is None
+    words = data["result_words"]
+    assert words is not None and words.startswith("Result: not in the combat log")
+    assert "  " + words in data["lines"]
+
+
+def test_without_a_crew_book_the_json_says_missing_constructed(make: Any, owner: Any) -> None:
+    env = _env(make)
+    env.file.unlink()
+    data = _json(env)
+    assert data["crew_book"] == "missing"
+    # The log's place is a match only by the book's map (the log alone
+    # reads it as the open world): no match, so no result line.
+    assert data["match"] is None and data["result_words"] is None
+
+
+def test_an_unreadable_crew_book_says_unreadable_constructed(make: Any, owner: Any) -> None:
+    env = _env(make)
+    env.file.write_bytes(env.data().replace(b'["schema"] = 2', b'["schema"] = 999'))
+    data = _json(env)
+    assert data["crew_book"] == "unreadable"
+
+
+def test_a_file_with_no_book_says_not_turned_on_constructed(make: Any, owner: Any) -> None:
+    env = _env(make)
+    env.save(None)
+    assert _json(env)["crew_book"] == "not_turned_on"
+
+
+def test_a_book_turned_off_says_off_constructed(make: Any, owner: Any) -> None:
+    env = _env(make)
+    env.file.write_bytes(env.data().replace(b'["on"] = true', b'["on"] = false'))
+    assert _json(env)["crew_book"] == "off"
+
+
+def test_no_match_has_no_result_line_constructed(make: Any) -> None:
+    data = _json(make(_book()))
+    assert data["match"] is None and data["result_words"] is None
+    # No earlier save: the session says so, and the page shows that, not counts.
+    assert data["session"]["since_ns"] is None and data["session"]["not_compared"]

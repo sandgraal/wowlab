@@ -180,6 +180,10 @@ The `#sha256=` at the end of the install line is the wheel's hash from `SHA256SU
 
 Scripts that read `wowlab … --json` depend on the models behind it. Each release lists here every model whose shape changed, what changed, and what a script reading it has to do.
 
+**Since v0.6.0**, nothing was removed or renamed; every change adds something:
+
+- `LiveRecapReport` (`live recap --json`): each of `match.opponents` and `session.opponents` gains `crew`, what the crew book and wowlab's crew database hold of the player, null for one not in them: `class_token`, `race`, `faced` and `faced_won` (the matches against you and the ones your side won, as the next `crew sync` would store them), `nemesis` and `rival`. The report gains `crew_words` (why the crew database could not be read, else null), `crew_book` (`on`, `off`, `not_turned_on`, `missing` or `unreadable`) and `result_words` (the text output's line on the match's result, null with no match). The text output is unchanged.
+
 **Since v0.5.0**, nothing was removed or renamed; every change adds something except those marked as a value change below, which change what a field already there holds:
 
 - `DoctorReport` (`doctor --json`): gains `art`, whether a SteamGridDB key is kept (`key_set`, `key_state`, `key_safe`, never the key, and `key_folder`, the folder it is kept in, replaced under `--redact`) and wowlab's art folder (`store_path`, `store_exists`, `store_images`, `store_bytes`, `store_error`).
