@@ -247,7 +247,10 @@ def test_gear_rows_and_twink_candidates_show_their_icons(
     boxes = view["char-gear"]
     # One box for every row, filled or empty, each the same fixed box.
     assert len(boxes) == len(rows)
-    assert {b["cls"] for b in boxes} == {"pic"} and {b["lead"] for b in boxes} == {"pic-lead"}
+    # Since M25-06 each box fills its slot's square on the paperdoll: the
+    # button of a filled slot, the outline of an empty one.
+    assert {b["cls"] for b in boxes} == {"pic"}
+    assert {b["lead"].split()[0] for b in boxes} <= {"gear-more", "gear-tile"}
     assert all(b["others"] == 0 for b in boxes)
     shown = [b["imgs"][0]["src"] for b in boxes if b["imgs"]]
     assert sorted(shown) == sorted(i["url"] for i in gear["item_icons"])

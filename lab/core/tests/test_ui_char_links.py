@@ -465,9 +465,12 @@ def test_each_item_name_is_its_wowhead_link(server: Any, forever: Path, tmp_path
         assert item["tag"] == "a" and item["id"].startswith("char-gear-wowhead-")
         assert item["hidden"] is False
         assert item["className"].split()[:2] == ["gear-name", "gear-wowhead"]
+        # Since M25-06 the Details button is the slot's square: its icon and,
+        # in a corner, the item level (the label still names it).
+        levels = {s["name"]: s["item_level"] for s in report["slots"]}
         assert item["more"] == {
             "tag": "button",
-            "text": "Details",
+            "text": "" if levels[item["text"]] is None else f"item level {levels[item['text']]}",
             "expanded": "false",
             "label": "Details of " + item["text"],
         }
