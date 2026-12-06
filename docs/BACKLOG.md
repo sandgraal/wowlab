@@ -5020,6 +5020,8 @@ The Crew landing becomes two cards, **Enemies** (`pvp_side` against, world encou
 
 **Acceptance:** UI tests on a constructed crew database for both lists, each badge, each action, and a player in both lists; class and race shown as icons, not tokens.
 
+*Amended 2026-12-06 (owner decision in session, "2 no", answering whether to add a wowlab-own nemesis mark):* "mark Nemesis or Kill on sight" is dropped from this ticket. Nemesis stays computed from killing blows, and Kill on sight stays the Spy addon's own list (in Spy's SavedVariables, which guard does not allowlist). The other row actions stand.
+
 ## [ ] M25-09 — Crew lists that stay usable with thousands of people
 **Size:** M · **Depends on:** M25-08
 
@@ -5342,6 +5344,8 @@ A "Codex" page per character, made for the browser's print to PDF (print CSS, no
 
 **Acceptance:** protocol tests with a stub client; every tool's output equals the matching `--json` report; the proposal tool refuses what the validator refuses; the crew tools are refused until `wowlab mcp allow crew` has been run (and the switch cannot be set from the UI or over MCP); every call is logged with tool, arguments and returned size and never the content; account-level identifiers are redacted as ADR-0032 sets; no socket is opened. Reviewed also by `security-reviewer`.
 
+
+*Amended 2026-12-06 (owner, ADR-0049 amendment, "3 yes"):* the matches tool answers without the crew switch; only `crew_list` and `crew_show` (the crew book's names, notes and ratings) wait for `wowlab mcp allow crew`.
 ## Carried, waiting on the owner
 - **M16-46** (bar-addon binds): its bar half waits on the `GetBinding` check in M25-O1, then folds into M25-19.
 - **M22-17** "Open in WoWSims" without pasting: waits on the owner's oracle (a share link made by the sim).
