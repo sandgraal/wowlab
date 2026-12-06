@@ -87,7 +87,13 @@ def _spy(**more: Any) -> dict[str, Any]:
 
 
 PATCH: dict[str, dict[str, Any]] = {
-    KEY_A: {"portrait": PORTRAIT, "race": "Human"},
+    # Spy saw KEY_A long ago and did not say whether as an enemy: unknown,
+    # so not an enemy.
+    KEY_A: {
+        "portrait": PORTRAIT,
+        "race": "Human",
+        "spy": _spy(is_enemy=None, last_seen=1_700_000_000, sightings=1),
+    },
     KEY_B: {
         "met": 0,
         "faced": 2,
@@ -99,6 +105,8 @@ PATCH: dict[str, dict[str, Any]] = {
         "record": _RECORD_B,
     },
     KEY_C: {
+        # One of the two groups was a battleground on your side.
+        "allied": 1,
         "world_faced": 1,
         "world_last": 1_795_660_000,
         "world_zone": "Invented Moor",
@@ -337,12 +345,13 @@ def test_the_landing_is_two_cards_with_counts_marks_and_the_most_met_constructed
     # Python's verdicts, by name, on the card whose side holds them.
     assert enemies["marks"] == f"Nemesis: {KEY_B}. Rivals: {KEY_C}."
     assert friends["marks"] == f"Rivals: {KEY_C}."
-    # Most met first: matches, open-world fights and Spy's sightings for an
-    # enemy (KEY_C: one fight and two sightings), groups for a friend.
+    # Most met first: an enemy by fights (the record's), Spy's sightings
+    # said apart and only breaking a tie; a friend by groups, a battleground
+    # on your side counted once (KEY_C: two groups, one of them a match).
     assert enemies["top"] == [
-        f"{KEY_C} met 3 times",
-        f"{KEY_B} met 2 times",
-        f"{KEY_D} met 1 time",
+        f"{KEY_B} fought 4 times",
+        f"{KEY_C} fought 1 time, seen 2 times by Spy",
+        f"{KEY_D} seen 1 time by Spy",
     ]
     assert friends["top"] == [f"{KEY_A} with you 5 times", f"{KEY_C} with you 2 times"]
     assert enemies["disabled"] is False and friends["disabled"] is False
@@ -447,7 +456,7 @@ def test_the_friends_list_opens_from_the_card_itself_constructed(
     assert a["portraits"] == [[PORTRAIT]]
     assert [i["word"] for i in a["icons"]] == ["Mage", "Human"]
     (c_facts,) = rows[KEY_C]["facts"]
-    assert "2 groups, 1 fight, 1-0 against you" in c_facts
+    assert "2 groups, of them, 1 on your side in a match, 1 fight, 1-0 against you" in c_facts
     assert back["side"]["hidden"] is True and back["friends"]["hidden"] is False
     assert back["active"] == "crew-enemies-open"
 
@@ -637,7 +646,7 @@ def test_a_name_guild_race_and_zone_with_bidi_and_line_controls_show_as_codes_co
         "world_faced": 1,
         "world_last": 1_795_900_000,
         "world_zone": zone,
-        "record": dict(_RECORD_B, last=1_795_900_000),
+        "record": dict(_RECORD_B, last=1_795_900_000, fights=9),
     }
     crew = crew_at(
         book(
@@ -659,7 +668,7 @@ def test_a_name_guild_race_and_zone_with_bidi_and_line_controls_show_as_codes_co
     assert f"Nemesis: {shown}, {KEY_B}." in landing["enemies"]["marks"] or (
         f"Nemesis: {KEY_B}, {shown}." in landing["enemies"]["marks"]
     )
-    assert landing["enemies"]["top"][0] == f"{shown} met 10 times"
+    assert landing["enemies"]["top"][0] == f"{shown} fought 9 times"
     # The row: its name button, facts line, race glyph and the screen-reader
     # words of each of its buttons.
     row = _rows(opened)[shown]

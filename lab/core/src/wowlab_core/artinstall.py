@@ -903,8 +903,9 @@ class Icon(_Model):
 
 
 class Icons(_Model):
-    """Every class's icon and every race's (each race once per name, a male
-    and a female icon each) that ``art_install.toml`` covers for the build;
+    """Every class's icon and every playable race's (each race once per
+    name, a male and a female icon each) that ``art_install.toml`` covers
+    for the build;
     ``reason`` says why there are none at all."""
 
     classes: list[Icon] = []
@@ -972,6 +973,12 @@ def every_icon(reader: ArtInstall, *, fill: bool = True) -> Icons:
         race_id = _int(row.get("ID"))
         client = (row.get("ClientFileString") or "").strip()
         if race_id is None or client not in entry.race_icon or (client, named(row)) in seen:
+            continue
+        # A row no player can pick (`PlayableRaceBit` -1: race 23's Gilnean,
+        # 75 and 76's Visage) would add a name no player has; a table
+        # without the column keeps every row.
+        bit = _int(row.get("PlayableRaceBit")) if "PlayableRaceBit" in row else None
+        if bit is not None and bit < 0:
             continue
         seen.add((client, named(row)))
         sexes: tuple[Sex, ...] = ("male", "female")

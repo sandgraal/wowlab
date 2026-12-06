@@ -609,7 +609,7 @@ def test_icons_at_level_off_reads_nothing(tables: str, monkeypatch: pytest.Monke
     monkeypatch.setattr(_cmd_art, "_art_reader", lambda *a: pytest.fail("read at level off"))
     report = _json("icons", "--flavor", FLAVOR)
     assert report["level"] == "off" and report["classes"] == [] and report["races"] == []
-    assert report["reason"] == "art is off (wowlab art level full turns it on)"
+    assert report["reason"] == "art is off (wowlab art level install or full turns it on)"
     assert _run("icons", "--flavor", FLAVOR).stdout.startswith("No icons: art is off")
 
 

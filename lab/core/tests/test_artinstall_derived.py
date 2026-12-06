@@ -17,6 +17,7 @@ The pixels of those files and crops are graded on the install itself in
 
 from __future__ import annotations
 
+import csv
 import json
 from collections import defaultdict
 from dataclasses import dataclass
@@ -287,3 +288,53 @@ def test_every_icon_of_the_recorded_build_from_a_store_that_holds_them(tmp_path:
         assert races == want_race
         # One row per client string and sex: the record keeps no race names.
         assert len(got.races) == 2 * len({k for k, _ in want_race})
+
+
+WAGO_RACES = Path(__file__).resolve().parent / "fixtures" / "wago" / "ChrRaces.1.60.1.70058.csv"
+
+
+def test_every_icon_lists_each_playable_race_once_by_its_real_name(tmp_path: Path) -> None:
+    """The record keeps no race names, so the race table is the recorded
+    wago.tools export of an earlier build of the same game (provenance row in
+    fixtures/README.md), read with the record's atlas rows: each playable
+    race once per name, the rows no player can pick (race 23's Gilnean, 75
+    and 76's Visage) left out, and every icon the one the record names."""
+    with WAGO_RACES.open(encoding="utf-8", newline="") as fh:
+        races = list(csv.DictReader(fh))
+    rows = dict(_tables(), ChrRaces=races)
+    store = ArtStore(tmp_path / "art")
+    product, version = FACTS["product"], FACTS["version"]
+    held: dict[tuple[str, str], str] = {}
+    for race in FACTS["races"]:
+        for sex in ("male", "female"):
+            member = race.get(sex)
+            if race["atlas_template"] is None or not (member and member.get("found")):
+                continue
+            key = InstallKey(
+                product=product,
+                version=version,
+                file_id=member["file_id"],
+                crop=_crop(member["crop"]),
+            )
+            data = b"\x89PNG\r\n\x1a\n" + f"{key}".encode() + b"\0" * 32
+            sha = store.put_install(key, data, _Sniff()).entry.sha256  # type: ignore[arg-type]
+            held[(race["client_file_string"], sex)] = sha
+
+    def no_files() -> Any:
+        raise AssertionError("the game's files were opened")
+
+    reader = ArtInstall(
+        product=product,
+        version=version,
+        files=no_files,
+        tables=TableRows(lambda name: rows[name]),
+        store=store,
+    )
+    got = every_icon(reader, fill=False)
+    names = [i.name for i in got.races if i.sex == "male"]
+    assert len(names) == len(set(names))
+    assert {"Pandaren", "Dracthyr", "Undead", "Night Elf", "High Order Skyborne"} <= set(names)
+    assert not {"Gilnean", "Visage", "Haranir"} & set(names)
+    for icon in got.races:
+        assert icon.sex is not None
+        assert icon.image is not None and icon.image.sha256 == held[(icon.key, icon.sex)], icon

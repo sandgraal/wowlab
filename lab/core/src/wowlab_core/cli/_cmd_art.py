@@ -815,7 +815,9 @@ def art_icons(root: RootOpt = None, flavor: FlavorOpt = None, json_out: JsonOpt 
     players wowlab ui shows who are not your characters. A picture
     already there is not read again; nothing is downloaded, and nothing in
     your game folder changes. It needs the game tables wowlab names fetch
-    downloads. At art level off nothing is read.
+    downloads. At art level off nothing is read. Race icons are matched to
+    players by the game's English race names; on a game in another
+    language the race shows as a word.
 
     \f
     JSON: ArtIconsReport."""
@@ -825,7 +827,7 @@ def art_icons(root: RootOpt = None, flavor: FlavorOpt = None, json_out: JsonOpt 
     level = store.art().level
     reader = None if level == "off" else _art_reader(_Where(inst, chosen), store)
     if level == "off":
-        icons = artinstall.Icons(reason="art is off (wowlab art level full turns it on)")
+        icons = artinstall.Icons(reason="art is off (wowlab art level install or full turns it on)")
     elif reader is None:
         icons = artinstall.Icons(reason="the game version is not known, so no install art is read")
     else:
