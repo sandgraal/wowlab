@@ -331,3 +331,30 @@ def test_constructed_the_spell_row_of_difficulty_zero_wins(tmp_path: Path) -> No
         writer.writerows([extra, *rows])
     got = pictures.spell_icons([100], SPELLS_BUILD, cache_dir=cache)
     assert got == {100: ICONS + "ability_warrior_charge.jpg"}
+
+
+# ─── profession (skill line) icons, M25-07 ───────────────────────────────────
+
+SKILLS_BUILD = "1.60.1.70058"
+
+
+def test_skill_line_icons_follow_the_recorded_chain(tmp_path: Path) -> None:
+    cache = _cache(tmp_path, SKILLS_BUILD, pictures.SKILL_LINE_ICON_TABLES)
+    lines = [int(r["ID"]) for r in _rows("SkillLine", SKILLS_BUILD)]
+    got = pictures.skill_line_icons(lines, SKILLS_BUILD, cache_dir=cache)
+    assert got is not None and set(got) == set(lines) and len(lines) == 5
+    assert got[182] == ICONS + "trade_herbalism.jpg"  # Herbalism
+    assert got[129] == ICONS + "spell_holy_sealofsacrifice.jpg"  # First Aid
+    assert got[185] == ICONS + "inv_misc_food_15.jpg"  # Cooking
+    assert all(_round_trips(u) for u in got.values())
+    # Only the lines asked are answered.
+    assert pictures.skill_line_icons([182], SKILLS_BUILD, cache_dir=cache) == {
+        182: ICONS + "trade_herbalism.jpg"
+    }
+
+
+def test_no_cached_skill_tables_means_no_skill_icons(tmp_path: Path) -> None:
+    cache = _cache(tmp_path, SKILLS_BUILD, ("SkillLine",))
+    assert pictures.skill_line_icons([182], SKILLS_BUILD, cache_dir=cache) is None
+    empty = tmp_path / "m25-07-empty"
+    assert pictures.skill_line_icons([182], SKILLS_BUILD, cache_dir=empty) is None

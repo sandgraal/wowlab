@@ -299,6 +299,16 @@ _SOURCES = re.compile(
     r'<p id="roster-read" class="roster-read"></p>\n'
     r'<ul id="roster-sources" class="roster-sources"></ul>\n</details>\n</section>\n$'
 )
+# M25-07: the character page's is the same sentence, then its own parts
+# (the source list, See it dressed's notes, every save).
+_CHAR_SOURCES = re.compile(
+    r'<details class="about"><summary>Where this comes from</summary>\n'
+    r'<p class="intro">As the game last saved it, at logout or /reload; not a session in '
+    r"progress\.</p>\n"
+    r'<div id="char-about" class="char-about">\n<div id="char-sources"></div>\n.*</div>\n'
+    r"</details>\n</section>\n$",
+    flags=re.DOTALL,
+)
 
 
 def test_every_view_ends_with_one_closed_about_this_data() -> None:
@@ -320,7 +330,8 @@ def test_every_view_ends_with_one_closed_about_this_data() -> None:
     ]
     for name, body in views.items():
         assert body.count('<details class="about">') == 1, name
-        assert (_SOURCES if name == "account-view" else _ABOUT).search(body), name
+        pattern = {"account-view": _SOURCES, "character-view": _CHAR_SOURCES}.get(name, _ABOUT)
+        assert pattern.search(body), name
         assert "<details open" not in body and 'class="about" open' not in body, name
     # No intro paragraph is left outside a disclosure.
     outside = re.sub(r'<details class="about">.*?</details>', "", html, flags=re.DOTALL)

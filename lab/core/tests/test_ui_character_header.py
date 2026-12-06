@@ -7,9 +7,10 @@ the stand-in home folder of `test_ui_explorer.py`. The page is driven under
 Node on the harness of `test_ui_character.py`, fed what the real CLI printed
 through the real server.
 
-The header shows the level and the class from the record, and the spec and
-race (and class) names from the game-data tables already in wowlab's cache
-for the installed client's version, else the ids. The tables placed in the
+The header shows the level and the class from the record, and the race (and
+class) names from the game-data tables already in wowlab's cache for the
+installed client's version, else the ids; `char gear --json` also names the
+spec, which the page no longer shows (M25-07). The tables placed in the
 cache are the recorded wago.tools exports under `fixtures/wago/` (their
 provenance rows), copied under the installed version's name: a test-made
 cache, since no table was recorded for this capture's build (labelled
@@ -93,11 +94,6 @@ def _cache_tables(data: Path, build: str) -> Path:
     for name, fixture in TABLES.items():
         shutil.copy2(WAGO / fixture, folder / f"{name}.csv")
     return folder
-
-
-def _facts(view: dict[str, Any]) -> dict[str, str]:
-    facts = view["headerFacts"]
-    return dict(zip(facts[::2], facts[1::2], strict=True))
 
 
 def _gear_args(character: str) -> list[str]:
@@ -204,43 +200,25 @@ def _header(server: Any, tmp_path: Path, mutate: Any = None) -> dict[str, Any]:
     return view
 
 
-def test_the_header_names_class_race_and_spec_from_the_cache_constructed(
+def test_the_header_names_class_and_race_from_the_cache_constructed(
     server: Any, install70450: Path, tmp_path: Path, data_dir: Path
 ) -> None:
     _cache_tables(data_dir, _gear(MAGE)["names"]["build"])
     view = _header(server, tmp_path)
-    assert view["headerFacts"][:14] == [
-        "Level", "10",
-        "Class", "Mage",
-        "Race", "Orc",
-        "Spec", "Mage",
-        "Average item level, equipped", "2.4",
-        "Average item level, overall", "2.4",
-        "Character folder", MAGE,
-    ]  # fmt: skip
-    titles = dict(zip(view["headerFacts"][::2], view["headerTitles"], strict=True))
-    assert titles["Class"] == "class id 8"
-    assert titles["Race"] == "race id 2"
-    # Forever has one specialization per class, so the names match; the
-    # title says what the row is.
-    assert (
-        titles["Spec"] == "spec id 1482; the client's specialization, not the talent points spent"
-    )
-    # The exact figure the client returned, behind the rounded one.
-    assert titles["Average item level, equipped"] == "rounded to one decimal; exact: 2.375"
-    assert titles["Average item level, overall"] == "rounded to one decimal; exact: 2.375"
-    assert titles["Level"] == ""
+    # The banner's line (M25-03); since M25-07 Where this comes from repeats
+    # none of it, and a save that holds every value adds no line about it.
+    assert view["hero"]["who"].startswith("Level 10 Orc Mage · ")
+    assert view["hero"]["tile"] == "10"
+    assert not any(line.startswith("Not in this save") for line in view["sources"])
+    assert dict(view["hero"]["stats"])["Item level"] == "2.4"
 
 
 def test_without_the_cache_the_header_shows_the_ids_constructed(
     server: Any, install70450: Path, tmp_path: Path
 ) -> None:
-    facts = _facts(_header(server, tmp_path))
-    assert facts["Level"] == "10"
-    # No class name cached: the class file the client gave.
-    assert facts["Class"] == "MAGE"
-    assert facts["Race"] == "race id 2"
-    assert facts["Spec"] == "spec id 1482"
+    who = _header(server, tmp_path)["hero"]["who"]
+    # No names cached: the class file the client gave, in words, and the race's id.
+    assert who.startswith("Level 10 Mage · race 2 · "), who
 
 
 def test_absent_values_say_why_constructed(server: Any, install70450: Path, tmp_path: Path) -> None:
@@ -257,14 +235,13 @@ def test_absent_values_say_why_constructed(server: Any, install70450: Path, tmp_
         report["spec"] = dict(report["spec"], id=None, absent="not in the file")
         report["average"] = dict(report["average"], equipped=9, overall="x")
 
-    facts = _facts(_header(server, tmp_path, strip))
-    assert facts["Level"] == "not recorded: the talent record is absent (switched off by the owner)"
-    assert facts["Class"] == "not recorded: identity switched off"
-    # The same reason is said once.
-    assert facts["Race"] == "not recorded: as for Class"
-    assert facts["Spec"] == "not recorded: not in the file"
-    assert facts["Average item level, equipped"] == "9.0"
-    assert facts["Average item level, overall"] == "not returned"
+    view = _header(server, tmp_path, strip)
+    # One line under Where this comes from (M25-07), each reason once.
+    assert view["sources"][1] == (
+        "Not in this save: level: not recorded: the talent record is absent (switched off by "
+        "the owner); class: not recorded: identity switched off; race: as for class"
+    )
+    assert dict(view["hero"]["stats"])["Item level"] == "9.0"
 
 
 def test_a_cached_name_is_drawn_as_text_constructed(
@@ -275,9 +252,9 @@ def test_a_cached_name_is_drawn_as_text_constructed(
     def name(report: dict[str, Any]) -> None:
         report["names"] = dict(report["names"], race=hostile)
 
-    facts = _facts(_header(server, tmp_path, name))
-    assert facts["Race"].startswith("<img src=x onerror=alert(1)>")
-    assert chr(0x202E) not in facts["Race"]
+    who = _header(server, tmp_path, name)["hero"]["who"]
+    assert "<img src=x onerror=alert(1)>" in who
+    assert chr(0x202E) not in who
 
 
 def test_the_picker_breaks_a_time_tie_by_the_newest_schema_constructed(

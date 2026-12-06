@@ -228,11 +228,13 @@ CONTROLS: tuple[Control, ...] = (
         "the history panel",
         ("char history",),
     ),
+    # M25-07: no panel; the saved profile is read after the pick's other
+    # reads (portrait, the gear line), and Fetch sits beside the links.
     Control(
         "Characters > Character",
-        "Blizzard profile",
-        "bnet-char-panel",
-        "armory profiles",
+        "Fetch from Blizzard (the saved profile: portrait, gear differences)",
+        "bnet-char-fetch",
+        "the character's saved armory profile",
         ("blizzard show", "blizzard fetch"),
     ),
     Control("Keybinds", "Keys", "char-keys-panel", "keys", ("char binds",)),
@@ -425,7 +427,10 @@ FORM_ONLY: Mapping[str, str] = {
     ),
     "casc stat": _GAME_TABLES,
     "casc cat": _GAME_TABLES,
-    "blizzard status": "the Blizzard profile panels say whether a client is kept, and how to add one, from blizzard show",
+    "blizzard status": (
+        "the crew player's Blizzard profile panel and the character page's Where this comes "
+        "from say whether a client is kept, and how to add one, from blizzard show"
+    ),
     "art list": _ART,
     "art clear": _ART,
     "addons updates": (

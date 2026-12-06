@@ -188,7 +188,7 @@ def test_one_flavor_shows_no_picker_and_adds_no_flavor(
         {"command": ["char", "list"], "params": _list(None)},
     ]
     # Only the picked character's reads name a flavor: the one `char list` gave.
-    reads = [list(c) for c in PICK_READS]
+    reads = [list(c) for c in PICK_READS] + [char_tab.ARMORY]
     assert all("flavor" not in r["params"] for r in runs if r["command"] not in reads)
 
 
@@ -278,6 +278,7 @@ def test_every_run_carries_the_picked_flavor_constructed(
             }
             for c in PICK_READS
         ],
+        {"command": char_tab.ARMORY, "params": char_tab._armory_params(NEWER)},
     ]
     assert [r["body"] for r in first["newRequests"]] == [
         {"command": ["cvar", "list"], "params": {"flavor": FLAVOR}}
