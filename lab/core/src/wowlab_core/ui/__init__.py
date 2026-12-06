@@ -338,6 +338,11 @@ _EXCLUDED_LEAVES: dict[tuple[str, ...], str] = {
         "art",
         "add",
     ): "the page sends the picture itself, from Choose art: Use my image, never a file's path",
+    # M25-40 (ADR-0049): what `wowlab mcp` may hand the player's Claude Code
+    # is set only in a terminal, never from a page. `wowlab mcp` itself is
+    # the group's callback, not a leaf, so no run reaches it.
+    ("mcp", "allow"): "what wowlab mcp may hand your Claude Code is set in a terminal only",
+    ("mcp", "deny"): "what wowlab mcp may hand your Claude Code is set in a terminal only",
 }
 
 _JSON = "--json"
