@@ -24,7 +24,7 @@ BEGIN = "<!-- network:begin -->"
 END = "<!-- network:end -->"
 
 HEAD = (
-    "What leaves your machine. Nothing is uploaded: these six are wowlab's only "
+    "What leaves your machine. Nothing is uploaded: these seven are wowlab's only "
     "network traffic, and no other command makes a request."
 )
 
@@ -92,6 +92,18 @@ ROWS: tuple[str, ...] = (
     "Nothing from your game folder and nothing about your characters is sent. Pictures from "
     "your game folder are read from the game's files on your computer and ask nothing, and "
     "the page loads every art picture from wowlab itself, never from another site.",
+    "`wowlab addons updates` asks GitHub's API (api.github.com) for the latest releases of "
+    "the addons you name, or of every addon folder with a known GitHub repository with "
+    "`--all`, only when you run it, or click it in `wowlab ui`; never at start, on a timer or in the background. One "
+    "request per repository, one at a time, at most 30 in a run, and a redirect is followed "
+    "only to another GitHub address wowlab lists. Each request names the repository (its "
+    "owner and name, which may come from the addon's TOC file or from an addon app's "
+    "record) and the program asking, wowlab and its version, and carries your GitHub token "
+    "when you kept one with `wowlab addons key set github`; the token goes to "
+    "api.github.com only, is kept in wowlab's settings folder, readable by you only, and is "
+    "never shown or logged. Like any request, each carries your IP address. Nothing else "
+    "from your game folder is sent: no character, account or realm name, and no addon you "
+    "did not ask about. Nothing is downloaded or installed.",
     "A link to another site, such as a dressing room or a character's profile, opens in "
     "your own browser, and only when you click it, carrying what that page needs: a "
     "character's name, realm, region and guild, and game ids such as race, body type, "

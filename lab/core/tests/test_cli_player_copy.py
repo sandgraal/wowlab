@@ -613,6 +613,12 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         # nothing, and remove says none is kept.
         ["art", "key", "set"],
         ["art", "key", "remove"],
+        # M25-24: `addons updates` with nothing named asks nothing and says
+        # what to name (test_cli_addons_updates.py runs it on recorded
+        # replies); no key is kept, set saves nothing, remove says so.
+        ["addons", "updates"],
+        ["addons", "key", "set", "github"],
+        ["addons", "key", "remove", "github"],
         # M22-19: constructed share strings (`_share_build.py`): each kind of
         # answer, a refusal, a comparison, the Config.wtf one and a save into
         # the redirected data folder.

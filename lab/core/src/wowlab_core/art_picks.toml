@@ -31,6 +31,12 @@
 #   asset_id   the SteamGridDB asset id (a whole number), as its page names it
 #   reason     one line: why this picture fits
 #
+# Choose from the first page of a list (its first 50 pictures). A fill
+# reads a list a page per request, out of 12, and looks for a pick on its
+# first 5 pages only (M25-30); the packaged picks' check
+# (`test_every_packaged_pick_is_on_the_recorded_first_page`) refuses a pick
+# not on the recorded first page.
+#
 # Order. For a character the picks are tried most specific first: spec,
 # class, race, faction, `game:<label>`, then `game:any`; within one key, in
 # the order they are listed here. So a `class:` background pick beats a
