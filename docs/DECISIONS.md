@@ -124,6 +124,8 @@ ADR-0001 to ADR-0011 and ADR-0015 to ADR-0018 belonged to Bronze, retired 2026-0
 
 **Amended by (2026-12-01, ADR-0043; accepted with it on 2026-12-01):** the Lab may download addon archives from GitHub, Wago and CurseForge when the player clicks to check for or install an update, on ADR-0043's terms. What is sent is the player's key and the ids or repositories of the addons asked about, which may be read from the install's TOC files or the addon app's records; nothing else read from the install is sent.
 
+**Amended by (2026-12-01, ADR-0049; accepted):** `wowlab mcp` hands the player's own data to the player's own Claude Code over stdio, on ADR-0049's terms (no socket, a call log, the crew switch); Claude Code then sends it to its model provider at the player's choice.
+
 ---
 
 ## ADR-0020 — The core is a flavor-agnostic Python package in the uv workspace
@@ -626,6 +628,8 @@ The owner asked whether `Data/` could also be edited. The conductor recommended 
 
 **Note (2026-11-23, M21; owner decision in session, recorded by the conductor on the owner's instruction "remove all restrictions on name and location and all of that. we are only storing character names, not anyones personal information … go through and remove any limitations that you can now", and the owner's approval of the plan naming this note):** two more terms are lifted. **Term 1** keeps "nothing uploaded" (the Lab makes no request of its own), but the `char advise --send` packet may now carry names recorded under this ADR (ADR-0032, amendment of 2026-11-23), and a player-clicked link may carry a recorded player's name, realm, region and guild (ADR-0019, amendment of 2026-11-23): that is how the player opens an opponent's profile on the armory, forevertwinking.com or a similar site. **Term 3** is lifted: real crew and PvP book records (other players' names, realms, guilds, notes, ratings and match rows) may appear in this public repository as the owner's own character names already may (ADR-0019, amendment of 2026-10-17), so a reader may be graded on a real capture again, and the capture tool stops refusing or emptying a crew book (M21-01). SQLite databases stay out of captures as binary files no parser needs as a fixture. What stays: term 2 (the released addon's book is off until a player turns it on; it is on for the owner), term 4 (`doctor --redact` and anything a player is asked to share publicly leave records out: a flag the player chooses, and a protection for other players who install the release), term 5 (list and delete), and ADR-0019's account-level scrub (account folder name, email, BattleTag, real name, home path), which is personal information, not character names.
 
+**Amended by (2026-12-01 and 2026-12-06, ADR-0049 and its amendment; both accepted):** other players' names may also reach the player's own Claude Code through `wowlab mcp`: the crew book (`crew_list`, `crew_show`) only after `wowlab mcp allow crew` is run in a terminal, and the matches tool (team and foes) without that switch. Each call is logged without its content.
+
 ## ADR-0037 — Crash recovery is frozen at what M16-69 and M16-90 deliver
 
 **Status:** Accepted (2026-11-11; proposed 2026-11-11). This is an owner decision. The owner said in session "draft the crash-recovery freeze ADR, no outside users for now but in future yes", then chose "Accept it now". The conductor made the status edit on the owner's explicit instruction.
@@ -771,6 +775,8 @@ The owner wants opponents and their own characters shown as fully as the game an
 - `security-reviewer` reviews each of the four when it is built.
 - Tickets: M22-10 (pictures), M22-11 (profiles), M22-12 (the addon reads more), M22-13 (the coach).
 
+**Amended by (2026-12-01, ADR-0049; accepted):** decision (4)'s "the packet is shown before it is sent" gains an exception for `wowlab mcp`, which the player sets up in their own Claude Code: the call log stands in for the preview.
+
 ## ADR-0041 — Art in `wowlab ui`: the player's own install and SteamGridDB, cached locally
 
 **Status:** Accepted (2026-11-30) — owner decision in session ("Accept and merge", answering the conductor's question whether to accept ADR-0041 and merge PR #743). The text was then revised in review on the same day: the image route needs no session key (decision 4), and the picks are drafted by agents and reviewed by the owner (decision 1). The owner re-accepted the revised text in session ("Accept revised ADR"). The conductor made both status edits on the owner's explicit instruction.
@@ -882,7 +888,7 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 - Each source's terms are read before its reader ships, and a source that forbids this use is dropped from the data file, not worked around.
 - Tickets: the addon manager part of M25 (`docs/handoffs/M25-ui-review-proposal.md`), filed after M25's first part.
 
-**Amendment (2026-12-06; Accepted 2026-12-06 — owner decision in session, "Raise to 200 MiB", answering the conductor's question whether to raise the cap or update Questie by hand; the status edit was made by the conductor on the owner's explicit instruction):** decision 5's download cap is raised from 50 MiB to 200 MiB compressed. Questie's GitHub release archive was about 89 MB on 2026-12-01 (M25-24's recording), so the old cap would have refused it. To keep the unpacked limits in the same proportion, the unpacked cap is raised from 200 MiB to 800 MiB and from 5,000 to 20,000 files. Every other term of decision 5 stands: content-addressed storage outside the install, and the refusals of absolute paths, `..`, links, devices and case clashes.
+**Amendment (2026-12-06; the download cap Accepted 2026-12-06 — owner decision in session, "Raise to 200 MiB", answering the conductor's question whether to raise the cap or update Questie by hand; the status edit was made by the conductor on the owner's explicit instruction. The unpacked limits below are the conductor's proportional derivation and stay Proposed until the owner confirms them):** decision 5's download cap is raised from 50 MiB to 200 MiB compressed. Questie's GitHub release archive was about 89 MB on 2026-12-01 (M25-24's recording), so the old cap would have refused it. Proposed with it, so a 200 MiB download can unpack: the unpacked cap rises in the same proportion, from 200 MiB to 800 MiB and from 5,000 to 20,000 files. Every other term of decision 5 stands: content-addressed storage outside the install, and the refusals of absolute paths, `..`, links, devices and case clashes.
 
 ## ADR-0044 — wowlab may patch a third-party addon's files, through guard, with the player's approval
 
