@@ -585,6 +585,11 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["share", "diff", _share.elvui({"a": 1}), _share.elvui({"a": 2, "b": "x"}), "--notes"],
         ["share", "diff", _share.grip_cvar({"lodObjectCullSize": 14}, label="Mine"), "--config"],
         ["share", "save", _share.elvui({"a": 1}, "global", None)],
+        # M25-40: the call log, empty in the sandbox; allow refuses without a
+        # terminal, and deny says the crew book is already off.
+        ["mcp", "log"],
+        ["mcp", "allow", "crew"],
+        ["mcp", "deny", "crew"],
         ["snap", "diff", "{A}", "{B}"],
         # M16-04: the archive is written outside the install, then read back
         # (the store already holds it, so the import adds nothing).

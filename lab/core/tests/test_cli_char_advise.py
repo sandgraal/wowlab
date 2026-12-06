@@ -30,6 +30,7 @@ import os
 import re
 import shutil
 import socket
+import time
 from pathlib import Path
 from typing import Any
 
@@ -315,9 +316,25 @@ def test_the_token_pass_keeps_what_is_not_key_shaped_constructed() -> None:
         "token: Mageweave",
     ):
         assert red(kept) == kept, kept
+    assert red("api_key = " + "0123456789" + "abcdef0123") == "api_key = <KEY>"
     made_up = "aB3dE5gH7j" + "K9mN1pQ3sT5"  # constructed, split for the secret scanner
     assert red("token: " + made_up) == "token: <KEY>"
     assert red("Authorization: Bearer abcdef123456.xyz") == "Authorization: Bearer <KEY>"
+
+
+@pytest.mark.parametrize(
+    "run",
+    ["key-" * 1000 + "x", "key-" * 1000 + "=" + "a" * 4000, "_" * 4000 + ":", "a-" * 2000 + "b"],
+    ids=["key-run", "key-run-value", "underscores", "hyphens"],
+)
+def test_the_token_pass_is_fast_on_a_long_word_run_constructed(run: str) -> None:
+    """A long run of letters and hyphens (4,000 characters) took a pattern
+    that searched for the keyword inside the run cubic time; it is taken
+    whole now, so the pass stays linear."""
+    started = time.perf_counter()
+    advice._tokens(run)
+    advice._tokens(f"/say {run} and {run}")
+    assert time.perf_counter() - started < 0.5
 
 
 def test_the_packet_names_no_path_and_no_account(flavor: Path, tmp_path: Path) -> None:

@@ -98,6 +98,10 @@ EXCLUDED: Mapping[tuple[str, ...], str] = {
     # M25-24: an addon site's key, as the SteamGridDB key.
     ("addons", "key", "set"): "an addon site's key is typed in a terminal, not into a page",
     ("addons", "key", "remove"): "removing an addon site's key is offered on the command line only",
+    # M25-40 (ADR-0049): what `wowlab mcp` may hand the player's Claude Code
+    # is set only in a terminal; `wowlab mcp` itself is no leaf.
+    ("mcp", "allow"): "what wowlab mcp may hand your Claude Code is set in a terminal only",
+    ("mcp", "deny"): "what wowlab mcp may hand your Claude Code is set in a terminal only",
 }
 """Leaves excluded for a reason other than `--yes`. A new entry needs its
 reason written here and in the server, and nothing else."""

@@ -299,11 +299,13 @@ def _costs_part(costs: bindscoach.Costs) -> list[str]:
         f"A key not listed costs {table.unlisted}."
     )
     lines.append(
-        "Modifiers add: " + ", ".join(f"{m} {c}" for m, c in sorted(table.modifiers.items()))
+        "Modifiers add: " + ", ".join(f"{_t(m)} {c}" for m, c in sorted(table.modifiers.items()))
     )
     lines.append(
         "Keys: "
-        + ", ".join(f"{k} {c}" for k, c in sorted(table.keys.items(), key=lambda i: (i[1], i[0])))
+        + ", ".join(
+            f"{_t(k)} {c}" for k, c in sorted(table.keys.items(), key=lambda i: (i[1], i[0]))
+        )
     )
     return lines
 

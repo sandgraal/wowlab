@@ -292,18 +292,27 @@ _TOKEN_RES = (
 # 16 or more hex digits, or 20 or more characters mixing lower case, upper
 # case and digits. A key binding such as CTRL-SHIFT-NUMPAD1 (all upper
 # case) is neither, so the grammar and the keys stay as they are.
+#
+# The word is taken whole from the start of its run, possessively, and
+# tested for the keyword afterwards: a pattern that searched for the keyword
+# inside the run backtracked in cubic time on a long run of letters and
+# hyphens (`key-key-key-…`).
 _KEYWORD_RE = re.compile(
-    r"(?i:(\b[a-z_-]*(?:key|token|secret|password|passwd)[a-z_-]*\s*[:=]\s*[\"']?))"
+    r"(?i:(?<![a-z_-])([a-z_-]++)(\s*+[:=]\s*+[\"']?))"
     r"((?:[0-9A-Fa-f]{16,}|(?=[A-Za-z0-9_+/.=-]*[a-z])(?=[A-Za-z0-9_+/.=-]*[A-Z])"
     r"(?=[A-Za-z0-9_+/.=-]*[0-9])[A-Za-z0-9_+/.=-]{20,})(?![A-Za-z0-9_+/.=-]))"
 )
+
+_SECRET_WORD_RE = re.compile(r"key|token|secret|passw(?:or)?d", re.IGNORECASE)
 
 
 def _tokens(text: str) -> str:
     """`text` with every key or token shape in it replaced by `KEY`."""
     for pattern in _TOKEN_RES:
         text = pattern.sub(KEY, text)
-    return _KEYWORD_RE.sub(lambda m: m[1] + KEY, text)
+    return _KEYWORD_RE.sub(
+        lambda m: m[1] + m[2] + KEY if _SECRET_WORD_RE.search(m[1]) else m[0], text
+    )
 
 
 def redactor(root: Path | None, accounts: Iterable[str] = ()) -> Callable[[str], str]:
