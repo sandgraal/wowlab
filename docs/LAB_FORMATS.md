@@ -2482,6 +2482,7 @@ Dated entries, newest last. Each names the fixture that prompted it.
   **[verify]**" points of 2026-09-22 and above. The capture holds the file only
   in the `<digits>/<First>-<Second>/` folder, with no `<Realm>/<First>/` copy.
   The 2026-11-09 entry's "`enabled` is the only state observed" is superseded
-  here (the M11-24 run table above already recorded disabled addons). Still
+  here (the 2026-10-16 entry's run table above, M13-05, already
+  recorded disabled addons). Still
   **[verify]**: an unlisted addon's effective state, and which copy the client
   reads when a character has two.
