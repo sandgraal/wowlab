@@ -12,7 +12,9 @@ already downloaded), then, at level `full`, SteamGridDB (`artsgdb`, with
 the player's own key, one request budget per run). `_art_fillers`,
 `_art_install_source` and `_art_game_source` are where they plug in.
 `choices`, `pin`, `unpin` and `level` read and change the player's pins
-and the art level; `list` and `clear` show and empty the store, a clear
+and the art level; `add` keeps the player's own picture, read from a file
+or standard input, sniffed and capped at 6 MiB, and pins it (M25-04,
+ADR-0046); `list` and `clear` show and empty the store, a clear
 keeping pinned images unless `--pins` drops the pins first; `key set` and
 `key remove` keep and forget the SteamGridDB key (M23-06), in a terminal
 only. Every change is to wowlab's own folders; nothing in the install is
@@ -21,6 +23,7 @@ written (L1).
 
 import os
 import shlex
+import stat
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, NamedTuple, get_args
@@ -36,6 +39,7 @@ from wowlab_core import (
     casc,
     gamedata,
     gear,
+    imagesniff,
     install,
     labaddon,
     layout,
@@ -656,6 +660,12 @@ def _say_art_line(c: ArtCharacter, hint: _FillHint) -> None:
     _say(line)
 
 
+def _source_words(entry: artstore.ImageEntry) -> str:
+    """Where a stored image came from, as `art list` and `art choices`
+    print it: the player's own picture (`art add`) is "yours"."""
+    return "yours" if entry.source == "player" else entry.source
+
+
 def _image(entry: artstore.ImageEntry, pins: Sequence[artstore.Pin]) -> ArtImage:
     return ArtImage(
         entry=entry,
@@ -1013,7 +1023,7 @@ def art_choices(
         e = img.entry
         by = f", by {e.author}" if e.author else ""
         pinned = f" (pinned: {', '.join(img.pinned_for)})" if img.pinned_for else ""
-        _say(f"  {e.sha256}  {e.kind} {e.width}x{e.height}, {e.source}{by}{pinned}")
+        _say(f"  {e.sha256}  {e.kind} {e.width}x{e.height}, {_source_words(e)}{by}{pinned}")
     _say(f"wowlab's picks: {len(picks)}")
     for p in picks:
         _say(f"  {p.slot}: SteamGridDB {p.asset_type} {p.asset_id} ({p.for_}): {p.reason}")
@@ -1054,6 +1064,151 @@ def art_pin(
         _emit(report)
         return
     _say(f"Pinned {sha} to {chosen_slot} for {scope}.")
+
+
+# ─── art add (M25-04, ADR-0046) ──────────────────────────────────────────────
+
+ART_ADD_MAX_BYTES = artsgdb.MAX_IMAGE_BYTES
+"""The largest picture `art add` takes: 6 MiB, as for a SteamGridDB one."""
+
+_ART_ADD_KINDS = "a PNG, a JPEG or a still WebP"
+
+ArtAddImageArg = Annotated[
+    str,
+    typer.Argument(
+        metavar="FILE",
+        help="The picture: a file, or - to read it from standard input.",
+    ),
+]
+
+
+class ArtAddReport(_Out):
+    """`wowlab art add --json`: the picture stored (`image`, its source
+    `player`), whether this run added it to the store (`added`; False when
+    the same picture was already there), the images the size cap evicted
+    to make room (`evicted`), the scope and slot it is pinned to, the
+    scope's pins after, and the art level."""
+
+    scope: str
+    slot: Slot
+    image: ArtImage
+    added: bool
+    evicted: list[str]
+    pins: list[artstore.Pin]
+    level: ArtLevel
+
+
+def _megabytes_exact(n: int) -> str:
+    return f"{n // (1024 * 1024)} MiB"
+
+
+def _art_add_bytes(source: str) -> bytes:
+    """The picture's bytes, read from the file `source` names or, for `-`,
+    from standard input, at most `ART_ADD_MAX_BYTES` (one byte more is read
+    only to tell that it is too large). A file that is not a regular one (a
+    folder, a pipe, a device) is refused before anything is read from it."""
+    limit = ART_ADD_MAX_BYTES
+    too_large = (
+        f"the picture is larger than the {_megabytes_exact(limit)} wowlab takes; "
+        "save a smaller copy and add that"
+    )
+    if source == "-":
+        stream = typer.get_binary_stream("stdin")
+        if stream.isatty():
+            raise CliError(
+                "give the picture's file, or send the picture to standard input "
+                "(wowlab art add - < picture.png)",
+                EXIT_USAGE,
+            )
+        data = stream.read(limit + 1)
+    else:
+        path = Path(source).expanduser()
+        try:
+            # Non-blocking, so opening a named pipe does not wait for a writer.
+            fd = os.open(
+                path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+            )
+            with os.fdopen(fd, "rb") as handle:
+                if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                    raise CliError(f"{path} is not a file")
+                data = handle.read(limit + 1)
+        except IsADirectoryError:
+            raise CliError(f"{path} is not a file") from None
+        except OSError as exc:
+            raise CliError(f"cannot read {path}: {exc.strerror or exc}") from None
+    if len(data) > limit:
+        raise CliError(too_large)
+    if not data:
+        raise CliError(f"the picture is empty; wowlab takes {_ART_ADD_KINDS}")
+    return data
+
+
+def _art_add_sniffed(data: bytes) -> imagesniff.Sniffed:
+    """The sniffer's verdict on the player's picture, or why it is refused,
+    in the player's words."""
+    found = imagesniff.sniff(data)
+    if isinstance(found, imagesniff.Sniffed):
+        return found
+    side = imagesniff.MAX_SIDE
+    words = {
+        "svg": f"an SVG picture is not taken (it can hold code); save it as {_ART_ADD_KINDS}",
+        "markup": f"the file is markup, not a picture; wowlab takes {_ART_ADD_KINDS}",
+        "apng": "an animated PNG is not taken; save one still frame",
+        "animated-webp": "an animated WebP is not taken; save one still frame",
+        "too-large": f"the picture is larger than {side} x {side} pixels; save a smaller copy",
+        "unknown": f"the file is not a picture wowlab takes ({_ART_ADD_KINDS})",
+    }
+    reason = words.get(found.reason, f"the picture cannot be read: {found.detail}")
+    raise CliError(f"not added: {reason}")
+
+
+@art_app.command("add", short_help="Use your own picture in a slot of a character.")
+@_handled
+def art_add(
+    image: ArtAddImageArg,
+    slot: ArtSlotRequiredOpt,
+    character: CharacterOpt = None,
+    account: AccountOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Keep FILE, a picture of your own, in wowlab's art folder, and pin it
+    to one slot of a character (--character; default: the character you
+    played last), so it shows there in place of any other picture. Takes a PNG, a JPEG or a still
+    WebP, at most 4096 x 4096 pixels and 6 MiB; an SVG or an animated
+    picture is refused. It replaces that slot's pin and stays when the art
+    folder is trimmed or cleared while it is pinned. Changes only wowlab's
+    art folder.
+
+    \f
+    JSON: ArtAddReport."""
+    chosen_slot = _slot(slot)
+    # The character first, so a picture is never stored for no one.
+    scope = art.character_scope(_one_character(root, flavor, account, character).name)
+    data = _art_add_bytes(image)
+    sniffed = _art_add_sniffed(data)
+    store = _art_store()
+    stored, kept = store.put_pinned(data, sniffed, scope=scope, slot=chosen_slot)
+    pins = [p for p in kept.pins if p.scope == scope]
+    report = ArtAddReport(
+        scope=scope,
+        slot=chosen_slot,
+        image=_image(stored.entry, pins),
+        added=stored.added,
+        evicted=stored.evicted,
+        pins=pins,
+        level=kept.level,
+    )
+    if json_out:
+        _emit(report)
+        return
+    e = stored.entry
+    again = "" if stored.added else " (already in wowlab's art folder)"
+    _say(f"Added your {e.kind} picture, {e.width}x{e.height}{again}: {e.sha256}")
+    _say(f"Pinned it to {chosen_slot} for {scope}.")
+    if kept.level == "off":
+        _say_prose("Art is off, so wowlab ui shows colours only (wowlab art level full).")
 
 
 @art_app.command("unpin", short_help="Take away the pins of a character or a side.")
@@ -1159,7 +1314,7 @@ def art_list(json_out: JsonOpt = False) -> None:
         pinned = f", pinned: {', '.join(img.pinned_for)}" if img.pinned_for else ""
         _say(
             f"  {e.sha256}  {e.kind} {e.width}x{e.height}, {e.bytes} bytes, "
-            f"{e.source}{by}, added {e.added_at}{pinned}"
+            f"{_source_words(e)}{by}, added {e.added_at}{pinned}"
         )
 
 

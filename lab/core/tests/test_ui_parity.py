@@ -98,6 +98,12 @@ EXCLUDED: Mapping[tuple[str, ...], str] = {
     # M25-24: an addon site's key, as the SteamGridDB key.
     ("addons", "key", "set"): "an addon site's key is typed in a terminal, not into a page",
     ("addons", "key", "remove"): "removing an addon site's key is offered on the command line only",
+    # M25-04 (ADR-0046 (2)): the picture's bytes go to `POST /api/art/add`,
+    # which runs `art add -`; from `/api/run` its FILE could name any file.
+    (
+        "art",
+        "add",
+    ): "the page sends the picture itself, from Choose art: Use my image, never a file's path",
 }
 """Leaves excluded for a reason other than `--yes`. A new entry needs its
 reason written here and in the server, and nothing else."""

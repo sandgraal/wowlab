@@ -369,6 +369,7 @@ def test_no_external_url_appears_in_the_page(server: Any) -> None:
         "/api/run",
         "/api/looks-page",
         "/api/live",  # M22-05: the Live view's poll
+        "/api/art/add",  # M25-04: Use my image, the picture as the body
     }
     for sink in (
         "XMLHttpRequest",

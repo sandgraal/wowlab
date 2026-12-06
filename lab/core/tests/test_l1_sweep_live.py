@@ -174,6 +174,8 @@ EXCLUDED: dict[str, str] = {
     "art pin": "writes wowlab's art folder",
     "art unpin": "writes wowlab's art folder",
     "art clear": "removes from wowlab's art folder",
+    # M25-04: the player's own picture.
+    "art add": "writes the player's picture into wowlab's art folder",
     # M23-06: the SteamGridDB key.
     "art key set": "asks for the SteamGridDB key and writes wowlab's settings folder",
     "art key remove": "removes the SteamGridDB key from wowlab's settings folder",

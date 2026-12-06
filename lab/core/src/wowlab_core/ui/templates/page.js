@@ -186,6 +186,28 @@
     return { result: result };
   }
 
+  // Use my image's one request (M25-04): the picture the player chose as the
+  // body of /api/art/add, the slot and character in `query`. The reply is a
+  // run's, as /api/run's: {result}, or {error}.
+  async function postPicture(query, file) {
+    let reply;
+    let result;
+    try {
+      reply = await fetch(api("/api/art/add") + "?" + query, {
+        method: "POST",
+        cache: "no-store",
+        credentials: "omit",
+        headers: keyed({ "Content-Type": "application/octet-stream" }),
+        body: file,
+      });
+      result = await reply.json();
+    } catch (error) {
+      return { error: "The request failed: " + error };
+    }
+    if (!reply.ok) return { error: "The server refused this picture: " + (result.error || reply.status) };
+    return { result: result };
+  }
+
   // One run through /api/run: {data} with the parsed --json output, or
   // {error} with what to tell the player. With `partial`, a run that ended
   // with an error and still printed its JSON report gives both (`char list`
@@ -2630,6 +2652,7 @@
   // Who made a picture, by where the store says it came from.
   function artBy(e) {
     if (e.source === "install") return "Your game folder";
+    if (e.source === "player") return "Yours";
     if (e.source !== "steamgriddb") return "";
     return typeof e.author === "string" ? "By " + visible(e.author) : "From SteamGridDB";
   }
@@ -2670,6 +2693,54 @@
       byId("art-note").textContent = "Pinned. Another download is running, so its full size was not fetched: pin it again when that one ends.";
     }
   }
+  // Use my image (M25-04): the chosen or dropped file's bytes go as the
+  // body of `POST /api/art/add`, which runs `art add -` for the Slot select's
+  // slot and this character; the command checks the picture, keeps it and
+  // pins it. The page reads no byte of it and builds no address from it.
+  const ART_ADD_MAX = 6 * 1024 * 1024;
+  async function artAdd(file) {
+    const w = artWho();
+    const note = byId("art-note");
+    if (!w || !file) return;
+    if (file.size > ART_ADD_MAX) {
+      note.textContent = "That picture is larger than 6 MB; save a smaller copy and add that.";
+      return;
+    }
+    const query = new URLSearchParams({ slot: byId("art-slot").value || "background" });
+    for (const [k, v] of Object.entries(w.p)) if (typeof v === "string" && v) query.set(k, v);
+    note.textContent = "Adding your picture…";
+    const posted = await postPicture(query, file);
+    const r = posted.result;
+    const said = posted.error || (r.exit_code !== 0 && (String(r.stderr || "").trim() || "wowlab art add ended without a message."));
+    if (said) {
+      note.textContent = visible(said);
+      return;
+    }
+    art.asked = null;
+    artLoadAll();
+    await art.asked;
+    await artReadOne(w);
+    artPaint();
+    art.got = await runJson(["art", "choices"], w.p, false, true);
+    artGrid("Added your picture and pinned it for this character.");
+  }
+  const artDrop = byId("art-drop");
+  byId("art-mine").addEventListener("click", () => byId("art-file").click());
+  byId("art-file").addEventListener("change", (v) => {
+    const file = v.target.files && v.target.files[0];
+    v.target.value = "";
+    artAdd(file);
+  });
+  artDrop.addEventListener("dragover", (v) => {
+    v.preventDefault();
+    artDrop.classList.add("over");
+  });
+  artDrop.addEventListener("dragleave", () => artDrop.classList.remove("over"));
+  artDrop.addEventListener("drop", (v) => {
+    v.preventDefault();
+    artDrop.classList.remove("over");
+    artAdd(v.dataTransfer && v.dataTransfer.files && v.dataTransfer.files[0]);
+  });
   byId("art-slot").addEventListener("change", () => artGrid(""));
   for (const [id, f] of [["open", artChoose], ["more", () => artBrowse(artWho())], ["pin-me", () => artPin(false)], ["pin-side", () => artPin(true)],
     ["unpin-me", () => artChange(["art", "unpin"], {}, false)], ["unpin-side", () => artChange(["art", "unpin"], {}, true)]]) {
