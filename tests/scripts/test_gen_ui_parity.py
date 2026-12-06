@@ -244,7 +244,7 @@ def test_a_section_that_is_not_one_part_fails(page: Any, section: str, count: in
 def test_a_control_run_from_two_parts_needs_both(page: Any) -> None:
     """The crew book's rate, note and forget are run from two parts of the
     script; naming only one leaves the other's runs unlisted."""
-    [control] = [c for c in gen.CONTROLS if "crew rate" in c.commands]
+    [control] = [c for c in gen.CONTROLS if c.name == "Rate, note, forget"]
     assert len(control.parts) == 2
     one = tuple(
         dataclasses.replace(c, section=c.parts[0]) if c is control else c for c in gen.CONTROLS
