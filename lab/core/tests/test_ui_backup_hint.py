@@ -151,7 +151,7 @@ def test_the_hint_opens_the_backups_page_and_restores_nothing_constructed(
     assert step["barHidden"] is True
     char = step["char"]
     assert char["hero"]["name"] == "Sangraal-Sett"
-    assert char["hero"]["tile"] == "Level 15"
+    assert char["hero"]["tile"] == "15"
     assert char["rows"], "the backup's gear is drawn"
     assert char["errors"] == []
     # Nothing was restored: the folder still holds no record.
