@@ -181,6 +181,10 @@ EXCLUDED: dict[str, str] = {
     "addons updates": "asks GitHub about addon releases",
     "addons key set": "asks for an addon site's key and writes wowlab's settings folder",
     "addons key remove": "removes an addon site's key from wowlab's settings folder",
+    # M25-40: lab-mcp (test_mcp.py grades these and `wowlab mcp` itself).
+    "mcp allow": "needs a terminal and writes wowlab's settings folder",
+    "mcp deny": "writes wowlab's settings folder",
+    "mcp log": "reads wowlab's MCP call log, which only `wowlab mcp` writes; test_mcp.py grades it",
 }
 
 
