@@ -929,6 +929,10 @@ ART_LEAVES = {
 ART_KEY_LEAVES = (("art", "key", "set"), ("art", "key", "remove"))
 """M23-06: the key's leaves, refused whole in the UI."""
 
+ART_ADD_LEAF = ("art", "add")
+"""M25-04: refused on `/api/run`; the page runs it only through `POST
+/api/art/add` (`test_ui_art_add.py`)."""
+
 
 def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
     """M23-08: every `art` leaf is in the UI, declares `--json`, is neither
@@ -938,9 +942,9 @@ def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
     parameters a form sends. M23-06 adds `art key set` and `art key
     remove`, refused."""
     leaves = {path: cmd for path, cmd in _leaves(_real_tree()) if path[0] == "art"}
-    assert set(leaves) == set(ART_LEAVES) | set(ART_KEY_LEAVES)
+    assert set(leaves) == set(ART_LEAVES) | set(ART_KEY_LEAVES) | {ART_ADD_LEAF}
     listed = real.commands()
-    for path in ART_KEY_LEAVES:
+    for path in (*ART_KEY_LEAVES, ART_ADD_LEAF):
         assert _declares_json(leaves[path]), path
         assert listed[path]["excluded"] == EXCLUDED[path], path
         assert real.run(path, {}) == (403, {"error": "excluded"}), path

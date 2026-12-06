@@ -660,7 +660,7 @@ def _say_art_line(c: ArtCharacter, hint: _FillHint) -> None:
     _say(line)
 
 
-def _source_words(entry: artstore.ImageEntry) -> str:
+def _art_source_words(entry: artstore.ImageEntry) -> str:
     """Where a stored image came from, as `art list` and `art choices`
     print it: the player's own picture (`art add`) is "yours"."""
     return "yours" if entry.source == "player" else entry.source
@@ -1023,7 +1023,7 @@ def art_choices(
         e = img.entry
         by = f", by {e.author}" if e.author else ""
         pinned = f" (pinned: {', '.join(img.pinned_for)})" if img.pinned_for else ""
-        _say(f"  {e.sha256}  {e.kind} {e.width}x{e.height}, {_source_words(e)}{by}{pinned}")
+        _say(f"  {e.sha256}  {e.kind} {e.width}x{e.height}, {_art_source_words(e)}{by}{pinned}")
     _say(f"wowlab's picks: {len(picks)}")
     for p in picks:
         _say(f"  {p.slot}: SteamGridDB {p.asset_type} {p.asset_id} ({p.for_}): {p.reason}")
@@ -1314,7 +1314,7 @@ def art_list(json_out: JsonOpt = False) -> None:
         pinned = f", pinned: {', '.join(img.pinned_for)}" if img.pinned_for else ""
         _say(
             f"  {e.sha256}  {e.kind} {e.width}x{e.height}, {e.bytes} bytes, "
-            f"{_source_words(e)}{by}, added {e.added_at}{pinned}"
+            f"{_art_source_words(e)}{by}, added {e.added_at}{pinned}"
         )
 
 
