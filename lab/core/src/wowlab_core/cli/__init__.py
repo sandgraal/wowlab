@@ -601,10 +601,16 @@ if TYPE_CHECKING:
         _APPLY_ADDED as _APPLY_ADDED,
     )
     from wowlab_core.cli._cmd_binds import (
+        _APPLY_ALWAYS as _APPLY_ALWAYS,
+    )
+    from wowlab_core.cli._cmd_binds import (
         _APPLY_BINDS_KEPT as _APPLY_BINDS_KEPT,
     )
     from wowlab_core.cli._cmd_binds import (
         _APPLY_MACROS_KEPT as _APPLY_MACROS_KEPT,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _APPLY_NO_BINDING_SET as _APPLY_NO_BINDING_SET,
     )
     from wowlab_core.cli._cmd_binds import (
         _APPLY_NO_RECORD as _APPLY_NO_RECORD,
@@ -670,10 +676,10 @@ if TYPE_CHECKING:
         ProposalApplyReport as ProposalApplyReport,
     )
     from wowlab_core.cli._cmd_binds import (
-        _apply_caveat as _apply_caveat,
+        _apply_expect as _apply_expect,
     )
     from wowlab_core.cli._cmd_binds import (
-        _apply_expect as _apply_expect,
+        _apply_macro_limits as _apply_macro_limits,
     )
     from wowlab_core.cli._cmd_binds import (
         _apply_proposal as _apply_proposal,
@@ -731,6 +737,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_binds import (
         _read_wtf as _read_wtf,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _say_apply_notes as _say_apply_notes,
     )
     from wowlab_core.cli._cmd_binds import (
         _say_coach as _say_coach,

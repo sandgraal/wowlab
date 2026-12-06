@@ -624,7 +624,7 @@ def undo(
     json_out: JsonOpt = False,
 ) -> None:
     """Undo the most recent change wowlab made to your game files: a
-    `snap restore`, `profile apply`, `sv merge`, `macros fix`, `binds coach`,
+    `snap restore`, `profile apply`, `sv merge`, `macros fix`, `binds coach --apply`,
     `addon install`,
     `addon remove`, `crew forget`, `crew rate`, `crew note`, `crew send`,
     `addons disable`, `addons enable`, `cvar set` or `sv remove-orphans`, or

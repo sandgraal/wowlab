@@ -13,16 +13,22 @@ What a change becomes:
 
 - `bind KEY COMMAND`: every `bind` line of KEY says COMMAND, or one is
   appended. `unbind KEY`: the same with `NONE`, as the client writes a
-  cleared key (`wtfedit.UNBOUND`), so the game's default for that key is
-  not put back. Both go to the one bindings file the caller chose.
+  cleared key (`wtfedit.UNBOUND`); that this also clears the game's default
+  for the key is **[verify]**. Both go to the one bindings file the caller
+  chose.
 - `macro set`: the record keeps its `VER` line, its place and its `END`; its
   body becomes the new text (unchanged lines keep their bytes).
 - `macro remove`: the record goes, `VER` to `END`. The client numbers
   macros by their place in the file (LAB_FORMATS §7, 2026-11-12), and an
-  action slot holds a macro by that number (`labaddon.ActionSlot`), so every
-  later macro of that file moves down one; the plan says so.
-- `macro add`: a record appended at the end of its scope's file, so no
-  macro already there changes number. Its id is one more than the highest
+  action slot holds a macro by that number (`labaddon.ActionSlot`), so a
+  removal that would move any later macro of its file is refused: the
+  player deletes it in the game, which moves the buttons too.
+- `macro add`: a record appended at the end of its scope's file, refused
+  past the scope's limit (`CHARACTER_MACROS`; the account's from the
+  record). The game sorts a file when it saves it (blank names first, then
+  by name, as the 70888 capture shows, **[verify]**), so a new macro whose
+  name does not sort last moves the later ones up one place at the game's
+  next save; the plan marks such a file `renumbered`. Its id is one more than the highest
   id in that file, or the first id of its scope as the captures show them
   when the file has none (`0000000000000001` for the account,
   `0100000000000001` for a character; **[verify]** that the client accepts
@@ -50,6 +56,7 @@ from wowlab_core import labaddon, macrocheck, proposal, wtfconfig, wtfedit
 __all__ = [
     "ACCOUNT_FIRST_ID",
     "CHARACTER_FIRST_ID",
+    "CHARACTER_MACROS",
     "NEW_MACRO_ICON",
     "NEW_MACRO_VERSION",
     "BindPlanned",
@@ -71,6 +78,10 @@ MacroScope = Literal["account", "character"]
 # amendments of 2026-09-22 and 2026-11-12); used only when the file has none.
 ACCOUNT_FIRST_ID = 0x0000000000000001
 CHARACTER_FIRST_ID = 0x0100000000000001
+#: How many macros a character's set holds: the client's
+#: `Constants.MacroConsts.MAX_CHARACTER_MACROS` (LAB_FORMATS §7, amended
+#: 2026-11-23). The account's count comes from the lab-addon record.
+CHARACTER_MACROS = 30
 NEW_MACRO_ICON = "134400"
 NEW_MACRO_VERSION = "3"
 
@@ -132,7 +143,7 @@ class WritePlan(_Model):
     binds: list[BindPlanned]
     macros: list[MacroPlanned]
     files: list[FileWrite]  # only the files whose bytes change
-    renumbered: list[str]  # files where a removal moves later macros down one
+    renumbered: list[str]  # files where an added macro moves later ones at the next save
 
 
 def _sha(data: bytes) -> str:
@@ -199,6 +210,13 @@ def _version(doc: wtfconfig.MacrosDocument) -> str:
     return versions.pop() if len(versions) == 1 else NEW_MACRO_VERSION
 
 
+def _sort_key(name: str) -> tuple[int, str]:
+    """Where the game puts a macro when it saves the file: blank names first,
+    then by name without case (the order of the 70888 capture, LAB_FORMATS
+    §7 as amended 2026-11-12; the exact comparison is [verify])."""
+    return (0, "") if not name.strip() else (1, name.casefold())
+
+
 def _lines(body: str) -> list[str]:
     return body.split("\n") if body else []
 
@@ -208,10 +226,14 @@ def plan(
     *,
     bindings: FileRead | None,
     macros: Mapping[MacroScope, FileRead],
+    limits: Mapping[MacroScope, int] | None = None,
 ) -> WritePlan:
     """The writes for `changes` (an `ok` verdict's): `bindings` is the one
     bindings file the caller chose (None when there is no bind change),
-    `macros` the macros file of each scope."""
+    `macros` the macros file of each scope, `limits` how many macros the game
+    holds in each scope (`CHARACTER_MACROS` for a character when not given;
+    the account's from the caller)."""
+    limits = {"character": CHARACTER_MACROS, **(limits or {})}
     binds: list[tuple[str, str]] = []
     sets: dict[MacroScope, dict[str, str]] = {"account": {}, "character": {}}
     removes: dict[MacroScope, list[str]] = {"account": [], "character": []}
@@ -265,6 +287,23 @@ def plan(
                 f"there is no {where}: make one {scope} macro in the game, log out, and try again"
             )
         doc = _doc_macros(source.data)
+        gone = set(removes[scope])
+        kept = [m for m in doc.macros if m.macro_id not in gone]
+        for macro_id in removes[scope]:
+            at = next((m.header_index for m in doc.macros if m.macro_id == macro_id), None)
+            moved = [m for m in kept if at is not None and m.header_index > at]
+            if moved:
+                raise PlanError(
+                    f"removing the {scope} macro {macro_id} would move the {len(moved)} "
+                    "macro(s) after it down one place, and an action button holds a macro by "
+                    "its place: delete it in the game instead"
+                )
+        limit = limits.get(scope)
+        if adds[scope] and limit is not None and len(kept) + len(adds[scope]) > limit:
+            raise PlanError(
+                f"the game holds at most {limit} {scope} macros; this file has {len(kept)} "
+                f"after the removals, so {len(adds[scope])} more do not fit"
+            )
         ids = _next_ids(doc, scope, len(adds[scope]))
         version = _version(doc)
         new = [
@@ -316,11 +355,16 @@ def plan(
                     after=_lines(n.body),
                 )
             )
-        if removes[scope]:
-            gone = set(removes[scope])
-            first = min(by_id[i].header_index for i in gone)
-            if any(m.header_index > first and m.macro_id not in gone for m in doc.macros):
+        # The game sorts a file's macros when it next saves them (blank names
+        # first, then by name); a new macro that does not sort after every
+        # other moves those after it up one place [verify].
+        order = [_sort_key(m.name) for m in kept]
+        for n in new:
+            key = _sort_key(n.name)
+            if any(k >= key for k in order):
                 renumbered.append(source.path)
+                break
+            order.append(key)
         if edit.changed:
             files.append(_write(source.path, "macros", source.data, edit.data, edit.added_break))
     return WritePlan(binds=planned_binds, macros=planned_macros, files=files, renumbered=renumbered)

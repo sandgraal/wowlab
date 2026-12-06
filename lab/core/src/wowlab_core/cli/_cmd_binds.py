@@ -18,6 +18,7 @@ from wowlab_core import (
     layout,
     luadata,
     macrocheck,
+    macroplace,
     proposal,
     proposalwrite,
     snapshot,
@@ -904,34 +905,39 @@ def _say_coach(
 
 # ─── binds coach --apply and macros fix --apply (M25-18) ─────────────────────
 
-# What was tested (docs/LAB_FORMATS.md §6 and §7, 2026-11-12): offline edits
-# of a character's bindings-cache.wtf, with binding sync on and off, and of a
-# character's macros-cache.txt, kept after login on one client build. No
-# build number or flavor name here (L6).
+# What was tested (docs/LAB_FORMATS.md §6 and §7, 2026-11-12): one key of a
+# character's bindings-cache.wtf moved to another key, with binding sync on
+# and off, and a character macro's body changed, each kept after login on one
+# client build. Adding, removing and clearing were not tested. No build
+# number or flavor name here (L6).
 _APPLY_BINDS_KEPT = (
-    "In tests on one game version, a character's key bindings changed with the game closed "
-    "were kept after login, with binding sync on and off; the account's bindings file was "
-    "not tested."
+    "In tests on one game version, a character's key binding moved to another key with the "
+    "game closed was kept after login, with binding sync on and off. Adding a key, clearing "
+    "one, and the account's bindings file were not tested."
 )
 _APPLY_MACROS_KEPT = (
-    "In two tests on one game version, a character's macros changed with the game closed "
-    "were still there after logging in; account macros, other game versions, and servers "
-    "that keep their own copy of your macros were not tested."
+    "In two tests on one game version, a character macro whose text was changed with the game "
+    "closed was still changed after logging in. Adding and removing macros, account macros, "
+    "other game versions, and servers that keep their own copy of your macros were not tested."
 )
 _APPLY_UNDO = "`wowlab undo` puts every file this changes back, in one step."
 _APPLY_RENUMBERED = (
-    "Removing a macro moves every macro after it in the same file down one place, and the "
-    "game numbers macros by their place: an action button that held one of those macros may "
-    "show the next one [verify]. Check your action bars after logging in."
+    "The game sorts macros by name when it next saves them, so a new macro whose name does not "
+    "sort last moves the macros after it up one place, and an action button holds a macro by "
+    "its place: a button that held one of them may show another [verify]. Check your action "
+    "bars after logging in."
 )
-_APPLY_ADDED = (
-    "A new macro goes at the end of its file with the question-mark icon; the game sorts "
-    "macros by name when it next saves them [verify]."
-)
+_APPLY_ADDED = "A new macro goes at the end of its file with the question-mark icon."
 _APPLY_UNBIND = (
-    "An unbound key is written as NONE, as the game writes a cleared key, so the game's own "
-    "default for that key does not come back."
+    "An unbound key is written as NONE, as the game writes a cleared key; that this also "
+    "clears the game's own default for that key is [verify]."
 )
+_APPLY_NO_BINDING_SET = (
+    "wowlab cannot tell whether this character uses its own key bindings or the account's: "
+    "log in once on the character with the lab-addon installed, log out, and try again"
+)
+# Shown with the plan whether or not --notes is given.
+_APPLY_ALWAYS = (_APPLY_RENUMBERED, _APPLY_UNBIND)
 _APPLY_NO_RECORD = (
     "checking a proposal needs the character's lab-addon record (its binding commands and "
     "spellbook)"
@@ -1031,29 +1037,39 @@ def _bindings_choice(
     record: labaddon.CharDB,
     account_file: proposalwrite.FileRead,
     character_file: proposalwrite.FileRead,
-) -> tuple[proposalwrite.FileRead, str]:
+) -> tuple[proposalwrite.FileRead, str] | None:
     """The bindings file the character uses: the one the record's binding
     set names (the client's own `Enum.BindingSet`, read from the record, so
-    no number is assumed here), else the character's file when there is one
-    (it exists when character-specific key bindings are on, LAB_FORMATS §6,
-    2026-11-12), else the account's."""
+    no number is assumed here). None when the record cannot say: the file is
+    never guessed."""
     section = getattr(record, "bindings", None)
     if isinstance(section, labaddon.BindingsV5) and section.binding_sets:
         which = section.binding_set
         if which is not None and section.binding_sets.get("Character") == which:
-            return character_file, "the lab-addon record says the character uses its own bindings"
+            return character_file, "the character uses its own key bindings"
         if which is not None and section.binding_sets.get("Account") == which:
-            return account_file, "the lab-addon record says the character uses the account's"
-    if character_file.data is not None:
-        return character_file, "the character has its own bindings file"
-    return account_file, "the character has no bindings file of its own"
+            return account_file, "the character uses the account's key bindings"
+    return None
 
 
-def _apply_caveat(notes: Sequence[str]) -> str | None:
-    """The one caveat a plan prints: the renumbering, else the first note."""
-    if _APPLY_RENUMBERED in notes:
-        return _APPLY_RENUMBERED
-    return notes[0] if notes else None
+def _apply_macro_limits(record: labaddon.CharDB) -> dict[proposalwrite.MacroScope, int]:
+    """How many account macros the game holds, from the record's macro
+    section (the account's slots end just before the character's first
+    index); else the count the candidate numbering uses, 120 [verify]."""
+    section = getattr(record, "macros", None)
+    if isinstance(section, labaddon.Macros) and section.first_character_index > 1:
+        return {"account": section.first_character_index - 1}
+    return {"account": macroplace.ACCOUNT_MACROS}
+
+
+def _say_apply_notes(notes: Sequence[str], show: bool) -> None:
+    """The plan's notes: the ones about moved macros and cleared keys always,
+    the rest behind --notes."""
+    always = [n for n in notes if n in _APPLY_ALWAYS]
+    for note in always[:-1]:
+        _say_prose(_player_copy(note))
+    rest = [n for n in notes if n not in always[:-1]]
+    _say_notes(rest, show, always[-1] if always else (rest[0] if rest else None))
 
 
 def _apply_proposal(
@@ -1166,17 +1182,19 @@ def _apply_proposal(
     if not verdict.ok:
         refused(report(character=who, reasons=list(verdict.reasons), record_file=target.path))
         return
-    bindings_file, because = _bindings_choice(
-        record, reads["account bindings"], reads["character bindings"]
-    )
     has_binds = any(
         isinstance(c, proposal.BindChange | proposal.UnbindChange) for c in verdict.changes
     )
+    chosen_file = _bindings_choice(record, reads["account bindings"], reads["character bindings"])
+    if has_binds and chosen_file is None:
+        raise CliError(_APPLY_NO_BINDING_SET, EXIT_REFUSED)
+    bindings_file, because = chosen_file if chosen_file is not None else (None, None)
     try:
         planned = proposalwrite.plan(
             verdict.changes,
             bindings=bindings_file if has_binds else None,
             macros={"account": reads["account"], "character": reads["character"]},
+            limits=_apply_macro_limits(record),
         )
     except (proposalwrite.PlanError, ValueError) as exc:
         raise CliError(f"the proposal cannot be written: {exc}", EXIT_REFUSED) from exc
@@ -1200,7 +1218,7 @@ def _apply_proposal(
             character=who,
             ok=True,
             record_file=target.path,
-            bindings_file=bindings_file.path if has_binds else None,
+            bindings_file=bindings_file.path if has_binds and bindings_file else None,
             bindings_file_because=because if has_binds else None,
             binds=planned.binds,
             macros=planned.macros,
@@ -1237,7 +1255,7 @@ def _apply_proposal(
     if not yes:
         _print_apply(_say if not json_out else _say_err, done())
         if not json_out:
-            _say_notes(notes, notes_out, _apply_caveat(notes))
+            _say_apply_notes(notes, notes_out)
     try:
         _confirm(f"Write {_plural(len(planned.files), 'file')}?", yes)
     except typer.Exit:
@@ -1266,7 +1284,7 @@ def _apply_proposal(
         _print_apply(_say, rep)
     _say(f"Wrote {_plural(len(rep.files), 'file')} for {who}. {_player_copy(_APPLY_UNDO)}")
     if yes:
-        _say_notes([n for n in notes if n != _APPLY_UNDO], notes_out, _apply_caveat(notes))
+        _say_apply_notes([n for n in notes if n != _APPLY_UNDO], notes_out)
 
 
 def _print_apply(show: Callable[[str], None], rep: ProposalApplyReport) -> None:
@@ -1274,7 +1292,7 @@ def _print_apply(show: Callable[[str], None], rep: ProposalApplyReport) -> None:
     if rep.binds:
         show(f"Key bindings in {rep.bindings_file} ({rep.bindings_file_because}):")
         for b in rep.binds:
-            was = ", ".join(b.before) if b.before else "no line"
+            was = ", ".join(b.before) if b.before else "no line (the game's default)"
             show(f"  {b.key}: {was} -> {b.after}")
     if rep.macros:
         show("Macros:")

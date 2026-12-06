@@ -222,11 +222,37 @@ def test_constructed_a_bind_line_that_cannot_hold_it_is_refused(key: str, action
 
 
 @pytest.mark.parser
-@pytest.mark.parametrize("body", ["/cast X\nEND", "/cast X\rEND", "a\r"])
+@pytest.mark.parametrize(
+    "body",
+    [
+        "/cast X\nEND",
+        "/cast X\rEND",
+        "a\r",
+        # Hostile (security review): a reader that trims, or takes a VER line
+        # as a new record, must not find one in a body either.
+        "/cast X\n END",
+        "/cast X\nEND ",
+        "/cast X\n\tEND\t",
+        '/cast X\nVER 3 0100000000000099 "evil" "134400"',
+        "VER 3",
+        "VER\t7 x",
+    ],
+)
 def test_constructed_a_body_line_the_file_would_misread_is_refused(body: str) -> None:
     doc = parse_macros(b'VER 3 0100000000000001 " " "134400"\r\n/sit\r\nEND\r\n')
     with pytest.raises(EditError):
         edit_macros(doc, sets={"0100000000000001": body})
+    new = NewMacro(version="3", macro_id="0100000000000002", name="x", icon="134400", body=body)
+    with pytest.raises(EditError):
+        edit_macros(doc, adds=[new])
+
+
+@pytest.mark.parser
+@pytest.mark.parametrize("body", ["/say the END", "/say VERy good", "/cast Ending", "VERSION 3"])
+def test_constructed_end_and_ver_inside_a_line_are_kept(body: str) -> None:
+    doc = parse_macros(b'VER 3 0100000000000001 " " "134400"\r\n/sit\r\nEND\r\n')
+    edit = edit_macros(doc, sets={"0100000000000001": body})
+    assert parse_macros(edit.data).macros[0].body_lines == (body,)
 
 
 @pytest.mark.parser

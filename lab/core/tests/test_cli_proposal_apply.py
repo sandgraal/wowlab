@@ -4,10 +4,14 @@ planned by `proposalwrite`, written in one `guard` transaction.
 
 The install is the captured launch-client tree (`fixtures/macos-70888/`,
 build 70888) copied into `tmp_path` with its flavor folder named as its
-provenance row says (`_forever_`): the character's real lab-addon record,
-`bindings-cache.wtf` (8 bind lines) and `macros-cache.txt` (29 macros), and
-the account's empty files. Proposals are our own format, written by the
-tests. A test whose id says `constructed` also changes the copied tree (a
+provenance row says (`_forever_`): the character's `bindings-cache.wtf` (8
+bind lines) and `macros-cache.txt` (29 macros), and the account's empty
+files. The character's lab-addon record is the same character's later real
+one, from `fixtures/macos-71139/` (schema 5, `binding_set` naming the
+character's own set, `first_character_index` 121), copied over the 70888
+schema-4 record, which cannot say which bindings file is in use
+(`real-70888-record` tests keep it). Proposals are our own format, written by
+the tests. A test whose id says `constructed` also changes the copied tree (a
 file removed or rewritten between plan and write). Nothing here reads or
 writes a real install: `WOWLAB_WOW_ROOT` points at the copy, the process
 table is a fake one and the user data directory is redirected into
@@ -30,6 +34,10 @@ from wowlab_core import cli, guard, install, proposalwrite, wtfconfig
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 CAPTURE = FIXTURES / "macos-70888"
+RECORD_71139 = (
+    FIXTURES
+    / "macos-71139/forever/WTF/Account/LABACCOUNTA/1/Sandgraal-Rizzen/SavedVariables/WowLab.lua"
+)
 FLAVOR = "_forever_"  # the provenance row's flavor folder; tests may name it (L6)
 ACCOUNT = "LABACCOUNTA"
 ACCOUNT_DIR = f"WTF/Account/{ACCOUNT}"
@@ -39,8 +47,9 @@ CHAR_BINDS = f"{CHAR_DIR}/bindings-cache.wtf"
 ACCOUNT_BINDS = f"{ACCOUNT_DIR}/bindings-cache.wtf"
 CHAR_MACROS = f"{CHAR_DIR}/macros-cache.txt"
 ACCOUNT_MACROS = f"{ACCOUNT_DIR}/macros-cache.txt"
-ONE = "010000000000001F"  # "zz wowlab one", body `/dance`
-TWO = "0100000000000020"  # "aa wowlab two", body `/kneel`
+CHAR_RECORD = f"{CHAR_DIR}/SavedVariables/WowLab.lua"
+ONE = "010000000000001F"  # "zz wowlab one", body `/dance`, the file's last record
+TWO = "0100000000000020"  # "aa wowlab two", body `/kneel`, 27th of 29
 
 runner = CliRunner()
 
@@ -90,6 +99,7 @@ def flavor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root.mkdir()
     shutil.copy2(CAPTURE / ".build.info", root / ".build.info")
     shutil.copytree(CAPTURE / "forever", root / FLAVOR)
+    shutil.copy2(RECORD_71139, root / FLAVOR / CHAR_RECORD)
     monkeypatch.setenv(install.ENV_ROOT, str(root))
     monkeypatch.chdir(tmp_path)
     return root / FLAVOR
@@ -137,7 +147,10 @@ def test_plan_without_yes_shows_the_plan_and_writes_nothing(flavor: Path, tmp_pa
     path = _proposal(tmp_path, *BIND_CHANGES)
     result = run("binds", "coach", "--apply", str(path), input="")
     assert result.exit_code == 1, (result.stdout, result.stderr)
-    assert "CTRL-F11: no line -> JUMP" in result.stdout
+    assert "CTRL-F11: no line (the game's default) -> JUMP" in result.stdout
+    assert "the character uses its own key bindings" in result.stdout
+    # Clearing a key's default is unconfirmed, and said without --notes.
+    assert "clears the game's own default for that key is (not yet confirmed)" in result.stdout
     assert "ALT-I: ITEMTREE_OPEN -> NONE" in result.stdout
     assert f"replace  {CHAR_BINDS}" in result.stdout
     assert result.stderr.endswith(f"\n{cli.CONFIRM_DECLINED}\n")
@@ -265,22 +278,38 @@ def test_nothing_to_change_writes_nothing(flavor: Path, tmp_path: Path) -> None:
     assert guard.history() == ()
 
 
-def test_constructed_account_file_when_the_character_has_none(flavor: Path, tmp_path: Path) -> None:
+def test_constructed_the_set_in_use_has_no_file_is_refused_not_guessed(
+    flavor: Path, tmp_path: Path
+) -> None:
+    """The record names the character's own set; with its file gone the
+    account's file is not written instead."""
     (flavor / CHAR_BINDS).unlink()
-    rep = apply_json("binds", "coach", "--apply", str(_proposal(tmp_path, *BIND_CHANGES)), "--yes")
-    assert rep.bindings_file == ACCOUNT_BINDS and rep.written
-    assert (flavor / ACCOUNT_BINDS).read_bytes() == b"bind CTRL-F11 JUMP\r\nbind ALT-I NONE\r\n"
-    assert not (flavor / CHAR_BINDS).exists()
-
-
-def test_constructed_no_bindings_file_at_all_is_refused(flavor: Path, tmp_path: Path) -> None:
-    (flavor / CHAR_BINDS).unlink()
-    (flavor / ACCOUNT_BINDS).unlink()
+    account_before = (flavor / ACCOUNT_BINDS).read_bytes()
     result = run("binds", "coach", "--apply", str(_proposal(tmp_path, *BIND_CHANGES)), "--yes")
     assert result.exit_code == 3, (result.stdout, result.stderr)
     assert "change one key binding in the game" in result.stderr
-    assert not (flavor / ACCOUNT_BINDS).exists()
+    assert (flavor / ACCOUNT_BINDS).read_bytes() == account_before
+    assert not (flavor / CHAR_BINDS).exists()
     assert guard.history() == ()
+
+
+def test_real_70888_record_cannot_say_which_bindings_file_so_binds_are_refused(
+    flavor: Path, tmp_path: Path
+) -> None:
+    shutil.copy2(CAPTURE / "forever" / CHAR_RECORD, flavor / CHAR_RECORD)
+    before = (flavor / CHAR_BINDS).read_bytes()
+    result = run("binds", "coach", "--apply", str(_proposal(tmp_path, *BIND_CHANGES)), "--yes")
+    assert result.exit_code == 3, (result.stdout, result.stderr)
+    assert "log in once on the character with the lab-addon" in result.stderr
+    assert (flavor / CHAR_BINDS).read_bytes() == before
+    assert guard.history() == ()
+
+
+def test_real_70888_record_still_applies_macro_changes(flavor: Path, tmp_path: Path) -> None:
+    shutil.copy2(CAPTURE / "forever" / CHAR_RECORD, flavor / CHAR_RECORD)
+    path = _proposal(tmp_path, MACRO_CHANGES[0])
+    rep = apply_json("macros", "fix", "--apply", str(path), "--yes")
+    assert rep.written and rep.bindings_file is None
 
 
 # ─── --expect, and the check under the write gate's locks ───────────────────
@@ -353,7 +382,6 @@ def test_expect_fields_name_fields_of_the_report() -> None:
 
 MACRO_CHANGES = (
     {"op": "macro set", "scope": "character", "id": ONE, "body": "/dance\n/cast Shadow Bolt"},
-    {"op": "macro remove", "scope": "character", "id": TWO},
     {"op": "macro add", "scope": "account", "name": "lab new", "body": "/cast Corruption"},
 )
 
@@ -370,17 +398,14 @@ def test_macros_fix_apply_writes_both_files_in_one_transaction_and_undo_restores
     assert [(m.op, m.scope, m.id) for m in plan.macros] == [
         ("macro add", "account", "0000000000000001"),
         ("macro set", "character", ONE),
-        ("macro remove", "character", TWO),
     ]
-    assert cli._APPLY_RENUMBERED in plan.notes
+    assert cli._APPLY_RENUMBERED not in plan.notes, "a lone macro in an empty file moves nothing"
     assert sorted(f.path for f in plan.files) == sorted([ACCOUNT_MACROS, CHAR_MACROS])
     rep = apply_json("macros", "fix", "--apply", str(path), "--yes")
     assert rep.written
     char = wtfconfig.parse_macros((flavor / CHAR_MACROS).read_bytes())
     old = wtfconfig.parse_macros(char_before)
-    assert [m.macro_id for m in char.macros] == [
-        m.macro_id for m in old.macros if m.macro_id != TWO
-    ]
+    assert [m.macro_id for m in char.macros] == [m.macro_id for m in old.macros]
     (one,) = [m for m in char.macros if m.macro_id == ONE]
     assert one.body_lines == ("/dance", "/cast Shadow Bolt")
     assert (flavor / ACCOUNT_MACROS).read_bytes() == (
@@ -393,6 +418,66 @@ def test_macros_fix_apply_writes_both_files_in_one_transaction_and_undo_restores
     assert undone.exit_code == 0, (undone.stdout, undone.stderr)
     assert (flavor / CHAR_MACROS).read_bytes() == char_before
     assert (flavor / ACCOUNT_MACROS).read_bytes() == account_before
+
+
+def test_removing_a_macro_others_follow_is_refused(flavor: Path, tmp_path: Path) -> None:
+    """`aa wowlab two` is 27th of 29: removing it would move the two after
+    it, and an action button holds a macro by its place."""
+    before = (flavor / CHAR_MACROS).read_bytes()
+    path = _proposal(tmp_path, {"op": "macro remove", "scope": "character", "id": TWO})
+    result = run("macros", "fix", "--apply", str(path), "--yes")
+    assert result.exit_code == 3, (result.stdout, result.stderr)
+    assert "delete it in the game instead" in result.stderr
+    assert (flavor / CHAR_MACROS).read_bytes() == before
+    assert guard.history() == ()
+
+
+def test_removing_the_last_macro_is_written_and_undone(flavor: Path, tmp_path: Path) -> None:
+    before = (flavor / CHAR_MACROS).read_bytes()
+    path = _proposal(tmp_path, {"op": "macro remove", "scope": "character", "id": ONE})
+    rep = apply_json("macros", "fix", "--apply", str(path), "--yes")
+    assert rep.written
+    after = wtfconfig.parse_macros((flavor / CHAR_MACROS).read_bytes())
+    old = wtfconfig.parse_macros(before)
+    assert [m.macro_id for m in after.macros] == [m.macro_id for m in old.macros[:-1]]
+    assert run("undo", "--yes").exit_code == 0
+    assert (flavor / CHAR_MACROS).read_bytes() == before
+
+
+def test_a_new_macro_that_does_not_sort_last_shows_the_renumbering(
+    flavor: Path, tmp_path: Path
+) -> None:
+    """`ab new` sorts before `zz wowlab one`: when the game next saves the
+    file the new macro takes its place by name, and the caveat is printed
+    without --notes."""
+    path = _proposal(
+        tmp_path, {"op": "macro add", "scope": "character", "name": "ab new", "body": "/sit"}
+    )
+    rep = apply_json("macros", "fix", "--apply", str(path), code=1, input="")
+    assert cli._APPLY_RENUMBERED in rep.notes
+    text = run("macros", "fix", "--apply", str(path), input="")
+    assert text.exit_code == 1
+    assert "moves the macros after it up one place" in text.stdout
+
+
+def test_a_new_macro_that_sorts_last_moves_nothing(flavor: Path, tmp_path: Path) -> None:
+    path = _proposal(
+        tmp_path, {"op": "macro add", "scope": "character", "name": "zzz new", "body": "/sit"}
+    )
+    rep = apply_json("macros", "fix", "--apply", str(path), code=1, input="")
+    assert cli._APPLY_RENUMBERED not in rep.notes
+
+
+def test_adding_past_the_character_limit_is_refused(flavor: Path, tmp_path: Path) -> None:
+    before = (flavor / CHAR_MACROS).read_bytes()
+    adds = [
+        {"op": "macro add", "scope": "character", "name": f"zz {i}", "body": "/sit"}
+        for i in range(2)
+    ]
+    result = run("macros", "fix", "--apply", str(_proposal(tmp_path, *adds)), "--yes")
+    assert result.exit_code == 3, (result.stdout, result.stderr)
+    assert "at most 30 character macros" in result.stderr
+    assert (flavor / CHAR_MACROS).read_bytes() == before
 
 
 def test_macros_fix_apply_plan_text(flavor: Path, tmp_path: Path) -> None:
@@ -455,8 +540,48 @@ def test_new_ids_follow_the_highest_in_the_file() -> None:
         adds,
         bindings=None,
         macros={"character": proposalwrite.FileRead(path=CHAR_MACROS, data=data)},
+        # Constructed limit: the real file holds 29 of the set's 30.
+        limits={"character": 31},
     )
     assert [m.id for m in plan.macros] == [f"{top + 1:016X}", f"{top + 2:016X}"]
-    assert plan.renumbered == []
+    assert plan.renumbered == [CHAR_MACROS], "`a` sorts before the file's named macros"
     (written,) = plan.files
     assert written.data.startswith(data)
+
+
+def test_account_limit_comes_from_the_record_and_is_enforced() -> None:
+    from wowlab_core import proposal
+
+    adds = [proposal.MacroAddChange(scope="account", name=f"m{i}", body="") for i in range(3)]
+    reads = {"account": proposalwrite.FileRead(path=ACCOUNT_MACROS, data=b"")}
+    with pytest.raises(proposalwrite.PlanError, match="at most 2 account macros"):
+        proposalwrite.plan(adds, bindings=None, macros=reads, limits={"account": 2})
+    plan = proposalwrite.plan(adds[:2], bindings=None, macros=reads, limits={"account": 2})
+    assert [m.id for m in plan.macros] == ["0000000000000001", "0000000000000002"]
+    # The CLI reads the account's limit from the record's macro section.
+    from wowlab_core import labaddon
+
+    rec = labaddon.read_char(RECORD_71139)
+    assert cli._apply_macro_limits(rec) == {"account": 120}
+    old = labaddon.read_char(CAPTURE / "forever" / CHAR_RECORD)
+    assert cli._apply_macro_limits(old) == {"account": 120}  # the candidate numbering's
+
+
+# ─── the UI never reads a proposal file (security review) ────────────────────
+
+
+@pytest.mark.parametrize("path", [("binds", "coach"), ("macros", "fix")])
+def test_the_ui_refuses_apply(path: tuple[str, ...]) -> None:
+    import typer
+
+    from wowlab_core import ui
+
+    leaves = ui._read_tree(typer.main.get_command(cli.app))
+    leaf = leaves[path]
+    with pytest.raises(ui._RefusedError) as refused:
+        ui._build(leaf, {"apply": "/etc/hosts"})
+    assert refused.value.status == 403
+    (param,) = [p for p in ui._describe(leaf)["params"] if p["name"] == "apply"]
+    assert param["refused"] == "from the UI a proposal file is not read"
+    # Positive control: the same leaf builds without --apply.
+    ui._build(leaf, {})

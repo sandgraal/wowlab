@@ -40,6 +40,7 @@ related line in this game's files is `SET lastAddonVersion "16001"`
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from typing import Literal, Protocol
 
@@ -473,6 +474,7 @@ def edit_bindings(
 
 
 _END = b"END"
+_VER_LIKE = re.compile(rb"VER\s+[0-9]")
 
 
 def _body_lines(body: str, ending: wtfconfig.Ending) -> list[wtfconfig.MacroBodyLine]:
@@ -482,10 +484,14 @@ def _body_lines(body: str, ending: wtfconfig.Ending) -> list[wtfconfig.MacroBody
     out: list[wtfconfig.MacroBodyLine] = []
     for k, text in enumerate(body.split("\n")):
         raw = _raw(text)
-        if raw == _END or b"\r" in raw:
-            what = "the record's END" if raw == _END else "two lines"
+        # The file's own grammar ends a record only at a line that is exactly
+        # END; a reader that trims, or that takes a `VER <n>` line as a new
+        # record, must not find one in a body either (a second line of
+        # defence behind the proposal validator's `macro-body` rule).
+        if raw.strip() == _END or _VER_LIKE.match(raw) or b"\r" in raw:
+            what = "two lines" if b"\r" in raw else "the end of the record or a new one"
             raise EditError(
-                f"body line {k + 1} cannot be written: a macro file would read it as {what}"
+                f"body line {k + 1} cannot be written: a macro file could read it as {what}"
             )
         out.append(wtfconfig.MacroBodyLine(text=raw, ending=ending))
     return out
