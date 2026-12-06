@@ -15,10 +15,11 @@ parsed and walked: every string in it, keys too, goes through a
 `redact.Redactor` built from the account-level identifiers only (ADR-0032 as
 amended 2026-11-23: the account folder names, email addresses, BattleTags,
 GUIDs, the home folder and this machine's login and host names; character,
-realm and guild names stay). The crew tools (`crew_*`: other players' names,
-notes and ratings) are refused until the player has run `wowlab mcp allow
-crew` in a terminal; no tool sets that switch, and `wowlab ui` does not
-offer the command.
+realm and guild names stay). The crew book tools (`crew_list`, `crew_show`:
+other players' names, notes and ratings) are refused until the player has
+run `wowlab mcp allow crew` in a terminal; no tool sets that switch, and
+`wowlab ui` does not offer the command. `crew_matches` answers without it
+(owner decision of 2026-12-06, ADR-0049 amendment).
 
 The one write-shaped tool, `write_proposal`, reads the model's text as a
 proposal (`wowlab_core.proposal`, F3), validates it against the character's
@@ -360,14 +361,15 @@ TOOLS: tuple[Tool, ...] = (
         "Matches",
         "The battlegrounds and arenas wowlab keeps, newest first: when, which map, whether "
         "the player's side won, and who was on each side; with world, the fights in the "
-        "open world instead." + _CREW_NOTE,
+        "open world instead. Read only.",
         ("crew", "matches"),
         (
             Param("name", "Only the matches this player (Name-Realm) was in."),
             Param("world", "The open-world fights instead.", "boolean", "--world"),
             _FLAVOR,
         ),
-        crew=True,
+        # Owner decision 2026-12-06 (ADR-0049 amendment): the matches answer
+        # without the crew switch; only crew_list and crew_show wait for it.
     ),
 )
 

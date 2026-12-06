@@ -379,12 +379,20 @@ def test_only_account_level_identifiers_differ_from_the_report(client: Client, h
 # ─── the crew switch ─────────────────────────────────────────────────────────
 
 
-def test_crew_tools_are_refused_until_the_switch_is_on(client: Client) -> None:
-    for name in ("crew_list", "crew_show", "crew_matches"):
+def test_crew_book_tools_are_refused_until_the_switch_is_on(client: Client) -> None:
+    for name in ("crew_list", "crew_show"):
         arguments = {"name": "Nobody-Norealm"} if name == "crew_show" else {}
         result = client.call(name, arguments)
         assert result["isError"] is True
         assert "wowlab mcp allow crew" in _text(result)
+    # Owner decision 2026-12-06 (ADR-0049 amendment): the matches answer
+    # without the switch, as their --json report.
+    assert mcp.crew_allowed() is False
+    tool = next(t for t in mcp.TOOLS if t.name == "crew_matches")
+    for arguments in ({}, {"world": True}):
+        matches = client.call("crew_matches", arguments)
+        assert "allow crew" not in _text(matches)
+        assert json.loads(_text(matches)) == _redacted(_cli_report(tool, arguments))
     assert client.call("char_list")["isError"] is False
     mcp.set_crew(True)
     assert "allow crew" not in _text(client.call("crew_list"))
@@ -393,10 +401,15 @@ def test_crew_tools_are_refused_until_the_switch_is_on(client: Client) -> None:
     assert [(e.tool, e.outcome) for e in entries] == [
         ("crew_list", "refused"),
         ("crew_show", "refused"),
-        ("crew_matches", "refused"),
+        ("crew_matches", "ok"),
+        ("crew_matches", "ok"),
         ("char_list", "ok"),
         ("crew_list", "ok"),
     ]
+
+
+def test_only_crew_list_and_crew_show_wait_for_the_switch() -> None:
+    assert {t.name for t in mcp.TOOLS if t.crew} == {"crew_list", "crew_show"}
 
 
 def test_mcp_allow_crew_refuses_without_a_terminal(home: Path) -> None:

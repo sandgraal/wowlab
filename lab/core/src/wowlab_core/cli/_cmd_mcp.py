@@ -212,8 +212,8 @@ def mcp_log(
 # ─── mcp allow | deny ────────────────────────────────────────────────────────
 
 _CREW_WORDS = (
-    "the crew book: other players' names, realms, guilds, your notes and ratings, and "
-    "the matches you played with them"
+    "the crew book: the players you grouped with, their names, realms and guilds, and "
+    "your notes and ratings"
 )
 _CREW_ASK = (
     "Let your Claude Code read the crew book through wowlab mcp? It sends what it reads to "
@@ -237,9 +237,10 @@ SwitchArg = Annotated[
 @mcp_app.command("allow", short_help="Let your Claude Code read the crew book (asks first).")
 @_handled
 def mcp_allow(what: SwitchArg) -> None:
-    """Let wowlab mcp hand your Claude Code the crew book: other players'
-    names, realms, guilds, your notes and ratings, and the matches you
-    played with them. Off until you run this. It runs only in a terminal
+    """Let wowlab mcp hand your Claude Code the crew book: the players you
+    grouped with, their names, realms and guilds, and your notes and
+    ratings. Off until you run this. The matches you played (and who was on
+    each side) are handed over without it. It runs only in a terminal
     and asks first; wowlab ui does not offer it, and no MCP tool can set
     it. wowlab mcp deny crew turns it off again."""
     if not _mcp_terminal():
