@@ -19,20 +19,23 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from wowlab_core.artinstall import (
+    ArtInstall,
     Character,
     TableRows,
     candidates,
+    every_icon,
     load_config,
     range_for_version,
     trimmed,
 )
-from wowlab_core.artstore import Crop
+from wowlab_core.artstore import ArtStore, Crop, InstallKey
 
 FIXTURE = (
     Path(__file__).resolve().parent / "fixtures" / "macos-71139" / "derived" / "install-art.json"
@@ -234,3 +237,53 @@ def test_constructed_a_background_of_the_recorded_size_trims_to_the_recorded_box
             rows.append(clear)
     got = trimmed(b"".join(rows), width, height)
     assert got == _crop(box)
+
+
+# ─── every class's and race's icon (M25-08) ──────────────────────────────────
+
+
+@dataclass(frozen=True)
+class _Sniff:
+    kind: str = "png"
+    width: int = 64
+    height: int = 64
+
+
+def test_every_icon_of_the_recorded_build_from_a_store_that_holds_them(tmp_path: Path) -> None:
+    """Every class and race the record names gets its icon from the store,
+    keyed by the recorded file and crop; with everything held, no game file
+    is opened, filling or not. The images are constructed (no asset byte):
+    one distinct PNG per key."""
+    store = ArtStore(tmp_path / "art")
+    product, version = FACTS["product"], FACTS["version"]
+
+    def held(file_id: int, crop: Crop | None) -> str:
+        key = InstallKey(product=product, version=version, file_id=file_id, crop=crop)
+        data = b"\x89PNG\r\n\x1a\n" + f"{file_id}-{crop}".encode() + b"\0" * 32
+        return store.put_install(key, data, _Sniff()).entry.sha256  # type: ignore[arg-type]
+
+    want_class = {c["class_id"]: held(c["file_id"], None) for c in FACTS["class_icons"]}
+    want_race: dict[tuple[str, str], str] = {}
+    for race in FACTS["races"]:
+        for sex in ("male", "female"):
+            member = race.get(sex)
+            if race["atlas_template"] is not None and member and member.get("found"):
+                key = (race["client_file_string"], sex)
+                want_race[key] = held(member["file_id"], _crop(member["crop"]))
+    assert len(want_class) == 9 and want_race
+
+    def no_files() -> Any:
+        raise AssertionError("the game's files were opened")
+
+    for fill in (False, True):
+        reader = ArtInstall(
+            product=product, version=version, files=no_files, tables=TABLES, store=store
+        )
+        got = every_icon(reader, fill=fill)
+        assert got.reason is None
+        assert {i.id: i.image.sha256 for i in got.classes if i.image} == want_class
+        assert {i.key for i in got.classes} == {c["filename"] for c in FACTS["class_icons"]}
+        races = {(i.key, i.sex): i.image.sha256 for i in got.races if i.image}
+        assert races == want_race
+        # One row per client string and sex: the record keeps no race names.
+        assert len(got.races) == 2 * len({k for k, _ in want_race})

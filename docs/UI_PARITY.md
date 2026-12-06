@@ -88,14 +88,14 @@ it), *refused* (with the reason), or *not offered*.
 | `char link forget` | `--character`, `--site`, `--kind`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Saved addresses: save, forget |
 | `casc stat` | `--fdid`, `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `casc cat` | `--fdid`, `--out` (refused: from the UI a file goes only to its default place in wowlab's data folder), `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
-| `crew list` | `--rated`, `--noted`, `--search`, `--faced`, `--allied`, `--map`, `--since`, `--world`, `--nemeses`, `--rivals`, `--spy`, `--sort`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Crew list |
+| `crew list` | `--rated`, `--noted`, `--search`, `--faced`, `--allied`, `--map`, `--since`, `--world`, `--nemeses`, `--rivals`, `--spy`, `--sort`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Everyone in the crew book (the table); Characters > Crew > Enemies and Friends cards |
 | `crew show` | `NAME`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > A player's page |
 | `crew matches` | `NAME`, `--world`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Matches |
 | `crew prices` | `ITEM`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Trade-channel prices |
 | `crew sync` | `--adopt`, `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Crew > A sync waits for you: show the plan, Confirm |
 | `crew scan-log` | `PATH` (refused: from the UI only the game's Logs folder is read: every combat log there not read before), `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Read combat logs |
-| `crew forget` | `NAME`, `--all`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Rate, note, forget |
-| `crew rate` | `NAME`, `RATING`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Rate, note, forget |
+| `crew forget` | `NAME`, `--all`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Enemies or Friends list: a row's Rate good, Rate bad, Forget; Characters > Crew > Rate, note, forget |
+| `crew rate` | `NAME`, `RATING`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Enemies or Friends list: a row's Rate good, Rate bad, Forget; Characters > Crew > Rate, note, forget |
 | `crew note` | `NAME`, `TEXT`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Rate, note, forget |
 | `crew send` | `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Send records to the game |
 | `live recap` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Live > Latest match, last save |
@@ -107,6 +107,7 @@ it), *refused* (with the reason), or *not offered*.
 | `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
 | `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
 | `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Art on each card (class, race and spec icons); Characters > Character > Hero banner, crest, logo, icons and background |
+| `art icons` | `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Enemies or Friends list: class and race icons |
 | `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--choices`, `--page`, `--json` (always given) | Characters > Character > Hero banner, crest, logo, icons and background; Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
 | `art choices` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
 | `art pin` | `IMAGE`, `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art: Pin for this character, Pin for its side |
@@ -153,7 +154,10 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Blizzard profile | `bnet-char-panel` | `blizzard show`, `blizzard fetch` |
 | Keybinds | Keys | `char-keys-panel` | `char binds` |
 | Keybinds | Macros | `char-macros-panel` | `char macros` |
-| Characters > Crew | Crew list | `crew-table` | `crew list` |
+| Characters > Crew | Everyone in the crew book (the table) | `crew-table` | `crew list` |
+| Characters > Crew | Enemies and Friends cards | `crew-home` | `crew list` |
+| Characters > Crew | Enemies or Friends list: class and race icons | `crew-side` | `art icons` |
+| Characters > Crew | Enemies or Friends list: a row's Rate good, Rate bad, Forget | `crew-side-rows` | `crew rate`, `crew forget` |
 | Characters > Crew | Matches | `crew-matches` | `crew matches` |
 | Characters > Crew | Read combat logs | `crew-scan-log` | `crew scan-log` |
 | Characters > Crew | Download the map table | `crew-maps-fetch` | `db2 fetch` |
@@ -182,4 +186,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (93) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (94) |

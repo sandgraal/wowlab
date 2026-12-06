@@ -12,9 +12,11 @@ book cannot give by itself (matches against you, open-world fights, a
 record with its two verdicts, what Spy saw, a saved portrait) is laid over
 each `crew list --json` report the real CLI printed, field by field, before
 the page reads it, so every write still goes to the real CLI and the list
-after it is the real one. `art show --all` is a constructed report (hashes
-and kinds, no image bytes), as in `test_ui_art_page.py`. Every key, guild
-and place is invented. Nothing reads or writes a real install.
+after it is the real one. `art icons` is a constructed report (hashes and
+kinds, no image bytes), as `test_ui_art_page.py` builds `art show`'s. Every
+key, guild and place is invented; one player's key, guild, race and zone
+carry U+202E and U+2028, assembled at run time. Nothing reads or writes a
+real install.
 """
 
 # ruff: noqa: F811 - `crew_at` is test_ui_crew's fixture, imported and requested by name
@@ -41,7 +43,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "parser"))
 from _crew_build import ACCOUNT, FLAVOR, GUILD, KEY_A, KEY_B, KEY_C, KEY_D, book, player
 
 _TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
-SHA = {name: hashlib.sha256(name.encode()).hexdigest() for name in ("mage", "human", "pin")}
+SHA = {
+    name: hashlib.sha256(name.encode()).hexdigest()
+    for name in ("mage", "warrior", "human", "human-female", "nightelf-female")
+}
 PORTRAIT = pictures.ORIGINS["portrait"] + "/invented/portrait-avatar.jpg"
 T_SPY = 1_795_700_000
 
@@ -123,33 +128,52 @@ def _book() -> bytes:
     )
 
 
-def _candidate(source: str, sha: str, **more: Any) -> dict[str, Any]:
-    return {"source": source, "state": "ready", "sha256": sha, "kind": "png", **more}
+def _image(sha: str) -> dict[str, Any]:
+    return {
+        "sha256": sha,
+        "kind": "png",
+        "width": 64,
+        "height": 64,
+        "bytes": 100,
+        "source": "install",
+        "added_at": "2026-12-01T00:00:00Z",
+        "order": 1,
+    }
 
 
-def _art_show() -> str:
-    """`art show --all --json` for one Mage, a Human (constructed): its class
-    icon is pinned to another picture, so the install's own must be found
-    among the candidates, never the pin."""
-    pin = _candidate("pin", SHA["pin"], key="character:Realm/Mage")
-    mage = _candidate("install", SHA["mage"])
-    human = _candidate("install", SHA["human"])
+def _icon(key: str, name: str, sha: str | None, sex: str | None = None) -> dict[str, Any]:
+    reason = None if sha else "no install art (constructed)"
+    return {
+        "id": 1,
+        "key": key,
+        "name": name,
+        "sex": sex,
+        "image": _image(SHA[sha]) if sha else None,
+        "reason": reason,
+    }
+
+
+def _art_icons() -> str:
+    """`art icons --json` (constructed): the Mage's and Warrior's icons, none
+    for the Rogue; the Human's two, and only a female one for the Night Elf,
+    so the female stands in where the male is missing."""
     report = {
         "level": "install",
         "store": "/invented/art",
         "flavor_folder": FLAVOR,
         "version": "1.60.1.71139",
-        "characters": [
-            {
-                "account": ACCOUNT,
-                "character": "Realm/Mage",
-                "facts": {"class_file": "MAGE", "race": "Human", "race_name": "Human"},
-                "slots": [
-                    {"slot": "class_icon", "chosen": pin, "candidates": [pin, mage]},
-                    {"slot": "race_icon", "chosen": human, "candidates": [human]},
-                ],
-            }
+        "classes": [
+            _icon("MAGE", "Mage", "mage"),
+            _icon("WARRIOR", "Warrior", "warrior"),
+            _icon("ROGUE", "Rogue", None),
         ],
+        "races": [
+            _icon("Human", "Human", "human", "male"),
+            _icon("Human", "Human", "human-female", "female"),
+            _icon("NightElf", "Night Elf", None, "male"),
+            _icon("NightElf", "Night Elf", "nightelf-female", "female"),
+        ],
+        "reason": None,
     }
     return json.dumps(report)
 
@@ -190,6 +214,8 @@ function sidesView() {
       glyphs: all.filter((e) => has(e, "crew-glyph")).map((e) => e.textContent),
       portraits: all.filter((e) => has(e, "pic-portrait")).map((e) => e.children.filter((c) => c.tagName === "img").map((c) => String(c.src))),
       acts: all.filter((e) => e.tagName === "button" && !has(e, "hub-open")).map((e) => e._text),
+      said: all.filter((e) => e.tagName === "button" && !has(e, "hub-open"))
+        .map((e) => e.children.filter((c) => has(c, "unseen")).map((c) => c.textContent).join("")),
       text: li.textContent,
     };
   });
@@ -218,7 +244,7 @@ _SIDES_STEPS = r"""
         button.fire("click"); await settle();
         out.steps.push(Object.assign(crewView(), { newRequests: requests.slice(before) }));
       } else if (step.sides !== undefined) {
-        out.steps.push(Object.assign(crewView(), { newRequests: [] }));
+        out.steps.push(Object.assign(crewView(), { newRequests: requests.slice() }));
 """
 
 
@@ -229,7 +255,14 @@ def _harness() -> str:
     return text.replace(crew_tab._ANCHOR, _SIDES_STEPS.lstrip("\n") + crew_tab._ANCHOR, 1)
 
 
-def _drive(crew: Crew, folder: Path, steps: list[dict[str, Any]], *, art: bool = True) -> Any:
+def _drive(
+    crew: Crew,
+    folder: Path,
+    steps: list[dict[str, Any]],
+    *,
+    art: bool = True,
+    patch: dict[str, dict[str, Any]] | None = None,
+) -> Any:
     folder.mkdir(parents=True, exist_ok=True)
     commands = {
         "commands": _commands(crew.server),
@@ -240,11 +273,7 @@ def _drive(crew: Crew, folder: Path, steps: list[dict[str, Any]], *, art: bool =
     runs = []
     if art:
         runs.append(
-            {
-                "command": ["art", "show"],
-                "params": {"all_characters": True, "flavor": FLAVOR},
-                "stdout": _art_show(),
-            }
+            {"command": ["art", "icons"], "params": {"flavor": FLAVOR}, "stdout": _art_icons()}
         )
     scenario = {
         "ids": _page_ids(),
@@ -261,7 +290,7 @@ def _drive(crew: Crew, folder: Path, steps: list[dict[str, Any]], *, art: bool =
         "outcomes": {
             str(code): ui._outcome(ui._Run(code, [], [], False, False), None) for code in range(4)
         },
-        "patch": PATCH,
+        "patch": PATCH if patch is None else patch,
         "art": art,
     }
     harness = folder / "m25-08-harness.js"
@@ -319,6 +348,25 @@ def test_the_landing_is_two_cards_with_counts_marks_and_the_most_met_constructed
     assert enemies["disabled"] is False and friends["disabled"] is False
     # The whole book is still in the table below the cards.
     assert len(landing["rows"]) == 4
+    # Every class's and race's icon is read once, with the tab, for the
+    # book's flavor; the roster's `art show` is not asked for.
+    asked = [b for b in _bodies(landing) if b["command"][0] == "art"]
+    assert asked == [{"command": ["art", "icons"], "params": {"flavor": FLAVOR}}]
+
+
+def test_the_cards_say_when_the_filters_narrow_them_constructed(
+    crew_at: Any, tmp_path: Path
+) -> None:
+    crew = crew_at(_book())
+    _, rated, opened = _drive(
+        crew,
+        tmp_path / "node",
+        [{"crew_set": "crew-rated", "value": "good"}, {"side_open": "crew-friends-open"}],
+    )
+    assert rated["friends"]["count"] == "1 friend, as filtered above"
+    assert rated["enemies"]["count"] == "0 enemies, as filtered above"
+    assert rated["enemies"]["disabled"] is True
+    assert opened["side"]["title"] == "Friends (1, as filtered above)"
 
 
 def test_a_book_never_turned_on_shows_no_cards_constructed(crew_at: Any, tmp_path: Path) -> None:
@@ -359,24 +407,26 @@ def test_the_enemies_list_rows_badges_record_and_icons_constructed(
     (d_facts,) = d["facts"]
     assert d_facts.startswith("level 29 · no fight kept · last seen by Spy ")
     assert d_facts.endswith(", you were in Invented Vale")
-    # Class and race as the install's icons (the Mage's own, never its pin),
-    # their names said only to a screen reader; a class or race none of your
-    # characters has, as its name. Never the client's token.
+    # Class and race as the install's icons, their names said only to a
+    # screen reader (the male race icon, else the female one); a class the
+    # install has no icon for, as its name. Never the client's token.
     assert c["icons"] == [
         {"word": "Mage", "src": [f"/api/art/{SHA['mage']}.png"]},
         {"word": "Human", "src": [f"/api/art/{SHA['human']}.png"]},
     ]
-    assert c["glyphs"] == []
-    assert b["glyphs"] == ["Warrior"]
-    assert b["icons"] == [{"word": "Human", "src": [f"/api/art/{SHA['human']}.png"]}]
-    assert d["glyphs"] == ["Rogue", "Night Elf"] and d["icons"] == []
+    assert c["glyphs"] == [] and b["glyphs"] == []
+    assert b["icons"] == [
+        {"word": "Warrior", "src": [f"/api/art/{SHA['warrior']}.png"]},
+        {"word": "Human", "src": [f"/api/art/{SHA['human']}.png"]},
+    ]
+    assert d["glyphs"] == ["Rogue"]
+    assert d["icons"] == [{"word": "Night Elf", "src": [f"/api/art/{SHA['nightelf-female']}.png"]}]
     for row in rows.values():
         for token in ("MAGE", "WARRIOR", "ROGUE"):
             assert token not in row["text"], row
         assert row["acts"] == ["Rate good", "Rate bad", "Note", "Forget", "Look up"]
-    # The art was read once, for the book's flavor.
-    art_reads = [b for b in _bodies(opened) if b["command"] == ["art", "show"]]
-    assert art_reads == []  # read with the tab, not again on opening a list
+    # The icons were read with the tab, not again on opening a list.
+    assert [b for b in _bodies(opened) if b["command"][0] == "art"] == []
 
 
 def test_the_friends_list_opens_from_the_card_itself_constructed(
@@ -552,9 +602,70 @@ def test_rows_carry_crew_data_only_as_text_constructed(crew_at: Any, tmp_path: P
         if e["tag"] == "img":
             assert e["src"] in {
                 f"/api/art/{SHA['mage']}.png",
+                f"/api/art/{SHA['warrior']}.png",
+                f"/api/art/{SHA['nightelf-female']}.png",
                 f"/api/art/{SHA['human']}.png",
                 PORTRAIT,  # the table's row for KEY_A, as before
             }, e
         else:
             assert e["src"] is None, e
             assert e["cls"] in _ROW_CLASSES | crew_tab._DRAWN_CLASSES, e
+
+
+# ─── other people's text ─────────────────────────────────────────────────────
+
+_RLO, _LS = chr(0x202E), chr(0x2028)  # right-to-left override, line separator
+
+
+def _odd(text: str) -> str:
+    """`text` with U+202E and U+2028 in it (constructed at run time)."""
+    return text[:3] + _RLO + text[3:] + _LS + "end"
+
+
+def test_a_name_guild_race_and_zone_with_bidi_and_line_controls_show_as_codes_constructed(
+    crew_at: Any, tmp_path: Path
+) -> None:
+    key = "Inven" + _RLO + "tede" + _LS + "x-Fakerealm"
+    guild, race, zone = _odd("Invented Guild"), _odd("Invented Race"), _odd("Invented Fen")
+    patch = dict(PATCH)
+    patch[key] = {
+        "met": 0,
+        "faced": 9,
+        "class_token": "MAGE",
+        "guild": guild,
+        "race": race,
+        "world_faced": 1,
+        "world_last": 1_795_900_000,
+        "world_zone": zone,
+        "record": dict(_RECORD_B, last=1_795_900_000),
+    }
+    crew = crew_at(
+        book(
+            {
+                KEY_A: player(rating="good", met=5),
+                KEY_B: player(),
+                KEY_C: player(rating="bad", met=2),
+                KEY_D: player(),
+                key: player(),
+            }
+        )
+    )
+    landing, opened = _drive(
+        crew, tmp_path / "node", [{"side_open": "crew-enemies-open"}], patch=patch
+    )
+    shown = crew_tab._visible(key)
+    assert "⟨U+202E⟩" in shown and "⟨U+2028⟩" in shown
+    # The cards: the Nemesis line and the most met.
+    assert f"Nemesis: {shown}, {KEY_B}." in landing["enemies"]["marks"] or (
+        f"Nemesis: {KEY_B}, {shown}." in landing["enemies"]["marks"]
+    )
+    assert landing["enemies"]["top"][0] == f"{shown} met 10 times"
+    # The row: its name button, facts line, race glyph and the screen-reader
+    # words of each of its buttons.
+    row = _rows(opened)[shown]
+    (facts,) = row["facts"]
+    assert crew_tab._visible(guild) in facts and crew_tab._visible(zone) in facts
+    assert row["glyphs"] == [crew_tab._visible(race)]
+    assert row["said"] == [" " + shown] * 5
+    for view in (landing, opened):
+        assert _LS not in view["text"] and _RLO not in view["text"]

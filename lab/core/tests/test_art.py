@@ -58,15 +58,6 @@ def test_the_faction_comes_from_chrraces_alliance(
     assert (found.client_file_string, found.faction) == (client_file, faction)
 
 
-def test_the_race_name_is_the_tables_name_lang() -> None:
-    """M25-08: the name the game shows, which the crew book records of
-    another player, so the Crew tab can find that race's icon."""
-    rows = _rows()
-    names = {r: art.race_facts(rows, r).name for r in (1, 5, 4)}  # type: ignore[union-attr]
-    assert names == {1: "Human", 5: "Undead", 4: "Night Elf"}
-    assert art.race_facts([{"ID": "7", "Alliance": "0", "Name_lang": " "}], 7).name is None  # type: ignore[union-attr]
-
-
 def test_every_race_row_gets_the_side_its_alliance_cell_says() -> None:
     rows = _rows()
     assert len(rows) > 50
