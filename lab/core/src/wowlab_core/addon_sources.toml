@@ -1,0 +1,65 @@
+# The sites wowlab may ask about addon updates, and the only hosts it may
+# reach for each (M25-24; ADR-0043 (1) and (2)). Read by
+# `wowlab_core.addonfetch`.
+#
+# Data, not code. A request goes to an `api` host of its source; a redirect
+# is followed only to a host listed for the same source (an `api` host for an
+# API answer, a `download` host for a download), and an `Authorization`
+# header never goes with a redirect. A host that is not here is never asked.
+#
+# A source is listed only after its terms were read, and its `terms_read` row
+# says when and what they allow. A source whose terms forbid this use is
+# dropped from this file, not worked around (ADR-0043, consequences).
+#
+# Every host has a provenance row: `recorded` says where it was seen and
+# when. A host no recorded reply has shown is not listed.
+#
+# L6: nothing here names a flavor folder, a product code or a build.
+
+[sources.github]
+name = "GitHub"
+# A personal token is optional: GitHub answers without one, at a lower rate
+# (60 requests an hour for an address, 5,000 an hour with a token, as its REST
+# API documentation says, read 2026-12-01; every reply recorded on that date
+# carried `x-ratelimit-limit: 60`).
+key = "optional"
+key_name = "GitHub personal access token"
+# Classic tokens start `ghp_`, fine-grained ones `github_pat_`; letters,
+# digits and `_` only.
+key_pattern = "[A-Za-z0-9_]{20,255}"
+key_header = "Authorization"
+key_prefix = "Bearer "
+terms = "https://docs.github.com/en/site-policy/github-terms/github-terms-of-service"
+terms_read = """\
+Read 2026-12-01: GitHub's Terms of Service, section H (API Terms), and its \
+REST API best practices. The API may be used through a third-party product; \
+abuse or excessively frequent requests may get API access suspended; tokens \
+may not be shared to exceed the rate limits; the API may not be used to \
+collect users' personal information. Requests must carry a User-Agent, \
+should be made one at a time rather than concurrently, and should stop when \
+the rate limit is reached. Asking for one repository's releases on the \
+player's click, one request at a time, with the player's own token when they \
+keep one, is within them."""
+
+[[sources.github.host]]
+host = "api.github.com"
+role = "api"
+recorded = """\
+2026-12-01: GET https://api.github.com/repos/<owner>/<repo>/releases?per_page=10 \
+answered 200 for Questie/Questie, DeadlyBossMods/DeadlyBossMods and \
+Stanzilla/AdvancedInterfaceOptions (fixtures github/*.2026-12-01.json)."""
+
+[[sources.github.host]]
+host = "github.com"
+role = "download"
+recorded = """\
+2026-12-01: every release asset's `browser_download_url` in the recorded \
+replies is https://github.com/<owner>/<repo>/releases/download/<tag>/<file>; \
+a HEAD of Questie's answered 302."""
+
+[[sources.github.host]]
+host = "release-assets.githubusercontent.com"
+role = "download"
+recorded = """\
+2026-12-01: the 302 above pointed to \
+https://release-assets.githubusercontent.com/github-production-release-asset/<id>/<uuid>?<signed query>."""

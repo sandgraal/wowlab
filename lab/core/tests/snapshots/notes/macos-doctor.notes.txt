@@ -17,6 +17,8 @@ Snapshot store: <tmp>/userdata/wowlab/store
 Art: no SteamGridDB key is kept (`wowlab art key set` keeps one in
   ~/userconfig/wowlab/steamgriddb-key)
   Art folder: <tmp>/userdata/wowlab/art (not created yet)
+Addon updates: no GitHub key is kept, which is optional
+  (`wowlab addons key set github` keeps one in ~/userconfig/wowlab/addon-keys)
 Next steps:
   Lab-addon: not installed. Close the game, then run `wowlab addon install lab`.
   Character folders with a lab-addon record: 2 (each as of that character's last
