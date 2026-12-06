@@ -177,6 +177,10 @@ class TalentTreeGate(_Out):
     counted: list[int] | None
     locked: list[int] | None
     classic: str | None  # the side-by-side tree whose points it counts, when one holds them
+    # False when the tables do not say which nodes it locks, or when other
+    # gates resolve to the same nodes with another threshold (`locked` is then
+    # wowlab's reading, not used by the check).
+    locks_read: bool
 
 
 class TalentsTreeReport(_Out):
@@ -235,6 +239,7 @@ class TalentPlanReport(_Out):
     name: str
     path: str | None
     saved_build: str | None  # the build whose tables checked it when it was saved
+    recorded_client_build: str | None  # for an imported plan, the client that recorded it
     origin: Literal["typed", "imported"]
     build: str  # the build whose tables check it now
     tree: int
@@ -631,6 +636,7 @@ def _plan_report(
         name=plan.name,
         path=str(path) if path is not None else None,
         saved_build=saved.saved_build if path is not None else None,
+        recorded_client_build=saved.recorded_client_build,
         origin="imported" if plan.imported else "typed",
         build=model.build,
         tree=plan.tree,
@@ -780,6 +786,9 @@ def _say_plan(
             f"  saved:     against build {report.saved_build}, "
             f"{_TALENTS_ORIGIN_WORDS[report.origin]}"
         )
+    client = report.recorded_client_build
+    if report.origin == "imported" and client is not None and client != report.build:
+        _say(f"  recorded by client build {client}")
     tree = report.tree_label or f"tree {report.tree} (not in this build)"
     _say(f"  tree:      {tree}")
     pool = f" of {report.pool}" if report.pool is not None else ""
@@ -959,9 +968,18 @@ def talents_tree(
             n.id,
         ),
     )
+    # Gates that resolve to the same locked nodes with different thresholds
+    # (the system-45 trees): the check does not judge them (gate_unread), so
+    # which nodes each locks is not said here either.
+    scopes = {g.id: talents.gate_scope(tree, g) for g in tree.gates}
+    asks: dict[frozenset[int], set[int]] = {}
+    for g in tree.gates:
+        scope = scopes[g.id]
+        if g.cond_type == 0 and g.spent_required > 0 and not g.node_id and scope is not None:
+            asks.setdefault(scope.locked, set()).add(g.spent_required)
     gates: list[TalentTreeGate] = []
     for g in tree.gates:
-        scope = talents.gate_scope(tree, g)
+        scope = scopes[g.id]
         gates.append(
             TalentTreeGate(
                 id=g.id,
@@ -973,6 +991,8 @@ def talents_tree(
                 counted=sorted(scope.counted) if scope is not None else None,
                 locked=sorted(scope.locked) if scope is not None else None,
                 classic=_classic_of(classics, scope.counted) if scope is not None else None,
+                locks_read=scope is not None
+                and (bool(g.node_id) or len(asks.get(scope.locked, ())) <= 1),
             )
         )
     standing = [
@@ -1065,7 +1085,10 @@ def _say_tree(report: TalentsTreeReport, by_id: dict[int, talents.Node]) -> None
             asks.append(f"level {gate.required_level}")
         if not asks:
             continue
-        locks = f", before {_tree_nodes(gate.locked, by_id)}" if gate.locked else ""
+        if not gate.locks_read:
+            locks = "; which nodes it locks is not read"
+        else:
+            locks = f", before {_tree_nodes(gate.locked, by_id)}" if gate.locked else ""
         _say(f"  gate {gate.id}: {' and '.join(asks)}{locks}")
 
 

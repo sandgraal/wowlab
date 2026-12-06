@@ -643,3 +643,90 @@ def test_an_id_from_another_recording_build_is_worded_so_constructed(user_data: 
     report = _json(cli.TalentPlanReport, "talents", "show", "old", "--build", BUILD)
     (note,) = [n for n in report.notes if n.kind == "unknown_to_build"]
     assert note.message.endswith("(possibly a hotfix)")
+
+
+# ─── review round 2 ──────────────────────────────────────────────────────────
+
+
+def test_gates_of_one_row_with_different_thresholds_do_not_say_what_they_lock() -> None:
+    """Tree 1188 (system 45): its 5- and 10-point gates resolve to the same
+    nodes, which the check reports as gate_unread; `tree` does not name them."""
+    report = _json(cli.TalentsTreeReport, "talents", "tree", "1188", "--build", BUILD)
+    spent = [g for g in report.gates if g.spent_required > 0]
+    assert sorted(g.spent_required for g in spent) == [5, 10]
+    assert all(not g.locks_read for g in spent)
+    text = ok("talents", "tree", "1188", "--build", BUILD).stdout
+    assert text.count("; which nodes it locks is not read") == 2
+    assert "before Field Medicine" not in text
+    # A class tree's gates each lock their own row.
+    tree = _json(cli.TalentsTreeReport, "talents", "tree", str(TREE), "--build", BUILD)
+    assert all(g.locks_read for g in tree.gates if g.spent_required > 0)
+
+
+def test_a_plan_recorded_by_another_client_build_says_so(root: Path) -> None:
+    # At 70059 (constructed) the recorded rank 4 is over the maximum of 3:
+    # refused, and the line is still there.
+    refused = run("talents", "import-char", "other", "--build", OTHER)
+    assert refused.exit_code == 1
+    assert f"  recorded by client build {BUILD}\n" in refused.stdout
+    assert "recorded by client build" not in ok("talents", "import-char", "warlock").stdout
+    shown = ok("talents", "show", "warlock", "--build", OTHER).stdout
+    assert f"  recorded by client build {BUILD}\n" in shown
+    same = ok("talents", "show", "warlock", "--build", BUILD).stdout
+    assert "recorded by client build" not in same
+
+
+def test_a_prerequisite_below_its_maximum_may_need_full_rank() -> None:
+    """Master Summoner (105898, up to rank 2) opens Fel Domination (105895)."""
+    text = _save("summoner", "105898=1", "105895=1").stdout
+    assert (
+        "- Fel Domination (node 105895): may need Master Summoner (node 105898) at full rank; "
+        "the plan has it at rank 1 of 2"
+    ) in text
+
+
+_WORDS = cli._TalentWords(names={1: "First", 2: "Second", 3: None}, sides={7: "left"}, classic=True)
+
+
+@pytest.mark.parametrize(
+    ("kind", "message", "said"),
+    [
+        (
+            "no_purchased_neighbour",
+            "node 1 is ranked and none of its neighbours [2, 3] along an edge is purchased",
+            "needs one of Second (node 2), node 3",
+        ),
+        (
+            "no_purchased_neighbour",
+            "node 1 is ranked and its required neighbour 2 is not purchased",
+            "needs Second (node 2)",
+        ),
+        (
+            "neighbour_not_full_rank",
+            "node 1 is ranked and its prerequisite 2 is at rank 1 of 3; it may need to be "
+            "fully ranked",
+            "may need Second (node 2) at full rank; the plan has it at rank 1 of 3",
+        ),
+        (
+            "required_level",
+            "node(s) [1] are behind TraitCond 7, which asks level 20; the plan is for level 10",
+            "needs level 20; the plan is for level 10 (gate 7)",
+        ),
+        (
+            "gate_unmet",
+            "node(s) [1] are ranked behind TraitCond 7, which asks 10 points spent in node "
+            "group 5 (3 nodes); the plan spends 2 there",
+            "needs 10 points in the left tree above it; the plan spends 2 there (gate 7)",
+        ),
+        (
+            "gate_unread",
+            "TraitCond 4 and other gates asking [5, 10] points resolve to the same nodes [1]; "
+            "which nodes each locks is not read",
+            "TraitCond 4 and other gates asking 5, 10 points resolve to the same nodes 1; "
+            "which nodes each locks is not read",
+        ),
+    ],
+    ids=["one-of-constructed", "required", "full-rank", "level-constructed", "gate", "fallback"],
+)
+def test_finding_text_in_player_terms(kind: str, message: str, said: str) -> None:
+    assert cli._finding_text(kind, message, _WORDS) == said
