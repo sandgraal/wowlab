@@ -4,7 +4,8 @@ A thin shell over the library. Every command reads through the modules the
 spec names and prints text, or JSON with `--json`; the only commands that
 change an install are `snap restore`, `profile apply` (§13.3, M11-08),
 `addon install|remove lab` (§13.1, M11-02), `sv merge` (§13.4, M11-09), `macros fix`
-(§16.5 F2, M13-07) and `undo`, and all go
+(§16.5 F2, M13-07), the crew book's writers, `addons disable|enable`, `cvar
+set` and `sv remove-orphans` (§6.11, M25-41) and `undo`, and all go
 through `wowlab_core.guard` (L2, ADR-0021): they print
 the plan and ask before writing unless `--yes` is given. Nothing here writes a file itself; the
 snapshot store, the game-data cache and saved looks are written by `snapshot`,
@@ -214,6 +215,7 @@ if TYPE_CHECKING:
     from wowlab_core import twink as twink
     from wowlab_core import wtfconfig as wtfconfig
     from wowlab_core import wtfdiff as wtfdiff
+    from wowlab_core import wtfedit as wtfedit
     from wowlab_core.cli import _changes as _changes
     from wowlab_core.cli import _cmd_addon as _cmd_addon
     from wowlab_core.cli import _cmd_addons as _cmd_addons
@@ -517,13 +519,28 @@ if TYPE_CHECKING:
         _SOURCES_UPDATE as _SOURCES_UPDATE,
     )
     from wowlab_core.cli._cmd_addons import (
+        _STATE_UNCONFIRMED as _STATE_UNCONFIRMED,
+    )
+    from wowlab_core.cli._cmd_addons import (
         _UI_ESCAPE as _UI_ESCAPE,
+    )
+    from wowlab_core.cli._cmd_addons import (
+        AddonNameArg as AddonNameArg,
     )
     from wowlab_core.cli._cmd_addons import (
         AddonsCheckReport as AddonsCheckReport,
     )
     from wowlab_core.cli._cmd_addons import (
         AddonsReport as AddonsReport,
+    )
+    from wowlab_core.cli._cmd_addons import (
+        AddonsStateReport as AddonsStateReport,
+    )
+    from wowlab_core.cli._cmd_addons import (
+        RequiredCharacterOpt as RequiredCharacterOpt,
+    )
+    from wowlab_core.cli._cmd_addons import (
+        _addons_set as _addons_set,
     )
     from wowlab_core.cli._cmd_addons import (
         _check_caveat as _check_caveat,
@@ -569,6 +586,12 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_addons import (
         addons_check as addons_check,
+    )
+    from wowlab_core.cli._cmd_addons import (
+        addons_disable as addons_disable,
+    )
+    from wowlab_core.cli._cmd_addons import (
+        addons_enable as addons_enable,
     )
     from wowlab_core.cli._cmd_addons import (
         addons_list as addons_list,
@@ -1354,10 +1377,16 @@ if TYPE_CHECKING:
         _ACCOUNT_BINDINGS as _ACCOUNT_BINDINGS,
     )
     from wowlab_core.cli._cmd_cvar import (
+        _CVAR_SET_UNCONFIRMED as _CVAR_SET_UNCONFIRMED,
+    )
+    from wowlab_core.cli._cmd_cvar import (
         _MACRO_SYNC as _MACRO_SYNC,
     )
     from wowlab_core.cli._cmd_cvar import (
         _NO_CHARACTER_BINDINGS as _NO_CHARACTER_BINDINGS,
+    )
+    from wowlab_core.cli._cmd_cvar import (
+        _OUT_OF_DATE_MEANING as _OUT_OF_DATE_MEANING,
     )
     from wowlab_core.cli._cmd_cvar import (
         _WHAT_THE_FILE_SAYS as _WHAT_THE_FILE_SAYS,
@@ -1372,19 +1401,40 @@ if TYPE_CHECKING:
         CVarListReport as CVarListReport,
     )
     from wowlab_core.cli._cmd_cvar import (
+        CVarSetReport as CVarSetReport,
+    )
+    from wowlab_core.cli._cmd_cvar import (
+        EditExpectOpt as EditExpectOpt,
+    )
+    from wowlab_core.cli._cmd_cvar import (
         ScopeOpt as ScopeOpt,
+    )
+    from wowlab_core.cli._cmd_cvar import (
+        _check_edit_pins as _check_edit_pins,
+    )
+    from wowlab_core.cli._cmd_cvar import (
+        _edit_expect as _edit_expect,
     )
     from wowlab_core.cli._cmd_cvar import (
         _no_file as _no_file,
     )
     from wowlab_core.cli._cmd_cvar import (
+        _print_changes as _print_changes,
+    )
+    from wowlab_core.cli._cmd_cvar import (
         _read_config as _read_config,
+    )
+    from wowlab_core.cli._cmd_cvar import (
+        _write_edit as _write_edit,
     )
     from wowlab_core.cli._cmd_cvar import (
         cvar_get as cvar_get,
     )
     from wowlab_core.cli._cmd_cvar import (
         cvar_list as cvar_list,
+    )
+    from wowlab_core.cli._cmd_cvar import (
+        cvar_set as cvar_set,
     )
     from wowlab_core.cli._cmd_db2 import (
         BuildOpt as BuildOpt,
@@ -2923,6 +2973,9 @@ if TYPE_CHECKING:
         _PROBE_KEPT as _PROBE_KEPT,
     )
     from wowlab_core.cli._cmd_sv import (
+        _REMOVE_ORPHANS_UNDO as _REMOVE_ORPHANS_UNDO,
+    )
+    from wowlab_core.cli._cmd_sv import (
         _SHA256 as _SHA256,
     )
     from wowlab_core.cli._cmd_sv import (
@@ -2977,7 +3030,13 @@ if TYPE_CHECKING:
         SvMergeReport as SvMergeReport,
     )
     from wowlab_core.cli._cmd_sv import (
+        SvOrphanFile as SvOrphanFile,
+    )
+    from wowlab_core.cli._cmd_sv import (
         SvReadFailure as SvReadFailure,
+    )
+    from wowlab_core.cli._cmd_sv import (
+        SvRemoveOrphansReport as SvRemoveOrphansReport,
     )
     from wowlab_core.cli._cmd_sv import (
         SvValue as SvValue,
@@ -2987,6 +3046,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_sv import (
         _character_sv as _character_sv,
+    )
+    from wowlab_core.cli._cmd_sv import (
+        _file_sha256 as _file_sha256,
     )
     from wowlab_core.cli._cmd_sv import (
         _flatten as _flatten,
@@ -3053,6 +3115,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_sv import (
         _not_judged_caveat as _not_judged_caveat,
+    )
+    from wowlab_core.cli._cmd_sv import (
+        _orphans_pin as _orphans_pin,
     )
     from wowlab_core.cli._cmd_sv import (
         _parse_path as _parse_path,
@@ -3134,6 +3199,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_sv import (
         sv_merge as sv_merge,
+    )
+    from wowlab_core.cli._cmd_sv import (
+        sv_remove_orphans as sv_remove_orphans,
     )
     from wowlab_core.cli._cmd_ui import (
         _BROWSER_WAIT_S as _BROWSER_WAIT_S,

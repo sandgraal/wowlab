@@ -196,6 +196,14 @@ _ARTSGDB_FILES = (
     ".flavor.info, and when it is a link; the file is refused when it is a link or not a "
     "regular file"
 )
+_ADDONFETCH = "lab/core/src/wowlab_core/addonfetch.py"
+_ADDONFETCH_FILES = (
+    "addon site keys (M25-24, ADR-0043 (1)): only <user config>/wowlab/addon-keys/<site>.json "
+    "(the player's key, 0600, the folder 0700), <site> a lower-case word from the packaged "
+    "addon_sources.toml; the folder is refused before and after it is made, and before a key "
+    "is removed, when it or any folder above it holds .build.info or .flavor.info, and when "
+    "it is a link; the file is refused when it is a link or not a regular file"
+)
 _SHARE = "lab/core/src/wowlab_core/sharestring.py"
 _SHARE_FILES = (
     "saved share strings (M22-19): only <user data>/wowlab/shares/<date>-<kind>-<12 hex>.txt "
@@ -246,6 +254,25 @@ ALLOWED: dict[tuple[str, str], str] = {
     (_BNET, "path.unlink()"): _BNET_FILES + "; `blizzard logout`: client.json only",
     (_BNET, "old.unlink(missing_ok=True)"): _BNET_FILES
     + "; a saved fetch older than the newest KEEP_FETCHES of its character",
+    (_ADDONFETCH, "from wowlab_core.snapshot import make_private_dirs"): _ADDONFETCH_FILES
+    + "; imports the folder maker for the addon-keys folder only",
+    (_ADDONFETCH, "make_private_dirs(folder, outside=True)"): _ADDONFETCH_FILES
+    + "; the addon-keys folder and its missing parents (0700)",
+    (_ADDONFETCH, "folder.chmod(0o700)"): _ADDONFETCH_FILES
+    + "; an addon-keys folder already there narrowed to 0700 (POSIX)",
+    (
+        _ADDONFETCH,
+        "fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW | _O_BINARY, 0o600)",
+    ): _ADDONFETCH_FILES + "; a new temp name beside the key file (O_EXCL, no link followed, 0600)",
+    (_ADDONFETCH, 'with os.fdopen(fd, "wb") as handle:'): _ADDONFETCH_FILES + "; that temp file",
+    (_ADDONFETCH, "tmp.replace(path)"): _ADDONFETCH_FILES + "; the temp file onto the key, whole",
+    (_ADDONFETCH, "tmp.unlink(missing_ok=True)"): _ADDONFETCH_FILES + "; its own temp file",
+    (_ADDONFETCH, "fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | _O_NONBLOCK)"): (
+        _ADDONFETCH_FILES + "; this opens a key file read-only (O_RDONLY, no link followed, "
+        "no wait on a pipe) and writes nothing"
+    ),
+    (_ADDONFETCH, "path.unlink()"): _ADDONFETCH_FILES
+    + "; `addons key remove <site>`: that site's key file only",
     (_ARTSGDB, "from wowlab_core.snapshot import make_private_dirs"): _ARTSGDB_FILES
     + "; imports the folder maker for the steamgriddb folders only",
     (_ARTSGDB, "make_private_dirs(folder, outside=outside)"): _ARTSGDB_FILES

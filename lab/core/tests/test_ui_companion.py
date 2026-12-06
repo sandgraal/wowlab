@@ -290,6 +290,15 @@ _ABOUT = re.compile(
     r"</details>\n</section>\n$",
     flags=re.DOTALL,
 )
+# M25-01: the roster's disclosure is one sentence, the page's read time and
+# a short list of sources, with no prose that repeats the cards.
+_SOURCES = re.compile(
+    r'<details class="about"><summary>Where this comes from</summary>\n'
+    r'<p class="intro">As the game last saved it, at logout or /reload; not a session in '
+    r"progress\.</p>\n"
+    r'<p id="roster-read" class="roster-read"></p>\n'
+    r'<ul id="roster-sources" class="roster-sources"></ul>\n</details>\n</section>\n$'
+)
 
 
 def test_every_view_ends_with_one_closed_about_this_data() -> None:
@@ -311,7 +320,7 @@ def test_every_view_ends_with_one_closed_about_this_data() -> None:
     ]
     for name, body in views.items():
         assert body.count('<details class="about">') == 1, name
-        assert _ABOUT.search(body), name
+        assert (_SOURCES if name == "account-view" else _ABOUT).search(body), name
         assert "<details open" not in body and 'class="about" open' not in body, name
     # No intro paragraph is left outside a disclosure.
     outside = re.sub(r'<details class="about">.*?</details>', "", html, flags=re.DOTALL)
@@ -344,16 +353,15 @@ def _text(html: str) -> str:
 
 
 # The prose of `page.html` before M18-03 that M18-03 moved under About this
-# data, as a player reads it. The Account tab's intro is split: its backup
-# sentence went to Backups. M13-07 made the six commands that change game
+# data, as a player reads it. The Account tab's intro was split (its backup
+# sentence went to Backups), and its rest dropped in M25-01. M13-07 made the six commands that change game
 # files seven (`macros fix`).
 _KEPT = (
     "What every file in your game folder is, who writes it, and whether wowlab may change it. "
-    "Reading never changes anything. Eleven commands can change game files; each shows a plan and "
+    "Reading never changes anything. Fifteen commands can change game files; each shows a plan and "
     "runs only when you confirm, after a snapshot.",
-    "Every character folder in your game folder, in every flavor, as the lab-addon last saved "
-    "it: at logout or /reload , never the session in progress. This tab reads with wowlab char "
-    "list --summary . Pick a character to open it in the Character tab.",
+    # (The Account tab's own sentence went in M25-01: its disclosure is a
+    # list of sources, with no prose that repeats the cards.)
     "Only Take a backup now writes, with wowlab snap create , and only into wowlab's own store, "
     "never your game folder.",
     "Addons the game may skip, and saved data no installed addon declares, as wowlab reads them "

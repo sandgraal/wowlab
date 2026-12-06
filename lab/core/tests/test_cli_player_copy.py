@@ -568,6 +568,12 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         # nothing, and remove says none is kept.
         ["art", "key", "set"],
         ["art", "key", "remove"],
+        # M25-24: `addons updates` with nothing named asks nothing and says
+        # what to name (test_cli_addons_updates.py runs it on recorded
+        # replies); no key is kept, set saves nothing, remove says so.
+        ["addons", "updates"],
+        ["addons", "key", "set", "github"],
+        ["addons", "key", "remove", "github"],
         # M22-19: constructed share strings (`_share_build.py`): each kind of
         # answer, a refusal, a comparison, the Config.wtf one and a save into
         # the redirected data folder.
@@ -601,6 +607,11 @@ NOT_RUN = {
     ("snap", "rm"): "removes from the store",
     ("sv", "merge"): "writes into the install",
     ("macros", "fix"): "writes into the install",
+    # M25-41: test_cli_addon_fixes.py runs them on a copy of a captured tree.
+    ("addons", "disable"): "writes into the install",
+    ("addons", "enable"): "writes into the install",
+    ("cvar", "set"): "writes into the install",
+    ("sv", "remove-orphans"): "writes into the install",
     # M19-03: test_cli_crew_write.py runs them on constructed books.
     ("crew", "forget"): "writes into the install",
     ("crew", "rate"): "writes into the install",

@@ -128,6 +128,11 @@ EXCLUDED: dict[str, str] = {
     "undo": "writes into the install",
     "sv merge": "writes into the install",
     "macros fix": "writes into the install",
+    # M25-41: the addon fixes.
+    "addons disable": "writes into the install",
+    "addons enable": "writes into the install",
+    "cvar set": "writes into the install",
+    "sv remove-orphans": "writes into the install",
     # M19-03: the crew book's write commands.
     "crew forget": "writes into the install",
     "crew rate": "writes into the install",
@@ -172,6 +177,10 @@ EXCLUDED: dict[str, str] = {
     # M23-06: the SteamGridDB key.
     "art key set": "asks for the SteamGridDB key and writes wowlab's settings folder",
     "art key remove": "removes the SteamGridDB key from wowlab's settings folder",
+    # M25-24: the addon sites.
+    "addons updates": "asks GitHub about addon releases",
+    "addons key set": "asks for an addon site's key and writes wowlab's settings folder",
+    "addons key remove": "removes an addon site's key from wowlab's settings folder",
 }
 
 

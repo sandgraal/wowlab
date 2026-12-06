@@ -671,30 +671,30 @@ span.gear-name { cursor: auto; }
 .history-list ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); unicode-bidi: isolate; }
 .history-notes { margin-top: var(--space-3); color: var(--muted); }
 
-/* ─── Characters (M17-01): every character in one table, which scrolls in
-   its own labelled, focusable box on a narrow window ─── */
-#hub-status { margin: 0; color: var(--muted); flex-basis: 100%; font-size: 14px; overflow-wrap: anywhere; }
-#hub-status:empty { display: none; }
-#hub-status.error { color: var(--ruin); }
+/* ─── tables of characters and players (the crew book, Spy, Practice),
+   each scrolling in its own labelled, focusable box on a narrow window ─── */
 .hub-table { max-width: 100%; overflow-x: auto; padding: var(--space-3) var(--space-4); }
 .hub-table .char-table th { white-space: nowrap; }
 /* A word wraps only between words: a narrow column grows, and the box
    scrolls sideways, rather than break a class, spec or flavor mid-word. */
-.char-table.hub td, .char-table.hub .hub-open, .char-table.hub .hub-advice code { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.char-table.hub td, .char-table.hub .hub-open { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+/* Where this comes from (M25-01): one line per file the cards were read
+   from; a path breaks anywhere rather than widen the page. */
+.roster-sources { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.roster-source { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
+.roster-source code { font-family: var(--font-mono); font-size: 13px; unicode-bidi: isolate; }
+.roster-source .copy { margin-left: var(--space-2); }
 /* The same in the Keybinds table: "What it does" wraps between words, and a
    narrow window scrolls the table's own box rather than break a word. */
 #char-keys .char-table td { overflow-wrap: normal; word-break: normal; hyphens: manual; }
 #char-keys .key-does { min-width: 12rem; }
-.hub-sort, .hub-open {
+.hub-open {
   padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
   font: inherit; letter-spacing: inherit; color: inherit;
 }
 .hub-open { text-decoration: underline; text-underline-offset: 3px; unicode-bidi: isolate; }
-.hub-row:not(.hub-row-bare) { cursor: pointer; }
-.hub-row:not(.hub-row-bare):hover { background: var(--hover); }
-.hub-none { color: var(--muted); font-style: italic; }
-.hub-advice code { font-family: var(--font-mono); font-size: 13px; unicode-bidi: isolate; }
-.hub-advice .copy { margin-left: var(--space-2); }
+.hub-row { cursor: pointer; }
+.hub-row:hover { background: var(--hover); }
 
 /* ─── the crew book (M19-06) ─── */
 /* Names, guilds, notes and instance names are other people's text: each is
@@ -919,9 +919,6 @@ span.gear-name { cursor: auto; }
 .link-button {
   align-self: flex-start; min-height: 44px; padding: 0; cursor: pointer; font-weight: 500;
   color: var(--link); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px;
-}
-.table-title {
-  margin: var(--space-4) 0 0; font-family: var(--font-display); font-size: 18px; line-height: 24px; font-weight: 600;
 }
 /* a character card in its class colour, and a profession bar's width in
    five-percent steps (the page sets no style of its own) */

@@ -25,6 +25,11 @@ WRITERS = (
     "macros fix",
     "addon install",
     "addon remove",
+    # M25-41: the addon fixes.
+    "addons disable",
+    "addons enable",
+    "cvar set",
+    "sv remove-orphans",
 )
 
 
