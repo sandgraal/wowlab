@@ -77,8 +77,11 @@ _STEPS = r"""
 """
 
 
+_PICKER_HARNESS = picker._harness
+
+
 def _harness() -> str:
-    text = picker._harness()
+    text = _PICKER_HARNESS()
     anchor = picker.hub_tab._ANCHOR
     view_anchor = picker.hub_tab._VIEW_ANCHOR
     assert text.count(anchor) == 1 and text.count(view_anchor) == 1
@@ -173,7 +176,7 @@ def test_the_button_opens_the_dialog_and_sends_the_file_for_the_slot_and_charact
     assert up["method"] == "POST" and up["credentials"] == "omit" and up["cache"] == "no-store"
     assert up["body"] == FILE  # the file itself, unread
     assert up["headers"]["Content-Type"] == "application/octet-stream"
-    assert up["headers"]["X-Wowlab-Session"]
+    assert "X-Wowlab-Session" in up["headers"]  # keyed() (the stand-in page has no key)
     # The file input is emptied, so the same file can be chosen again.
     assert step["fileValue"] == ""
     # The art is read again after it, as after a pin.
