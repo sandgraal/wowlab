@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "kind": "api-docs-derived",
+  "made_by": "scripts/casc_facts.py --api-docs",
+  "captured": "2026-12-07",
+  "flavor": "_forever_",
+  "product": "wowf",
+  "version": "1.60.1.71309",
+  "build": 71309,
+  "locale": "enUS",
+  "platform": "macos",
+  "root": {
+    "total_files": 2433308,
+    "named_files": 231048
+  },
+  "named": [
+    {
+      "path": "Interface/AddOns/Blizzard_APIDocumentationGenerated/Blizzard_APIDocumentationGenerated.toc",
+      "name_hash": "3b70aae02b52a7f2",
+      "fdids": [
+        4637036
+      ],
+      "size": 21748,
+      "md5": "cb05727b0279d85ffb162a9b68edba90"
+    },
+    {
+      "path": "Interface/AddOns/Blizzard_APIDocumentationGenerated/AbbreviateConfigAPIDocumentation.lua",
+      "name_hash": "d42d05990861462f",
+      "fdids": [
+        7569778
+      ],
+      "size": 779,
+      "md5": "f8b7f4265827d88366e3e1375c852c4d"
+    },
+    {
+      "path": "Interface/AddOns/Blizzard_APIDocumentationGenerated/WowSurveyConstantsDocumentation.lua",
+      "name_hash": "304c83ab74dbbe1e",
+      "fdids": [
+        7322750
+      ],
+      "size": 1502,
+      "md5": "d38eb327e73e9b847533d7056ff9cf66"
+    }
+  ],
+  "files_listed": 643,
+  "files_unread": 0,
+  "files_luadata_refuses": 31,
+  "namespaces": 286,
+  "functions": 4413,
+  "sample": {
+    "C_Timer": [
+      "After",
+      "NewTicker",
+      "NewTimedSignalMap",
+      "NewTimer"
+    ],
+    "C_AddOns": [
+      "DisableAddOn",
+      "DisableAllAddOns",
+      "DoesAddOnExist",
+      "DoesAddOnHaveLoadError",
+      "EnableAddOn"
+    ]
+  },
+  "read_seconds": 1.331
+}

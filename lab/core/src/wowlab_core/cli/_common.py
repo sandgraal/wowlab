@@ -391,8 +391,8 @@ binds_app = typer.Typer(
 )
 macros_app = typer.Typer(help="Macros in macros-cache.txt.", no_args_is_help=True)
 addons_app = typer.Typer(
-    help="Folders under Interface/AddOns/: list and check read them; disable and enable "
-    "write a character's AddOns.txt through the write gate.",
+    help="Folders under Interface/AddOns/: list, check and scan read them; disable and "
+    "enable write a character's AddOns.txt through the write gate.",
     no_args_is_help=True,
 )
 addon_app = typer.Typer(
