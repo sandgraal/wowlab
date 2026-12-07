@@ -1537,6 +1537,7 @@
     // The crew book is the new flavor's: what was shown of the old one goes.
     crew.report = null;
     crew.side = null;
+    crew.offset = 0;
     crew.listSeq += 1;
     crew.matchSeq += 1;
     byId("crew-matches").hidden = true;
@@ -5962,7 +5963,15 @@
     // The Matches filter just changed (M22-03): the next read sends no order,
     // so the command uses that view's own, and the Order box then shows it.
     viewOrder: false,
+    offset: 0, // the page's first player, by `crew list --offset` (M25-09)
+    everyone: false, // whether those seen once are listed too
   };
+  // One page of the book at a time (M25-09): `crew list` pages, so the page
+  // never reads the whole book; by default only those met twice or more,
+  // or rated, noted or marked.
+  const CREW_PAGE = 100;
+  const CREW_CLASSES = [["", "Every class"], ...("Warrior Paladin Hunter Rogue Priest Death_Knight Shaman Mage Warlock " +
+    "Monk Druid Demon_Hunter Evoker").split(" ").map((w) => [w.replace("_", "").toUpperCase(), w.replace("_", " ")])];
   const CREW_RATED = [["", "Everyone"], ["good", "Rated good"], ["bad", "Rated bad"], ["any", "Rated either way"]];
   const CREW_SORT = [
     ["last", "Last grouped, newest first"], ["met", "Most groups first"], ["name", "By name"],
@@ -5970,6 +5979,7 @@
     ["world", "Latest open-world fight first"],
     ["deaths", "Most killed by them"], ["team_losses", "Most team losses to them"],
     ["spy", "Latest seen by Spy first"],
+    ["meetings", "Most met first"], ["seen", "Last seen, newest first"], ["record", "Most fights first"],
   ];
   // `crew list --faced` and `--allied` (M20-09): players met in a match.
   // `crew list --world` (M20-18): players met in the open world, from a combat log.
@@ -5999,6 +6009,7 @@
   fillSelect(byId("crew-rated"), CREW_RATED);
   fillSelect(byId("crew-sort"), CREW_SORT);
   fillSelect(byId("crew-pvp"), CREW_PVP);
+  fillSelect(byId("crew-class"), CREW_CLASSES);
   fillSelect(byId("crew-rate-value"), CREW_RATE);
 
   function crewSay(text, isError) {
@@ -6196,8 +6207,91 @@
     const total = hubNum(report.total);
     const n = players.length;
     const all = total === null ? n : total - unread.length;
-    crewSay(n === all ? pluralWord(n, " player") + "." : "Showing " + n + " of " + pluralWord(all, " player") + ".", false);
+    const matched = hubNum(report.matched) || 0;
+    const at = (hubNum(report.offset) || 0) + 1;
+    crewSay(matched > n ? "Players " + grouped(at) + " to " + grouped(at + n - 1) + " of " + grouped(matched) + "." :
+      n === all ? pluralWord(n, " player") + "." : "Showing " + n + " of " + pluralWord(all, " player") + ".", false);
   }
+
+  // Previous and Next, and "Seen once (N)", which lists those too (M25-09).
+  function drawCrewPages(report) {
+    const n = report && Array.isArray(report.players) ? report.players.length : 0;
+    const at = report ? hubNum(report.offset) || 0 : 0;
+    const below = report ? hubNum(report.below_min_met) || 0 : 0;
+    const once = byId("crew-seen-once");
+    byId("crew-prev").hidden = at === 0;
+    byId("crew-next").hidden = !report || at + n >= (hubNum(report.matched) || 0);
+    once.textContent = crew.everyone ? "Hide those seen once" : "Seen once (" + grouped(below) + ")";
+    once.hidden = !report || (!crew.everyone && below === 0);
+    byId("crew-pages").hidden = n === 0;
+  }
+
+  // "Fetch portraits for this page" (owner, 2026-12-06): on that click only,
+  // one `blizzard fetch` per player the page lists, with the player's own
+  // API client; `blizzard status` first, which asks the armory nothing, so
+  // without a client nothing is asked. Then the page is read again: a
+  // portrait is the one `crew list` gives from a saved profile, and a fetch
+  // that was refused or found no profile leaves its row as it was.
+  async function crewPortraits() {
+    const report = crew.report;
+    const keys = (report && Array.isArray(report.players) ? report.players : [])
+      .filter((p) => p && typeof p.key === "string").map((p) => p.key);
+    const button = byId("crew-portraits");
+    if (!keys.length || button.disabled) return;
+    // Off from the click on, so a second click starts no second run.
+    button.disabled = true;
+    try {
+      const status = (await runJson(["blizzard", "status"], {}, false, true)).data;
+      if (!status || status.configured !== true) {
+        crewSay(hubStr(status && status.setup) ? visible(status.setup) : "No API client for the armory is kept, so nothing was asked.", true);
+        return;
+      }
+      const flavor = hubStr(report.flavor_folder) ? { flavor: report.flavor_folder } : {};
+      let got = 0;
+      let asked = 0;
+      let skipped = 0;
+      let stopped = null;
+      for (const key of keys) {
+        // Another page, filter or flavor: the rest of this page is not asked for.
+        if (crew.report !== report) break;
+        crewSay("Asking the armory for " + visible(key) + " (" + (asked + skipped + 1) + " of " + keys.length + ")…", false);
+        const reply = await runJson(["blizzard", "fetch"], Object.assign({ name: key }, flavor), true);
+        const data = reply.data && typeof reply.data === "object" ? reply.data : null;
+        // A profile report (`configured`, even with no profile: no such
+        // character) goes on to the next. A name the armory's addresses cannot
+        // take (`BnetNameError`) is skipped. Any other error object, or no
+        // report at all (the client refused, the armory asked to slow down or
+        // could not be reached), stops the run.
+        if (data && typeof data.configured === "boolean") {
+          asked += 1;
+          if (!reply.error) got += 1;
+        } else if (data && data.kind === "BnetNameError") {
+          skipped += 1;
+        } else {
+          asked += 1;
+          stopped = reply.error ? shown(reply.error) : "wowlab blizzard fetch ended without a report.";
+          break;
+        }
+      }
+      if (crew.report !== report) return;
+      await loadCrew();
+      const said = "Asked the armory for " + pluralWord(asked, " player") + " on this page; " + got + " answered." +
+        (skipped ? " Not asked, as the armory's addresses cannot take the name: " + skipped + "." : "");
+      crewSay(stopped === null ? said : said + " Stopped there: " + stopped, stopped !== null);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  byId("crew-portraits").addEventListener("click", () => crewPortraits());
+
+  function crewPage(offset, everyone) {
+    crew.offset = Math.max(0, offset);
+    crew.everyone = everyone;
+    loadCrew();
+  }
+  byId("crew-prev").addEventListener("click", () => crewPage(crew.offset - CREW_PAGE, crew.everyone));
+  byId("crew-next").addEventListener("click", () => crewPage(crew.offset + ((crew.report && crew.report.players) || []).length, crew.everyone));
+  byId("crew-seen-once").addEventListener("click", () => crewPage(0, !crew.everyone));
 
   function crewFilters() {
     const params = {};
@@ -6219,6 +6313,14 @@
     if (map.trim() !== "") params.map_text = map;
     const since = byId("crew-since").value;
     if (since) params.since = since;
+    const seen = byId("crew-seen-since").value;
+    if (seen) params.seen_since = seen;
+    const klass = byId("crew-class").value;
+    if (klass) params.class_text = klass;
+    for (const k of ["min_level", "max_level"]) {
+      const level = parseInt(byId("crew-" + k.replace("_", "-")).value, 10);
+      if (level > 0) params[k] = level;
+    }
     return params;
   }
 
@@ -6228,9 +6330,15 @@
     // `no_links` (M21-05): the list draws no profile link, so it asks for
     // none, which keeps a long list's report small; the player opened
     // gets theirs from crew show.
-    const reply = await runJson(["crew", "list"], Object.assign(crewFilters(), { no_links: true }));
+    const page = { limit: CREW_PAGE, no_links: true };
+    if (crew.offset > 0) page.offset = crew.offset;
+    if (!crew.everyone) page.min_met = 2;
+    const reply = await runJson(["crew", "list"], Object.assign(crewFilters(), page));
     if (seq !== crew.listSeq) return;
     const report = reply.data;
+    // A page emptied by a forget: back to the first.
+    if (report && crew.offset > 0 && Array.isArray(report.players) && !report.players.length) return crewPage(0, crew.everyone);
+    drawCrewPages(report && typeof report.state === "string" && report.state !== "not_turned_on" ? report : null);
     if (!report || typeof report !== "object" || typeof report.state !== "string") {
       crew.report = null;
       byId("crew-table").replaceChildren();
@@ -6261,21 +6369,21 @@
     if (crew.searchTimer !== null) clearTimeout(crew.searchTimer);
     crew.searchTimer = setTimeout(() => {
       crew.searchTimer = null;
-      loadCrew();
+      crewPage(0, crew.everyone);
     }, 300);
   });
-  byId("crew-rated").addEventListener("change", () => loadCrew());
-  byId("crew-sort").addEventListener("change", () => loadCrew());
+  for (const id of ["rated", "sort", "since", "seen-since", "class", "min-level", "max-level"]) {
+    byId("crew-" + id).addEventListener("change", () => crewPage(0, crew.everyone));
+  }
   byId("crew-pvp").addEventListener("change", () => {
     crew.viewOrder = true;
-    loadCrew();
+    crewPage(0, crew.everyone);
   });
-  byId("crew-since").addEventListener("change", () => loadCrew());
   byId("crew-map").addEventListener("input", () => {
     if (crew.searchTimer !== null) clearTimeout(crew.searchTimer);
     crew.searchTimer = setTimeout(() => {
       crew.searchTimer = null;
-      loadCrew();
+      crewPage(0, crew.everyone);
     }, 300);
   });
 
@@ -6915,7 +7023,14 @@
     const players = on && Array.isArray(report.players) ? report.players.filter((p) => p && typeof p.key === "string") : [];
     const sides = {};
     byId("crew-home").hidden = !on || crew.side !== null;
-    const narrowed = on && Object.keys(crewFilters()).some((k) => k !== "sort") ? ", as filtered above" : "";
+    const narrowed = (on && Object.keys(crewFilters()).some((k) => k !== "sort") ? ", as filtered above" : "") +
+      (on && hubNum(report.matched) > players.length ? ", on this page" : "");
+    // Those seen once are left out of both sides; said once, under the cards
+    // or the list, for the whole book.
+    const once = on ? hubNum(report.below_min_met) || 0 : 0;
+    const onceNote = byId("crew-once-note");
+    onceNote.textContent = once === 1 ? "1 person seen once is not counted." : grouped(once) + " people seen once are not counted.";
+    onceNote.hidden = once === 0;
     for (const side of Object.keys(CREW_SIDES)) {
       const list = (sides[side] = players.filter((p) => crewSidesOf(p)[side]));
       const words = CREW_SIDES[side];

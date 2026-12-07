@@ -135,8 +135,22 @@ _SHOW_NOTES = [*_CREW_NOTES, _LINKS_NOTE]
 # encounter first (M20-18), and `deaths` and `team_losses`, most killed by
 # them and most team losses to them first (M22-03).
 # M22-02 adds `spy`, the latest sighting by the Spy addon first.
+# M25-09 adds `meetings` (most times met first, as `--min-met` counts them),
+# `seen` (latest seen anywhere first: a group, a match, an open-world fight
+# or a Spy sighting) and `record` (most fights against them first).
 CrewSort = Literal[
-    "last", "met", "name", "faced", "allied", "world", "deaths", "team_losses", "spy"
+    "last",
+    "met",
+    "name",
+    "faced",
+    "allied",
+    "world",
+    "deaths",
+    "team_losses",
+    "spy",
+    "meetings",
+    "seen",
+    "record",
 ]
 
 
@@ -235,6 +249,26 @@ class CrewReport(_Out):
     # keep (a sender's name that gave no key, by shape; a value the game
     # marked secret), as the text output prints it; empty when none.
     chat_not_kept: list[str] = pydantic.Field(default_factory=list)
+    # M25-09, a list in pages: `matched` counts the players every filter
+    # passes (before `offset` and `limit`), so `players` is the page of them
+    # from `offset` on, at most `limit` long (None: no limit). With
+    # `min_met`, only players met at least that many times (as the
+    # `meetings` order counts them), or rated, noted or marked (a nemesis,
+    # a rival team, on Spy's kill-on-sight list); `below_min_met` counts the
+    # players every other filter passes whom `min_met` leaves out (0
+    # without it). `seen_since`, `class_token`, `min_level` and `max_level`
+    # are the last-seen, class and level filters as given (`seen_since`:
+    # last seen anywhere on or after that date, YYYY-MM-DD, as the `seen`
+    # order counts it).
+    matched: int = 0
+    offset: int = 0
+    limit: int | None = None
+    min_met: int | None = None
+    below_min_met: int = 0
+    seen_since: str | None = None
+    class_token: str | None = None
+    min_level: int | None = None
+    max_level: int | None = None
 
 
 class CrewShowReport(_Out):
@@ -822,18 +856,17 @@ def _unread_lines(book: crewbook.CrewBook) -> list[str]:
     return lines
 
 
-def _since(text: str | None) -> int | None:
-    """`--since DATE` as the time() of that day's start in this computer's
-    time zone; None without it. Anything but YYYY-MM-DD is refused."""
+def _since(text: str | None, flag: str = "--since") -> int | None:
+    """`--since DATE` (or `flag`) as the time() of that day's start in this
+    computer's time zone; None without it. Anything but YYYY-MM-DD is
+    refused."""
     if text is None:
         return None
     try:
         day = time.strptime(text, "%Y-%m-%d")
         return int(time.mktime(day))
     except (ValueError, OverflowError) as exc:
-        raise CliError(
-            f"--since {text!r} is not a date; give it as YYYY-MM-DD", EXIT_USAGE
-        ) from exc
+        raise CliError(f"{flag} {text!r} is not a date; give it as YYYY-MM-DD", EXIT_USAGE) from exc
 
 
 def _latest_meeting(p: crewdb.CrewRow) -> int:
@@ -856,7 +889,60 @@ def _sorted(players: Sequence[crewdb.CrewRow], by: CrewSort) -> list[crewdb.Crew
         return sorted(players, key=lambda p: nemesis.rival_order(p.record, p.key))
     if by == "spy":
         return sorted(players, key=lambda p: (-_crew_spy_last(p), p.key))
+    if by == "meetings":
+        return sorted(players, key=lambda p: (-_meetings(p), p.key))
+    if by == "seen":
+        return sorted(players, key=lambda p: (-_last_seen(p), p.key))
+    if by == "record":
+        return sorted(players, key=lambda p: (-(p.record.fights if p.record else 0), p.key))
     return crewbook.ordered(players, by)
+
+
+def _meetings(p: crewdb.CrewRow) -> int:
+    """How many times the player was met, as `--min-met` and the `meetings`
+    order count it: groups (or matches on your side, whichever is more) and
+    open-world fights on your side, plus the meetings against you. Those
+    are counted two ways that can describe the same meeting: fights (or,
+    with no fight kept, matches and open-world encounters against you), and
+    the Spy addon's sightings, which a fight Spy recorded or a match it saw
+    them in is counted in too; so the larger of the two is taken, never
+    their sum."""
+    friends = max(p.met or 0, p.allied) + p.world_allied
+    fights = p.record.fights if p.record is not None else 0
+    against = fights or p.faced + p.world_faced
+    return friends + max(against, p.spy.sightings if p.spy is not None else 0)
+
+
+def _last_seen(p: crewdb.CrewRow) -> int:
+    """The latest time the player was seen anywhere: a group, a match, an
+    open-world fight or a Spy sighting (-1 for never)."""
+    return max(
+        t for t in (p.last, p.pvp_last, p.world_last, _crew_spy_last(p), -1) if t is not None
+    )
+
+
+def _kept_anyway(p: crewdb.CrewRow) -> bool:
+    """Whether `--min-met` keeps the player however rarely met: rated,
+    noted, or marked (a nemesis, a rival team, on Spy's kill-on-sight list)."""
+    r = p.record
+    return (
+        p.rating is not None
+        or bool(p.note)
+        or (r is not None and (r.personal.nemesis or r.team.rival))
+        or (p.spy is not None and p.spy.kos)
+    )
+
+
+def _class_of(p: crewdb.CrewRow) -> str | None:
+    """The class token the book gave, else the Spy addon's."""
+    return p.class_token or (p.spy.class_token if p.spy is not None else None)
+
+
+def _level_of(p: crewdb.CrewRow) -> int | None:
+    """The level the book gave, else the Spy addon's."""
+    if p.level is not None:
+        return p.level
+    return p.spy.level if p.spy is not None else None
 
 
 RatedOpt = Annotated[
@@ -871,7 +957,9 @@ SortOpt = Annotated[
         "--world or --spy, which have their own); met: most groups first; name: by name; faced: most "
         "matches against you first; allied: most matches with you first; world: latest "
         "open-world encounter first; deaths: most killed by them first; team_losses: most "
-        "team losses to them first; spy: latest seen by the Spy addon first.",
+        "team losses to them first; spy: latest seen by the Spy addon first; meetings: most "
+        "times met first, as --min-met counts them; seen: latest seen anywhere first (a group, "
+        "a match, an open-world fight or the Spy addon); record: most fights against them first.",
     ),
 ]
 
@@ -975,6 +1063,56 @@ def crew_list(
             help="Only players the Spy addon saw, latest seen first unless --sort says otherwise.",
         ),
     ] = False,
+    seen_since: Annotated[
+        str | None,
+        typer.Option(
+            "--seen-since",
+            metavar="DATE",
+            help="Only players last seen on or after this date (YYYY-MM-DD, this computer's "
+            "time zone): in a group, a match, an open-world fight or by the Spy addon.",
+        ),
+    ] = None,
+    class_text: Annotated[
+        str | None,
+        typer.Option(
+            "--class",
+            metavar="CLASS",
+            help="Only players of this class (MAGE or Mage; Death Knight as DEATHKNIGHT or "
+            "Death Knight).",
+        ),
+    ] = None,
+    min_level: Annotated[
+        int | None,
+        typer.Option("--min-level", min=1, help="Only players of this level or higher."),
+    ] = None,
+    max_level: Annotated[
+        int | None,
+        typer.Option("--max-level", min=1, help="Only players of this level or lower."),
+    ] = None,
+    min_met: Annotated[
+        int | None,
+        typer.Option(
+            "--min-met",
+            min=1,
+            metavar="N",
+            help="Only players met at least N times (groups, matches, open-world fights and "
+            "the Spy addon's sightings), or rated, noted, a nemesis, a rival team or on Spy's "
+            "kill-on-sight list.",
+        ),
+    ] = None,
+    limit: Annotated[
+        int | None,
+        typer.Option("--limit", min=1, metavar="N", help="List at most N players."),
+    ] = None,
+    offset: Annotated[
+        int,
+        typer.Option(
+            "--offset",
+            min=0,
+            metavar="N",
+            help="Skip the first N players that match, in the order shown.",
+        ),
+    ] = 0,
     sort: SortOpt = None,
     no_links: NoLinksOpt = False,
     account: AccountOpt = None,
@@ -997,6 +1135,15 @@ def crew_list(
     if map_text is not None and not map_text.strip():
         raise CliError("--map is empty; give some letters of a map's name", EXIT_USAGE)
     since_at = _since(since)
+    seen_at = _since(seen_since, "--seen-since")
+    want_class = crewbook.fold(class_text) if class_text is not None else None
+    if want_class == "":
+        raise CliError("--class is empty; give a class, such as Mage", EXIT_USAGE)
+    if min_level is not None and max_level is not None and min_level > max_level:
+        raise CliError(
+            f"--min-level {min_level} is above --max-level {max_level}; give the lower one first",
+            EXIT_USAGE,
+        )
     # With no --sort, a view's own order; an explicit --sort always wins.
     if sort is None:
         sort = _default_sort(nemeses=nemeses, rivals=rivals, world=world, spied=spied)
@@ -1019,12 +1166,24 @@ def crew_list(
         and (not allied or p.allied > 0)
         and (on_map is None or p.key in on_map)
         and (since_at is None or _latest_meeting(p) >= since_at)
+        and (seen_at is None or _last_seen(p) >= seen_at)
         and (not world or p.world_faced > 0 or p.world_allied > 0)
         and (not nemeses or (p.record is not None and p.record.personal.nemesis))
         and (not rivals or (p.record is not None and p.record.team.rival))
         and (not spied or p.spy is not None)
+        and (want_class is None or crewbook.fold(_class_of(p) or "") == want_class)
+        and (min_level is None or (_level_of(p) or 0) >= min_level)
+        and (max_level is None or (_level_of(p) or max_level + 1) <= max_level)
     ]
-    shown = _sorted(picked, sort)
+    # M25-09: the players met fewer than --min-met times, unless rated,
+    # noted or marked, are counted and left out; then one page of the rest.
+    below = 0
+    if min_met is not None:
+        often = [p for p in picked if _meetings(p) >= min_met or _kept_anyway(p)]
+        below = len(picked) - len(often)
+        picked = often
+    matched = len(picked)
+    shown = _sorted(picked, sort)[offset : None if limit is None else offset + limit]
     place = opened.place
     if book.state == "not_turned_on":
         words = _never_on(opened.places if place is None else [place])
@@ -1068,6 +1227,15 @@ def crew_list(
         region=_region_fields(reading)[0],
         region_absent=_region_fields(reading)[1],
         chat_not_kept=crewchat.not_kept_lines(book.chat),
+        matched=matched,
+        offset=offset,
+        limit=limit,
+        min_met=min_met,
+        below_min_met=below,
+        seen_since=seen_since,
+        class_token=class_text,
+        min_level=min_level,
+        max_level=max_level,
     )
     if json_out:
         _emit(report)
@@ -1090,9 +1258,18 @@ def crew_list(
         or nemeses
         or rivals
         or spied
+        or seen_since is not None
+        or class_text is not None
+        or min_level is not None
+        or max_level is not None
+        or min_met is not None
     )
     if filtered:
-        _say(f"{len(shown)} of {_plural(len(kept), 'player')} match.")
+        _say(f"{matched} of {_plural(len(kept), 'player')} match.")
+    if below:
+        _say(f"{_plural(below, 'player')} met fewer than {min_met} times not listed.")
+    if limit is not None or offset:
+        _say(_page_line(offset, len(shown), matched))
     for p in shown:
         _say(_row(p))
     for line in _unread_lines(book):
@@ -1103,6 +1280,16 @@ def crew_list(
     if region_line is not None:
         _say(region_line)
     _say_notes(_CREW_NOTES, notes)
+
+
+def _page_line(offset: int, count: int, matched: int) -> str:
+    """Which of the matching players a page lists, and how to see the next."""
+    if count == 0:
+        return f"None listed: {_plural(matched, 'player')} match, all before --offset {offset}."
+    words = f"Players {offset + 1} to {offset + count} of {matched}."
+    if offset + count < matched:
+        words += f" --offset {offset + count} lists the next."
+    return words
 
 
 def _record_lines(p: crewdb.CrewRow) -> list[str]:

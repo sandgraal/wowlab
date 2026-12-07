@@ -651,6 +651,8 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # into wowlab's data folder, each on a click (graded in test_ui_bnet.py).
         ("blizzard", "show"),
         ("blizzard", "fetch"),
+        # M25-09: the portrait run asks whether a client is kept before fetching; reads nothing from Blizzard.
+        ("blizzard", "status"),
         # M22-19: the Addons view's Share strings panel runs `share show` and
         # `share diff`, which only read (`diff --config` reads Config.wtf),
         # and `share save`, which writes only into wowlab's data folder, each

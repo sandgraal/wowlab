@@ -512,6 +512,11 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         # three on constructed logs and lints their text.
         ["crew", "scan-log"],
         ["crew", "list", "--world"],
+        # M25-09: a page, and the filters a page adds.
+        ["crew", "list", "--min-met", "2", "--limit", "5", "--offset", "5", "--sort", "seen"],
+        ["crew", "list", "--class", "mage", "--min-level", "10", "--max-level", "20"],
+        ["crew", "list", "--seen-since", "2026-01-01"],
+        ["crew", "list", "--seen-since", "yesterday"],
         ["crew", "matches", "--world", "--notes"],
         # M22-12: likewise; test_crew_chat.py runs it on constructed books
         # and lints that text too.

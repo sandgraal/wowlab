@@ -269,6 +269,28 @@ CONTROLS: tuple[Control, ...] = (
         "the crew book",
         ("crew list",),
     ),
+    # M25-09: one page of the book at a time, and those seen once on request.
+    Control(
+        "Characters > Crew",
+        "Previous page, Next page, Seen once",
+        "crew-pages",
+        "the crew book",
+        ("crew list",),
+    ),
+    Control(
+        "Characters > Crew",
+        "Fetch portraits for this page",
+        "crew-portraits",
+        "the crew book",
+        ("blizzard status", "blizzard fetch"),
+    ),
+    Control(
+        "Characters > Crew",
+        "Last seen, class and level filters",
+        "crew-class",
+        "the crew book",
+        ("crew list",),
+    ),
     Control(
         "Characters > Crew",
         "Enemies or Friends list: class and race icons",
@@ -479,10 +501,6 @@ FORM_ONLY: Mapping[str, str] = {
     ),
     "casc stat": _GAME_TABLES,
     "casc cat": _GAME_TABLES,
-    "blizzard status": (
-        "the crew player's Blizzard profile panel and the character page's Where this comes "
-        "from say whether a client is kept, and how to add one, from blizzard show"
-    ),
     "art list": _ART,
     "art clear": _ART,
     "addons updates": (
