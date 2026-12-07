@@ -92,10 +92,20 @@ the stretch it kept you busy, and each idle stretch long enough for a whole
 global cooldown (`IDLE_GCD_SECONDS`, the base 1.5 s), with the spells cast
 just before and after it: where the time went.
 
+A cast that fails while being cast (`SPELL_CAST_FAILED` after its start)
+is busy from its start to the failure. Each idle stretch names what the
+log shows inside it: failures and their reasons, debuffs put on you, your
+death, casts that took no time as read, and whether the cast before it
+has no row in the table (a channel or a wand whose time is not known).
+Neighbours and contents are found by bisection, so the strip costs
+n log n in the casts kept.
+
 **Cooldown drift** (M25-14) reads each cooldown as ready when the segment
-began: how long into the segment it was first used, how late on average a
-later cast came after it was ready again, and how long in all it sat ready.
-The same upper-bound caveats as cooldown use hold.
+began, unless your last cast of it earlier in the log was less than its
+cooldown before (`ready_from`): how long into the segment it was first
+used, how late on average a cast came after it was ready again, and how
+long in all it sat ready. A shared cooldown, one used before the log began
+and one that starts when its effect ends still read as ready too soon.
 
 **Comparing** (`compare`, M25-14) puts two summaries side by side, of one
 log or of two: casts a minute per spell, global-cooldown busy share, the
@@ -112,6 +122,7 @@ is pending at a time; memory does not grow with the log beyond these.
 
 from __future__ import annotations
 
+import bisect
 import calendar
 import itertools
 import re
@@ -136,6 +147,7 @@ __all__ = [
     "MARK_SECONDS",
     "MARK_SHARE",
     "MAX_COMPANIONS",
+    "MAX_IDLE_NOTES",
     "MAX_SEGMENTS",
     "MAX_SEGMENT_CASTS",
     "MAX_SPELLS",
@@ -161,6 +173,7 @@ __all__ = [
     "SpellUse",
     "Timeline",
     "TimelineCast",
+    "TimelineFail",
     "advanced_at",
     "compare",
     "damage_amount",
@@ -224,6 +237,7 @@ _AURA_STILL_ON = frozenset(
 _AURA_ON = frozenset({_AURA_APPLIED, *_AURA_STILL_ON})
 _AURA_OFF = "SPELL_AURA_REMOVED"
 _HEADER = "COMBAT_LOG_VERSION"
+_DIED = "UNIT_DIED"
 PRACTICE_EVENTS = frozenset(
     {
         _HEADER,
@@ -232,6 +246,7 @@ PRACTICE_EVENTS = frozenset(
         _CAST_FAILED,
         _SUMMON,
         _AURA_OFF,
+        _DIED,
         *_AURA_ON,
         *DAMAGE_EVENTS,
     }
@@ -251,6 +266,10 @@ _TIME = re.compile(
 )
 _LONGEST_CAST = 10.0  # a start more than this before its success is not its cast
 _EPSILON = 1e-6
+_FAIL_REASON = 11  # a SPELL_CAST_FAILED line's reason, after the spell prefix
+MAX_IDLE_NOTES = 5
+"""At most this many failures and debuffs are named per idle stretch; the
+counts say how many there were."""
 IDLE_GCD_SECONDS = ASSUMED_GCD_MS / 1000
 """One global cooldown, for counting the idle ones on a timeline: the
 base 1.5 s, as no haste is read."""
@@ -760,13 +779,17 @@ class SpellUse(_Model):
 
 class CooldownUse(_Model):
     """One spell with a cooldown: casts out of the most the segment allowed
-    (its length over the cooldown, plus one), and its drift (M25-14), read
-    as if the cooldown was ready when the segment began: `first_use`, the
+    (its length over the cooldown, plus one), and its drift (M25-14).
+    `ready_from`: the seconds into the segment the cooldown was ready, 0
+    unless your last cast of it earlier in the log was less than its
+    cooldown before the segment began (then it may be past the end);
+    otherwise it is taken as ready when the segment began. `first_use`, the
     seconds from the segment's start to the first cast (None with none);
-    `drift`, the mean seconds a later cast came after the cooldown was
-    ready again (None under two casts); `ready_unused`, the seconds in all
-    it was ready and not used, the stretch after the last cast's cooldown
-    ran out to the segment's end included."""
+    `drift`, the mean seconds a cast came after the cooldown was ready again
+    (None under two casts); `ready_unused`, the seconds in all it was ready
+    and not used, from `ready_from`, the stretch after the last cast's
+    cooldown ran out to the segment's end included, and
+    `ready_unused_share`, that over the segment's length."""
 
     spell_id: int
     spell_name: str
@@ -777,6 +800,8 @@ class CooldownUse(_Model):
     first_use: float | None = None
     drift: float | None = None
     ready_unused: float = 0.0
+    ready_unused_share: float = 0.0
+    ready_from: float = 0.0
 
 
 class GcdUse(_Model):
@@ -812,13 +837,30 @@ class TimelineCast(_Model):
     """One cast on a segment's timeline (M25-14), in seconds from the
     segment's start: when it succeeded (`at`), and the stretch it kept you
     busy, casting and then on the global cooldown (`start` to `end`, cut to
-    the segment; equal for a cast with no global cooldown)."""
+    the segment; equal for a cast with no global cooldown). `no_row`: the
+    spell has no row in the spell table, so the time it took (a channel, an
+    auto-repeat shot, a wand) is not known and counted as none."""
 
     spell_id: int
     spell_name: str
     at: float
     start: float
     end: float
+    no_row: bool = False
+
+
+class TimelineFail(_Model):
+    """A cast of yours the log shows failing (`SPELL_CAST_FAILED`), in
+    seconds from the segment's start: `at` the failure line, `start` the
+    cast's start when it was being cast (busy from then to `at`), else
+    equal to `at`, and the reason as the client wrote it ("Interrupted",
+    "Can't do that while stunned", "Out of range")."""
+
+    spell_id: int
+    spell_name: str
+    at: float
+    start: float
+    reason: str | None = None
 
 
 class IdleStretch(_Model):
@@ -826,7 +868,15 @@ class IdleStretch(_Model):
     enough for at least one global cooldown (`IDLE_GCD_SECONDS`): from
     `start` to `end` seconds into the segment, how many whole global
     cooldowns fit in it (`gcds`), and the spells cast just before and just
-    after it (None at the segment's start or end)."""
+    after it (None at the segment's start or end). What the log shows inside
+    it, so the player can tell lost time from time they could not act:
+    `failed`, the reasons of casts that failed in it ("Can't do that while
+    stunned"; the first `MAX_IDLE_NOTES`, `failed_count` all of them);
+    `debuffs`, debuffs put on you in it (likewise, `debuffs_count`); `died`,
+    you died in it; `casts_inside`, casts of yours in it that took no time
+    as read (no row in the table, or no global cooldown); `after_no_row`,
+    the cast just before it has no row in the table, so how long it really
+    kept you busy (a channel, a wand) is not known."""
 
     start: float
     end: float
@@ -834,6 +884,13 @@ class IdleStretch(_Model):
     gcds: int
     after: str | None = None
     before: str | None = None
+    failed: tuple[str, ...] = ()
+    failed_count: int = 0
+    debuffs: tuple[str, ...] = ()
+    debuffs_count: int = 0
+    died: bool = False
+    casts_inside: int = 0
+    after_no_row: bool = False
 
 
 class Timeline(_Model):
@@ -841,10 +898,13 @@ class Timeline(_Model):
     which may be 0), each cast kept, and each idle stretch of a global
     cooldown or more; `idle_gcds` sums their `gcds`, `idle_seconds` their
     length, and `short_idle_seconds` is the idle time in stretches shorter
-    than one global cooldown, left off the strip."""
+    than one global cooldown, left off the strip. `fails`: your casts that
+    failed; one that was being cast counts as busy from its start to its
+    failure."""
 
     seconds: float
     casts: tuple[TimelineCast, ...] = ()
+    fails: tuple[TimelineFail, ...] = ()
     idle: tuple[IdleStretch, ...] = ()
     idle_gcds: int = 0
     idle_seconds: float = 0.0
@@ -852,7 +912,9 @@ class Timeline(_Model):
 
 
 class PracticeSummary(_Model):
-    """One segment, summarized (`summarize`), with its timeline (M25-14)."""
+    """One segment, summarized (`summarize`), with its timeline (M25-14),
+    and the game version the log's header before it names (`log_patch`,
+    the patch only, as the client writes it)."""
 
     segment: PracticeSegment
     seconds: float  # the length the rates use: the segment's, at least 1 s
@@ -868,6 +930,7 @@ class PracticeSummary(_Model):
     casts_left_out: int = 0  # casts past MAX_SEGMENT_CASTS, not kept
     no_time: int = 0
     timeline: Timeline | None = None
+    log_patch: str | None = None  # BUILD_VERSION of the log header before the segment
 
 
 def _union(intervals: list[tuple[float, float]], lo: float, hi: float) -> list[tuple[float, float]]:
@@ -905,15 +968,28 @@ class _Casts:
         self.on_gcd = self.off_gcd = self.no_data = self.left_out = self.casts_left_out = 0
         self.kept = 0
         self.pending: tuple[int, float] | None = None  # the latest cast start: spell, time
-        # Each cast kept, in order: success time, busy start and end, spell.
-        self.order: list[tuple[float, float, float, int, str]] = []
+        # Each cast kept, in order: success time, busy start and end, spell,
+        # and whether the spell has no row in the table.
+        self.order: list[tuple[float, float, float, int, str, bool]] = []
+        # Each failure kept, in order: time, cast start, spell, reason.
+        self.fails: list[tuple[float, float, int, str, str | None]] = []
+        # The latest cast of each spell before the segment (C1).
+        self.before: dict[int, float] = {}
 
     def start(self, spell: int, t: float) -> None:
         self.pending = (spell, t)
 
-    def failed(self, spell: int) -> None:
-        if self.pending is not None and self.pending[0] == spell:
-            self.pending = None
+    def failed(self, spell: int, name: str, t: float, reason: str | None, keep: bool) -> None:
+        """A failure line: a cast of `spell` being cast ends here, and counts
+        as busy from its start (D1); `keep` inside the segment."""
+        began = self._began(spell)
+        if not keep:
+            return
+        start = began if began is not None and 0 < t - began <= _LONGEST_CAST else t
+        if t > start:
+            self.busy.append((start, t))
+        if len(self.fails) < MAX_SEGMENT_CASTS:
+            self.fails.append((t, start, spell, name, reason))
 
     def _began(self, spell: int) -> float | None:
         if self.pending is None or self.pending[0] != spell:
@@ -948,10 +1024,11 @@ class _Casts:
         self.times.setdefault(key, []).append(t)
         cast_time = t - began if began is not None and 0 < t - began <= _LONGEST_CAST else 0.0
         start = t - cast_time
+        no_row = self.timings is not None and key[0] not in self.timings
         end = max(t, start + self.gcd(key[0]))
         if end > start:
             self.busy.append((start, end))
-        self.order.append((t, start, end, key[0], key[1]))
+        self.order.append((t, start, end, key[0], key[1], no_row))
 
     def seen_elsewhere(self, key: tuple[int, str]) -> None:
         self._began(key[0])
@@ -1069,18 +1146,66 @@ def _idle(merged: list[tuple[float, float]], t0: float, t1: float) -> list[tuple
     return [(edges[i], edges[i + 1]) for i in range(0, len(edges) - 1, 2)]
 
 
-def _timeline(casts: _Casts, t0: float, t1: float) -> Timeline:
+class _Inside:
+    """What the log shows in the segment besides casts, for the idle
+    stretches: debuffs put on you and your deaths, by time, in order."""
+
+    def __init__(self) -> None:
+        self.debuffs: list[tuple[float, str]] = []
+        self.deaths: list[float] = []
+
+    def debuff(self, t: float, name: str) -> None:
+        if len(self.debuffs) < MAX_SEGMENT_CASTS:
+            self.debuffs.append((t, name))
+
+    def died(self, t: float) -> None:
+        if len(self.deaths) < MAX_SEGMENT_CASTS:
+            self.deaths.append(t)
+
+
+def _between(times: list[float], lo: float, hi: float) -> tuple[int, int]:
+    """The index range of sorted `times` inside [lo, hi]."""
+    return bisect.bisect_left(times, lo - _EPSILON), bisect.bisect_right(times, hi + _EPSILON)
+
+
+def _timeline(casts: _Casts, inside: _Inside, t0: float, t1: float) -> Timeline:
+    """The strip: each cast, each failure, and each idle stretch of a global
+    cooldown or more with what the log shows in it. Neighbours and contents
+    are found by bisection over lists sorted once, so the cost grows as
+    n log n with the casts kept (S1)."""
     merged = _union(casts.busy, t0, t1)
+
+    def rel(x: float) -> float:
+        return round(min(max(x, t0), t1) - t0, 3)
+
+    order = sorted(casts.order, key=lambda c: c[0])
     kept = [
         TimelineCast(
             spell_id=sid,
             spell_name=name,
             at=round(t - t0, 3),
-            start=round(min(max(a, t0), t1) - t0, 3),
-            end=round(min(max(b, t0), t1) - t0, 3),
+            start=rel(a),
+            end=rel(b),
+            no_row=no_row,
         )
-        for t, a, b, sid, name in casts.order
+        for t, a, b, sid, name, no_row in order
     ]
+    fails = sorted(casts.fails, key=lambda f: f[0])
+    at_times = [c[0] for c in order]
+    starts = [c[1] for c in order]
+    # The first cast whose busy stretch starts at or after a time: starts
+    # are not sorted when a cast time runs over a quicker cast, so a
+    # suffix minimum of each start's index finds the first in log order.
+    by_start = sorted(range(len(order)), key=lambda i: starts[i])
+    sorted_starts = [starts[i] for i in by_start]
+    first_after = [0] * (len(by_start) + 1)
+    first_after[len(by_start)] = len(order)
+    for j in range(len(by_start) - 1, -1, -1):
+        first_after[j] = min(by_start[j], first_after[j + 1])
+    fail_times = [f[0] for f in fails]
+    debuff_list = sorted(inside.debuffs, key=lambda d: d[0])
+    debuff_times = [d[0] for d in debuff_list]
+    deaths = sorted(inside.deaths)
     idle: list[IdleStretch] = []
     short = 0.0
     for a, b in _idle(merged, t0, t1):
@@ -1089,33 +1214,53 @@ def _timeline(casts: _Casts, t0: float, t1: float) -> Timeline:
         if gcds < 1:
             short += max(0.0, length)
             continue
-        lo, hi = a - t0, b - t0
-        after = next((c.spell_name for c in reversed(kept) if c.at <= lo + _EPSILON), None)
-        before = next((c.spell_name for c in kept if c.start >= hi - _EPSILON), None)
+        i = bisect.bisect_right(at_times, a + _EPSILON) - 1
+        j = first_after[bisect.bisect_left(sorted_starts, b - _EPSILON)]
+        lo, hi = _between(at_times, a, b)
+        inside_casts = sum(1 for k in range(lo, hi) if a + _EPSILON < at_times[k] < b - _EPSILON)
+        f_lo, f_hi = _between(fail_times, a, b)
+        reasons = [fails[k][4] or "no reason written" for k in range(f_lo, f_hi)]
+        d_lo, d_hi = _between(debuff_times, a, b)
+        debuffs = [debuff_list[k][1] for k in range(d_lo, d_hi)]
+        x_lo, x_hi = _between(deaths, a, b)
+        died = x_hi > x_lo
         idle.append(
             IdleStretch(
-                start=round(lo, 3),
-                end=round(hi, 3),
+                start=round(a - t0, 3),
+                end=round(b - t0, 3),
                 seconds=round(length, 3),
                 gcds=gcds,
-                after=after,
-                before=before,
+                after=order[i][4] if i >= 0 else None,
+                before=order[j][4] if j < len(order) else None,
+                failed=tuple(dict.fromkeys(reasons))[:MAX_IDLE_NOTES],
+                failed_count=len(reasons),
+                debuffs=tuple(dict.fromkeys(debuffs))[:MAX_IDLE_NOTES],
+                debuffs_count=len(debuffs),
+                died=died,
+                casts_inside=inside_casts,
+                after_no_row=order[i][5] if i >= 0 else False,
             )
         )
     return Timeline(
         seconds=round(t1 - t0, 3),
         casts=tuple(kept),
+        fails=tuple(
+            TimelineFail(spell_id=sid, spell_name=name, at=rel(t), start=rel(began), reason=reason)
+            for t, began, sid, name, reason in fails
+        ),
         idle=tuple(idle),
-        idle_gcds=sum(i.gcds for i in idle),
-        idle_seconds=round(sum(i.seconds for i in idle), 3),
+        idle_gcds=sum(x.gcds for x in idle),
+        idle_seconds=round(sum(x.seconds for x in idle), 3),
         short_idle_seconds=round(short, 3),
     )
 
 
-def _drift(times: list[float], cooldown: float, t0: float, t1: float) -> tuple[float | None, float]:
+def _drift(
+    times: list[float], cooldown: float, t0: float, t1: float, ready: float
+) -> tuple[float | None, float]:
     """(mean drift, seconds ready and unused) of one cooldown's casts in
-    [t0, t1], taking it as ready at t0."""
-    ready = t0
+    [t0, t1], ready from `ready` (t0, or when an earlier cast's cooldown
+    ran out)."""
     unused = 0.0
     drifts: list[float] = []
     for i, t in enumerate(times):
@@ -1161,7 +1306,9 @@ def _spell_uses(
             )
         if cooldown is not None:
             possible = int(length * 1000 // cooldown) + 1
-            drift, unused = _drift(times, cooldown / 1000, t0, t1)
+            earlier = casts.before.get(sid)
+            ready = max(t0, earlier + cooldown / 1000) if earlier is not None else t0
+            drift, unused = _drift(times, cooldown / 1000, t0, t1, ready)
             cooldowns.append(
                 CooldownUse(
                     spell_id=sid,
@@ -1173,6 +1320,8 @@ def _spell_uses(
                     first_use=round(times[0] - t0, 3) if times else None,
                     drift=drift,
                     ready_unused=unused,
+                    ready_unused_share=round(min(1.0, unused / length), 4) if length > 0 else 0.0,
+                    ready_from=round(ready - t0, 3),
                 )
             )
     spells.sort(key=lambda s: (-s.casts, s.spell_id, s.spell_name))
@@ -1200,6 +1349,8 @@ def summarize(
     tally = _Tally(guid, companions)
     casts = _Casts(timings)
     buffs = _Buffs(t0, t1)
+    seen = _Inside()
+    patch: str | None = None
     no_time = 0
     buffs_open = True  # past the segment, buffs are read up to the next header
     for line, entry in enumerate(entries, 1):
@@ -1214,6 +1365,7 @@ def summarize(
             else:
                 buffs.restart()
                 casts.pending = None
+                patch = _patch(rec) or patch
             continue
         f = rec.fields
         if len(f) <= _TARGET_NAME:
@@ -1238,12 +1390,19 @@ def summarize(
             if inside:
                 tally.feed(rec)
             continue
+        on_me = isinstance(target, str) and target.upper() == guid
+        if rec.event == _DIED:
+            if inside and on_me:
+                seen.died(t)
+            continue
         spell = _spell(rec)
         if spell is None:
             continue
         if aura_line:
             kind = f[_AURA_TYPE] if len(f) > _AURA_TYPE else None
-            if isinstance(target, str) and target.upper() == guid and kind == "BUFF":
+            if inside and on_me and kind == "DEBUFF" and rec.event == _AURA_APPLIED:
+                seen.debuff(t, spell[1])
+            if on_me and kind == "BUFF":
                 state: _AuraLine = (
                     "removed"
                     if rec.event == _AURA_OFF
@@ -1255,11 +1414,15 @@ def summarize(
         elif rec.event == _CAST_START:
             casts.start(spell[0], t)
         elif rec.event == _CAST_FAILED:
-            casts.failed(spell[0])
+            why = f[_FAIL_REASON] if len(f) > _FAIL_REASON else None
+            reason = why.text if isinstance(why, Quoted) else None
+            casts.failed(spell[0], spell[1], t, reason, inside)
         elif rec.event == _CAST_SUCCESS:
             if inside:
                 casts.success(spell, t)
             else:
+                if line < segment.first_line:
+                    casts.before[spell[0]] = t
                 casts.seen_elsewhere(spell)
     length = t1 - t0
     rate = max(length, 1.0)
@@ -1279,8 +1442,19 @@ def summarize(
         spells_left_out=casts.left_out + buffs.left_out,
         casts_left_out=casts.casts_left_out,
         no_time=no_time,
-        timeline=_timeline(casts, t0, t1),
+        timeline=_timeline(casts, seen, t0, t1),
+        log_patch=patch,
     )
+
+
+def _patch(rec: Record) -> str | None:
+    """The `BUILD_VERSION` a log header names (the patch, such as 1.60.1)."""
+    f = rec.fields
+    for i in range(len(f) - 1):
+        value = f[i + 1]
+        if f[i] == "BUILD_VERSION" and isinstance(value, str):
+            return value
+    return None
 
 
 # ─── comparing two segments (M25-14) ─────────────────────────────────────────
@@ -1346,41 +1520,53 @@ class SpellCompared(_Model):
 
 
 class CooldownCompared(_Model):
-    """One spell with a cooldown in both segments, by name: its use (casts
-    out of at most possible), its drift and the seconds it sat ready unused.
-    Of several ranks in one segment, the most cast one is compared."""
+    """One spell with a cooldown in both segments, by name: its casts on
+    each side, its use (casts out of at most possible), and, when either
+    side cast it, its drift and its time ready and unused as a share of
+    each segment (both None when neither side cast it: a cooldown never
+    used says nothing about lateness). Of several ranks in one segment, the
+    most cast one is compared."""
 
     spell_ids: tuple[int, ...]
     spell_name: str
     cooldown_ms: int
+    base_casts: int | None
+    attempt_casts: int | None
     use: Compared
-    drift: Compared
-    ready_unused: Compared
+    drift: Compared | None = None
+    ready_unused: Compared | None = None
 
 
 class BuffCompared(_Model):
     """One buff's uptime share in both segments, by name (0 where it was not
-    up; ranks added, at most 1)."""
+    up; ranks added, at most 1). `on_before_log`: on either side it was on
+    you when logging began, so its uptime counts from the segment's start."""
 
     spell_ids: tuple[int, ...]
     spell_name: str
     uptime: Compared
+    on_before_log: bool = False
 
 
 class PracticeComparison(_Model):
     """Two segments side by side (`compare`): the length, damage a second,
-    global-cooldown busy share, pauses, the longest pause, idle global
-    cooldowns, and per spell, cooldown and buff, each `Compared`; `marked`
-    counts the marked numbers. A spell or buff in one segment only is
-    listed with 0 on the other side; a cooldown known in one only with None
-    there."""
+    global-cooldown busy share, pauses over `PAUSE_SECONDS` a minute, the
+    longest pause, the share of the segment idle for a global cooldown or
+    more, the casts of spells with no row in the spell table on each side
+    (`no_gcd_data`, never marked: their time is counted as none, so idle
+    time is overstated on a side with many), and per spell, cooldown and
+    buff, each `Compared`; `marked` counts the marked numbers. A spell or
+    buff in one segment only is listed with 0 on the other side; a cooldown
+    known in one only with None there. Counts are compared as rates and
+    shares, so segments of different lengths compare."""
 
     seconds: Compared
     dps: Compared
     gcd_busy: Compared
-    pauses: Compared
+    pauses_per_minute: Compared
     longest_pause: Compared
-    idle_gcds: Compared
+    idle_share: Compared
+    no_gcd_data: Compared
     spells: tuple[SpellCompared, ...] = ()
     cooldowns: tuple[CooldownCompared, ...] = ()
     buffs: tuple[BuffCompared, ...] = ()
@@ -1389,6 +1575,10 @@ class PracticeComparison(_Model):
 
 def _ids(*groups: Iterable[int]) -> tuple[int, ...]:
     return tuple(dict.fromkeys(i for g in groups for i in g))
+
+
+def _unmarked(c: Compared) -> Compared:
+    return c.model_copy(update={"marked": False})
 
 
 def compare(base: PracticeSummary, attempt: PracticeSummary) -> PracticeComparison:
@@ -1429,30 +1619,47 @@ def compare(base: PracticeSummary, attempt: PracticeSummary) -> PracticeComparis
         named = ac or bc
         if named is None:  # pragma: no cover - every entry has a side
             continue
+        used = bool((bc and bc.casts) or (ac and ac.casts))
         cd_rows.append(
             CooldownCompared(
                 spell_ids=_ids((c.spell_id for c in b_group), (c.spell_id for c in a_group)),
                 spell_name=name,
                 cooldown_ms=named.cooldown_ms,
+                base_casts=bc.casts if bc else None,
+                attempt_casts=ac.casts if ac else None,
                 use=_compared(bc.share if bc else None, ac.share if ac else None, "share"),
-                drift=_compared(bc.drift if bc else None, ac.drift if ac else None, "seconds"),
-                ready_unused=_compared(
-                    bc.ready_unused if bc else None, ac.ready_unused if ac else None, "seconds"
+                drift=(
+                    _compared(bc.drift if bc else None, ac.drift if ac else None, "seconds")
+                    if used
+                    else None
+                ),
+                ready_unused=(
+                    _compared(
+                        bc.ready_unused_share if bc else None,
+                        ac.ready_unused_share if ac else None,
+                        "share",
+                    )
+                    if used
+                    else None
                 ),
             )
         )
     cd_rows.sort(key=lambda r: r.spell_name)
     ups: dict[str, list[float]] = {}
     buff_ids: dict[str, list[list[int]]] = {}
+    carried: set[str] = set()
     for side, summary in enumerate(sides):
         for buff in summary.buffs:
             ups.setdefault(buff.spell_name, [0.0, 0.0])[side] += buff.share
             buff_ids.setdefault(buff.spell_name, [[], []])[side].append(buff.spell_id)
+            if buff.on_before_log:
+                carried.add(buff.spell_name)
     buff_rows = [
         BuffCompared(
             spell_ids=_ids(*buff_ids[name]),
             spell_name=name,
             uptime=_compared(round(min(1.0, b), 4), round(min(1.0, a), 4), "share"),
+            on_before_log=name in carried,
         )
         for name, (b, a) in ups.items()
     ]
@@ -1461,28 +1668,37 @@ def compare(base: PracticeSummary, attempt: PracticeSummary) -> PracticeComparis
     )
 
     def idle(s: PracticeSummary) -> float | None:
-        return float(s.timeline.idle_gcds) if s.timeline is not None else None
+        t = s.timeline
+        if t is None:
+            return None
+        return round(t.idle_seconds / t.seconds, 4) if t.seconds > 0 else 0.0
 
-    # The length is context, not a result: never marked.
-    seconds = _compared(base.seconds, attempt.seconds, "seconds").model_copy(
-        update={"marked": False}
-    )
+    def pauses(s: PracticeSummary) -> float:
+        return round(s.gcd.pauses * 60 / s.seconds, 2)
+
+    # The length is context, not a result, and the casts with no row are a
+    # caveat on the others: never marked.
+    seconds = _unmarked(_compared(base.seconds, attempt.seconds, "seconds"))
+    no_gcd_data = _unmarked(_compared(base.gcd.no_gcd_data, attempt.gcd.no_gcd_data, "count"))
     dps = _compared(base.dps, attempt.dps, "rate")
     gcd_busy = _compared(base.gcd.share, attempt.gcd.share, "share")
-    pauses = _compared(base.gcd.pauses, attempt.gcd.pauses, "count")
+    pauses_per_minute = _compared(pauses(base), pauses(attempt), "rate")
     longest = _compared(base.gcd.longest_pause, attempt.gcd.longest_pause, "seconds")
-    idle_gcds = _compared(idle(base), idle(attempt), "count")
-    marked = sum(c.marked for c in (dps, gcd_busy, pauses, longest, idle_gcds))
+    idle_share = _compared(idle(base), idle(attempt), "share")
+    marked = sum(c.marked for c in (dps, gcd_busy, pauses_per_minute, longest, idle_share))
     marked += sum(r.per_minute.marked for r in spell_rows)
-    marked += sum(r.use.marked + r.drift.marked + r.ready_unused.marked for r in cd_rows)
+    for r in cd_rows:
+        marked += r.use.marked
+        marked += sum(c.marked for c in (r.drift, r.ready_unused) if c is not None)
     marked += sum(r.uptime.marked for r in buff_rows)
     return PracticeComparison(
         seconds=seconds,
         dps=dps,
         gcd_busy=gcd_busy,
-        pauses=pauses,
+        pauses_per_minute=pauses_per_minute,
         longest_pause=longest,
-        idle_gcds=idle_gcds,
+        idle_share=idle_share,
+        no_gcd_data=no_gcd_data,
         spells=tuple(spell_rows),
         cooldowns=tuple(cd_rows),
         buffs=tuple(buff_rows),

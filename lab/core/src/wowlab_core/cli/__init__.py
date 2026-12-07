@@ -2257,6 +2257,12 @@ if TYPE_CHECKING:
         PracticeReport as PracticeReport,
     )
     from wowlab_core.cli._cmd_log import (
+        _builds_differ as _builds_differ,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _builds_words as _builds_words,
+    )
+    from wowlab_core.cli._cmd_log import (
         _compared_text as _compared_text,
     )
     from wowlab_core.cli._cmd_log import (
@@ -2269,7 +2275,19 @@ if TYPE_CHECKING:
         _follow_sleep as _follow_sleep,
     )
     from wowlab_core.cli._cmd_log import (
+        _idle_inside as _idle_inside,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _idle_names as _idle_names,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _idle_words as _idle_words,
+    )
+    from wowlab_core.cli._cmd_log import (
         _logs_dir as _logs_dir,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _patch_of as _patch_of,
     )
     from wowlab_core.cli._cmd_log import (
         _practice_clock as _practice_clock,

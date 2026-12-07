@@ -10765,7 +10765,9 @@
     box.appendChild(practiceTable("Segments", ["#", "When", "Length", "Casts", "Damage", "Hit", ""], rows));
     if (practiceView.window) {
       box.appendChild(make("p", "Between the match's start and end, your casts and hits are one segment, " +
-        "however long the pauses; a new log header splits it."));
+        "however long the pauses; a new log header splits it. A battleground's match holds the wait before " +
+        "the gates open, your deaths and the waits at the graveyard: idle time there was not yours to use, " +
+        "and the idle stretches below name the deaths and the debuffs on you."));
     } else if (typeof report.gap === "number") {
       box.appendChild(make("p", "A segment ends after " + report.gap + " s with no cast of yours and no hit by " +
         "you or your pets; your pets' hits keep it open."));
@@ -10799,21 +10801,49 @@
     for (const c of casts) {
       if (c.end > c.start) svgLine(chart, [[x(c.start), k.busy], [x(c.end), k.busy]], "practice-busy");
     }
+    // A cast that failed while being cast was busy until it failed (D1).
+    for (const f of listOf(t.fails).filter((v) => v && typeof v === "object")) {
+      if (f.at > f.start) svgLine(chart, [[x(f.start), k.busy], [x(f.at), k.busy]], "practice-failed");
+    }
     for (const i of idle) svgLine(chart, [[x(i.start), k.idle], [x(i.end), k.idle]], "practice-idle");
     for (const c of casts) svgDot(chart, x(c.at), k.busy, 3, "practice-cast");
     svgLabel(chart, k.left, k.height - 2, "0 s", "practice-tick");
     svgLabel(chart, k.width - k.right, k.height - 2, practiceSeconds(t.seconds), "practice-tick-end");
     box.appendChild(chart);
-    const key = make("p", "On the strip: busy casting or on the global cooldown on top, a dot at each cast, " +
-      "idle for a global cooldown or more below it.");
+    const key = make("p", "On the strip: busy casting or on the global cooldown on top (a cast that failed " +
+      "while being cast in the lighter shade), a dot at each cast, idle for a global cooldown or more below it.");
     key.className = "practice-key";
     box.appendChild(key);
     if (idle.length) {
-      box.appendChild(practiceTable("Where you sat idle", ["At", "Idle", "Global cooldowns", "After", "Before"],
+      box.appendChild(practiceTable("Where you sat idle",
+        ["At", "Idle", "Global cooldowns", "After", "Before", "What the log shows in it"],
         idle.map((i) => [practiceSeconds(i.start), practiceSeconds(i.seconds), grouped(i.gcds),
-          typeof i.after === "string" ? i.after : "", typeof i.before === "string" ? i.before : ""])));
+          typeof i.after === "string" ? i.after : "", typeof i.before === "string" ? i.before : "",
+          practiceIdleInside(i)])));
     }
     return box;
+  }
+
+  // What the log shows inside an idle stretch (D1, D2), so lost time is
+  // told from time you could not act: your death, casts that failed and
+  // why, debuffs put on you, casts counted as taking no time, and a cast
+  // before it whose time is not known.
+  function practiceIdleNames(names, count) {
+    const shownNames = listOf(names).filter((n) => typeof n === "string");
+    const more = typeof count === "number" ? count - shownNames.length : 0;
+    return shownNames.join(", ") + (more > 0 ? " and " + grouped(more) + " more" : "");
+  }
+
+  function practiceIdleInside(i) {
+    const said = [];
+    if (i.died === true) said.push("you died");
+    if (listOf(i.failed).length) said.push("failed: " + practiceIdleNames(i.failed, i.failed_count));
+    if (listOf(i.debuffs).length) said.push("debuffs on you: " + practiceIdleNames(i.debuffs, i.debuffs_count));
+    if (typeof i.casts_inside === "number" && i.casts_inside > 0) {
+      said.push(pluralWord(i.casts_inside, " cast") + " counted as taking no time");
+    }
+    if (i.after_no_row === true && typeof i.after === "string") said.push(i.after + " has no row in the spell table");
+    return said.join("; ");
   }
 
   function drawPracticeSummary(report) {
@@ -10860,7 +10890,8 @@
           cd.spell_name, cd.cooldown_ms / 1000 + " s", grouped(cd.casts), grouped(cd.possible), practicePct(cd.share),
           typeof cd.first_use === "number" ? practiceSeconds(cd.first_use) : "not used",
           typeof cd.drift === "number" ? practiceSeconds(cd.drift) : "",
-          practiceSeconds(cd.ready_unused)])));
+          practiceSeconds(cd.ready_unused) + (typeof cd.ready_from === "number" && cd.ready_from > 0
+            ? " (ready " + practiceSeconds(cd.ready_from) + " in: still running from an earlier use)" : "")])));
     }
     if (listOf(s.buffs).length) {
       body.appendChild(practiceTable("Buffs on you", ["Buff", "Up", "Share"],
@@ -10922,20 +10953,23 @@
     panel.hidden = false;
     const file = practiceFile(report);
     const otherFile = typeof report.other_file === "string" ? report.other_file.split("/").pop() : "";
-    const baseHead = "Segment " + o.segment.index + (otherFile !== file ? " (" + otherFile + ")" : "");
+    const baseHead = "Segment " + o.segment.index + " (base" + (otherFile !== file ? ", " + otherFile : "") + ")";
     const head = "Segment " + s.segment.index;
     byId("practice-compare-title").textContent = visible(
-      head + " of " + file + " against segment " + o.segment.index + " of " + otherFile);
+      "Segment " + o.segment.index + " of " + otherFile + " (base) → segment " + s.segment.index + " of " + file);
     const heads = ["", visible(baseHead), visible(head), "Change", ""];
     body.appendChild(make("p", pluralWord(c.marked || 0, " difference") + " marked worth a look: a share that moved " +
-      "5 points or more, a rate a tenth or more, a time a second or more, a count one or more."));
+      "5 points or more, a rate a tenth of the base or more, a time a second or more. Counts are compared " +
+      "a minute or as a share, so segments of different lengths compare."));
+    if (typeof report.builds_words === "string") body.appendChild(make("p", visible(report.builds_words)));
     body.appendChild(practiceCompareTable("Overall", heads, [
       practiceRow("Length", c.seconds, "s"),
       practiceRow("Damage a second", c.dps, "r"),
       practiceRow("Busy casting or on the global cooldown", c.gcd_busy, "%"),
-      practiceRow("Pauses over 3 s", c.pauses, "n"),
+      practiceRow("Pauses over 3 s a minute", c.pauses_per_minute, "r"),
       practiceRow("Longest idle", c.longest_pause, "s"),
-      practiceRow("Idle global cooldowns", c.idle_gcds, "n"),
+      practiceRow("Share idle for a global cooldown or more", c.idle_share, "%"),
+      practiceRow("Casts of spells with no row in the spell table (counted as taking no time)", c.no_gcd_data, "n"),
     ]));
     const spells = listOf(c.spells).filter((r) => r && typeof r === "object");
     if (spells.length) {
@@ -10949,15 +10983,19 @@
       for (const r of cds) {
         const name = String(r.spell_name);
         rows.push(practiceRow(name + ": used of what the segment allowed", r.use, "%"));
-        rows.push(practiceRow(name + ": late on average", r.drift, "s"));
-        rows.push(practiceRow(name + ": ready and unused", r.ready_unused, "s"));
+        // Neither side cast it: no lateness, and no time ready to compare (D4).
+        if (r.drift && typeof r.drift === "object") rows.push(practiceRow(name + ": late on average", r.drift, "s"));
+        if (r.ready_unused && typeof r.ready_unused === "object") {
+          rows.push(practiceRow(name + ": ready and unused, of the segment", r.ready_unused, "%"));
+        }
       }
       body.appendChild(practiceCompareTable("Cooldowns", heads, rows));
     }
     const buffs = listOf(c.buffs).filter((r) => r && typeof r === "object");
     if (buffs.length) {
       body.appendChild(practiceCompareTable("Buffs on you", heads, buffs.map((r) =>
-        practiceRow(String(r.spell_name), r.uptime, "%"))));
+        practiceRow(String(r.spell_name) + (r.on_before_log === true ? " (on you when logging began)" : ""),
+          r.uptime, "%"))));
     }
     body.appendChild(practiceTimeline(o, baseHead));
     body.appendChild(practiceTimeline(s, head));

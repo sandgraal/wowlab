@@ -239,7 +239,11 @@ _PRACTICE_NOTES = [
     "a patch may not match that table.",
     "Cooldown use counts at most the cooldown's length into the segment, plus one: a cooldown "
     "several spells share, one already running when the segment starts, and one that starts "
-    "only when the effect ends each allow fewer.",
+    "only when the effect ends each allow fewer. When a cooldown was first used, how late each "
+    "later use came, and how long it sat ready and unused take it as ready when the segment "
+    "began, unless your last use of it earlier in the same log shows it still running then; "
+    "a shared cooldown, one used before the log began, and one that starts when the effect "
+    "ends make these read later and longer than they were.",
     "wowlab counts only the global cooldown of a channelled spell; it reads no channel's end.",
     "Buffs are the ones on you, from their applied, refreshed and removed lines; one "
     "refreshed or removed with no applied line before it was on you when logging began.",
@@ -253,16 +257,27 @@ _PRACTICE_FALLBACK = (
 _PRACTICE_WINDOW = (
     "Between the two times given, your casts and your and your pets' hits are one "
     "segment, however long the pauses; a new log header, or another of your characters, "
-    "starts a new one."
+    "starts a new one. A battleground's match holds the wait before the gates open, your "
+    "deaths and the waits at the graveyard: idle time there was not yours to use, and the "
+    "idle stretches name the deaths and the debuffs on you the log shows."
 )
 _PRACTICE_COMPARE = (
-    "Two segments compare by casts a minute, so segments of different lengths compare. "
-    "A difference is marked when a share moved by 5 points or more, a rate by a tenth or "
-    "more, a time by a second or more, or a count by one or more."
+    "Two segments compare by rates and shares (casts and pauses a minute, the share of the "
+    "segment idle, a cooldown's time ready and unused as a share of the segment), so segments "
+    "of different lengths compare; the longest pause is in seconds. A difference is marked when "
+    "a share moved by 5 points or more, a rate by a tenth of the first or more and at least "
+    "0.5, or a time by a second or more. The casts of spells with no row in the spell table are "
+    "shown for each side and not marked: their time counts as none, so a side with many looks "
+    "idler than it was."
 )
 _PRACTICE_TIMELINE = (
     "Idle time is time off the global cooldown and not casting; a stretch counts in whole "
-    "global cooldowns of 1.5 s, as wowlab reads no haste."
+    "global cooldowns of 1.5 s, as wowlab reads no haste. A cast that failed while being cast "
+    "counts as busy from its start to its failure. A channel past its global cooldown, an "
+    "auto-repeat shot or wand, and any spell with no row in the spell table count as taking "
+    "no time, so their time shows as idle; an idle stretch says when the cast before it has no "
+    "row, and how many such casts fell inside it. Each stretch names what the log shows in "
+    "it: casts that failed and why, debuffs put on you, and your death."
 )
 
 
@@ -310,6 +325,9 @@ class PracticeReport(_Out):
     other_file: str | None = None
     other: practice.PracticeSummary | None = None
     comparison: practice.PracticeComparison | None = None
+    # With --with: the sentence on the game versions the two logs' headers
+    # name against the spell table's version, null when there is none to say.
+    builds_words: str | None = None
     # Whether the installed version's spell timing table is cached (`table`),
     # or not (`missing`: every global cooldown is assumed 1.5 s and no
     # cooldown use is given), the version looked for, and the wowlab
@@ -426,9 +444,46 @@ def _say_timeline(s: practice.PracticeSummary) -> None:
         if idle.before:
             around.append(f"before {idle.before}")
         where = f", {' and '.join(around)}" if around else ""
-        _say(f"  at {idle.start:.1f} s: {idle.seconds:.1f} s idle{where}")
+        inside = _idle_inside(idle)
+        _say(f"  at {idle.start:.1f} s: {idle.seconds:.1f} s idle{where}{inside}")
     if len(line.idle) > len(longest):
         _say(f"  and {_practice_counted(len(line.idle) - len(longest), 'shorter one')}")
+
+
+def _idle_names(names: tuple[str, ...], count: int) -> str:
+    more = count - len(names)
+    return ", ".join(names) + (f" and {more:,} more" if more > 0 else "")
+
+
+def _idle_inside(idle: practice.IdleStretch) -> str:
+    """What the log shows inside an idle stretch, as `; …` clauses."""
+    said: list[str] = []
+    if idle.died:
+        said.append("you died")
+    if idle.failed:
+        said.append(f"failed: {_idle_names(idle.failed, idle.failed_count)}")
+    if idle.debuffs:
+        said.append(f"debuffs on you: {_idle_names(idle.debuffs, idle.debuffs_count)}")
+    if idle.casts_inside:
+        said.append(f"{_practice_counted(idle.casts_inside, 'cast')} counted as taking no time")
+    if idle.after_no_row and idle.after:
+        said.append(f"{idle.after} has no row in the spell table")
+    return "".join(f"; {x}" for x in said)
+
+
+def _idle_words(s: practice.PracticeSummary) -> str:
+    """One side's idle summary and its casts with no row, for a comparison."""
+    line = s.timeline
+    idle = (
+        "never idle for a global cooldown or more"
+        if line is None or not line.idle
+        else f"idle for a global cooldown or more {_practice_counted(len(line.idle), 'time')}, "
+        f"{line.idle_seconds:.1f} s in all"
+    )
+    return (
+        f"{idle}; {_practice_counted(s.gcd.no_gcd_data, 'cast')} of spells with no row in the "
+        "spell table"
+    )
 
 
 def _compared_value(v: float | None, unit: str) -> str:
@@ -468,15 +523,24 @@ def _say_compare(
     c: practice.PracticeComparison,
 ) -> None:
     _say(
-        f"Segment {s.segment.index} of {report.file} against segment {o.segment.index} of "
-        f"{report.other_file}:"
+        f"Segment {o.segment.index} of {report.other_file} (base) → segment {s.segment.index} "
+        f"of {report.file}:"
     )
+    _say(f"  Base: {_idle_words(o)}")
+    _say(f"  Segment {s.segment.index}: {_idle_words(s)}")
     _say(f"  Length: {_compared_text(c.seconds, 's')}")
     _say(f"  Damage a second: {_compared_text(c.dps, 'r')}")
     _say(f"  Casting or on the global cooldown: {_compared_text(c.gcd_busy, '%')}")
-    _say(f"  Pauses over {practice.PAUSE_SECONDS:.0f} s: {_compared_text(c.pauses, 'n')}")
+    _say(
+        f"  Pauses over {practice.PAUSE_SECONDS:.0f} s a minute: "
+        f"{_compared_text(c.pauses_per_minute, 'r')}"
+    )
     _say(f"  Longest idle: {_compared_text(c.longest_pause, 's')}")
-    _say(f"  Idle global cooldowns: {_compared_text(c.idle_gcds, 'n')}")
+    _say(
+        f"  Share of the segment idle for a global cooldown or more: "
+        f"{_compared_text(c.idle_share, '%')}"
+    )
+    _say(f"  Casts of spells with no row in the spell table: {_compared_text(c.no_gcd_data, 'n')}")
     if c.spells:
         _say("Casts a minute:")
         for sp in c.spells:
@@ -487,17 +551,54 @@ def _say_compare(
     if c.cooldowns:
         _say("Cooldowns:")
         for cd in c.cooldowns:
-            _say(
-                f"  {cd.spell_name} ({cd.cooldown_ms / 1000:g} s): used "
-                f"{_compared_text(cd.use, '%')}; late on average "
-                f"{_compared_text(cd.drift, 's')}; ready and unused "
-                f"{_compared_text(cd.ready_unused, 's')}"
-            )
+            parts = [f"used {_compared_text(cd.use, '%')}"]
+            if cd.drift is not None:
+                parts.append(f"late on average {_compared_text(cd.drift, 's')}")
+            if cd.ready_unused is not None:
+                parts.append(
+                    f"ready and unused, of the segment {_compared_text(cd.ready_unused, '%')}"
+                )
+            _say(f"  {cd.spell_name} ({cd.cooldown_ms / 1000:g} s): {'; '.join(parts)}")
     if c.buffs:
         _say("Buffs on you:")
         for b in c.buffs:
-            _say(f"  {b.spell_name}: {_compared_text(b.uptime, '%')}")
+            carried = " (on you when logging began)" if b.on_before_log else ""
+            _say(f"  {b.spell_name}: {_compared_text(b.uptime, '%')}{carried}")
     _say(f"* marks a difference worth a look ({c.marked:,} marked).")
+
+
+def _patch_of(version: str | None) -> str | None:
+    """The patch of a version (1.60.1 of 1.60.1.71037), as a log header names it."""
+    return ".".join(version.split(".")[:3]) if version else None
+
+
+def _builds_differ(
+    s: practice.PracticeSummary, o: practice.PracticeSummary | None, version: str | None
+) -> bool:
+    patches = {s.log_patch, o.log_patch if o is not None else None, _patch_of(version)}
+    return len(patches - {None}) > 1
+
+
+def _builds_words(
+    s: practice.PracticeSummary, o: practice.PracticeSummary, version: str | None, two: bool
+) -> str | None:
+    """What the two logs' headers say of the game version they were written
+    by, against the spell table both are timed with (D6); None when it is
+    one log and its patch is the table's."""
+    table = f"the spell table of {version}" if version else "a 1.5 s global cooldown for every cast"
+    if _builds_differ(s, o, version):
+        a, b = o.log_patch or "a version its header does not name", s.log_patch or "not named"
+        return (
+            f"The base's log was written by game version {a} and the other's by {b}; both are "
+            f"timed with {table}, so a spell whose timing changed between them is read wrongly "
+            "on one side."
+        )
+    if two:
+        return (
+            f"Both logs' headers name only the patch ({s.log_patch or 'not named'}), not the "
+            f"build: a log from another build of it is timed with {table} too."
+        )
+    return None
 
 
 @log_app.command(
@@ -668,6 +769,11 @@ def log_practice(
         )
         if other is not None:
             comparison = practice.compare(other, summary)
+    builds = (
+        _builds_words(summary, other, version, other_path != path)
+        if summary is not None and other is not None
+        else None
+    )
     report = PracticeReport(
         file=_rel(lay, path),
         logs=names,
@@ -687,7 +793,10 @@ def log_practice(
         other_file=_rel(lay, other_path) if other_path is not None else None,
         other=other,
         comparison=comparison,
+        builds_words=builds,
     )
+    if builds is not None:
+        report.notes.append(builds)
     if json_out:
         _emit(report)
         return
@@ -708,4 +817,6 @@ def log_practice(
                 "cooldown and cooldown use is not shown: "
                 f"wowlab {' '.join(fetch)} downloads the game's spell timings once."
             )
+        elif builds is not None and _builds_differ(summary, other, version):
+            caveat = builds
     _say_notes(report.notes, notes_out, caveat=caveat)

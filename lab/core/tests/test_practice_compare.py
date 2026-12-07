@@ -111,12 +111,82 @@ def test_a_real_timeline_adds_up(log: Path) -> None:
 
 
 def test_the_beta_fights_idle_stretches() -> None:
+    """Re-graded in review (D1): the Shadow Bolt the bat's Ravage
+    interrupted was being cast for 1.9 s, so it is busy, not idle, and the
+    stretch after it names the interruption and the debuff."""
     t = _real(BETA).timeline
     assert t is not None
+    assert [(f.spell_name, f.start, f.at, f.reason) for f in t.fails] == [
+        ("Shadow Bolt", 9.873, 11.779, "Interrupted")
+    ]
     assert [(i.start, i.seconds, i.gcds, i.after, i.before) for i in t.idle] == [
-        (6.759, 8.864, 5, "Bane of Agony", "Bane of Agony"),
+        (6.759, 3.114, 2, "Bane of Agony", "Bane of Agony"),
+        (11.779, 3.844, 2, "Bane of Agony", "Bane of Agony"),
         (24.461, 1.617, 1, "Shadow Bolt", None),
     ]
+    first, interrupted, last = t.idle
+    assert (first.failed, first.debuffs, first.died) == ((), (), False)
+    assert (interrupted.failed, interrupted.failed_count) == (("Interrupted",), 1)
+    assert (interrupted.debuffs, interrupted.debuffs_count) == (("Ravage",), 1)
+    assert not last.died and not any(i.after_no_row for i in t.idle)
+
+
+def test_the_open_world_fight_names_the_stun_the_death_and_the_wand() -> None:
+    """The owner's open-world fight: stunned (Cheap Shot), blinded, killed;
+    Shoot (the wand) and Skinning have no row in the recorded table, so the
+    time after them is not known to be idle."""
+    t = _real(PVP).timeline
+    assert t is not None
+    wand, fight = t.idle
+    assert (wand.after, wand.after_no_row) == ("Shoot", True)
+    assert fight.died is True
+    assert {"Cheap Shot", "Blind"} <= set(fight.debuffs)
+    assert "Can't do that while stunned" in fight.failed
+    assert fight.failed_count == len(t.fails) == 38
+    assert len(fight.failed) == practice.MAX_IDLE_NOTES
+    assert fight.casts_inside == 5 and fight.after_no_row is True
+
+
+def test_a_cast_that_fails_while_being_cast_is_busy_constructed() -> None:
+    """A 2 s cast interrupted at 12 s: busy from 10 to 12, then idle."""
+    text = "".join(
+        [
+            _rec(0.0, _HEADER),
+            _cast(10.0, 686, "Shadow Bolt", "SPELL_CAST_START"),
+            _rec(
+                12.0,
+                'SPELL_CAST_FAILED,Player-1-0000000A,"Me-Realm-",0x511,0x80000000,'
+                '0000000000000000,nil,0x80000000,0x80000000,686,"Shadow Bolt",0x20,"Interrupted"',
+            ),
+            _cast(20.0, 172, "Corruption"),
+        ]
+    )
+    entries = _entries(text)
+    (segment,) = practice.find_segments(entries).segments
+    s = practice.summarize(entries, segment, TIMINGS)
+    assert s.timeline is not None
+    assert [(f.start, f.at, f.reason) for f in s.timeline.fails] == [(0.0, 2.0, "Interrupted")]
+    (idle,) = s.timeline.idle
+    assert (idle.start, idle.end, idle.failed) == (2.0, 10.0, ("Interrupted",))
+    assert s.gcd.busy_seconds == 2.0  # the cast; Corruption's ends past the segment
+
+
+def test_the_timeline_is_quick_at_the_cast_cap_constructed() -> None:
+    """S1: `MAX_SEGMENT_CASTS` casts, each followed by an idle stretch, as a
+    hostile or very long log could hold: the strip is built in seconds, not
+    minutes (it was quadratic)."""
+    import time
+
+    n = practice.MAX_SEGMENT_CASTS
+    casts = practice._Casts(None)
+    for k in range(n):
+        casts.success((686 + k % 7, "Shadow Bolt"), 1000.0 + 3.0 * k)
+    began = time.perf_counter()
+    t = practice._timeline(casts, practice._Inside(), 1000.0, 1000.0 + 3.0 * n)
+    took = time.perf_counter() - began
+    assert len(t.casts) == n and len(t.idle) == n
+    assert t.idle[1].after == "Shadow Bolt" and t.idle[1].before == "Shadow Bolt"
+    assert took < 10.0, took
 
 
 # ─── cooldown drift ──────────────────────────────────────────────────────────
@@ -139,6 +209,32 @@ def test_cooldown_drift_constructed() -> None:
     s = practice.summarize(entries, segment, timings)
     (cd,) = (c for c in s.cooldowns if c.spell_name == "Invented Strike")
     assert (cd.casts, cd.first_use, cd.drift, cd.ready_unused) == (2, 0.0, 5.0, 5.0)
+    assert (cd.ready_from, cd.ready_unused_share) == (0.0, 0.25)
+
+
+def test_a_cooldown_running_from_an_earlier_pull_is_ready_when_it_came_back_constructed() -> None:
+    """C1: used at 10 s, a 30 s cooldown is back at 40 s; the second pull
+    starts at 30 s and uses it at 45 s: 5 s ready and unused, ready 10 s in."""
+    text = "".join(
+        [
+            _rec(0.0, _HEADER),
+            _cast(10.0, 9001, "Invented Strike"),
+            _cast(30.0, 686, "Shadow Bolt"),
+            _cast(38.0, 686, "Shadow Bolt"),
+            _cast(45.0, 9001, "Invented Strike"),
+            _cast(50.0, 686, "Shadow Bolt"),
+        ]
+    )
+    timings = {**TIMINGS, 9001: practice.SpellTiming(gcd_ms=1500, cooldown_ms=30000)}
+    entries = _entries(text)
+    first, second = practice.find_segments(entries).segments
+    s = practice.summarize(entries, second, timings)
+    (cd,) = (c for c in s.cooldowns if c.spell_name == "Invented Strike")
+    assert (cd.ready_from, cd.first_use, cd.ready_unused) == (10.0, 15.0, 5.0)
+    # The first pull's own reading is unchanged: ready from its start.
+    s1 = practice.summarize(entries, first, timings)
+    (cd1,) = (c for c in s1.cooldowns if c.spell_name == "Invented Strike")
+    assert cd1.ready_from == 0.0
 
 
 def test_an_unused_cooldown_sat_ready_the_whole_segment_constructed() -> None:
@@ -220,7 +316,10 @@ def test_compare_two_segments_of_one_log_constructed() -> None:
         "marked": False,  # the length is context, never marked
     }
     assert (c.gcd_busy.base, c.gcd_busy.attempt, c.gcd_busy.marked) == (0.0, 0.3333, True)
-    assert (c.idle_gcds.base, c.idle_gcds.attempt) == (0.0, 5.0)
+    # Absolute counts became rates and shares (D5): 9 s idle of 15 s.
+    assert (c.idle_share.base, c.idle_share.attempt) == (0.0, 0.6)
+    assert (c.pauses_per_minute.base, c.pauses_per_minute.attempt) == (0.0, 4.0)
+    assert (c.no_gcd_data.base, c.no_gcd_data.attempt, c.no_gcd_data.marked) == (0.0, 1.0, False)
     rows = {r.spell_name: r for r in c.spells}
     assert (rows["Shadow Bolt"].base_casts, rows["Shadow Bolt"].attempt_casts) == (1, 1)
     # One cast in 1 s (counted as a minute's 60) against one in 15 s.
@@ -234,13 +333,22 @@ def test_compare_two_segments_of_one_log_constructed() -> None:
     assert (buffs["Amplify Curse"].base, buffs["Amplify Curse"].attempt) == (0.0, 0.6667)
     cds = {r.spell_name: r for r in c.cooldowns}
     assert (cds["Amplify Curse"].use.base, cds["Amplify Curse"].use.attempt) == (0.0, 1.0)
-    assert cds["Death Coil"].ready_unused.attempt == 15.0
-    expected = (
-        sum(x.marked for x in (c.dps, c.gcd_busy, c.pauses, c.longest_pause, c.idle_gcds))
-        + sum(r.per_minute.marked for r in c.spells)
-        + sum(r.use.marked + r.drift.marked + r.ready_unused.marked for r in c.cooldowns)
-        + sum(r.uptime.marked for r in c.buffs)
+    # Never cast on either side: no lateness and no time ready to compare (D4).
+    assert (cds["Death Coil"].drift, cds["Death Coil"].ready_unused) == (None, None)
+    assert (cds["Death Coil"].base_casts, cds["Death Coil"].attempt_casts) == (0, 0)
+    # Cast on one side: ready and unused compared as a share of each segment.
+    curse = cds["Amplify Curse"].ready_unused
+    assert curse is not None and (curse.kind, curse.attempt) == ("share", 0.3333)
+    # Arcane Intellect was on before logging began (D9).
+    carried = {b.spell_name: b.on_before_log for b in c.buffs}
+    assert carried["Arcane Intellect"] is True and carried["Amplify Curse"] is False
+    expected = sum(
+        x.marked for x in (c.dps, c.gcd_busy, c.pauses_per_minute, c.longest_pause, c.idle_share)
     )
+    expected += sum(r.per_minute.marked for r in c.spells)
+    for r in c.cooldowns:
+        expected += r.use.marked + sum(x.marked for x in (r.drift, r.ready_unused) if x)
+    expected += sum(r.uptime.marked for r in c.buffs)
     assert c.marked == expected > 0
 
 
@@ -353,8 +461,12 @@ def test_cli_summary_carries_the_timeline(root: Path) -> None:
     assert len(report.summary.timeline.casts) == report.summary.casts == 6
     assert (report.other, report.comparison, report.since, report.until) == (None,) * 4
     text = run("log", "practice", "--file", BETA.name, "--segment", "1").stdout
-    assert "Idle for a global cooldown or more: 2 times" in text
-    assert "at 6.8 s: 8.9 s idle, after Bane of Agony and before Bane of Agony" in text
+    text = " ".join(text.split())
+    assert "Idle for a global cooldown or more: 3 times" in text
+    assert (
+        "at 11.8 s: 3.8 s idle, after Bane of Agony and before Bane of Agony; "
+        "failed: Interrupted; debuffs on you: Ravage"
+    ) in text
 
 
 def test_cli_compares_two_logs(root: Path) -> None:
@@ -366,13 +478,26 @@ def test_cli_compares_two_logs(root: Path) -> None:
     assert report.comparison == practice.compare(report.other, report.summary)
     rows = {r.spell_name: r for r in report.comparison.spells}
     assert (rows["Corruption"].base_casts, rows["Corruption"].attempt_casts) == (2, 2)
-    assert any("compare by casts a minute" in n for n in report.notes)
+    assert cli._PRACTICE_COMPARE in report.notes
+    # Both logs name the same patch, which is the table's (D6).
+    assert report.builds_words is not None and report.builds_words.startswith(
+        "Both logs' headers name only the patch (1.60.1)"
+    )
+    assert report.builds_words in report.notes
     result = run("log", "practice", "--file", PVP.name, "--segment", "1", "--with", "1",
                  "--with-file", BETA.name)  # fmt: skip
     assert result.exit_code == 0, result.stderr
     text = " ".join(result.stdout.split())
-    assert f"Segment 1 of Logs/{PVP.name} against segment 1 of Logs/{BETA.name}:" in text
+    assert f"Segment 1 of Logs/{BETA.name} (base) → segment 1 of Logs/{PVP.name}:" in text
     assert "Shoot: 0.0 → 4.3 (+4.3) * (0 and 3 casts)" in text
+    # Each side's idle summary and casts with no row (D2, D7).
+    for side in (report.other, report.summary):
+        assert side.timeline is not None
+        idle = f"idle for a global cooldown or more {len(side.timeline.idle)} times"
+        assert idle in text
+    assert "Base: idle for a global cooldown or more" in text
+    assert "Segment 1: idle for a global cooldown or more" in text
+    assert "Casts of spells with no row in the spell table: 0 → 0" in text
     assert "* marks a difference worth a look" in text
 
 
@@ -454,9 +579,12 @@ def test_the_json_names_every_new_field(root: Path) -> None:
         ).stdout
     )  # fmt: skip
     assert {"since", "until", "other_file", "other", "comparison"} <= set(data)
+    assert data["builds_words"].startswith("Both logs' headers")
+    assert data["summary"]["log_patch"] == "1.60.1"
     assert set(data["summary"]["timeline"]) == {
         "seconds",
         "casts",
+        "fails",
         "idle",
         "idle_gcds",
         "idle_seconds",
@@ -466,11 +594,27 @@ def test_the_json_names_every_new_field(root: Path) -> None:
         "seconds",
         "dps",
         "gcd_busy",
-        "pauses",
+        "pauses_per_minute",
         "longest_pause",
-        "idle_gcds",
+        "idle_share",
+        "no_gcd_data",
         "spells",
         "cooldowns",
         "buffs",
         "marked",
     }
+
+
+def test_logs_of_other_versions_are_said_constructed() -> None:
+    """D6: a base log whose header names another patch than the other log's
+    and the table's is said, as the one caveat."""
+    beta, pvp = _real(BETA), _real(PVP)
+    older = beta.model_copy(update={"log_patch": "1.59.0"})
+    assert cli._builds_differ(pvp, older, "1.60.1.71037")
+    words = cli._builds_words(pvp, older, "1.60.1.71037", True)
+    assert words is not None
+    assert words.startswith(
+        "The base's log was written by game version 1.59.0 and the other's by 1.60.1"
+    )
+    assert "1.60.1.71037" in words
+    assert cli._builds_words(pvp, beta, "1.60.1.71037", False) is None

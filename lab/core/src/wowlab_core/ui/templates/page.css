@@ -1143,6 +1143,7 @@ span.gear-name { cursor: auto; }
 .practice-timeline .history-svg { min-width: 18rem; }
 .practice-busy { fill: none; stroke: var(--ok); stroke-width: 10; }
 .practice-idle { fill: none; stroke: var(--ruin); stroke-width: 10; }
+.practice-failed { fill: none; stroke: var(--ok); stroke-width: 10; stroke-opacity: 0.45; }
 .practice-cast { fill: var(--accent); }
 .practice-tick, .practice-tick-end { fill: var(--muted); font-size: 12px; }
 .practice-tick-end { text-anchor: end; }

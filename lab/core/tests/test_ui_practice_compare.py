@@ -15,6 +15,7 @@ fight's log and times. Nothing reads or writes a real install.
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 from pathlib import Path
@@ -243,6 +244,11 @@ def _run(params: dict[str, Any], stdout: str) -> dict[str, Any]:
     }
 
 
+def _js_round(x: float) -> int:
+    """`Math.round`: halves go up."""
+    return math.floor(x + 0.5)
+
+
 def _bodies(step: dict[str, Any]) -> list[dict[str, Any]]:
     return [r["body"] for r in step["newRequests"] if r["body"]["command"] == ["log", "practice"]]
 
@@ -276,6 +282,15 @@ def test_a_summary_draws_its_timeline(page: Any, tmp_path: Path) -> None:
     first = timeline["idle"][0]
     assert [first["after"], first["before"] or ""] == idle_rows[0][3:5]
     assert idle_rows[0][1] == f"{first['seconds']:.1f} s"
+    # What the log shows inside each stretch (D1): the open-world fight's
+    # stun, blind and death are named where they fell, nowhere else.
+    for row, stretch in zip(idle_rows, timeline["idle"], strict=True):
+        assert ("you died" in row[5]) is stretch["died"]
+        for name in stretch["debuffs"]:
+            assert name in row[5]
+    dying = next(r for r, i in zip(idle_rows, timeline["idle"], strict=True) if i["died"])
+    assert "you died" in dying[5] and "failed: " in dying[5]
+    assert any("Cheap Shot" in r[5] for r in idle_rows)
     assert any(t.startswith("Timeline: ") and "idle for a global cooldown or more" in t
                for t in shown["summaryText"])  # fmt: skip
 
@@ -319,8 +334,16 @@ def test_two_segments_of_two_logs_compare_side_by_side(page: Any, tmp_path: Path
         {"command": ["log", "practice"], "params": {"flavor": FLAVOR, **compare_params}}
     ]
     assert comparing["compareHidden"] is False and comparing["summaryHidden"] is True
-    assert comparing["compareTitle"] == f"Segment 1 of {BETA.name} against segment 1 of {PVP.name}"
-    assert comparing["compareHeads"] == ["", f"Segment 1 ({PVP.name})", "Segment 1", "Change", ""]
+    assert comparing["compareTitle"] == (
+        f"Segment 1 of {PVP.name} (base) → segment 1 of {BETA.name}"
+    )
+    assert comparing["compareHeads"] == [
+        "",
+        f"Segment 1 (base, {PVP.name})",
+        "Segment 1",
+        "Change",
+        "",
+    ]
     assert comparing["compareCaptions"][:3] == ["Overall", "Casts a minute", "Buffs on you"]
     data = json.loads(compared)["comparison"]
     compared_rows = [r for r in comparing["compareRows"] if r["table"] != "Where you sat idle"]
@@ -338,18 +361,30 @@ def test_two_segments_of_two_logs_compare_side_by_side(page: Any, tmp_path: Path
     busy = rows["Busy casting or on the global cooldown"]
     change = data["gcd_busy"]["change"]
     assert busy["cells"][1:4] == [
-        f"{round(data['gcd_busy']['base'] * 100)}%",
-        f"{round(data['gcd_busy']['attempt'] * 100)}%",
-        ("+" if change > 0 else "\N{MINUS SIGN}") + f"{round(abs(change) * 100)} points",
+        f"{_js_round(data['gcd_busy']['base'] * 100)}%",
+        f"{_js_round(data['gcd_busy']['attempt'] * 100)}%",
+        ("+" if change > 0 else "\N{MINUS SIGN}") + f"{_js_round(abs(change) * 100)} points",
     ]
     assert busy["marked"] is data["gcd_busy"]["marked"]
     assert rows["Length"]["marked"] is False
+    # Counts as rates and shares (D5), and each side's casts with no row (D2).
+    assert "Pauses over 3 s a minute" in rows
+    assert "Share idle for a global cooldown or more" in rows
+    no_row = rows["Casts of spells with no row in the spell table (counted as taking no time)"]
+    assert no_row["marked"] is False
+    assert no_row["cells"][1:3] == [
+        str(int(data["no_gcd_data"]["base"])),
+        str(int(data["no_gcd_data"]["attempt"])),
+    ]
     # Both timelines, the base's first.
     assert len(comparing["compareSvg"]["svgs"]) == 2
     assert comparing["compareText"][0].endswith(
         "differences marked worth a look: a share that moved 5 points or more, a rate a tenth "
-        "or more, a time a second or more, a count one or more."
+        "of the base or more, a time a second or more. Counts are compared a minute or as a "
+        "share, so segments of different lengths compare."
     )
+    # The two logs' versions (D6), in the command's own words.
+    assert comparing["compareText"][1] == json.loads(compared)["builds_words"]
     # Stop comparing: no base, no Compare.
     assert unpinned["baseHidden"] is True
     assert unpinned["segmentButtons"] == ["Show"]
