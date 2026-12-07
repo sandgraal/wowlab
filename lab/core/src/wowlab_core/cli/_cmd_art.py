@@ -1251,15 +1251,15 @@ def art_level(
         str | None,
         typer.Argument(
             metavar="[LEVEL]",
-            help="full (your game folder and SteamGridDB), install (your game folder only) "
-            "or off (gradients only). Default: show the level.",
+            help="full (your game folder, your own pictures and SteamGridDB), install (your "
+            "game folder and your own pictures) or off (gradients only). Default: show the level.",
         ),
     ] = None,
     json_out: JsonOpt = False,
 ) -> None:
-    """Show the art level, or set it: full shows art from your game folder
-    and SteamGridDB, install only art from your game folder, off only the
-    gradients. Changes only wowlab's art folder.
+    """Show the art level, or set it: full shows art from your game folder,
+    your own pictures and SteamGridDB, install art from your game folder and
+    your own pictures, off only the gradients. Changes only wowlab's art folder.
 
     \f
     JSON: ArtLevelReport."""

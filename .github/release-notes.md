@@ -180,11 +180,13 @@ The `#sha256=` at the end of the install line is the wheel's hash from `SHA256SU
 
 Scripts that read `wowlab … --json` depend on the models behind it. Each release lists here every model whose shape changed, what changed, and what a script reading it has to do.
 
-**Since v0.6.0**, nothing was removed or renamed; every change adds something except the one marked as a value change below. Changes merged after v0.6.0 are listed here as they land, and checked again when the next release is cut:
+**Since v0.6.0**, nothing was removed or renamed; every change adds something except those marked as a value change below. Changes merged after v0.6.0 are listed here as they land, and checked again when the next release is cut:
 
 - New: `AddonsUpdatesReport` (`addons updates --json`), `AddonsKeySetReport` (`addons key set --json`), `AddonsKeyRemoveReport` (`addons key remove --json`), `AddonsStateReport` (`addons disable --json`, `addons enable --json`), `SvRemoveOrphansReport` (`sv remove-orphans --json`), `CVarSetReport` (`cvar set --json`) and `McpLogReport` (`mcp log --json`).
 - `DoctorReport` (`doctor --json`): gains `addon_keys`, one per addon site (`source`, `name`, `key`, `key_set`, `key_state`, `key_folder`; never the key itself); and its `art` gains `key_move` and `key_old_folder`, what the first run after an upgrade did with a SteamGridDB key kept in the old folder.
 - `MacrosCheckReport` (`macros check --json`), a value change: a character whose action bars hold subtyped slots is now judged for the other slots instead of not at all, so `on_no_bar_at_least` may hold a number where it was null, and `findings` and `cannot_judge` gain entries (with new reasons for the slots set aside).
+- New: `ArtAddReport` (`art add --json`): the player's own picture, stored and pinned: `scope`, `slot`, `image` (as `ArtListReport`'s images: `entry`, `url`, `pinned_for`, `slots` and `fits`), `added` (false when the same picture was already stored), `evicted`, `pins` (the scope's pins after) and `level`.
+- `ArtListReport` (`art list --json`), `ArtChoicesReport` (`art choices --json`), `ArtAddReport`, and the resolved candidates of `ArtShowReport` and `ArtFillReport`, a value change: an image's `source` (`entry.source`) may now be `player`, a picture of your own kept by `art add`, besides `install` and `steamgriddb`. Such a picture shows at art level `install` as well as `full`. Going back: an older wowlab cannot read an art folder that holds one of your own pictures; every art command of it fails on the whole folder, and its `art clear` removes every image, your pinned pictures included.
 
 **Since v0.5.0**, nothing was removed or renamed; every change adds something except those marked as a value change below, which change what a field already there holds:
 
