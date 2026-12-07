@@ -679,6 +679,12 @@ if TYPE_CHECKING:
         ProposalApplyReport as ProposalApplyReport,
     )
     from wowlab_core.cli._cmd_binds import (
+        ProposalGiven as ProposalGiven,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        ProposalTextOpt as ProposalTextOpt,
+    )
+    from wowlab_core.cli._cmd_binds import (
         _apply_expect as _apply_expect,
     )
     from wowlab_core.cli._cmd_binds import (
@@ -734,6 +740,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_binds import (
         _proposal_character as _proposal_character,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _proposal_given as _proposal_given,
     )
     from wowlab_core.cli._cmd_binds import (
         _read_counts as _read_counts,

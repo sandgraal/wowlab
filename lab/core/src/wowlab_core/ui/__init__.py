@@ -66,7 +66,10 @@ three shapes below (none on 2026-10-19), `ui` itself, `log tail` with
 anywhere outside an install), `char proposal` with `file` (from the
 UI the page reads a dropped proposal itself and passes its text as the
 command's argument, as `share show` takes a pasted string; M25-20; no body
-reaches the command's standard input), `casc cat` with `out` in either form, a path
+reaches the command's standard input), `binds coach` and `macros fix` with
+`apply` (no proposal file is read from the UI: the Keybinds tab passes the
+proposal it built as `--proposal` text, through the confirm step below,
+M25-19), `casc cat` with `out` in either form, a path
 or `-` for its output (from the UI an extracted file goes only to its
 default place under the user data directory; §17.1, M15-06), `char
 sim-export` with `out` (from the UI the export is shown to copy, M21-08),
@@ -443,8 +446,9 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
         "file": (False, "from the UI a proposal is dropped into the page, not read from a file")
     },
     # M25-18 (security review): `--apply PROPOSAL` reads any file it is
-    # named; from the UI no proposal file is read (a later ticket brings the
-    # proposal in through the page itself).
+    # named; from the UI no proposal file is read. M25-19: the Keybinds tab
+    # sends the proposal it built as `--proposal` text instead, through the
+    # confirm step; the plan's pin (`target_sha256`) covers that text.
     ("binds", "coach"): {"apply": (False, "from the UI a proposal file is not read")},
     ("macros", "fix"): {"apply": (False, "from the UI a proposal file is not read")},
     # M23-08 (security review): `art clear --pins` drops every pin at once,

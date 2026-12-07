@@ -6,7 +6,7 @@ import tomllib
 import unicodedata
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 import typer
 
@@ -584,15 +584,31 @@ ApplyOpt = Annotated[
         "check against the character's own data and write, asking first.",
     ),
 ]
+# M25-19: the same proposal as text, for `wowlab ui` (which reads no file)
+# and scripts; checked, planned and written exactly as --apply's file is.
+ProposalTextOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--proposal",
+        metavar="TEXT",
+        help="The proposal itself as text, instead of a file: checked and written as "
+        "--apply PROPOSAL is.",
+        show_default=False,
+    ),
+]
 ApplyYesOpt = Annotated[
-    bool, typer.Option("--yes", "-y", help="With --apply: do not ask before changing files.")
+    bool,
+    typer.Option(
+        "--yes", "-y", help="With --apply or --proposal: do not ask before changing files."
+    ),
 ]
 ApplyExpectOpt = Annotated[
     str | None,
     typer.Option(
         "--expect",
         metavar="TARGET:FIXED",
-        help="With --apply: write only if the proposal and the files it was checked against "
+        help="With --apply or --proposal: write only if the proposal and the files it was "
+        "checked against "
         "still have the SHA-256 TARGET and the plan would write what FIXED pins "
         "(target_sha256 and fixed_sha256 in an earlier run's --json): else refused, exit 3, "
         "nothing written. For a plan shown by one run and confirmed by another.",
@@ -674,6 +690,7 @@ def binds_coach(
     character: CharacterOpt = None,
     log: LogNameOpt = None,
     apply: ApplyOpt = None,
+    proposal_text: ProposalTextOpt = None,
     yes: ApplyYesOpt = False,
     expect: ApplyExpectOpt = None,
     root: RootOpt = None,
@@ -696,19 +713,22 @@ def binds_coach(
     macros; a proposal with any problem is refused with every reason and nothing is
     changed. Shows the plan and asks first, then writes through the write gate: the
     game must be closed, a snapshot is taken first, and `wowlab undo` puts every file
-    back.
+    back. --proposal TEXT is the same proposal given as text instead of a file.
 
     \f
-    JSON: BindsCoachReport; with --apply, ProposalApplyReport."""
-    if apply is None:
+    JSON: BindsCoachReport; with --apply or --proposal, ProposalApplyReport."""
+    given = _proposal_given(apply, proposal_text)
+    if given is None:
         if yes or expect is not None:
-            raise CliError("--yes and --expect go with --apply PROPOSAL", EXIT_USAGE)
+            raise CliError(
+                "--yes and --expect go with --apply PROPOSAL or --proposal TEXT", EXIT_USAGE
+            )
     else:
         if log is not None:
-            raise CliError("--log does not go with --apply", EXIT_USAGE)
+            raise CliError("--log does not go with --apply or --proposal", EXIT_USAGE)
         _apply_proposal(
             "binds coach",
-            apply,
+            given,
             account=account,
             character=character,
             yes=yes,
@@ -1014,6 +1034,31 @@ def _read_proposal(path: Path) -> bytes:
         ) from exc
 
 
+class ProposalGiven(NamedTuple):
+    """A proposal as `--apply` read it from a file (`name`, the file's name)
+    or as `--proposal` gave it as text (`name` None)."""
+
+    data: bytes
+    name: str | None
+
+
+def _proposal_given(apply: Path | None, text: str | None) -> ProposalGiven | None:
+    """The proposal `--apply PROPOSAL` or `--proposal TEXT` gives, at most
+    one byte past `proposal.MAX_BYTES` either way (the validator refuses a
+    larger one for its size); None when neither is given."""
+    if apply is not None and text is not None:
+        raise CliError("give the proposal once: --apply PROPOSAL or --proposal TEXT", EXIT_USAGE)
+    if apply is not None:
+        return ProposalGiven(_read_proposal(apply), apply.name)
+    if text is not None:
+        # As `char proposal TEXT` reads it: text the terminal could not
+        # decode keeps its bytes, and the validator refuses them as not UTF-8.
+        return ProposalGiven(
+            text.encode("utf-8", "surrogateescape")[: proposal.MAX_BYTES + 1], None
+        )
+    return None
+
+
 def _proposal_character(data: bytes) -> str | None:
     """The `character` a proposal names, if it can be read at all; the
     validator says why when it cannot."""
@@ -1091,7 +1136,7 @@ def _say_apply_notes(notes: Sequence[str], show: bool) -> None:
 
 def _apply_proposal(
     command: str,
-    apply: Path,
+    given: ProposalGiven,
     *,
     account: str | None,
     character: str | None,
@@ -1106,7 +1151,8 @@ def _apply_proposal(
     (`wowlab_core.proposal`), plan its writes (`proposalwrite`), show the plan
     and ask, then write every file in one `guard` transaction."""
     expect_target, expect_fixed = _apply_expect(expect)
-    data = _read_proposal(apply)
+    data = given.data
+    called = "the proposal" if given.name is None else f"the proposal {given.name}"
     proposal_sha = hashlib.sha256(data).hexdigest()
     store = snapshot.SnapshotStore()
     _, chosen, lay = _open(root, flavor)
@@ -1146,8 +1192,7 @@ def _apply_proposal(
                 line = "" if r.line is None else f", line {r.line}"
                 _say(f"  {where}{line} ({r.rule}): {r.detail}")
         raise CliError(
-            f"the proposal {apply.name} was refused ({_plural(len(rep.reasons), 'reason')}); "
-            "nothing was written",
+            f"{called} was refused ({_plural(len(rep.reasons), 'reason')}); nothing was written",
             EXIT_REFUSED,
         )
 

@@ -59,7 +59,8 @@ SIX = {
 
 # Leaves that change game files from a terminal only: the page refuses
 # their writing parameter (M25-18 security review), so there they only read.
-UI_READS_ONLY = {("binds", "coach")}
+# M25-19: none since `binds coach --proposal`, which the Keybinds view sends.
+UI_READS_ONLY: set[tuple[str, ...]] = set()
 
 # What the places said before, each contradicting the sentence.
 OLD = (
