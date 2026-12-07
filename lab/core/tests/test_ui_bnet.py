@@ -343,34 +343,88 @@ def test_an_armory_slot_type_the_table_does_not_use_pairs_by_its_name_constructe
     ]
 
 
+# The saved fetch's time (the recorded replies' clock), and a file written an
+# hour before and an hour after it.
+_FETCH_NS = int(recorded.T0.timestamp()) * 10**9
+_SAVED_BEFORE_FETCH = _FETCH_NS - 3600 * 10**9
+_SAVED_AFTER_FETCH = _FETCH_NS + 3600 * 10**9
+
+
+def _guild_look(
+    server: Any, folder: Path, profile: bnet.BnetProfile, guild: str | None, mtime_ns: int
+) -> dict[str, Any]:
+    scenario = page_tab._scenario(server, [{"bnet": "look"}])
+    gear = page_tab._report(scenario, page_tab.GEAR)
+    gear["links"] = dict(gear["links"], guild=guild, guild_link=None)
+    gear["mtime_ns"] = mtime_ns
+    page_tab._edit(scenario, page_tab.GEAR, gear)
+    scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
+    (looked,) = _bnet_steps(_char_drive(folder, scenario))
+    guild_view: dict[str, Any] = looked["guild"]
+    return guild_view
+
+
 def test_the_armorys_guild_stands_in_only_when_the_record_names_none_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
     """Code review of round 1: the guild the armory saved is shown, as text
-    with no link, when the record names no guild; a record's guild wins."""
+    with no link and with its fetch time, when the record names no guild and
+    was written before that fetch; a record's guild wins."""
     profile = _profile()
-    scenario = page_tab._scenario(server, [{"bnet": "look"}])
-    gear = page_tab._report(scenario, page_tab.GEAR)
-    gear["links"] = dict(gear["links"], guild=None, guild_link=None)
-    page_tab._edit(scenario, page_tab.GEAR, gear)
-    scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
-    out = _char_drive(tmp_path / "node", scenario)
-    (looked,) = _bnet_steps(out)
-    assert looked["guild"] == {
+    # Each request ticks the recorded clock a second; the hour's margin holds.
+    assert (profile.guild_state.fetched_at or "").startswith("2026-11-24T18:00:")
+    looked = _guild_look(server, tmp_path / "node", profile, None, _SAVED_BEFORE_FETCH)
+    assert looked == {
         "hidden": False,
-        "text": "The Crew (from the armory's save; no link)",
+        "text": "The Crew (from the armory's save, fetched 2026-11-24 18:00 UTC; no link)",
         "link": "",
     }
     # With the record's own guild, the armory's is not used.
-    scenario = page_tab._scenario(server, [{"bnet": "look"}])
-    gear = page_tab._report(scenario, page_tab.GEAR)
-    gear["links"] = dict(gear["links"], guild="Record Guild", guild_link=None)
-    page_tab._edit(scenario, page_tab.GEAR, gear)
-    scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
-    (looked,) = _bnet_steps(_char_drive(tmp_path / "node2", scenario))
-    assert looked["guild"]["hidden"] is False
-    assert "The Crew" not in looked["guild"]["text"] + looked["guild"]["link"]
-    assert "Record Guild" in looked["guild"]["text"] + looked["guild"]["link"]
+    looked = _guild_look(server, tmp_path / "node2", profile, "Record Guild", _SAVED_AFTER_FETCH)
+    assert looked["hidden"] is False
+    assert "The Crew" not in looked["text"] + looked["link"]
+    assert "Record Guild" in looked["text"] + looked["link"]
+
+
+def test_a_save_with_no_guild_written_after_the_fetch_is_not_overruled_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Domain re-check of round 1: a save that names no guild, written after
+    the armory's fetch, may mean the character left it. The armory's guild
+    is then shown only as what it showed before that save."""
+    looked = _guild_look(server, tmp_path / "node", _profile(), None, _SAVED_AFTER_FETCH)
+    assert looked == {
+        "hidden": False,
+        "text": "The Crew (the armory showed this guild before your last save, which names none;"
+        " no link)",
+        "link": "",
+    }
+
+
+def test_the_line_says_a_fetch_older_than_the_save_and_only_then_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Code review of round 1: the diff line's two wordings, pinned with
+    fixed times: a fetch after the save adds nothing, one before it adds
+    "from a fetch made before your last save"."""
+    when = "fetched 2026-11-24 18:00 UTC"
+    lines = []
+    for n, mtime_ns in enumerate((_SAVED_BEFORE_FETCH, _SAVED_AFTER_FETCH)):
+        scenario = page_tab._scenario(server, [{"bnet": "look"}])
+        gear = page_tab._report(scenario, page_tab.GEAR)
+        gear["mtime_ns"] = mtime_ns
+        page_tab._edit(scenario, page_tab.GEAR, gear)
+        same = _armory_gear(gear)
+        extra = bnet.BnetItem(slot="RELIC_X", slot_name="Relic X", item_id=999002, name="Flag")
+        profile = _with_gear(_profile(), [*same[:-1], extra])
+        scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
+        (looked,) = _bnet_steps(_char_drive(tmp_path / f"node{n}", scenario))
+        lines.append(looked["diff"]["line"])
+    assert lines == [
+        f"shows 2 slots different from your last save ({when})",
+        f"shows 2 slots different from your last save, from a fetch made before your last save"
+        f" ({when})",
+    ]
 
 
 def test_two_rings_swapped_and_one_changed_is_one_slot_constructed(

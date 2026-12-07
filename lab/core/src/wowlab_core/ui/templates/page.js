@@ -4722,7 +4722,12 @@
     if (!p || !byId("char-guild").hidden) return;
     const name = bnetText(charObj(p.guild).name) || bnetText(charObj(p.character).guild);
     if (!name) return;
-    byId("char-guild-text").textContent = name + " (from the armory's save; no link)";
+    // A save with no guild written after the fetch may mean the character
+    // left it: say so rather than name the guild as current.
+    const gear = character.gear;
+    byId("char-guild-text").textContent = gear && partOlder(p.guild_state, gear)
+      ? name + " (the armory showed this guild before your last save, which names none; no link)"
+      : name + " (from the armory's save, " + bnetPartWords(p.guild_state) + "; no link)";
     byId("char-guild").hidden = false;
     charBnet.guild = true;
   }
@@ -4827,7 +4832,12 @@
   // Whether the armory's gear was fetched before the character file was
   // last written (both times known).
   function armoryOlder(profile, gear) {
-    const state = charObj(profile.equipment_state);
+    return partOlder(profile.equipment_state, gear);
+  }
+
+  // Whether one part of a saved fetch is older than the character file.
+  function partOlder(part, gear) {
+    const state = charObj(part);
     const fetched = typeof state.fetched_at === "string" ? Date.parse(state.fetched_at) : NaN;
     const written = hubNum(gear.mtime_ns);
     return Number.isFinite(fetched) && written !== null && fetched < written / 1e6;

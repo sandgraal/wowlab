@@ -51,8 +51,8 @@ ROWS: tuple[str, ...] = (
     "reads for `wowlab db2 fetch`. Each of these requests sends the table's name and a "
     "build string, the number of the game version the table is for, and names the program "
     "asking: wowlab, its version and its project page.",
-    "`wowlab blizzard fetch`, and the Blizzard profile panel's Fetch button, ask Blizzard's "
-    "own API for one character's public profile, gear, guild and portrait address, only when "
+    "`wowlab blizzard fetch`, and the page's Fetch from Blizzard buttons (on the character "
+    "page and a crew player's Blizzard profile panel), ask Blizzard's own API for one character's public profile, gear, guild and portrait address, only when "
     "you run it or press it, and only with the API client you created at develop.battle.net "
     "and gave to `wowlab blizzard login`: the request names your region, the game and the "
     "character's names; the client ID and secret go only to Blizzard's sign-in address; "
