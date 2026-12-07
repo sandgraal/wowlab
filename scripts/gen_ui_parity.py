@@ -253,7 +253,7 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Keybinds",
-        "Keys: the keyboard map and every key's table",
+        "Keys: the keyboard map and every key's line",
         "char-keys-panel",
         "keys",
         ("char binds",),
