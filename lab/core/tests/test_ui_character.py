@@ -93,6 +93,10 @@ READS = {
     # M25-07: the saved armory profile, read after a pick (no request to
     # the armory).
     ("blizzard", "show"),
+    # M25-47: the Talents panel, on a click of Show the talents; with the
+    # pick's parameters only, it downloads nothing (`--fetch` is sent only by
+    # the Download the talent tables button, shown when the tables are missing).
+    ("talents", "char"),
 }
 # M21-03: the saved-links panel's buttons run the plan of `char link set`
 # or `char link forget` (a dry run); a confirmed run needs the server's token.
