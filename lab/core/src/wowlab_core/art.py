@@ -54,7 +54,15 @@ from typing import Literal, Protocol, get_args
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from wowlab_core import labaddon, looks
-from wowlab_core.artstore import ArtFile, ArtLevel, ImageEntry, ImageKind, IndexFile, Slot
+from wowlab_core.artstore import (
+    ArtFile,
+    ArtLevel,
+    ImageEntry,
+    ImageKind,
+    ImageSource,
+    IndexFile,
+    Slot,
+)
 from wowlab_core.errors import WowlabError
 
 __all__ = [
@@ -508,10 +516,13 @@ def _stored(
     )
 
 
-def _allowed(level: ArtLevel, image_source: Literal["install", "steamgriddb"]) -> bool:
+def _allowed(level: ArtLevel, image_source: ImageSource) -> bool:
+    """Whether a picture from `image_source` shows at `level`: none at
+    `off`; at `install`, the install's and the player's own (`art add`,
+    M25-04), which came from no outside site; every one at `full`."""
     if level == "off":
         return False
-    return level == "full" or image_source == "install"
+    return level == "full" or image_source in ("install", "player")
 
 
 def _sgdb_candidate(

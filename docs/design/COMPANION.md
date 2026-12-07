@@ -83,9 +83,10 @@ The hero shows the faction gradient until its picture arrives.
 
 **Choose art** (M23-12, ADR-0041 (2, 5)). A link-style button on the banner's band (under the hero until M25-03) opens the picker; nothing about it is read or fetched before that click. The click runs `art choices` for the character and, at art level `full`, when SteamGridDB's cached lists name a picture the store lacks, one `art fill` for that character a page session, never while the page's own fill runs; its report is taken as the page's fill is. The picker holds:
 
-- the art level (full, your game folder only, off), set with `art level`;
+- the art level (full; your game folder and your own pictures; off), set with `art level`;
 - the slot a pin is for (background, banner, crest, class icon, spec icon; logo until M25-03);
-- a grid of the stored images, each a tile with its picture in a 16 / 9 box (`.art-thumb`) and, under it, "By <author>" as text for a SteamGridDB picture ("From SteamGridDB" when it names no author), or "Your game folder" for install art; the label follows where the store says the picture came from. The chosen tile has a 2 px outline in `faction-accent`;
+- "Use my image" (M25-04, ADR-0046): a button that opens the file dialog, in a dashed drop area (`.art-drop`, a 2 px `faction-accent` outline while a file is dragged over it) that takes a dropped file too. The file, unread by the page, goes as the body of `POST /api/art/add` for the slot select's slot and this character; `art add` checks it (PNG, JPEG or still WebP, at most 4096 × 4096 and 6 MiB), keeps it and pins it. A file over 6 MB is not sent; a refusal shows as text in the picker's note;
+- a grid of the stored images, each a tile with its picture in a 16 / 9 box (`.art-thumb`) and, under it, "By <author>" as text for a SteamGridDB picture ("From SteamGridDB" when it names no author), "Yours" for the player's own picture, or "Your game folder" for install art; the label follows where the store says the picture came from. The chosen tile has a 2 px outline in `faction-accent`;
 - for the chosen tile, one static link "See it on SteamGridDB" to `https://www.steamgriddb.com/<hero|grid|logo|icon>/<id>`, opening in a new tab; an image with no SteamGridDB id has none;
 - Pin for this character, Pin for its side, Unpin for this character and Unpin for its side (the side's two hidden while the character's side is unknown), run through `art pin` and `art unpin`.
 
