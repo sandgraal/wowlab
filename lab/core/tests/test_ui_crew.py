@@ -332,13 +332,14 @@ _ROUTES = {
     "/api/looks-page",
     "/api/live",
     "/api/art/",
+    "/api/art/add",  # M25-04's upload route (#823)
 }
 
 
 def test_no_new_endpoint(crew_at: Any) -> None:
-    """The server answers the same five paths it did before the Crew tab
-    (and the Live view's poll since M22-05), and the page asks only for the
-    four it reads."""
+    """The Crew tab adds no path: the server answers only the paths listed
+    above (the Live view's poll since M22-05, the art route since M23 and its
+    upload since M25-04), and the page asks only for the ones it uses."""
     source = (Path(ui.__file__)).read_text(encoding="utf-8")
     paths = {
         node.value
@@ -355,6 +356,7 @@ def test_no_new_endpoint(crew_at: Any) -> None:
         "/api/commands",
         "/api/looks-page",
         "/api/live",
+        "/api/art/add",  # M25-04's one upload (#823)
     }
     assert len(re.findall(r"\bfetch\(", script)) == len(re.findall(r'\bfetch\(api\("', script))
     crew = crew_at(_three())

@@ -140,9 +140,14 @@ def test_the_one_upload_request_is_keyed_and_sends_no_credentials() -> None:
     body = script[start : script.index("\n  }\n", start)]
     assert 'credentials: "omit"' in body and 'cache: "no-store"' in body
     assert 'headers: keyed({ "Content-Type": "application/octet-stream" })' in body
-    # The page never reads the picture: no FileReader, no object URL.
+    # The page never reads the picture: no FileReader, no object URL. The one
+    # reader allowed is M25-20's proposal drop (`checkProposal`), which reads a
+    # dropped text file to refuse one that is not UTF-8; it never sees a
+    # picture, so it is cut out before the words are looked for.
+    start = script.index("async function checkProposal(")
+    elsewhere = script[:start] + script[script.index("\n  }\n", start) :]
     for word in ("FileReader", "createObjectURL", "arrayBuffer", ".text()", "readAs"):
-        assert word not in script, word
+        assert word not in elsewhere, word
 
 
 def test_the_drop_area_has_no_motion() -> None:
