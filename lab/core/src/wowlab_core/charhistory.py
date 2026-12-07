@@ -121,12 +121,15 @@ class CurrencyChange(_Model):
 
 
 class ProfessionChange(_Model):
-    """One profession (by its skill line) whose skill differs from the row
-    before (M25-13). `before` and `after` are the skill (`rank`) each record
-    holds, None when that record does not list the profession or lists it
-    without a skill; `max_before` and `max_after` are the cap each record
-    holds beside it. `name` is the skill line's name from the game tables
-    the caller reads, None when they do not name it."""
+    """One profession (by its skill line) whose skill or cap differs from the
+    row before, or that one of the two records lists and the other does not
+    (M25-13). `before` and `after` are the skill (`rank`) each record holds,
+    None when that record does not list the profession or lists it without
+    a skill (`listed_before` and `listed_after` tell the two apart);
+    `max_before` and `max_after` are the cap each record holds beside it
+    (a cap rising alone, as training does, is a change). `name` is the
+    skill line's name from the game tables the caller reads, None when they
+    do not name it."""
 
     skill_line: int
     name: str | None
@@ -134,6 +137,8 @@ class ProfessionChange(_Model):
     after: int | None
     max_before: int | None
     max_after: int | None
+    listed_before: bool = True
+    listed_after: bool = True
 
 
 class HistoryRow(_Model):
@@ -153,13 +158,19 @@ class HistoryRow(_Model):
     or its collapsed headers), which can change what is listed.
 
     Since M25-13: `profession_changes` lists each profession whose skill
-    differs from the row before, with `professions_not_compared` saying why
-    no comparison was possible; `talents_changed` is whether the class
-    talents differ from the row before (the talent export string when both
-    records hold one, else the purchased nodes of the active class config),
-    None when they could not be compared, with `talents_not_compared`
-    saying why. The fields have defaults so a reader built before them
-    still constructs a row."""
+    or cap differs from the row before, with `professions_not_compared`
+    saying why no comparison was possible; `talents_changed` is whether the
+    class talents differ from the row before, None when they could not be
+    compared, with `talents_not_compared` saying why. The talent export
+    string is compared only when both records were written by the same
+    client build: a patch that reshapes a tree (a node added, a node's
+    maximum rank changed) rewrites the string's bits without any choice of
+    the player's. Across builds, and when a record holds no string, the
+    purchased nodes of the active class config are compared, by tree and
+    node id. `spec_changed_from` is the spec id of the row before when it
+    differs from this row's (both known), else None, with
+    `spec_changed_from_name` its name. The fields have defaults so a reader
+    built before them still constructs a row."""
 
     saved_at_ns: int
     snapshots: list[str]
@@ -183,6 +194,8 @@ class HistoryRow(_Model):
     professions_not_compared: str | None = None
     talents_changed: bool | None = None
     talents_not_compared: str | None = None
+    spec_changed_from: int | None = None
+    spec_changed_from_name: str | None = None
 
 
 class UnreadableCopy(_Model):
@@ -291,6 +304,8 @@ class _Read:
         else:
             self.no_professions = f"professions were recorded as absent ({held.absent})"
         self.talent_export, self.talent_nodes, self.no_talents = _talents_of(record)
+        client = record.client
+        self.build = client.build if isinstance(client, labaddon.Client) else None
         self.spec = gear.spec_of(record)
         sex = labaddon.identity_of(record).sex
         self.spec_name = spec_name(self.spec.id, sex) if self.spec.id is not None else None
@@ -330,17 +345,25 @@ def _talents_of(record: labaddon.CharDB) -> tuple[str | None, _Nodes | None, str
 
 
 def _talent_change(before: _Read, after: _Read) -> tuple[bool | None, str | None]:
-    """Whether the class talents differ, compared by export string when both
-    records hold one, else by purchased nodes; None and why when neither
-    pair is held."""
+    """Whether the class talents differ: by export string when both records
+    hold one and were written by the same client build, else by purchased
+    nodes when both hold the config; None and why when neither pair can be
+    compared. A string from another build is never compared: a patch that
+    changes a tree changes the string's bits with no choice made."""
     if after.no_talents is not None:
         return None, after.no_talents
     if before.no_talents is not None:
         return None, f"the record before: {before.no_talents}"
-    if before.talent_export is not None and after.talent_export is not None:
+    same_build = before.build is not None and before.build == after.build
+    if same_build and before.talent_export is not None and after.talent_export is not None:
         return before.talent_export != after.talent_export, None
     if before.talent_nodes is not None and after.talent_nodes is not None:
         return before.talent_nodes != after.talent_nodes, None
+    if not same_build and before.talent_export is not None and after.talent_export is not None:
+        return None, (
+            "the two saves are from different client builds and one holds no class talent "
+            "config to compare by"
+        )
     return None, "the two records hold the class talents in different forms"
 
 
@@ -355,7 +378,8 @@ def _profession_changes(
     for line in sorted(set(before.professions) | set(after.professions)):
         rank_a, max_a = before.professions.get(line, (None, None))
         rank_b, max_b = after.professions.get(line, (None, None))
-        if rank_a == rank_b and (line in before.professions) == (line in after.professions):
+        listed_a, listed_b = line in before.professions, line in after.professions
+        if (rank_a, max_a, listed_a) == (rank_b, max_b, listed_b):
             continue
         out.append(
             ProfessionChange(
@@ -365,6 +389,8 @@ def _profession_changes(
                 after=rank_b,
                 max_before=max_a,
                 max_after=max_b,
+                listed_before=listed_a,
+                listed_after=listed_b,
             )
         )
     return out, None
@@ -610,12 +636,18 @@ def collect(
             prof_why: str | None = NOT_COMPARED_FIRST
             talents_changed: bool | None = None
             talents_why: str | None = NOT_COMPARED_FIRST
+            spec_from: int | None = None
+            spec_from_name: str | None = None
         else:
             gear_changes, gear_why = _gear_changes(before, now, slot_table)
             cur_changes, cur_why = _currency_changes(before, now, currency_name)
             panel = _panel_change(before, now)
             prof_changes, prof_why = _profession_changes(before, now, skill_name)
             talents_changed, talents_why = _talent_change(before, now)
+            spec_from = spec_from_name = None
+            was_spec, now_spec = before.spec.id, now.spec.id
+            if was_spec is not None and now_spec is not None and was_spec != now_spec:
+                spec_from, spec_from_name = was_spec, before.spec_name
         record = now.record
         level = dressing.level_of(record)
         ilvl, ilvl_absent = _average_words(now)
@@ -644,6 +676,8 @@ def collect(
                 professions_not_compared=prof_why,
                 talents_changed=talents_changed,
                 talents_not_compared=talents_why,
+                spec_changed_from=spec_from,
+                spec_changed_from_name=spec_from_name,
             )
         )
         before, before_ns = now, when

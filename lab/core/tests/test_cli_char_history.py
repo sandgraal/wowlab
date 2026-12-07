@@ -804,3 +804,91 @@ def test_item_icons_are_absent_without_the_tables(history: dict[str, Any]) -> No
     data = _json()
     assert data["item_icons"] == []
     assert data["icons_absent"] is not None and "db2 fetch" in data["icons_absent"]
+
+
+def _later(edit: Callable[[bytes], bytes]) -> bytes:
+    data = edit(_lf(R1))
+    assert data != _lf(R1)
+    return data
+
+
+def _r1_then(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, later: bytes) -> dict[str, Any]:
+    """R1, snapshotted, then `later` as the live file; the later row."""
+    root = _install(tmp_path, monkeypatch)
+    _put(root, _lf(R1), T1)
+    _snap(root, 1)
+    _put(root, later, T2)
+    row: dict[str, Any] = _json()["rows"][1]
+    return row
+
+
+def test_constructed_another_build_with_the_same_talents_is_no_talent_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1 again, written by another client build, its export
+    string's bits changed as a patch that reshapes the tree changes them,
+    and the same purchased nodes: not a talent change. The string is
+    compared only within one build."""
+    later = _later(
+        lambda d: d.replace(b'["build"] = "70009"', b'["build"] = "70450"').replace(
+            b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA", b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAAYeA"
+        )
+    )
+    row = _r1_then(tmp_path, monkeypatch, later)
+    assert row["talents_changed"] is False and row["talents_not_compared"] is None
+    assert "talents:" not in _run().stdout
+
+
+def test_constructed_the_same_string_change_within_one_build_is_a_talent_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1 again from the same build, its export string changed."""
+    same_build = _later(
+        lambda d: d.replace(
+            b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA", b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAAYeA"
+        )
+    )
+    row = _r1_then(tmp_path, monkeypatch, same_build)
+    assert row["talents_changed"] is True
+
+
+def test_constructed_a_spec_switch_is_named_on_the_talent_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1 with another spec id: `spec_changed_from` names the
+    spec before, and the text says the switch."""
+    later = _later(lambda d: d.replace(b'["id"] = 1490,', b'["id"] = 1491,', 1))
+    row = _r1_then(tmp_path, monkeypatch, later)
+    assert row["spec"]["id"] == 1491 and row["spec_changed_from"] == 1490
+    assert "  talents: spec id 1490 to id 1491" in _run().stdout
+
+
+def test_constructed_a_cap_rise_alone_is_a_profession_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1 with skill line 182's cap raised from 75 to 150, as
+    training does: a cap-only change."""
+    cap = _later(
+        lambda d: d.replace(
+            b'["skill_line"] = 182,\n["position"] = 1,\n["modifier"] = 0,\n["max_rank"] = 75,',
+            b'["skill_line"] = 182,\n["position"] = 1,\n["modifier"] = 0,\n["max_rank"] = 150,',
+        )
+    )
+    row = _r1_then(tmp_path, monkeypatch, cap)
+    [change] = row["profession_changes"]
+    assert (change["skill_line"], change["before"], change["after"]) == (182, 8, 8)
+    assert (change["max_before"], change["max_after"]) == (75, 150)
+    assert "  profession: skill line 182: 8 of 75 to 8 of 150" in _run().stdout
+
+
+def test_constructed_a_profession_listed_without_a_skill_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1 with skill line 182's skill removed from the record."""
+    no_rank = _later(
+        lambda d: d.replace(b'["max_rank"] = 75,\n["rank"] = 8,\n', b'["max_rank"] = 75,\n', 1)
+    )
+    row = _r1_then(tmp_path, monkeypatch, no_rank)
+    [change] = row["profession_changes"]
+    assert change["after"] is None and change["listed_after"] is True
+    assert "  profession: skill line 182: 8 of 75 to listed, skill not recorded" in _run().stdout

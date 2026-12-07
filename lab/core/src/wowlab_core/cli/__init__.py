@@ -1156,6 +1156,9 @@ if TYPE_CHECKING:
         _source_words as _source_words,
     )
     from wowlab_core.cli._cmd_char import (
+        _spec_words as _spec_words,
+    )
+    from wowlab_core.cli._cmd_char import (
         _store_listing as _store_listing,
     )
     from wowlab_core.cli._cmd_char import (

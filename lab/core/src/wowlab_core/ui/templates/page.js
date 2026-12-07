@@ -4407,9 +4407,9 @@
   // `marks`, each [kind, words], the first the one its marker shows; and
   // `items`, the gear changes its summary names.
   function timelineMarks(row, prev) {
+    const restored = historyNum(row.same_bytes_as_ns) !== null;
+    if (!prev) return { marks: restored ? [["restored", restoredWords(row)]] : [], items: [] };
     const marks = [];
-    if (historyNum(row.same_bytes_as_ns) !== null) marks.push(["restored", "Put back from a backup"]);
-    if (!prev) return { marks: marks, items: [] };
     const gear = objects(row.gear_changes);
     const upgrades = gear.filter(isUpgrade);
     const items = (upgrades.length ? upgrades : gear).filter((g) => g.after && typeof g.after === "object");
@@ -4426,22 +4426,61 @@
     if (was !== null && now !== null && now > was) marks.unshift(["level", "Reached level " + now]);
     else if (was !== null && now !== null && now < was) marks.push(["level", "Down to level " + now]);
     for (const p of objects(row.profession_changes)) {
-      const after = historyNum(p.after);
-      const before = historyNum(p.before);
-      if (after === null || (before !== null && after <= before)) continue;
-      const name = hubStr(p.name) ? visible(p.name) : "Skill line " + visible(String(p.skill_line));
-      marks.push(["profession", name + " " + (before === null ? "learned, at " + after : before + " → " + after)]);
+      const words = professionRise(p);
+      if (words) marks.push(["profession", words]);
     }
-    const specOf = (r) => (r.spec && typeof r.spec.id === "number" ? r.spec.id : null);
-    if (specOf(prev) !== null && specOf(row) !== null && specOf(prev) !== specOf(row)) {
-      marks.push(["talent", hubStr(row.spec_name) ? "Switched to " + visible(row.spec_name) : "Switched spec"]);
+    const specFrom = historyNum(row.spec_changed_from);
+    if (specFrom !== null) {
+      const to = row.spec && typeof row.spec === "object" ? row.spec.id : null;
+      marks.push(["talent", "Spec " + specWords(specFrom, row.spec_changed_from_name) + " to " + specWords(to, row.spec_name)]);
     } else if (row.talents_changed === true) {
       marks.push(["talent", "Talents changed"]);
     }
+    // A restore comes first, and what changed with it came back with the
+    // save it repeats: no upgrade, level up or item is claimed for it.
+    if (restored) {
+      const kinds = new Set(marks.map((m) => m[0]));
+      const back = [];
+      if (kinds.has("level") && now !== null) back.push("level " + now);
+      if (kinds.has("item") || kinds.has("gear")) back.push("gear");
+      if (kinds.has("profession")) back.push("professions");
+      if (kinds.has("talent")) back.push(specFrom !== null ? "spec and talents" : "talents");
+      const out = [["restored", restoredWords(row)]];
+      if (back.length) out.push(["restored", back.join(", ") + " as in that save"]);
+      return { marks: out, items: [] };
+    }
     // The marker shows an item's icon first, else a level up, else the rest.
-    const order = ["item", "level", "profession", "talent", "gear", "restored"];
+    const order = ["item", "level", "profession", "talent", "gear"];
     marks.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
     return { marks: marks, items: items };
+  }
+
+  // "Put back from a backup: the save of Nov 3".
+  function restoredWords(row) {
+    const day = playedDay(row.same_bytes_as_ns);
+    return "Put back from a backup" + (day ? ": the save of " + day : "");
+  }
+
+  // A spec as a marker names it: its name, else its id.
+  function specWords(id, name) {
+    if (hubStr(name)) return visible(name);
+    return typeof id === "number" ? "spec id " + id : "not recorded";
+  }
+
+  // A profession's rise in words (learned, its skill up, its cap up), or
+  // null when it did not rise.
+  function professionRise(p) {
+    const name = hubStr(p.name) ? visible(p.name) : "Skill line " + visible(String(p.skill_line));
+    const after = historyNum(p.after);
+    const before = historyNum(p.before);
+    const capAfter = historyNum(p.max_after);
+    const capBefore = historyNum(p.max_before);
+    if (p.listed_after === false) return null;
+    if (p.listed_before === false) return name + " learned" + (after !== null ? ", at " + after : "");
+    const parts = [];
+    if (after !== null && before !== null && after > before) parts.push(before + " → " + after);
+    if (capAfter !== null && capBefore !== null && capAfter > capBefore) parts.push("cap " + capBefore + " → " + capAfter);
+    return parts.length ? name + " " + parts.join(", ") : null;
   }
 
   const NO_MARK = "no change in level, gear, professions or talents";
@@ -4564,7 +4603,7 @@
     figures.className = "progress-figures";
     figures.append(
       progressFigure("Level", many ? levelWas : null, levelNow, String),
-      progressFigure("Item level", many ? ilvlWas : null, ilvlNow, oneDecimal),
+      progressFigure("Equipped item level", many ? ilvlWas : null, ilvlNow, oneDecimal),
     );
     box.appendChild(figures);
     if (!several) {
@@ -4631,7 +4670,7 @@
     if (many) {
       const legend = make("p");
       legend.className = "timeline-legend";
-      for (const [word, cls] of [["Level", "key-level"], ["Item level", "key-ilvl"]]) {
+      for (const [word, cls] of [["Level", "key-level"], ["Equipped item level", "key-ilvl"]]) {
         const span = make("span", word);
         span.className = "timeline-key " + cls;
         legend.appendChild(span);

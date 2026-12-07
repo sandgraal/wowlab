@@ -3403,9 +3403,11 @@ _HISTORY_NOTES = [
     "Spec and currency names come from game-data tables already downloaded for the "
     "installed client (wowlab db2 fetch), even for older saves; without them the id is "
     "shown.",
-    "A profession change is a skill that differs from the save before, by its skill line; "
-    "a talent change is a class talent export string that differs, or, when a save holds "
-    "none, the purchased talents of the active class config.",
+    "A profession change is a skill or a skill cap that differs from the save before, by "
+    "its skill line. A talent change is a class talent export string that differs between "
+    "two saves of the same client build; across builds (a patch can reshape a tree and so "
+    "the string) or when a save holds no string, it is the purchased talents of the active "
+    "class config, by tree and node. A spec switch is named on its own talent line.",
 ]
 
 
@@ -3593,31 +3595,45 @@ def _history_lines(row: charhistory.HistoryRow) -> list[str]:
     if row.professions_not_compared is not None:
         lines.append(f"  professions not compared: {row.professions_not_compared}")
     lines += [_profession_change_words(p) for p in row.profession_changes]
+    if row.spec_changed_from is not None:
+        was = _spec_words(row.spec_changed_from, row.spec_changed_from_name)
+        now = _spec_words(row.spec.id, row.spec_name)
+        with_it = "; the active class talents differ with it" if row.talents_changed else ""
+        lines.append(f"  talents: spec {was} to {now}{with_it}")
     if row.talents_not_compared is not None:
         lines.append(f"  talents not compared: {row.talents_not_compared}")
-    elif row.talents_changed:
+    elif row.talents_changed and row.spec_changed_from is None:
         lines.append("  talents: the class talents changed")
     if (
         not row.gear_changes
         and not row.currency_changes
         and row.gear_not_compared is None
         and row.currencies_not_compared is None
-        and not row.profession_changes
-        and not row.talents_changed
     ):
         lines.append("  no gear or currency changes")
     return lines
 
 
+def _spec_words(spec_id: int | None, name: str | None) -> str:
+    """A spec as the history's talent line names it: its name and id, else the id."""
+    if spec_id is None:
+        return "not recorded"
+    return f"{name} (spec id {spec_id})" if name else f"id {spec_id}"
+
+
 def _profession_change_words(p: charhistory.ProfessionChange) -> str:
     name = f"{p.name} (skill line {p.skill_line})" if p.name else f"skill line {p.skill_line}"
 
-    def skill(rank: int | None, cap: int | None) -> str:
-        if rank is None:
+    def skill(listed: bool, rank: int | None, cap: int | None) -> str:
+        if not listed:
             return "not listed"
+        if rank is None:
+            return "listed, skill not recorded"
         return f"{rank} of {cap}" if cap is not None else str(rank)
 
-    return f"  profession: {name}: {skill(p.before, p.max_before)} to {skill(p.after, p.max_after)}"
+    was = skill(p.listed_before, p.before, p.max_before)
+    now = skill(p.listed_after, p.after, p.max_after)
+    return f"  profession: {name}: {was} to {now}"
 
 
 @char_app.command("history", short_help="One character over time, from your snapshots.")

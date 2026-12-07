@@ -320,7 +320,7 @@ def test_several_saves_draw_two_charts_and_a_table_cross_capture(
     assert [x for x, _ in chart["ilvlDots"]] == xs[: len(ilvl_known)]
     for (_, y), v in zip(chart["ilvlDots"], ilvl_known, strict=True):
         assert (y == min(y for _, y in chart["ilvlDots"])) == (v == max(ilvl_known)), v
-    assert view["legend"] == ["Level", "Item level"]
+    assert view["legend"] == ["Level", "Equipped item level"]
     assert view["ranges"] == [["Week", "false"], ["Month", "false"], ["All", "true"]]
     assert len(view["slots"]) == 4
     # The figures say it in words: the first and the last save's values.
@@ -334,7 +334,7 @@ def test_several_saves_draw_two_charts_and_a_table_cross_capture(
             f"{levels[0]} → {levels[-1]}",
             ("+" if diff > 0 else MINUS) + str(abs(diff)),
         ]
-    ilvl_figure = ["Item level"]
+    ilvl_figure = ["Equipped item level"]
     if ilvls[0] == ilvls[-1]:
         ilvl_figure.append(f"{ilvls[-1]:.1f}")
     else:
@@ -442,9 +442,13 @@ def _summary(row: dict[str, Any], prev: dict[str, Any] | None) -> tuple[str, str
     """The marker's kind and summary the Timeline gives a save (M25-13),
     from its row and the save before: what the page is graded against."""
     marks: list[tuple[str, str]] = []
-    if row["same_bytes_as_ns"] is not None:
-        marks.append(("restored", "Put back from a backup"))
+    restored = row["same_bytes_as_ns"] is not None
+    back_words = "Put back from a backup"
+    if restored:
+        back_words += f": the save of {_played(row['same_bytes_as_ns'])}"
     items: list[dict[str, Any]] = []
+    if prev is None and restored:
+        return "restored", f"{_played(row['saved_at_ns'])}: {back_words}"
     if prev is not None:
         gear_changes = row["gear_changes"]
         ups = [g for g in gear_changes if _upgrade(g)]
@@ -472,22 +476,50 @@ def _summary(row: dict[str, Any], prev: dict[str, Any] | None) -> tuple[str, str
         elif was is not None and now is not None and now < was:
             marks.append(("level", f"Down to level {now}"))
         for p in row["profession_changes"]:
-            if p["after"] is None or (p["before"] is not None and p["after"] <= p["before"]):
-                continue
             name = p["name"] or f"Skill line {p['skill_line']}"
-            how = (
-                f"learned, at {p['after']}"
-                if p["before"] is None
-                else f"{p['before']} → {p['after']}"
+            if not p.get("listed_after", True):
+                continue
+            if not p.get("listed_before", True):
+                at = f", at {p['after']}" if p["after"] is not None else ""
+                marks.append(("profession", f"{name} learned{at}"))
+                continue
+            parts = []
+            if p["before"] is not None and p["after"] is not None and p["after"] > p["before"]:
+                parts.append(f"{p['before']} → {p['after']}")
+            cap_was, cap_now = p["max_before"], p["max_after"]
+            if cap_was is not None and cap_now is not None and cap_now > cap_was:
+                parts.append(f"cap {cap_was} → {cap_now}")
+            if parts:
+                marks.append(("profession", f"{name} " + ", ".join(parts)))
+
+        def spec(spec_id: Any, name: Any) -> str:
+            return name if name else f"spec id {spec_id}"
+
+        if row.get("spec_changed_from") is not None:
+            was_spec = spec(row["spec_changed_from"], row.get("spec_changed_from_name"))
+            marks.append(
+                ("talent", f"Spec {was_spec} to {spec(row['spec']['id'], row['spec_name'])}")
             )
-            marks.append(("profession", f"{name} {how}"))
-        spec_was, spec_now = prev["spec"]["id"], row["spec"]["id"]
-        if spec_was is not None and spec_now is not None and spec_was != spec_now:
-            switched = f"Switched to {row['spec_name']}" if row["spec_name"] else "Switched spec"
-            marks.append(("talent", switched))
         elif row["talents_changed"] is True:
             marks.append(("talent", "Talents changed"))
-    order = ["item", "level", "profession", "talent", "gear", "restored"]
+        if restored:
+            kinds = {k for k, _ in marks}
+            back = []
+            if "level" in kinds:
+                back.append(f"level {now}")
+            if kinds & {"item", "gear"}:
+                back.append("gear")
+            if "profession" in kinds:
+                back.append("professions")
+            if "talent" in kinds:
+                back.append(
+                    "spec and talents" if row.get("spec_changed_from") is not None else "talents"
+                )
+            text = f"{_played(row['saved_at_ns'])}: {back_words}"
+            if back:
+                text += " · " + ", ".join(back) + " as in that save"
+            return "restored", text
+    order = ["item", "level", "profession", "talent", "gear"]
     marks.sort(key=lambda m: order.index(m[0]))
     if not marks:
         return "", ""
@@ -537,6 +569,8 @@ def test_each_save_that_changed_something_has_a_marker_cross_capture(
         row = rows[at]
         ups = [g for g in row["gear_changes"] if _upgrade(g)]
         named = [g for g in (ups or row["gear_changes"]) if g["after"] is not None][:3]
+        if row["same_bytes_as_ns"] is not None:
+            named = []  # a restore names no item: they came back with it
         assert [n for n, _ in hover["items"]] == [g["after"]["name"] for g in named]
         for (_, cls), g in zip(hover["items"], named, strict=True):
             colour = gear.colour_class(g["after"]["link"].split("|H")[0][2:])
@@ -621,44 +655,78 @@ def test_a_constructed_history_with_every_kind_of_marker_constructed(
             "after": 1,
             "max_before": None,
             "max_after": 75,
+            "listed_before": False,
+            "listed_after": True,
         },
     ]
     rows[1]["professions_not_compared"] = None
+    rows[1]["profession_changes"].append(
+        {
+            "skill_line": 182,
+            "name": "Herbalism",
+            "before": 75,
+            "after": 75,
+            "max_before": 75,
+            "max_after": 150,
+            "listed_before": True,
+            "listed_after": True,
+        }
+    )
     third = rows[2]
-    third["gear_changes"] = []
-    third["level"] = rows[1]["level"]
-    third["talents_changed"] = True
-    newest = rows[3]
-    put_on = next(g["after"] for g in newest["gear_changes"] if g["after"] is not None)
+    assert third["gear_changes"], "the third save puts items on"
+    put_on = next(g["after"] for g in third["gear_changes"] if g["after"] is not None)
     icon = "https://wow.zamimg.com/images/wow/icons/medium/inv_belt_04.jpg"
     report["item_icons"] = [{"item_id": put_on["item_id"], "url": icon}]
-    newest["level"] = (rows[2]["level"] or 0) + 1
+    newest = rows[3]
+    assert newest["same_bytes_as_ns"] is not None and newest["gear_changes"]
     out = _drive(tmp_path / "node", _scenario(server, report))
     slots = out["steps"][1]["slots"]
     assert slots[0] is None
     assert slots[1]["cls"] == "timeline-mark mark-profession"
     assert slots[1]["title"] == (
         f"{_played(rows[1]['saved_at_ns'])}: Mining 40 → 52 · Skill line 129 learned, at 1"
+        " · Herbalism cap 75 → 150"
     )
     assert slots[1]["text"] == "⚒" and slots[1]["img"] is None
-    assert slots[2]["cls"] == "timeline-mark mark-talent"
-    assert slots[2]["title"] == f"{_played(rows[2]['saved_at_ns'])}: Talents changed"
-    assert slots[2]["text"] == "✦"
-    assert slots[3]["cls"] == "timeline-mark mark-item"
-    assert slots[3]["img"] == icon and slots[3]["pic"] and slots[3]["text"] == ""
-    assert f"Reached level {newest['level']}" in slots[3]["title"]
-    assert "Talents changed" in slots[3]["title"]
-    assert "Put back from a backup" in slots[3]["title"]
+    # An item put on: its icon.
+    assert slots[2]["cls"] == "timeline-mark mark-item"
+    assert slots[2]["img"] == icon and slots[2]["pic"] and slots[2]["text"] == ""
     assert icon in out["images"]
-    # A level up alone shows its own glyph.
+    # A restore comes first: its glyph, and what came back with it is not
+    # called an upgrade or a level change.
+    assert slots[3]["cls"] == "timeline-mark mark-restored" and slots[3]["text"] == "↺"
+    assert slots[3]["img"] is None
+    assert slots[3]["title"] == _summary(newest, rows[2])[1]
+    assert slots[3]["title"].startswith(
+        f"{_played(newest['saved_at_ns'])}: Put back from a backup: the save of "
+        f"{_played(rows[0]['saved_at_ns'])} · "
+    )
+    assert "as in that save" in slots[3]["title"]
+    for word in ("upgrade", "Down to level", "Reached level"):
+        assert word not in slots[3]["title"], word
+    # A talent change alone, a spec switch, and a level up alone, each its glyph.
+    third["gear_changes"] = []
+    third["level"] = rows[1]["level"]
+    third["talents_changed"] = True
     newest["gear_changes"] = []
     newest["same_bytes_as_ns"] = None
     newest["talents_changed"] = False
     newest["profession_changes"] = []
+    newest["level"] = (third["level"] or 0) + 1
     out = _drive(tmp_path / "node-level", _scenario(server, report))
-    level = out["steps"][1]["slots"][3]
-    assert level["cls"] == "timeline-mark mark-level" and level["text"] == "▲"
-    assert level["title"] == f"{_played(newest['saved_at_ns'])}: Reached level {newest['level']}"
+    slots = out["steps"][1]["slots"]
+    assert slots[2]["cls"] == "timeline-mark mark-talent" and slots[2]["text"] == "✦"
+    assert slots[2]["title"] == f"{_played(rows[2]['saved_at_ns'])}: Talents changed"
+    assert slots[3]["cls"] == "timeline-mark mark-level" and slots[3]["text"] == "▲"
+    assert slots[3]["title"] == f"{_played(newest['saved_at_ns'])}: Reached level {newest['level']}"
+    third["talents_changed"] = True
+    third["spec_changed_from"] = 1489
+    third["spec_changed_from_name"] = "Affliction"
+    third["spec_name"] = "Demonology"
+    out = _drive(tmp_path / "node-spec", _scenario(server, report))
+    spec = out["steps"][1]["slots"][2]
+    assert spec["cls"] == "timeline-mark mark-talent"
+    assert spec["title"] == f"{_played(rows[2]['saved_at_ns'])}: Spec Affliction to Demonology"
 
 
 def test_the_range_keeps_the_saves_of_the_last_week_or_month_constructed(
@@ -956,5 +1024,5 @@ def test_levels_that_round_alike_are_shown_exactly_constructed(
         row["item_level"] = value
     out = _drive(tmp_path / "node", _scenario(server, report))
     view = out["steps"][1]
-    assert view["figures"][1] == ["Item level", "8.1875 → 8.2", "+0.0125"]
+    assert view["figures"][1] == ["Equipped item level", "8.1875 → 8.2", "+0.0125"]
     assert "Equipped item level 8.1875 to 8.2 (the client's figure)" in view["changes"][2]["items"]
