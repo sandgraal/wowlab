@@ -301,6 +301,9 @@
 <label>Rating <select id="crew-rated"></select></label>
 <label>Order <select id="crew-sort"></select></label>
 <label>Matches <select id="crew-pvp"></select></label>
+<label>Class <select id="crew-class"></select></label>
+<label>Level from <input id="crew-min-level" type="number" min="1" max="999" inputmode="numeric"></label>
+<label>to <input id="crew-max-level" type="number" min="1" max="999" inputmode="numeric"></label>
 <label>Map <input id="crew-map" type="search" placeholder="part of a map's name" autocomplete="off" spellcheck="false"></label>
 <label>Since <input id="crew-since" type="date"></label>
 <button id="crew-matches-show" type="button">Show the match history</button>
@@ -312,6 +315,7 @@
 </div>
 <p id="crew-rule" class="crew-words" hidden></p>
 <p id="crew-status" role="status"></p>
+<p id="crew-pages" class="crew-words" hidden><button id="crew-prev" type="button">Previous page</button> <button id="crew-next" type="button">Next page</button> <button id="crew-seen-once" type="button" hidden></button></p>
 <div id="crew-home" class="crew-home" hidden>
 <section id="crew-enemies" class="panel crew-card" aria-labelledby="crew-enemies-title">
 <h3 id="crew-enemies-title">Enemies</h3>

@@ -43,12 +43,16 @@ def _with_capture(root: Path) -> None:
 def test_the_seen_by_spy_view_and_column_capture(crew_at: Any, tmp_path: Path) -> None:
     crew = crew_at(book({KEY_A: player()}))
     _with_capture(crew.root)
+    # Spy saw each of its players once: "Seen once" lists them too (M25-09).
     steps: list[dict[str, Any]] = [
         {"crew_tab": True},
+        {"crew_click": "crew-seen-once"},
         {"crew_set": "crew-pvp", "value": "spy"},
     ]
     out = _drive(crew, tmp_path / "node", steps)
-    tab, spied = out["steps"]
+    first, tab, spied = out["steps"]
+    assert [r[0] for r in first["rows"]] == [KEY_A]
+    assert first["pages"]["once"] == "Seen once (24)" and not first["pages"]["hidden"]
     for view in out["steps"]:
         _inert(view)
     assert tab["heads"][-1] == "Last seen by Spy"
@@ -62,7 +66,7 @@ def test_the_seen_by_spy_view_and_column_capture(crew_at: Any, tmp_path: Path) -
     assert place == "The Barrens, Ratchet when Spy last placed them" and day
     # The view is the command's own filter and order.
     assert _bodies(spied) == [
-        {"command": ["crew", "list"], "params": {"spied": True, "no_links": True}}
+        {"command": ["crew", "list"], "params": {"spied": True, "limit": 100, "no_links": True}}
     ]
     assert len(spied["rows"]) == 24 and KEY_A not in [r[0] for r in spied["rows"]]
     assert spied["sort"] == "spy"
@@ -148,8 +152,12 @@ def test_a_guess_and_a_player_with_no_sighting_constructed(crew_at: Any, tmp_pat
     path = crew.root / FLAVOR / SANDGRAAL
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(_guess_file())
-    out = _drive(crew, tmp_path / "node", [{"crew_tab": True}])
-    (tab,) = out["steps"]
+    # Spy saw SPY_A once: listed after "Seen once" (M25-09); the player on
+    # its kill-on-sight list is listed from the start.
+    out = _drive(crew, tmp_path / "node", [{"crew_tab": True}, {"crew_click": "crew-seen-once"}])
+    first, tab = out["steps"]
+    assert "Inventspyb-Fakesecond" + "Kill on sight" in [r[0] for r in first["rows"]]
+    assert SPY_A not in [r[0] for r in first["rows"]]
     _inert(tab)
     rows = {r[0]: r for r in tab["rows"]}
     assert rows[SPY_A][1] == "Rogue, level 29 (a guess), as Spy saw them"

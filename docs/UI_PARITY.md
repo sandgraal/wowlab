@@ -91,7 +91,7 @@ it), *refused* (with the reason), or *not offered*.
 | `char link forget` | `--character`, `--site`, `--kind`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Saved addresses: save, forget |
 | `casc stat` | `--fdid`, `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `casc cat` | `--fdid`, `--out` (refused: from the UI a file goes only to its default place in wowlab's data folder), `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
-| `crew list` | `--rated`, `--noted`, `--search`, `--faced`, `--allied`, `--map`, `--since`, `--world`, `--nemeses`, `--rivals`, `--spy`, `--sort`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Everyone in the crew book (the table); Characters > Crew > Enemies and Friends cards |
+| `crew list` | `--rated`, `--noted`, `--search`, `--faced`, `--allied`, `--map`, `--since`, `--world`, `--nemeses`, `--rivals`, `--spy`, `--class`, `--min-level`, `--max-level`, `--min-met`, `--limit`, `--offset`, `--sort`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Everyone in the crew book (the table); Characters > Crew > Enemies and Friends cards; Characters > Crew > Previous page, Next page, Seen once; Characters > Crew > Class and level filters |
 | `crew show` | `NAME`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > A player's page |
 | `crew matches` | `NAME`, `--world`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Matches |
 | `crew prices` | `ITEM`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Trade-channel prices |
@@ -168,6 +168,8 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Keybinds | Macros | `char-macros-panel` | `char macros` |
 | Characters > Crew | Everyone in the crew book (the table) | `crew-table` | `crew list` |
 | Characters > Crew | Enemies and Friends cards | `crew-home` | `crew list` |
+| Characters > Crew | Previous page, Next page, Seen once | `crew-pages` | `crew list` |
+| Characters > Crew | Class and level filters | `crew-class` | `crew list` |
 | Characters > Crew | Enemies or Friends list: class and race icons | `crew-side` | `art icons` |
 | Characters > Crew | Enemies or Friends list: a row's Rate good, Rate bad, Forget | `crew-side-rows` | `crew rate`, `crew forget` |
 | Characters > Crew | Matches | `crew-matches` | `crew matches` |

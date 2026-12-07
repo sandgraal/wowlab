@@ -253,6 +253,21 @@ CONTROLS: tuple[Control, ...] = (
         "the crew book",
         ("crew list",),
     ),
+    # M25-09: one page of the book at a time, and those seen once on request.
+    Control(
+        "Characters > Crew",
+        "Previous page, Next page, Seen once",
+        "crew-pages",
+        "the crew book",
+        ("crew list",),
+    ),
+    Control(
+        "Characters > Crew",
+        "Class and level filters",
+        "crew-class",
+        "the crew book",
+        ("crew list",),
+    ),
     Control(
         "Characters > Crew",
         "Enemies or Friends list: class and race icons",

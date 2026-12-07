@@ -716,6 +716,14 @@ def _crew(sweep: Sweep, ac: tuple[str, ...], where: str) -> None:
     ]
     for key in keys:
         sweep.hide("player", key)
+    # M25-09: one page, as the Crew tab reads it, with the new filters.
+    sweep.cli(
+        "crew",
+        "list",
+        *ac,
+        *("--min-met", "2", "--limit", "100", "--offset", "100", "--sort", "seen"),
+        *("--class", "mage", "--min-level", "1", "--max-level", "80", "--json"),
+    )
     sweep.cli("crew", "matches", *ac, "--json")
     sweep.cli("crew", "prices", *ac, "--json")
     sweep.cli("crew", "prices", *ac, "--json", "--", "2091")
@@ -1012,6 +1020,11 @@ def run_ui(inst: install.Install, sweep: Sweep) -> None:
                 (["live", "recap"], fl),
             ]
             runs += [(["crew", "list"], {**fl, "account": a}) for a in _accounts(f.path)]
+            # M25-09: the page the Crew tab reads first.
+            runs += [
+                (["crew", "list"], {**fl, "account": a, "limit": 100, "min_met": 2})
+                for a in _accounts(f.path)
+            ]
             runs.append((["spy", "list"], fl))
         for command, params in runs:
             leaf = leaves.get(tuple(command))
