@@ -526,6 +526,10 @@ FORM_ONLY: Mapping[str, str] = {
         "the Addons table's Check for updates button comes with that table; until then the "
         "form asks GitHub about the addons named"
     ),
+    "addons scan": (
+        "the Addons table's health column is a follow-up ticket; until then the form scans "
+        "the addons named, or all"
+    ),
     "mcp log": "the log of what your Claude Code asked wowlab mcp for has no panel yet",
 }
 """Commands the UI offers in the Commands form only, each with why it has no

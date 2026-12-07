@@ -538,6 +538,9 @@ if TYPE_CHECKING:
         AddonsReport as AddonsReport,
     )
     from wowlab_core.cli._cmd_addons import (
+        AddonsScanReport as AddonsScanReport,
+    )
+    from wowlab_core.cli._cmd_addons import (
         AddonsStateReport as AddonsStateReport,
     )
     from wowlab_core.cli._cmd_addons import (
@@ -599,6 +602,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_addons import (
         addons_list as addons_list,
+    )
+    from wowlab_core.cli._cmd_addons import (
+        addons_scan as addons_scan,
     )
     from wowlab_core.cli._cmd_binds import (
         _APPLY_ADDED as _APPLY_ADDED,
