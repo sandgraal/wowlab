@@ -15,6 +15,8 @@ import pytest
 
 from wowlab_core import apidocs, casc, luatokens
 
+pytestmark = pytest.mark.parser
+
 DOC = b"""local Lab =
 {
 \tName = "Lab",
@@ -194,7 +196,9 @@ def test_long_strings_match_their_level_constructed() -> None:
 def test_escapes_and_an_unclosed_quote_are_read_without_error_constructed() -> None:
     assert _kinds(b'"a\\"b" x') == [("string", b'"a\\"b"'), ("name", b"x")]
     assert _kinds(b"'it\\\nnext' y") == [("string", b"'it\\\nnext'"), ("name", b"y")]
-    assert _kinds(b'"open\nz') == [("other", b'"'), ("name", b"open"), ("name", b"z")]
+    # An unclosed quote is one token for all it spans, then the scan goes on.
+    assert _kinds(b'"open\nz') == [("other", b'"open'), ("name", b"z")]
+    assert _kinds(b"'a\\'\nz") == [("other", b"'a\\'"), ("name", b"z")]
 
 
 def test_numbers_and_operators_constructed() -> None:

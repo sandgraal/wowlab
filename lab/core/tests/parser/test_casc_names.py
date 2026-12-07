@@ -14,7 +14,11 @@ import json
 import struct
 from pathlib import Path
 
+import pytest
+
 from wowlab_core import casc
+
+pytestmark = pytest.mark.parser
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 DERIVED = FIXTURES / "macos-71309" / "derived" / "api-docs.json"
@@ -42,6 +46,7 @@ def test_the_name_hash_is_the_one_the_install_stores() -> None:
 def test_the_derived_record_says_what_the_documentation_held() -> None:
     record = _record()
     assert record["files_listed"] == 643 and record["files_unread"] == 0
+    assert record["files_luadata_refuses"] == 31
     assert record["namespaces"] == 286 and record["functions"] == 4413
     assert record["sample"] == {
         "C_Timer": ["After", "NewTicker", "NewTimedSignalMap", "NewTimer"],

@@ -686,7 +686,8 @@ the owner's install at 1.60.1.70450 on 2026-10-19 (read-only).
   taken for enUS on macOS, every one local and plain, 3.6 MB in all. Each
   file is one table literal (a system's `Name`, `Type`, `Namespace`,
   `Functions` with a `Name` each, `Events`, `Tables`) followed by
-  `APIDocumentation:AddDocumentationTable(X);`; 31 of them hold a default
+  `APIDocumentation:AddDocumentationTable(X);`; 31 of them
+  (`files_luadata_refuses` in the fixture) hold a default
   that names a constant (`Enum.X.Y`, `Constants.X`, `MAX_RAID_MARKERS`), so
   they are not data to `luadata`'s grammar, and `apidocs` reads them from
   tokens instead (L3). 286 namespaces and 4,413 functions. Whether every

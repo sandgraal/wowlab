@@ -5,8 +5,10 @@ It splits a file into names, keywords, strings, numbers and operators, and
 drops whitespace and comments. Nothing is evaluated, called or loaded (L3):
 the tokens are data for a static scan (`addonhealth`) and for finding the
 one table literal in each of the client's API documentation files
-(`apidocs`). It never raises on bad input: a quote with no closing quote on
-its line is one `other` token and the scan goes on after it; a long string
+(`apidocs`). It never raises on bad input, and its time is linear in the
+input's size whatever the input: a quote with no closing quote on its line
+is one `other` token for everything it spans and the scan goes on after it
+(each byte is matched once); a long string
 or long comment with no closing bracket runs to the end of the file, as Lua
 would read it before refusing.
 
@@ -77,8 +79,8 @@ _TOKEN = re.compile(
     [ \t\f\v\r\n]*  # whitespace before a token is taken with it: one match per token
     (?:(?P<long>(?:--)?\[(?P<eq>=*)\[)
     |(?P<comment>--[^\r\n]*)
-    |(?P<string>"(?:[^"\\\r\n]|\\(?:\r\n|\n\r|[\s\S]))*"
-               |'(?:[^'\\\r\n]|\\(?:\r\n|\n\r|[\s\S]))*')
+    |(?P<string>"(?:[^"\\\r\n]|\\(?:\r\n|\n\r|[\s\S]))*(?P<dq>")?
+               |'(?:[^'\\\r\n]|\\(?:\r\n|\n\r|[\s\S]))*(?P<sq>')?)
     |(?P<number>0[xX][0-9A-Fa-f]*(?:\.[0-9A-Fa-f]*)?(?:[pP][+-]?[0-9]+)?
                |(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)
     |(?P<name>[A-Za-z_][A-Za-z0-9_]*)
@@ -110,7 +112,13 @@ def tokenize(data: bytes) -> list[Token]:
         if kind == "name":
             text = m.group(kind)
             append(Token("keyword" if text in keywords else "name", text, pos))
-        elif kind == "op" or kind == "string" or kind == "number" or kind == "other":
+        elif kind == "string":
+            # A quote with no closing quote before the line ends is one
+            # `other` token for all it spans, and the scan goes on after it:
+            # never tried again from the next byte (linear on any input).
+            closed = m.group("dq") is not None or m.group("sq") is not None
+            append(Token("string" if closed else "other", m.group(kind), pos))
+        elif kind == "op" or kind == "number" or kind == "other":
             append(Token(kind, m.group(kind), pos))  # type: ignore[arg-type]
         elif kind == "long":
             closing = b"]" + m.group("eq") + b"]"

@@ -92,6 +92,8 @@ def test_a_local_field_or_method_named_load_is_not_flagged_constructed(tmp_path:
         "t:loadstring()",
         "function t.load() end",
         "function t:RunScript() end",
+        "loadfile('x.lua')",  # not provided by the client [verify]: not flagged
+        "dofile('x.lua')",
     )
     assert _of(_scan(tmp_path, {"Core.lua": code}), "runs_text_as_code") == []
 
@@ -123,7 +125,8 @@ def test_printable_escapes_are_flagged_and_escaped_separators_are_not_constructe
 ) -> None:
     hidden = "".join(f"\\{b}" for b in b"print('hidden text here, 32+ chars')")
     packed = "\\031\\030" * 40
-    code = _lua(f'local a = "{hidden}"', f'local b = "{packed}"')
+    hex_like = "\\x68" * 40  # Lua 5.1 has no \x escape: not counted
+    code = _lua(f'local a = "{hidden}"', f'local b = "{packed}"', f'local c = "{hex_like}"')
     flags = _of(_scan(tmp_path, {"Core.lua": code}), "escaped_text")
     assert [f.line for f in flags] == [1]
     assert flags[0].detail.startswith("a string of 36 numeric escapes")
@@ -173,12 +176,16 @@ def test_sends_inside_timers_and_onupdate_scripts_are_flagged_constructed(
         "SendChatMessage('not timed', 'SAY')",  # 11
         "C_Timer.After(1, SendStuff)",  # 12: by name, not followed
         "frame:SetScript('OnEvent', function() SendChatMessage('event', 'SAY') end)",  # 13
+        "C_Timer.After(1, function() SendChatMessage('once', 'SAY') end)",  # 14
+        "self:ScheduleTimer(function() self:SendCommMessage('P', 'm', 'GUILD') end, 5)",  # 15
     )
     flags = _of(_scan(tmp_path, {"Core.lua": code}), "send_from_timer")
     assert [(f.line, f.detail) for f in flags] == [
-        (2, "calls SendAddonMessage from a timer"),
-        (5, "calls SendChatMessage from an OnUpdate script"),
-        (8, "calls SendCommMessage from a timer"),
+        (2, "calls SendAddonMessage from a repeating timer"),
+        (5, "calls SendChatMessage from an OnUpdate script, which runs every frame"),
+        (8, "calls SendCommMessage from a repeating timer"),
+        (14, "calls SendChatMessage from a one-shot timer"),
+        (15, "calls SendCommMessage from a one-shot timer"),
     ]
 
 
@@ -214,7 +221,13 @@ def test_an_onupdate_with_a_loop_and_no_clock_is_flagged_constructed(tmp_path: P
 def test_globals_set_are_flagged_once_and_locals_and_fields_are_not_constructed(
     tmp_path: Path,
 ) -> None:
-    toc = b"## Interface: 11500\n## SavedVariables: LabaddonSaved, OtherDB\nCore.lua\n"
+    toc = (
+        b"## Interface: 11500\n## SavedVariables: LabaddonSaved, OtherDB\n"
+        b"## SavedVariablesMachine: MachineDB\n"
+        b"## AddonCompartmentFunc: Compartment_OnClick\n"
+        b"## AddonCompartmentFuncOnEnter: Compartment_OnEnter\n"
+        b"Core.lua\n"
+    )
     code = _lua(
         "count = 0",  # 1: flagged
         "count = count + 1",  # 2: same name, not again
@@ -235,6 +248,9 @@ def test_globals_set_are_flagged_once_and_locals_and_fields_are_not_constructed(
         "if x == 1 then y = 2 end",  # 17: flagged
         "f(function() z = 3 end)",  # 18: flagged, inside a function argument
         "local q = { r = function() w = 4 end }",  # 19: flagged
+        "MachineDB = {}",  # SavedVariablesMachine
+        "function Compartment_OnClick() end",  # named by AddonCompartmentFunc
+        "Compartment_OnEnter = function() end",
     )
     flags = _of(_scan(tmp_path, {"Labaddon.toc": toc, "Core.lua": code}), "sets_global")
     assert [(f.line, f.detail) for f in flags] == [
@@ -268,6 +284,27 @@ def test_a_toc_file_line_with_no_file_is_flagged_constructed(tmp_path: Path) -> 
     flags = _of(health, "toc_file_missing")
     assert [(f.file, f.line, f.detail) for f in flags] == [
         ("Labaddon.toc", 3, "names Missing.lua, which is not in the folder")
+    ]
+
+
+def test_a_missing_file_names_the_tocs_game_type_and_the_lines_condition_constructed(
+    tmp_path: Path,
+) -> None:
+    toc = b"Gone.lua\nCore.lua\nLater.lua [AllowLoadGameType standard]\n"
+    health = _scan(tmp_path, {"Labaddon_Mainline.toc": toc, "Core.lua": b""})
+    flags = _of(health, "toc_file_missing")
+    assert [(f.file, f.line, f.detail) for f in flags] == [
+        (
+            "Labaddon_Mainline.toc",
+            1,
+            "names Gone.lua, which is not in the folder (this TOC is for the game type Mainline)",
+        ),
+        (
+            "Labaddon_Mainline.toc",
+            3,
+            "names Later.lua, which is not in the folder (this TOC is for the game type "
+            "Mainline) (a line loaded only when [AllowLoadGameType standard])",
+        ),
     ]
 
 
@@ -396,7 +433,13 @@ def test_the_captured_addons_and_the_lab_addon_scan_without_a_crash(tmp_path: Pa
     addons = lay.addons()
     assert {a.name for a in addons} >= {"Auctionator", "Baganator", "BanterBlocker", "WowLab"}
     api = addonhealth.ApiCheck(
-        state="not_read", version=None, namespaces=0, functions=0, unread_files=0, reason="none"
+        state="not_read",
+        version=None,
+        namespaces=0,
+        functions=0,
+        files=0,
+        unread_files=0,
+        reason="none",
     )
     scan = addonhealth.scan_addons(lay, addons, DOCS, api)
     by_name = {a.name: a for a in scan.addons}

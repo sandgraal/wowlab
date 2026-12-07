@@ -537,14 +537,19 @@ _SCAN_FLAGS = (
     "global or two by design."
 )
 _SCAN_LIMITS = (
-    "Only the addons' .lua files are read, as text; nothing in them is run. Scripts inside "
-    "XML files are not read, and a function handed to a timer or an OnUpdate script by its "
-    "name, rather than written in place, is not followed."
+    "Only the addons' .lua files are read, as text; nothing in them is run. Every .lua file in "
+    "an addon's folder is read, whether or not the addon loads it. XML files are not read: "
+    "their scripts, the files their <Include> and <Script> lines name, and the globals they "
+    "or Bindings.xml name, so code that sets a global the XML relies on is flagged although "
+    "the XML needs it. A function handed to a timer or an OnUpdate script by its name, "
+    "rather than written in place, is not followed."
 )
 _SCAN_API = (
     "Calls such as C_Something.Function() are checked against the API documentation inside "
-    "this game version's own files. A function the game's own interface code adds is not "
-    "listed there, so a call to one is flagged although it works."
+    "this game version's own files. A call is flagged although it works when the game's own "
+    "interface code adds the function (it is not documented), when another addon or a "
+    "library the addon carries adds it, or when the code runs only on another game version "
+    "(behind a version check)."
 )
 _SCAN_NOTES = [_SCAN_FLAGS, _SCAN_LIMITS, _SCAN_API]
 # The API check left out; `--json` says why in `scan.api.reason`.
@@ -588,6 +593,7 @@ def _api_check(
             version=None,
             namespaces=0,
             functions=0,
+            files=0,
             unread_files=0,
             reason=str(exc),
         )
@@ -596,6 +602,7 @@ def _api_check(
         version=docs.version,
         namespaces=len(docs.namespaces),
         functions=docs.functions,
+        files=docs.files,
         unread_files=len(docs.unread),
         reason=None,
     )
@@ -605,9 +612,7 @@ def _scan_counts(counts: Mapping[addonhealth.FlagKind, int]) -> str:
     return ", ".join(f"{_SCAN_KIND_WORDS[k]} {n}" for k, n in counts.items())
 
 
-@addons_app.command(
-    "scan", short_help="Flag risky or broken code in each addon, without running it."
-)
+@addons_app.command("scan", short_help="Flag code worth a look in each addon, without running it.")
 @_handled
 def addons_scan(
     folders: Annotated[
@@ -644,11 +649,17 @@ def addons_scan(
         addons = [by_name[w] for w in wanted]
     docs, api = _api_check(inst, chosen)
     scan = addonhealth.scan_addons(lay, addons, docs, api)
-    caveat = _SCAN_NO_API if api.state == "not_read" else None
+    # The one caveat that applies: the API check left out, or, when it
+    # flagged a call, why a flagged call may still work.
+    caveat: str | None = None
+    if api.state == "not_read":
+        caveat = _SCAN_NO_API
+    elif any(a.counts.get("api_not_documented") for a in scan.addons):
+        caveat = _SCAN_API
     report = AddonsScanReport(
         flavor_folder=chosen.folder,
         scan=scan,
-        notes=[caveat, *_SCAN_NOTES] if caveat is not None else _SCAN_NOTES,
+        notes=[caveat, *_SCAN_NOTES] if caveat == _SCAN_NO_API else _SCAN_NOTES,
     )
     if json_out:
         _emit(report)
@@ -667,6 +678,9 @@ def addons_scan(
                 f" Calls checked against the API documentation of {api.version} "
                 f"({_plural(api.namespaces, 'namespace')})."
             )
+            if api.unread_files:
+                head += f" {api.unread_files} of its {api.files} files could not be read."
+
         _say(head)
     for a in scan.addons:
         if not a.counts and not a.not_scanned:

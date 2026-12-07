@@ -8,16 +8,22 @@ run (L3): `luatokens` splits each file into tokens and the checks below look
 at the tokens and the raw lines. Results are flags with a file and a line,
 never verdicts: each says what is there, and code that trips one may be
 fine (a library that builds code from text on purpose, an addon whose one
-global is its own name).
+global is its own name). Every `.lua` file below an addon folder is read,
+whether or not a TOC or an XML file loads it (a library's test files, an
+unused file left behind), so a flag may come from code the game never runs.
+The time of a scan is linear in the size of what it reads, whatever the
+bytes (hostile input is graded in `test_addonhealth_linear_constructed.py`).
 
 The flags (`FlagKind`):
 
-- `runs_text_as_code`: a global `loadstring`, `load`, `loadfile`, `dofile`
-  or `RunScript`, called or taken as a value (a local of that name is not).
+- `runs_text_as_code`: a global `loadstring`, `load` or `RunScript`,
+  called or taken as a value (a local of that name is not). `loadfile` and
+  `dofile` are left out: the client is reported not to provide them
+  (**[verify]**).
 - `long_line`: a line over `LONG_LINE` bytes, as minified or generated
   code has.
-- `escaped_text`: a string of at least `ESCAPED_MIN` numeric escapes
-  (`\\104`, `\\x68`) that make up most of it, or a `string.char` call of as
+- `escaped_text`: a string of at least `ESCAPED_MIN` decimal escapes
+  (`\\104`; Lua 5.1 has no `\\x` escape) that make up most of it, or a `string.char` call of as
   many numbers: text spelled so a reader cannot see it. Only escapes of
   printable characters count: escaped control bytes are separators in
   packed data, not hidden text.
@@ -26,22 +32,34 @@ The flags (`FlagKind`):
   string, a compressed table, or hidden code).
 - `send_from_timer`: a call of `SendAddonMessage`, `SendChatMessage`, a
   Battle.net whisper or AceComm's `SendCommMessage` inside a function
-  handed to `C_Timer.After|NewTimer|NewTicker`, AceTimer's
-  `ScheduleTimer|ScheduleRepeatingTimer`, or an `OnUpdate` script (directly
-  or in a function nested in one). A handler passed by name is not followed.
+  handed to a one-shot timer (`C_Timer.After|NewTimer`, AceTimer's
+  `ScheduleTimer`), a repeating one (`C_Timer.NewTicker`,
+  `ScheduleRepeatingTimer`) or an `OnUpdate` script (directly or in a
+  function nested in one); the flag says which. A handler passed by name is
+  not followed.
 - `onupdate_every_frame`: a function set or hooked as an `OnUpdate` script
   that holds a loop or calls `CreateFrame`, `collectgarbage` or the addon
   memory and CPU updaters, and never reads the time passed (its second
-  parameter) or a clock (`GetTime`, `GetTimePreciseSec`,
-  `debugprofilestop`, `time`): it does that work in full on every frame.
+  parameter) or a clock (`GetTime`, `GetTimePreciseSec`, `GetServerTime`,
+  `debugprofilestop`, `time`): while its frame is shown and the script is
+  set, it does that work in full on every frame.
 - `sets_global`: a statement that assigns a global, or a global `function
-  Name()`, except names the addon's TOC declares as saved variables,
-  `SLASH_*` and `BINDING_*` names the client reads by convention, and names
+  Name()`, except names the addon's TOC declares as saved variables
+  (`SavedVariables`, `SavedVariablesPerCharacter`, `SavedVariablesMachine`)
+  or names in `AddonCompartmentFunc`, `AddonCompartmentFuncOnEnter` and
+  `AddonCompartmentFuncOnLeave`, `SLASH_*` and `BINDING_*` names the
+  client reads by convention, and names
   that hold the addon's folder name (its first run of letters and digits,
-  three or more). One flag per name per file.
+  three or more). One flag per name per file. Globals that XML files or
+  `Bindings.xml` name (a handler a frame's XML calls by name) are not
+  read from the XML, so code that sets one is flagged although the XML
+  needs it.
 - `toc_file_missing`: a file line of a TOC the client may read (named after
-  the folder) whose file is not in the folder, compared without case. A
-  line with a `[Variable]` in its path, or a `..` part, is not checked.
+  the folder) whose file is not in the folder, compared without case;
+  the flag names the TOC's game-type suffix and the line's load condition,
+  when it has them. A line with a `[Variable]` in its path, or a `..` part,
+  is not checked, nor are the files an XML file's `<Include>` or `<Script>`
+  names.
 - `api_not_documented`: a call `Namespace.Function(...)` where the
   client's own API documentation lists `Namespace` and not `Function`
   (`apidocs`), and the addon never assigns that field nor uses it other
@@ -110,7 +128,7 @@ MAX_LUA_BYTES = 8 * 1024 * 1024  # the largest on the owner's install is 2.3 MB
 MAX_SHOWN = 50  # flags listed per kind per addon; the counts hold them all
 
 _LUA_SUFFIX = ".lua"
-_DYNAMIC = frozenset({b"loadstring", b"load", b"loadfile", b"dofile", b"RunScript"})
+_DYNAMIC = frozenset({b"loadstring", b"load", b"RunScript"})
 _SENDS = frozenset(
     {
         b"SendAddonMessage",
@@ -121,24 +139,37 @@ _SENDS = frozenset(
         b"SendCommMessage",
     }
 )
-_TIMERS_OF = {b"C_Timer": frozenset({b"After", b"NewTimer", b"NewTicker"})}
-_TIMER_METHODS = frozenset({b"ScheduleTimer", b"ScheduleRepeatingTimer"})
+# Timers by whether they run once or repeat (`C_Timer`'s own; AceTimer's methods).
+_ONCE_OF = {b"C_Timer": frozenset({b"After", b"NewTimer"})}
+_REPEAT_OF = {b"C_Timer": frozenset({b"NewTicker"})}
+_ONCE_METHODS = frozenset({b"ScheduleTimer"})
+_REPEAT_METHODS = frozenset({b"ScheduleRepeatingTimer"})
 _SCRIPT_SETTERS = frozenset({b"SetScript", b"HookScript"})
 _ONUPDATE = b"OnUpdate"
 _HEAVY = frozenset(
     {b"CreateFrame", b"collectgarbage", b"UpdateAddOnMemoryUsage", b"UpdateAddOnCPUUsage"}
 )
-_CLOCKS = frozenset({b"GetTime", b"GetTimePreciseSec", b"debugprofilestop", b"time"})
-_GLOBAL_PREFIXES = (b"SLASH_", b"BINDING_")
-# Lua's own libraries: the client's documentation lists a few functions it
-# adds to them (so they look like documented namespaces) but not Lua's own,
-# so a call into them says nothing about the client's API.
-_LUA_LIBRARIES = frozenset(
-    {"string", "table", "math", "coroutine", "os", "io", "debug", "package", "bit", "utf8"}
+_CLOCKS = frozenset(
+    {b"GetTime", b"GetTimePreciseSec", b"GetServerTime", b"debugprofilestop", b"time"}
 )
-_ESCAPE = re.compile(rb"\\(?:[0-9]{1,3}|x[0-9A-Fa-f]{2})")
+_GLOBAL_PREFIXES = (b"SLASH_", b"BINDING_")
+# TOC directives whose value is a global function the client calls by name.
+_COMPARTMENT_KEYS = (
+    "AddonCompartmentFunc",
+    "AddonCompartmentFuncOnEnter",
+    "AddonCompartmentFuncOnLeave",
+)
+# The Lua libraries the client provides: Lua 5.1's own that it keeps, and
+# `bit`, its own bitwise library (from memory, **[verify]**). The
+# documentation at 71309 lists namespaces `string` and `table` for the few
+# functions the client adds to them (seen in the M25-22 probe of the owner's
+# install), not Lua's own, so a call into these says nothing about the
+# client's API.
+_LUA_LIBRARIES = frozenset({"string", "table", "math", "coroutine", "os", "debug", "bit"})
+_ESCAPE = re.compile(rb"\\[0-9]{1,3}")  # Lua 5.1 has no `\x` escape
 _BLOB = re.compile(rb"[A-Za-z0-9+/=_\-()!:.]+")
 _LINE_BREAKS = re.compile(rb"[\r\n]+")
+_LINE = re.compile(rb"[^\r\n]+")
 _STRING_CHAR = re.compile(
     rb"string\s*\.\s*char\s*\(\s*[0-9]+(?:\s*,\s*[0-9]+){%d,}" % (ESCAPED_MIN - 1)
 )
@@ -186,7 +217,8 @@ class ApiCheck(BaseModel):
     version: str | None  # the build the documentation was read from
     namespaces: int
     functions: int
-    unread_files: int  # documentation files that could not be read
+    files: int  # documentation files its TOC lists
+    unread_files: int  # of those, the ones that could not be read
     reason: str | None  # why not, when `not_read`
 
 
@@ -200,10 +232,13 @@ class AddonsHealth(BaseModel):
 # ─── one file ────────────────────────────────────────────────────────────────
 
 
+_Context = Literal["once", "repeat", "onupdate"]
+
+
 @dataclass
 class _Func:
     start: int
-    context: Literal["timer", "onupdate"] | None
+    context: _Context | None
     elapsed: bytes | None
     loops: int = 0
     heavy: set[bytes] = field(default_factory=set)
@@ -215,7 +250,13 @@ class _Block:
     kind: str  # main, function, if, do, loophead, loop, repeat
     brackets: int  # the bracket depth when it opened
     locals: list[bytes] = field(default_factory=list)
-    func: _Func | None = None
+    func: _Func | None = None  # the function this block opens
+    # Kept on every block when it is pushed, so no lookup walks the stack:
+    # the nearest enclosing function, the bracket depth a statement starts
+    # at in it, and the nearest timer or OnUpdate context around it.
+    nearest: _Func | None = None
+    base: int = 0
+    context: _Context | None = None
 
 
 @dataclass
@@ -243,8 +284,7 @@ def _printable(escape: bytes) -> bool:
     """Whether a numeric escape spells a printable ASCII character: a letter
     hidden this way is obfuscation, a control byte (a separator in packed
     data) is not."""
-    value = int(escape[2:], 16) if escape[1:2] == b"x" else int(escape[1:])
-    return 32 <= value < 127
+    return 32 <= int(escape[1:]) < 127
 
 
 def _text(raw: bytes) -> str:
@@ -286,13 +326,22 @@ def _strings(tokens: Sequence[Token], lines: Lines, file: str, flags: list[Healt
                 )
 
 
-def _assigned_list(tokens: Sequence[Token], i: int) -> bool:
-    """Whether `NAME (, NAME)* =` starts at `i` (a multiple assignment)."""
+def _assigned_list(tokens: Sequence[Token], i: int, memo: dict[int, bool]) -> bool:
+    """Whether `NAME (, NAME)* =` starts at `i` (a multiple assignment). The
+    answer is the same for every name of the list, so it is kept in `memo`
+    for each: a list is walked once, however many of its names ask."""
+    if i in memo:
+        return memo[i]
     j = i + 1
     n = len(tokens)
+    names = [i]
     while j + 1 < n and tokens[j].text == b"," and tokens[j + 1].kind == "name":
+        names.append(j + 1)
         j += 2
-    return j < n and tokens[j].kind == "op" and tokens[j].text == b"="
+    found = j < n and tokens[j].kind == "op" and tokens[j].text == b"="
+    for k in names:
+        memo[k] = found
+    return found
 
 
 def scan_lua(
@@ -310,7 +359,9 @@ def scan_lua(
     facts = FileFacts()
     flags = facts.flags
     lines = Lines(data)
-    for m in re.finditer(rb"[^\r\n]{%d,}" % (LONG_LINE + 1), data):
+    for m in _LINE.finditer(data):  # every line once; `{2001,}` would retry each start
+        if m.end() - m.start() <= LONG_LINE:
+            continue
         flags.append(
             HealthFlag(
                 kind="long_line",
@@ -336,6 +387,7 @@ def scan_lua(
     brackets: list[_Bracket] = []
     globals_seen: set[bytes] = set()
     aliases: set[bytes] = set()  # dynamic names kept as locals of the same name
+    assigned: dict[int, bool] = {}  # `_assigned_list`'s answers, by token index
     n = len(tokens)
 
     def flag(kind: FlagKind, at: int, detail: str) -> None:
@@ -345,17 +397,17 @@ def scan_lua(
         blocks[-1].locals.append(name)
         visible[name] += 1
 
+    def push(kind: str) -> None:
+        top = blocks[-1]
+        blocks.append(
+            _Block(kind, len(brackets), nearest=top.nearest, base=top.base, context=top.context)
+        )
+
     def nearest_func() -> _Func | None:
-        for b in reversed(blocks):
-            if b.func is not None:
-                return b.func
-        return None
+        return blocks[-1].nearest
 
     def base() -> int:
-        for b in reversed(blocks):
-            if b.kind == "function" or b.kind == "main":
-                return b.brackets
-        return 0
+        return blocks[-1].base
 
     def close() -> None:
         if len(blocks) == 1:
@@ -374,7 +426,8 @@ def scan_lua(
                 "onupdate_every_frame",
                 f.start,
                 f"an OnUpdate script with {' and '.join(what)}, and nothing in it reads the "
-                "time passed, so it does that on every frame",
+                "time passed, so while its frame is shown and the script is set, it does that "
+                "on every frame",
             )
 
     def set_global(name: bytes, at: int) -> None:
@@ -439,8 +492,16 @@ def scan_lua(
                     facts.other_uses.add((_text(head.path[0]), _text(head.path[2])))
                 context = None if head.path else _context(brackets)
                 elapsed = head.params[1] if context == "onupdate" and len(head.params) > 1 else None
+                func = _Func(tok.start, context, elapsed)
                 blocks.append(
-                    _Block("function", len(brackets), func=_Func(tok.start, context, elapsed))
+                    _Block(
+                        "function",
+                        len(brackets),
+                        func=func,
+                        nearest=func,
+                        base=len(brackets),
+                        context=context or blocks[-1].context,
+                    )
                 )
                 for param in head.params:
                     declare(param)
@@ -461,18 +522,21 @@ def scan_lua(
                         j += 1
                         continue
                     break
+                # `local loadstring = loadstring` (or `= _G.loadstring`)
+                # keeps the global under its own name: still the global. The
+                # values are looked at once for the whole list.
+                values: set[bytes] = set()
+                if j < n and tokens[j].text == b"=" and any(nm in _DYNAMIC for nm in names):
+                    window = range(j + 1, min(n, j + 1 + 3 * len(names)))
+                    values = {tokens[k].text for k in window if tokens[k - 1].text != b":"}
                 for name in names:
                     declare(name)
-                    # `local loadstring = loadstring` (or `= _G.loadstring`)
-                    # keeps the global under its own name: still the global.
-                    if name in _DYNAMIC and j < n and tokens[j].text == b"=":
-                        for k in range(j + 1, min(n, j + 1 + 3 * len(names))):
-                            if tokens[k].text == name and tokens[k - 1].text != b":":
-                                aliases.add(name)
+                    if name in _DYNAMIC and name in values:
+                        aliases.add(name)
                 i = j
                 continue
             if text == b"for":
-                blocks.append(_Block("loophead", len(brackets)))
+                push("loophead")
                 f = nearest_func()
                 if f is not None:
                     f.loops += 1
@@ -487,7 +551,7 @@ def scan_lua(
                 i = j
                 continue
             if text == b"while" or text == b"repeat":
-                blocks.append(_Block("loophead" if text == b"while" else "repeat", len(brackets)))
+                push("loophead" if text == b"while" else "repeat")
                 f = nearest_func()
                 if f is not None:
                     f.loops += 1
@@ -495,9 +559,9 @@ def scan_lua(
                 if blocks[-1].kind == "loophead":
                     blocks[-1].kind = "loop"
                 else:
-                    blocks.append(_Block("do", len(brackets)))
+                    push("do")
             elif text == b"if":
-                blocks.append(_Block("if", len(brackets)))
+                push("if")
             elif text == b"end" or text == b"until":
                 close()
             i += 1
@@ -508,12 +572,9 @@ def scan_lua(
         nxt = tokens[i + 1] if i + 1 < n else None
         called = nxt is not None and (nxt.text == b"(" or nxt.kind == "string")
         if text in _SENDS and called:
-            ctx = next(
-                (b.func.context for b in reversed(blocks) if b.func and b.func.context), None
-            )
+            ctx = blocks[-1].context
             if ctx is not None:
-                where = "a timer" if ctx == "timer" else "an OnUpdate script"
-                flag("send_from_timer", tok.start, f"calls {_text(text)} from {where}")
+                flag("send_from_timer", tok.start, f"calls {_text(text)} from {_WHERE[ctx]}")
         if prev in (b".", b":"):
             if prev == b".":
                 field_use(i)
@@ -540,7 +601,7 @@ def scan_lua(
             and nxt is not None
             and (
                 (nxt.kind == "op" and nxt.text == b"=")
-                or (nxt.text == b"," and _assigned_list(tokens, i))
+                or (nxt.text == b"," and _assigned_list(tokens, i, assigned))
             )
         ):
             set_global(text, tok.start)
@@ -568,26 +629,39 @@ def _function_header(tokens: Sequence[Token], i: int) -> _Header:
     params: list[bytes] = []
     if j < n and tokens[j].text == b"(":
         j += 1
-        while j < n and tokens[j].text != b")":
+        # Only names, commas and `...` belong here; stopping at anything else
+        # keeps an unclosed list from being read to the end of the file once
+        # per `function` (linear on any input).
+        while j < n and (tokens[j].kind == "name" or tokens[j].text in (b",", b"...")):
             if tokens[j].kind == "name":
                 params.append(tokens[j].text)
             j += 1
-        j += 1
+        if j < n and tokens[j].text == b")":
+            j += 1
     return _Header(path, params, j)
 
 
-def _context(brackets: Sequence[_Bracket]) -> Literal["timer", "onupdate"] | None:
+_WHERE: dict[_Context, str] = {
+    "once": "a one-shot timer",
+    "repeat": "a repeating timer",
+    "onupdate": "an OnUpdate script, which runs every frame",
+}
+
+
+def _context(brackets: Sequence[_Bracket]) -> _Context | None:
     """What an anonymous function is handed to, from the call it is an
-    argument of: an `OnUpdate` script, a timer, or neither."""
+    argument of: an `OnUpdate` script, a one-shot or a repeating timer, or
+    neither."""
     if not brackets or brackets[-1].char != b"(":
         return None
     br = brackets[-1]
     if br.callee in _SCRIPT_SETTERS and br.first_arg == _ONUPDATE and br.args == 1:
         return "onupdate"
-    if br.callee in _TIMER_METHODS or (
-        br.qualifier is not None and br.callee in _TIMERS_OF.get(br.qualifier, ())
-    ):
-        return "timer"
+    q = br.qualifier
+    if br.callee in _REPEAT_METHODS or (q is not None and br.callee in _REPEAT_OF.get(q, ())):
+        return "repeat"
+    if br.callee in _ONCE_METHODS or (q is not None and br.callee in _ONCE_OF.get(q, ())):
+        return "once"
     return None
 
 
@@ -622,13 +696,14 @@ def _missing_toc_files(addon: Addon, present: set[str]) -> list[HealthFlag]:
             if not parts or ".." in parts:
                 continue
             if "/".join(parts).casefold() not in present:
+                detail = f"names {line.path.strip()}, which is not in the folder"
+                if t.suffix:
+                    detail += f" (this TOC is for the game type {t.suffix})"
+                if line.conditions:
+                    when = ", ".join(c.text for c in line.conditions)
+                    detail += f" (a line loaded only when [{when}])"
                 out.append(
-                    HealthFlag(
-                        kind="toc_file_missing",
-                        file=t.file,
-                        line=number,
-                        detail=f"names {line.path.strip()}, which is not in the folder",
-                    )
+                    HealthFlag(kind="toc_file_missing", file=t.file, line=number, detail=detail)
                 )
     return out
 
@@ -643,8 +718,16 @@ def scan_addon(
     own: set[bytes] = set()
     for t in addon.tocs:
         if t.matches_folder and t.document is not None:
-            for name in (*t.document.saved_variables, *t.document.saved_variables_per_character):
-                own.add(name.encode("utf-8", errors="replace"))
+            doc = t.document
+            declared = [
+                *doc.saved_variables,
+                *doc.saved_variables_per_character,
+                *doc.list_value("SavedVariablesMachine"),
+                *(doc.get(key) or "" for key in _COMPARTMENT_KEYS),
+            ]
+            for name in declared:
+                if name.strip():
+                    own.add(name.strip().encode("utf-8", errors="replace"))
     prefix = _own_prefix(addon.name)
     flags: list[HealthFlag] = []
     not_scanned = [NotScanned(file=link, reason="a link; not followed") for link in found.links]

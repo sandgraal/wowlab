@@ -81,13 +81,13 @@ def _report(*args: str) -> cli.AddonsScanReport:
     return cli.AddonsScanReport.model_validate_json(_run(*args, "--json"))
 
 
-def _with_docs(monkeypatch: pytest.MonkeyPatch) -> None:
+def _with_docs(monkeypatch: pytest.MonkeyPatch, unread: tuple[str, ...] = ()) -> None:
     monkeypatch.setattr(casc, "open_source", lambda inst, flavor: object())
     docs = apidocs.ApiDocs(
         version="1.60.1.71309",
         namespaces={"C_Lab": frozenset({"Here"})},
-        files=1,
-        unread=(),
+        files=1 + len(unread),
+        unread=unread,
     )
     monkeypatch.setattr(apidocs, "read_api_docs", lambda source: docs)
 
@@ -104,7 +104,7 @@ def test_the_text_answer_lists_each_flag_with_its_place_constructed(root: Path) 
         "TOC names a missing file 1"
     )
     assert "  Core.lua:1  calls loadstring, which runs text as code" in block
-    assert "  Core.lua:2  calls SendAddonMessage from a timer" in block
+    assert "  Core.lua:2  calls SendAddonMessage from a repeating timer" in block
     assert "  Core.lua:3  sets the global leaked" in block
     assert "  Labaddon.toc:2  names Gone.lua, which is not in the folder" in block
     assert "Labclean" not in out
@@ -153,6 +153,26 @@ def test_with_the_documentation_calls_are_checked_constructed(
         "Calls checked against the API documentation of 1.60.1.71309 (1 namespace)."
     )
     assert cli._SCAN_NO_API not in out
+    # A call was flagged: why a flagged call may still work is said without --notes.
+    assert "A call is flagged although it works" in out
+    assert out.splitlines()[-1] == "2 notes: --notes shows them"
+    assert report.notes == cli._SCAN_NOTES
+
+
+def test_a_partly_read_documentation_says_how_much_constructed(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _with_docs(monkeypatch, unread=("A.lua", "B.lua"))
+    assert _report().scan.api.files == 3
+    assert _run().splitlines()[0].endswith("(1 namespace). 2 of its 3 files could not be read.")
+
+
+def test_no_flagged_call_means_no_api_caveat_constructed(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _with_docs(monkeypatch)
+    out = _run("Labclean")
+    assert "A call is flagged although it works" not in out
     assert out.splitlines()[-1] == "3 notes: --notes shows them"
 
 

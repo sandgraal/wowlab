@@ -1618,7 +1618,7 @@ wowlab addons scan [FOLDERS…] [--json] [--notes]
   as text, bounded, links never followed, and never runs it (L3: a
   tokenizer, `luatokens`, not an interpreter), and each TOC the client may
   read. It flags, with file and line, never as a verdict: a global
-  `loadstring`/`load`/`loadfile`/`dofile`/`RunScript`; lines over 2,000
+  `loadstring`/`load`/`RunScript`; lines over 2,000
   bytes; strings of escaped printable characters and long `string.char`
   calls; long strings in a packed, base64-like form; addon and chat sends
   inside a function handed to a timer or an `OnUpdate` script; `OnUpdate`
@@ -1635,7 +1635,8 @@ wowlab addons scan [FOLDERS…] [--json] [--notes]
 - `addonhealth` holds the checks; JSON: `AddonsScanReport` (`scan.addons`,
   each with `counts` per kind, at most 50 `flags` per kind, `not_scanned`;
   `scan.api`, whether the documentation was read and why not). The Addons
-  page's column follows in a later change (M25-21 leaves room for it).
+  page's column is a follow-up ticket (M25-21's `ADDON_EXTRA_CHIPS`, run on
+  a click: a whole scan took about 37 s on the owner's install).
 
 `--flavor` selects a flavor when more than one is installed; with exactly one
 it is implied. Every command that prints data has `--json`. Exit codes:

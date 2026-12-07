@@ -508,7 +508,7 @@ FORM_ONLY: Mapping[str, str] = {
         "form asks GitHub about the addons named"
     ),
     "addons scan": (
-        "the Addons table's health column comes in a later change; until then the form scans "
+        "the Addons table's health column is a follow-up ticket; until then the form scans "
         "the addons named, or all"
     ),
     "mcp log": "the log of what your Claude Code asked wowlab mcp for has no panel yet",

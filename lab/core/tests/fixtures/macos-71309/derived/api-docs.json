@@ -44,6 +44,7 @@
   ],
   "files_listed": 643,
   "files_unread": 0,
+  "files_luadata_refuses": 31,
   "namespaces": 286,
   "functions": 4413,
   "sample": {
@@ -61,5 +62,5 @@
       "EnableAddOn"
     ]
   },
-  "read_seconds": 2.04
+  "read_seconds": 1.331
 }

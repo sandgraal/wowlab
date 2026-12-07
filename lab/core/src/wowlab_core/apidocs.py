@@ -13,8 +13,8 @@ them, so the answer is this build's.
 Each file is read as data and never run (L3): `luatokens` splits it, and
 `parse_doc` takes the strings it needs from the first table literal by
 their place in it; a value that names a constant (`Enum.X`, which 31 files
-at 71309 hold as a default, so `luadata`'s literal grammar refuses them) is
-passed over, and the call after the table is never looked at. A file that
+at 71309 hold as a default, `files_luadata_refuses` in the derived
+fixture, so `luadata`'s literal grammar refuses them) is passed over, and the call after the table is never looked at. A file that
 is not named in the archives, not on this computer, or holds no table is
 counted in `unread`, never guessed at.
 

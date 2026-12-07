@@ -95,7 +95,9 @@ With `--api-docs` (M25-22) the record is of the client's API documentation
 hashes): for the documentation's TOC and the first and last file it lists,
 the path, its name hash as `casc.name_hash` computes it, the file data ids
 the root names for it, and the decoded size and MD5 (the content hash); the
-count of files the TOC lists and of those read; the namespaces and
+count of files the TOC lists, of those read and of those whose first
+table `luadata`'s literal grammar refuses (a default that names a constant,
+such as `Enum.X.Y`); the namespaces and
 functions found, `C_Timer`'s functions and the first five of `C_AddOns`;
 and the time of the read. Names, ids, sizes and hashes only, never a byte
 of a file.
@@ -126,7 +128,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from wowlab_core import apidocs, blp, casc, gamedata, m2, toc
+from wowlab_core import apidocs, blp, casc, gamedata, luadata, luatokens, m2, toc
 from wowlab_core.gamedata import GameDataError
 from wowlab_core.install import InstallError, discover
 
@@ -1158,6 +1160,20 @@ def blp_facts(install_root: str | None, flavor_folder: str, captured: str) -> di
 # ─── --api-docs: the client's API documentation (M25-22) ────────────────────
 
 
+def _first_table(data: bytes) -> tuple[int, int] | None:
+    """Offsets of a file's first `{` and one past its matching `}`."""
+    depth = begin = 0
+    for tok in luatokens.tokenize(data):
+        if tok.kind == "op" and tok.text == b"{":
+            begin = tok.start if depth == 0 else begin
+            depth += 1
+        elif tok.kind == "op" and tok.text == b"}" and depth:
+            depth -= 1
+            if depth == 0:
+                return begin, tok.start + 1
+    return None
+
+
 def _named_row(source: casc.CascSource, path: str) -> dict[str, Any]:
     ids = source.root.find_named(path)
     row: dict[str, Any] = {
@@ -1183,6 +1199,21 @@ def api_docs_facts(install_root: str | None, flavor_folder: str, captured: str) 
     started = time.perf_counter()
     docs = apidocs.read_api_docs(source)
     seconds = round(time.perf_counter() - started, 3)
+    # Files whose first table `luadata`'s literal grammar refuses (a default
+    # that names a constant, such as `Enum.X.Y`): why `apidocs` reads tokens.
+    refused = 0
+    for name in listed:
+        ids = source.root.find_named(f"{apidocs.DOCS_FOLDER}/{name}")
+        if not ids:
+            continue
+        data = bytes(source.read(ids[0]))
+        span = _first_table(data)
+        if span is None:
+            continue
+        try:
+            luadata.parse(b"T = " + data[span[0] : span[1]])
+        except luadata.LuaDataError:
+            refused += 1
     return {
         "schema": SCHEMA,
         "kind": "api-docs-derived",
@@ -1202,6 +1233,7 @@ def api_docs_facts(install_root: str | None, flavor_folder: str, captured: str) 
         ],
         "files_listed": docs.files,
         "files_unread": len(docs.unread),
+        "files_luadata_refuses": refused,
         "namespaces": len(docs.namespaces),
         "functions": docs.functions,
         "sample": {
