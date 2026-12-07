@@ -253,7 +253,11 @@ def test_the_roster_has_no_table_and_no_filter() -> None:
     view = html[
         html.index('<section id="account-view"') : html.index('<section id="character-view"')
     ]
-    assert "<table" not in view and "<select" not in view and "hub-table" not in view
+    # M25-02: the install dialog's one select asks which game, not a filter.
+    dialog = view[view.index('<section id="addon-dialog"') : view.index("</section>") + 11]
+    assert dialog.count("<select") == 1 and 'id="addon-dialog-flavor"' in dialog
+    rest = view.replace(dialog, "")
+    assert "<table" not in rest and "<select" not in rest and "hub-table" not in rest
     # "About this data" became one short list of sources, with no prose.
     assert view.endswith(
         '<details class="about"><summary>Where this comes from</summary>\n'

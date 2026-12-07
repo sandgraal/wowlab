@@ -76,6 +76,23 @@
 </div>
 <p id="cards-status" class="cards-status" role="status"></p>
 <div id="char-cards" class="char-cards"></div>
+<section id="addon-dialog" class="panel addon-dialog" role="dialog" aria-labelledby="addon-dialog-title" hidden>
+<h3 id="addon-dialog-title" tabindex="-1">Install the wowlab addon</h3>
+<p class="addon-dialog-words">It writes down each character's level, gear and professions as you log out, so they show up here.</p>
+<label id="addon-dialog-flavor-box" class="addon-dialog-flavor" hidden>Which game? <select id="addon-dialog-flavor"></select></label>
+<p id="addon-dialog-status" role="status"></p>
+<div id="addon-dialog-plan" class="confirm-box" hidden>
+<h4 id="addon-dialog-plan-heading" tabindex="-1">What installing does</h4>
+<p id="addon-dialog-where" class="addon-dialog-where"></p>
+<ul id="addon-dialog-files" class="addon-dialog-files"></ul>
+</div>
+<div class="crew-actions">
+<button id="addon-dialog-install" type="button" hidden>Install</button>
+<button id="addon-dialog-undo" type="button" hidden>Undo</button>
+<button id="addon-dialog-again" type="button" hidden>Check again</button>
+<button id="addon-dialog-close" type="button">Close</button>
+</div>
+</section>
 <details class="about"><summary>Where this comes from</summary>
 <p class="intro">As the game last saved it, at logout or /reload; not a session in progress.</p>
 <p id="roster-read" class="roster-read"></p>

@@ -5099,6 +5099,12 @@ second is built after the first:
   exception. This stage is the amendment to ADR-0019 that ADR-0032
   proposes.
 
+*Amended 2026-12-06 (M25-20):* stage one writes the packet to
+`<user data>/wowlab/advice/<flavor>/<account>/<realm>/<character>.txt`,
+replaced whole on each run, never inside an install; each folder name is
+checked and an install folder is refused before and after the folder is
+made. `wowlab char proposal` checks a reply and writes nothing.
+
 Why staged this way: F3 is the part that has to be right under L2 and L4
 whichever stage the owner picks, and stage one exercises it in full with
 the trust model untouched. *The owner accepted both stages on 2026-10-18
