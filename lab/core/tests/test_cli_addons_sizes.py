@@ -60,14 +60,37 @@ def test_each_addon_folder_has_its_size_and_newest_file(forever: Path, home: Pat
     assert _snapshot(forever) == before
 
 
-def test_the_text_output_is_unchanged_and_walks_nothing(
-    forever: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def refuse(self: layout.Layout, addons: object) -> tuple[layout.AddonSize, ...]:
-        raise AssertionError("the text output does not walk the addon folders")
+def test_the_text_output_says_what_the_json_says(forever: Path, home: Path) -> None:
+    report = sources._report()
+    out = sources.ok("addons", "list")
+    for size in report.sizes:
+        assert size.files is not None and size.bytes is not None
+        words = f"{size.files} file{'' if size.files == 1 else 's'}, {size.bytes:,} byte"
+        line = next(x for x in out.splitlines() if x.startswith(f"    {words}"))
+        if size.changed_ns is not None:
+            assert "; newest file time on disk 20" in line
 
-    monkeypatch.setattr(layout.Layout, "addon_sizes", refuse)
-    assert sources.ok("addons", "list")
+
+def test_every_folder_counts_against_one_bound_constructed(forever: Path, home: Path) -> None:
+    """Constructed bound: a limit of entries the first folders use up."""
+    path = forever / FOREVER
+    names = [a.name for a in layout.Layout(path).addons()]
+    assert len(names) > 1
+    bounded = layout.Layout(path, limits=layout.Limits(max_entries=1)).addon_sizes(names)
+    # Once the bound is reached, every folder after it is not walked.
+    cut = next(i for i, s in enumerate(bounded) if not s.complete)
+    assert cut < len(bounded) - 1
+    for size in bounded[cut + 1 :]:
+        assert not size.complete
+        assert size.files is None and size.bytes is None and size.changed_ns is None
+
+
+@pytest.mark.parametrize("name", ["", ".", "..", "a/b", "a\\b", "../WTF"])
+def test_a_folder_name_that_is_not_one_plain_part_is_not_walked_constructed(
+    forever: Path, home: Path, name: str
+) -> None:
+    [size] = layout.Layout(forever / FOREVER).addon_sizes([name])
+    assert size.complete is False and size.files is None and size.bytes is None
 
 
 @pytest.mark.skipif(os.name == "nt", reason="a symlink needs privileges on Windows")
@@ -81,6 +104,6 @@ def test_a_link_inside_an_addon_folder_is_not_followed_constructed(
     (outside / "big.bin").write_bytes(b"x" * 100_000)
     files, total, _ = _expected(first)
     (first / "linked_constructed").symlink_to(outside, target_is_directory=True)
-    [size] = [s for s in sources._report().sizes if s.folder == first.name]
+    [size] = [x for x in sources._report().sizes if x.folder == first.name]
     assert (size.files, size.bytes) == (files, total)
     assert size.complete is False

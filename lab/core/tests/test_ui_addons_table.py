@@ -106,7 +106,8 @@ function addonsView() {
       words: t("addons-act-words"),
       pickHidden: ids["addons-act-pick-box"].hidden,
       pickLabel: t("addons-act-pick-label"),
-      pick: ids["addons-act-pick"].children.map((o) => o.textContent),
+      pick: ids["addons-act-pick"].all().filter((o) => o.tagName === "option").map((o) => o.textContent),
+      groups: ids["addons-act-pick"].children.filter((o) => o.tagName === "optgroup").map((o) => o.label),
       planHidden: ids["addons-act-plan"].hidden,
       linkHidden: ids["addons-act-link-box"].hidden,
       link: ids["addons-act-link"].href || null,
@@ -304,7 +305,7 @@ def test_the_table_lists_every_addon_with_its_columns_constructed(
             assert row["titles"][3].startswith(f"{size['bytes']:,} byte")
             assert re.fullmatch(r"[0-9.]+ (KB|MB|GB)|[0-9,]+ bytes?", row["cells"][3])
             assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["cells"][4])
-            assert row["titles"][4].startswith(row["cells"][4] + " ")
+            assert row["titles"][4].startswith("Newest file time on disk: " + row["cells"][4] + " ")
             assert [a[0] for a in row["actions"]] == ["On or off…", "Back up", "Restore…"]
         # The version is the one its TOC gives: a counted TOC's first.
         for addon in check["addons"]:
@@ -438,7 +439,12 @@ def test_turning_an_addon_off_plans_then_confirms_constructed(
     act = opened["addons"]["act"]
     assert not act["hidden"]
     assert act["heading"] == "Turn DBM-Brawlers off or on"
-    assert act["pick"] == [f"Turn off for {CHARACTER}"]
+    # The capture's AddOns.txt does not list DBM-Brawlers, or lists it on:
+    # Turn off first, and Turn on too when it is at the game's default.
+    assert act["pick"][0].startswith(f"Turn off for {CHARACTER}")
+    assert act["groups"] == ["Labchard"]
+    assert "Some characters have two AddOns.txt files" in act["words"]
+    assert "as the AddOns list" not in act["words"]
     assert not act["planHidden"]
     assert _bodies(opened) == []
     assert _bodies(planned) == [{"command": DISABLE, "params": params}]
@@ -544,7 +550,8 @@ def test_a_missing_dependency_links_to_the_page_of_the_addon_that_needs_it_const
     # A link, opened by the player's click; no run.
     assert _bodies(step) == []
     act = step["addons"]["act"]
-    assert act["heading"] == "Get DBM-Core"
+    assert act["heading"] == "What DBM-Brawlers needs"
+    assert act["words"].startswith("DBM-Brawlers needs DBM-Core, which is not installed.")
     assert not act["linkHidden"]
     assert act["link"] == WAGO_PAGE
     assert act["linkText"] == "Open DBM-Brawlers's page on Wago"
@@ -635,6 +642,8 @@ def _profiles() -> dict[str, Any]:
             one("addon-DBM-Challenges-20261201-100000", "2026-12-01T10:00:00Z", []),
             one("addon-DBM-Challenges-20261202-100000", "2026-12-02T10:00:00Z", []),
             one("addon-DBM-Challenges-20261203-100000", "2026-12-03T10:00:00Z", [], FOREVER),
+            # Another folder's name that starts the same: never looked into.
+            one("addon-DBM-Challenges-Extra-20261204-100000", "2026-12-04T10:00:00Z", []),
             one("addons-20261202-110000", "2026-12-02T11:00:00Z", ["addons"]),
             one("ui-only", "2026-12-02T12:00:00Z", ["ui"]),
         ],
@@ -768,3 +777,84 @@ def test_the_page_offers_the_fix_commands_through_the_confirm_step(server: Any) 
         [command] = [c for c in listed if c["path"] == path]
         assert not command["excluded"]
         assert command["confirm"], path
+
+
+def test_an_unlisted_addon_offers_both_and_a_first_name_folder_is_marked_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "On or off…", "row": "Auctionator"}])
+
+    def folders(report: dict[str, Any]) -> None:
+        check = report["check"]
+        base = check["addons_txt"][0]
+        check["addons_txt"] = [
+            dict(base, realm_folder="1", character_folder="Sandgraal-Rizzen"),
+            dict(base, realm_folder="Constructed Realm", character_folder="Sandgraal"),
+        ]
+        for addon in check["addons"]:
+            addon["characters"] = []
+
+    _edit(scenario, CHECK, FOREVER, folders)
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][1]["addons"]["act"]
+    default = " (not listed: at the game's default)"
+    shared = " (first-name folder; may be shared by characters of this first name)"
+    assert act["groups"] == ["Sandgraal"]
+    assert act["pick"] == [
+        "Turn off for 1/Sandgraal-Rizzen" + default,
+        "Turn on for 1/Sandgraal-Rizzen" + default,
+        "Turn off for Constructed Realm/Sandgraal" + shared + default,
+        "Turn on for Constructed Realm/Sandgraal" + shared + default,
+    ]
+
+
+def test_an_unread_toc_cannot_be_checked_and_ok_says_why_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [])
+
+    def unread(report: dict[str, Any]) -> None:
+        addons = report["check"]["addons"]
+        broken = copy.deepcopy(addons[0])
+        broken.update(name="Constructed-Unread", path="Interface/AddOns/Constructed-Unread")
+        for toc in broken["tocs"]:
+            toc["interface_status"] = "unread"
+        broken["counted_tocs"] = [t["file"] for t in broken["tocs"]]
+        addons.append(broken)
+
+    _edit(scenario, CHECK, BETA, unread)
+    out = _drive(tmp_path / "node", scenario)
+    row = _row(_addons(out), BETA, "Constructed-Unread")
+    assert ["addon-chip addon-chip-unchecked", "Can't be checked"] in row["chips"]
+    assert ["addon-chip addon-chip-error", "Error"] not in row["chips"]
+
+
+def test_a_plan_with_nothing_in_it_offers_no_confirm_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "Restore all addons…"}, {"addons_plan": 0}])
+    _hold(scenario, PROFILES, {}, _ran({}, _profiles()))
+    empty = _ran(
+        {
+            "confirm": {
+                "stage": "plan",
+                "token": "constructed-token",
+                "plan_lines": [],
+                "label": "Apply the profile",
+                "note": "",
+            }
+        },
+        {"dry_run": True, "applied": False, "plan": []},
+    )
+    _hold(scenario, APPLY, {"name": "addons-20261202-110000"}, empty)
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][2]["addons"]["act"]
+    assert act["status"] == "Nothing would change."
+    assert act["confirmHidden"]
+
+
+def test_the_out_of_date_and_orphan_words_say_what_is_not_confirmed() -> None:
+    section = _section()
+    assert "that this game uses the same setting is not yet confirmed" in section
+    assert "(not yet confirmed for this game)" in _SCRIPT.read_text(encoding="utf-8")
+    assert "If an addon of this name declares this saved data again" in section
