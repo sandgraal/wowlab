@@ -901,3 +901,67 @@ def test_constructed_a_profession_listed_without_a_skill_says_so(
     [change] = row["profession_changes"]
     assert change["after"] is None and change["listed_after"] is True
     assert "  profession: skill line 182: 8 of 75 to listed, skill not recorded" in _run().stdout
+
+
+def _talent_read(build: str | None, spec_id: int | None, nodes: bool) -> Any:
+    """Constructed: what `_talent_change` reads of one save, with an export
+    string always held and the class talent config only when `nodes`."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        no_talents=None,
+        build=build,
+        spec=SimpleNamespace(id=spec_id),
+        talent_export="CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA",
+        talent_nodes={(1, 2): (1, None)} if nodes else None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "reason"),
+    [
+        (
+            ("70009", 1490, True),
+            ("70009", None, False),
+            "the saves do not both record the spec",
+        ),
+        (
+            ("70009", None, False),
+            ("70009", 1490, True),
+            "the saves do not both record the spec",
+        ),
+        (
+            ("70009", 1490, True),
+            ("70009", 1491, False),
+            "the spec changed between the two saves",
+        ),
+        (
+            ("70009", 1490, True),
+            ("70450", 1490, False),
+            "the two saves are from different client builds",
+        ),
+        (
+            (None, 1490, True),
+            ("70009", 1490, False),
+            "the saves do not say which client build wrote them",
+        ),
+    ],
+    ids=[
+        "constructed-no-spec-after",
+        "constructed-no-spec-before",
+        "constructed-spec-changed",
+        "constructed-other-build",
+        "constructed-no-build",
+    ],
+)
+def test_constructed_talents_not_compared_say_why(
+    before: tuple[str | None, int | None, bool],
+    after: tuple[str | None, int | None, bool],
+    reason: str,
+) -> None:
+    """Constructed: only export strings to compare by (one save holds no
+    class talent config), and the strings not comparable: the reason names
+    what is missing or differs, never a spec change when a spec is unknown."""
+    changed, why = charhistory._talent_change(_talent_read(*before), _talent_read(*after))
+    assert changed is None
+    assert why == f"{reason}, and one holds no class talent config to compare by"

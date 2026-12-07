@@ -368,6 +368,8 @@ def _talent_change(before: _Read, after: _Read) -> tuple[bool | None, str | None
             why = "the saves do not say which client build wrote them"
         elif not same_build:
             why = "the two saves are from different client builds"
+        elif before.spec.id is None or after.spec.id is None:
+            why = "the saves do not both record the spec"
         else:
             why = "the spec changed between the two saves"
         return None, f"{why}, and one holds no class talent config to compare by"
