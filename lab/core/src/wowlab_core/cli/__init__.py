@@ -5,7 +5,8 @@ spec names and prints text, or JSON with `--json`; the only commands that
 change an install are `snap restore`, `profile apply` (§13.3, M11-08),
 `addon install|remove lab` (§13.1, M11-02), `sv merge` (§13.4, M11-09), `macros fix`
 (§16.5 F2, M13-07), the crew book's writers, `addons disable|enable`, `cvar
-set` and `sv remove-orphans` (§6.11, M25-41) and `undo`, and all go
+set` and `sv remove-orphans` (§6.11, M25-41), `binds coach --apply` and `macros fix
+--apply` (§16.5 F2, M25-18) and `undo`, and all go
 through `wowlab_core.guard` (L2, ADR-0021): they print
 the plan and ask before writing unless `--yes` is given. Nothing here writes a file itself; the
 snapshot store, the game-data cache and saved looks are written by `snapshot`,
@@ -206,6 +207,8 @@ if TYPE_CHECKING:
     from wowlab_core import practice as practice
     from wowlab_core import process as process
     from wowlab_core import profiles as profiles
+    from wowlab_core import proposal as proposal
+    from wowlab_core import proposalwrite as proposalwrite
     from wowlab_core import simexport as simexport
     from wowlab_core import snaparchive as snaparchive
     from wowlab_core import snapshot as snapshot
@@ -595,6 +598,33 @@ if TYPE_CHECKING:
         addons_list as addons_list,
     )
     from wowlab_core.cli._cmd_binds import (
+        _APPLY_ADDED as _APPLY_ADDED,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _APPLY_ALWAYS as _APPLY_ALWAYS,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _APPLY_BINDS_KEPT as _APPLY_BINDS_KEPT,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _APPLY_MACROS_KEPT as _APPLY_MACROS_KEPT,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _APPLY_NO_BINDING_SET as _APPLY_NO_BINDING_SET,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _APPLY_NO_RECORD as _APPLY_NO_RECORD,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _APPLY_RENUMBERED as _APPLY_RENUMBERED,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _APPLY_UNBIND as _APPLY_UNBIND,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _APPLY_UNDO as _APPLY_UNDO,
+    )
+    from wowlab_core.cli._cmd_binds import (
         _COACH_LOG_BUDGET as _COACH_LOG_BUDGET,
     )
     from wowlab_core.cli._cmd_binds import (
@@ -611,6 +641,15 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_binds import (
         _SPAN_TIME as _SPAN_TIME,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        ApplyExpectOpt as ApplyExpectOpt,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        ApplyOpt as ApplyOpt,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        ApplyYesOpt as ApplyYesOpt,
     )
     from wowlab_core.cli._cmd_binds import (
         BindItem as BindItem,
@@ -632,6 +671,21 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_binds import (
         LogNameOpt as LogNameOpt,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        ProposalApplyReport as ProposalApplyReport,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _apply_expect as _apply_expect,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _apply_macro_limits as _apply_macro_limits,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _apply_proposal as _apply_proposal,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _bindings_choice as _bindings_choice,
     )
     from wowlab_core.cli._cmd_binds import (
         _bindings_note as _bindings_note,
@@ -670,7 +724,22 @@ if TYPE_CHECKING:
         _namesakes as _namesakes,
     )
     from wowlab_core.cli._cmd_binds import (
+        _print_apply as _print_apply,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _proposal_character as _proposal_character,
+    )
+    from wowlab_core.cli._cmd_binds import (
         _read_counts as _read_counts,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _read_proposal as _read_proposal,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _read_wtf as _read_wtf,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _say_apply_notes as _say_apply_notes,
     )
     from wowlab_core.cli._cmd_binds import (
         _say_coach as _say_coach,
@@ -683,6 +752,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_binds import (
         _short_reason as _short_reason,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _wtf_path as _wtf_path,
     )
     from wowlab_core.cli._cmd_binds import (
         binds_coach as binds_coach,

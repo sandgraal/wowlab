@@ -28,7 +28,7 @@ TEMPLATES = Path(ui.__file__).parent / "templates"
 INSTALL = ROOT / "docs" / "INSTALL.md"
 
 SENTENCE = (
-    "Reading never changes anything. Fifteen commands can change game files; each shows "
+    "Reading never changes anything. Sixteen commands can change game files; each shows "
     "a plan and runs only when you confirm, after a snapshot."
 )
 
@@ -40,6 +40,8 @@ SIX = {
     ("profile", "apply"),
     ("sv", "merge"),
     ("macros", "fix"),
+    # M25-18: a proposal file, with --apply.
+    ("binds", "coach"),
     ("addon", "install"),
     ("addon", "remove"),
     # M19-03: the crew book's write commands.
@@ -54,6 +56,10 @@ SIX = {
     ("cvar", "set"),
     ("sv", "remove-orphans"),
 }
+
+# Leaves that change game files from a terminal only: the page refuses
+# their writing parameter (M25-18 security review), so there they only read.
+UI_READS_ONLY = {("binds", "coach")}
 
 # What the places said before, each contradicting the sentence.
 OLD = (
@@ -215,17 +221,24 @@ def test_ui_help_names_the_commands_the_code_declares() -> None:
     writers = {p for p, leaf in leaves.items() if leaf.confirm is not None} - ui._STORE_ONLY
     # M22-07: a held crew sync pins its plan too, and changes no game file.
     refusers = set(cli.EXPECT_FIELDS) - ui._STORE_ONLY
+    # M25-18: the count is the CLI's; the Commands tab's lists leave out the
+    # leaves whose writing parameter the page refuses (`binds coach --apply`).
+    page_writers = writers - UI_READS_ONLY
+    page_refusers = refusers - UI_READS_ONLY
     text = _flat(_docstring())
     count = re.search(r"\b(\w+) commands can change game files", text)
     assert count is not None, text
     assert count.group(1).lower() == _NUMBER_WORDS[len(writers)]
     listed = re.search(r"The commands that change game files are (.*?), and `wowlab undo`", text)
     assert listed is not None, text
-    assert _names(listed.group(1)) == writers
+    assert _names(listed.group(1)) == page_writers
     refusing = re.search(r"Of these, (.*?) refuse when something changed after the plan", text)
     assert refusing is not None, text
-    assert _names(refusing.group(1)) == refusers
+    assert _names(refusing.group(1)) == page_refusers
     assert refusers <= writers
+    for path in UI_READS_ONLY:
+        assert path in writers and "apply" in ui._REFUSED_PARAMS[path], path
+        assert f"{' '.join(path)} only reads there" in text, path
     # No second count of them, which would go stale on its own.
     assert "the seven" not in text.lower() and "any of the" not in text.lower()
 
@@ -233,8 +246,23 @@ def test_ui_help_names_the_commands_the_code_declares() -> None:
     install_text = _flat(_install_ui_section())
     in_install = re.search(r"The commands that change game files are (.*?): each", install_text)
     assert in_install is not None, install_text
-    assert _names(in_install.group(1).replace("`", "")) == writers
+    assert _names(in_install.group(1).replace("`", "")) == page_writers
     assert "the seven" not in install_text.lower()
+
+    # M25-18 (round 3): the Commands tab's own intro counts the same writers
+    # and the same refusers, `binds coach --apply` among both.
+    page = (Path(ui.__file__).parent / "templates" / "page.html").read_text(encoding="utf-8")
+    (intro,) = [line for line in page.splitlines() if "Runs the commands of the" in line]
+    intro = re.sub(r"<[^>]+>", "", intro)
+    page_count = re.search(r"\b(\w+) commands can change game files", intro)
+    assert page_count is not None and page_count.group(1).lower() == _NUMBER_WORDS[len(writers)]
+    page_refuse = re.search(r"\b(\w+) of them refuse to run when something changed", intro)
+    assert page_refuse is not None, intro
+    assert page_refuse.group(1).lower() == _NUMBER_WORDS[len(refusers)]
+    after = intro.split("refuse to run when something changed after the plan", 1)[1]
+    for path in refusers:
+        name = " ".join(path) + (" --apply" if path in UI_READS_ONLY else "")
+        assert name in after, name
 
 
 def test_install_lists_character_and_looks() -> None:

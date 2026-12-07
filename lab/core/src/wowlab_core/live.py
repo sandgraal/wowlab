@@ -52,6 +52,12 @@ that holds that earlier save (not yet confirmed: Syndicator's layout is read
 from one capture), the crew book's matches since the earlier save, and the
 players who fought you in the open world since then, from the combat logs
 written since (`worldpvp`).
+
+**The crew join** (`join_crew`, M25-10): each opponent of the match and of
+the session, by stored key, joined to what the crew book and wowlab's crew
+database hold of them (`OpponentCrew`: class token, race, matches against
+you and the ones you won, nemesis and rival team), None for one not in them.
+Nothing is added that the combat log does not hold: no damage or healing.
 """
 
 from __future__ import annotations
@@ -84,12 +90,14 @@ __all__ = [
     "MatchOpponent",
     "MatchRecap",
     "NewItem",
+    "OpponentCrew",
     "SavedWatch",
     "SessionMatch",
     "SessionOpponent",
     "SessionRecap",
     "Watcher",
     "earlier_row",
+    "join_crew",
     "logs_folder",
     "match_recap",
     "new_items",
@@ -436,11 +444,30 @@ def _length(entry: Record | Unparsed | Skipped) -> int:
 # ─── the match recap ─────────────────────────────────────────────────────────
 
 
+class OpponentCrew(_Model):
+    """What the crew book and wowlab's crew database hold of one opponent
+    (M25-10): the class token as the client gives it (`class_token`, e.g.
+    `WARRIOR`) and the race, None when not recorded; the matches against
+    you (`faced`) and of those the ones your side won (`faced_won`); and
+    whether the database's record makes them your nemesis (`nemesis`) or
+    their team a rival team (`rival`), both false for a player only the
+    saved book holds yet (no record is added up before a sync)."""
+
+    class_token: str | None = None
+    race: str | None = None
+    faced: int = 0
+    faced_won: int = 0
+    nemesis: bool = False
+    rival: bool = False
+
+
 class MatchOpponent(_Model):
     """One player who fought you in the match, by `worldpvp`'s fight rule:
     the crew key and the name and realm it was made of, the unit name as
     the log wrote it, the damage lines between you, and whether you killed
-    them or they killed you (in any of the match's encounters)."""
+    them or they killed you (in any of the match's encounters). `crew`:
+    what the crew book holds of them (M25-10, `join_crew`), None for one
+    not in it."""
 
     key: str
     name: str
@@ -449,6 +476,7 @@ class MatchOpponent(_Model):
     hits: int
     killed_by_you: bool
     killed_you: bool
+    crew: OpponentCrew | None = None
 
 
 class MatchRecap(_Model):
@@ -896,13 +924,15 @@ class SessionMatch(_Model):
 class SessionOpponent(_Model):
     """A player met since the earlier save: in how many of the book's
     matches they were on the other team, in how many open-world encounters
-    they fought you, and whether you killed them or they killed you there."""
+    they fought you, whether you killed them or they killed you there, and
+    what the crew book holds of them (`crew`, M25-10)."""
 
     key: str
     matches: int = 0
     encounters: int = 0
     killed_by_you: bool = False
     killed_you: bool = False
+    crew: OpponentCrew | None = None  # M25-10: as `MatchOpponent.crew`
 
 
 class SessionRecap(_Model):
@@ -1187,3 +1217,24 @@ def world_since(
     if unreadable:
         words.append(f"{unreadable} combat log{'s' if unreadable != 1 else ''} could not be read")
     return found, "; ".join(words) or None
+
+
+# ─── the crew join (M25-10) ──────────────────────────────────────────────────
+
+
+def join_crew(
+    match: MatchRecap | None,
+    session: SessionRecap | None,
+    crew: Mapping[str, OpponentCrew],
+) -> tuple[MatchRecap | None, SessionRecap | None]:
+    """`match` and `session` with each opponent's `crew` set from `crew`,
+    by stored key as the log and the book both make it (`worldpvp`), None
+    for one `crew` does not hold. Pure: the caller reads the book and the
+    database."""
+    if match is not None:
+        opponents = [o.model_copy(update={"crew": crew.get(o.key)}) for o in match.opponents]
+        match = match.model_copy(update={"opponents": opponents})
+    if session is not None:
+        met = [o.model_copy(update={"crew": crew.get(o.key)}) for o in session.opponents]
+        session = session.model_copy(update={"opponents": met})
+    return match, session
