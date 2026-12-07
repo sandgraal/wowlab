@@ -929,33 +929,16 @@ def talents_trees(
     _say_notes(standing, notes)
 
 
-@talents_app.command("tree", short_help="One talent tree: its nodes, ranks and edges.")
-@_handled
-def talents_tree(
-    tree_id: Annotated[
-        str, typer.Argument(metavar="ID", help="The tree's id, as talents trees lists it.")
-    ],
-    build: TalentsBuildOpt = None,
-    root: RootOpt = None,
-    flavor: FlavorOpt = None,
-    json_out: JsonOpt = False,
-    notes: NotesOpt = False,
-) -> None:
-    """One talent tree, row by row from the top: each node with its name,
-    its entries and their maximum ranks, and the nodes its edges join; then
-    its gates.
-
-    \f
-    JSON: TalentsTreeReport."""
-    with _open_gamedata() as data:
-        version, remarks = _talents_build(data, build, root, flavor)
-        model = _talent_data(data, version)
-    tree = _tree_or_fail(model, tree_id)
+def _tree_report(
+    tree: talents.TalentTree, version: str, remarks: Sequence[str]
+) -> tuple[TalentsTreeReport, list[str]]:
+    """`tree` laid out for `talents tree` and the Talents panel: its nodes
+    ordered by side-by-side tree, row and place, its gates, and the standing
+    remarks (left to --notes)."""
     strays = talents.stray_nodes(tree)
     row_of: dict[int, int] = {}
     for i, row in enumerate(talents._rows(n for n in tree.nodes if n.id not in strays), 1):
         row_of.update(dict.fromkeys(row, i))
-    by_id = {n.id: n for n in tree.nodes}
     classics = _side_trees(tree)
     side_of = {node: i for i, c in enumerate(classics) for node in c.nodes}
     ordered = sorted(
@@ -1032,6 +1015,33 @@ def talents_tree(
         gates=gates,
         notes=[*remarks, *standing],
     )
+    return report, standing
+
+
+@talents_app.command("tree", short_help="One talent tree: its nodes, ranks and edges.")
+@_handled
+def talents_tree(
+    tree_id: Annotated[
+        str, typer.Argument(metavar="ID", help="The tree's id, as talents trees lists it.")
+    ],
+    build: TalentsBuildOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes: NotesOpt = False,
+) -> None:
+    """One talent tree, row by row from the top: each node with its name,
+    its entries and their maximum ranks, and the nodes its edges join; then
+    its gates.
+
+    \f
+    JSON: TalentsTreeReport."""
+    with _open_gamedata() as data:
+        version, remarks = _talents_build(data, build, root, flavor)
+        model = _talent_data(data, version)
+    tree = _tree_or_fail(model, tree_id)
+    report, standing = _tree_report(tree, version, remarks)
+    by_id = {n.id: n for n in tree.nodes}
     if json_out:
         _emit(report)
         return
@@ -1907,3 +1917,354 @@ def talents_decode(
         ),
         notes,
     )
+
+
+# ─── char: the Character page's Talents panel ────────────────────────────────
+
+_TALENTS_CHAR_READ = (
+    "The talents are the class talents the lab-addon recorded at the character's last logout "
+    "or /reload, not changes made since; the loadout string is the one the game exported then."
+)
+_TALENTS_CHAR_UNNAMED = (
+    "The talents are not named: build {version}'s spell name table is not in wowlab's cache "
+    "(--fetch downloads it)."
+)
+_TALENTS_CHAR_MISSING = (
+    "The talent tree is not drawn: build {version}'s talent tables are not in wowlab's cache "
+    "({tables} missing); --fetch downloads them."
+)
+_TALENTS_CHAR_NO_TREE = "Tree {tree} is not in build {version}'s tables, so it is not drawn."
+_TALENTS_CHAR_AGREES = "The loadout string holds the same ranks as the recorded talents."
+_TALENTS_CHAR_DIFFERS = (
+    "The loadout string and the recorded talents differ on {nodes}: the string may have been "
+    "exported before a change, or for another tree."
+)
+_TALENTS_CHAR_SPEC = (
+    "The loadout string is for specialization {spec}; the record holds specialization {held}."
+)
+_TALENTS_CHAR_UNREAD = "The loadout string is not read: {why}."
+_TALENTS_CHAR_PLAN = "recorded talents"
+# At most this many differing nodes are named in the loadout check's words.
+_TALENTS_CHAR_SHOWN = 8
+
+
+class TalentsCharReport(_Out):
+    """`wowlab talents char --json`: one character's recorded class talents,
+    for the Character page's Talents panel. `absent` says why the record
+    holds none (the talent fields below it are then None or empty).
+    `loadout` is the export string as recorded and `loadout_absent` why
+    there is none; `loadout_check` is `agrees` when the string decodes to
+    the recorded ranks, `differs` when it does not (`loadout_words` says
+    where), `unread` when it does not decode (`loadout_words` says why).
+    `tree` is the class tree from `build`'s tables, to draw from each
+    node's `pos_x`/`pos_y` and the `edges`, and `plan` the recorded talents
+    checked against those tables; both are None when the talent tables are
+    not cached (`tables_missing`, which `--fetch` downloads) or lack the
+    tree. `plans` are the saved plans on the same tree, checked against
+    `build`, to lay over it; `damaged` the plan files that cannot be read."""
+
+    flavor_folder: str
+    account: str
+    character: str  # "<realm folder>/<character folder>"
+    chosen_by: Literal["--character", "latest"]
+    file: str  # relative to the flavor folder
+    mtime_ns: int
+    recorded_client_build: str | None
+    level: int | None
+    spec_id: int | None
+    class_id: int | None
+    class_name: str | None
+    class_absent: str | None
+    absent: str | None
+    config_id: int | None
+    tree_id: int | None
+    loadout: str | None
+    loadout_absent: str | None
+    loadout_check: Literal["agrees", "differs", "unread"] | None
+    loadout_words: str | None
+    build: str
+    tables_missing: list[str]
+    tree: TalentsTreeReport | None
+    plan: TalentPlanReport | None
+    plans: list[TalentPlanReport]
+    damaged: list[talentstore.DamagedPlan]
+    remarks: list[str]
+
+
+def _char_class_tree(record: labaddon.CharDB) -> tuple[int, labaddon.TraitTree] | str:
+    """The record's class talent config id and its one tree, or why there
+    is none (as `_class_tree` says it, without refusing)."""
+    section = record.talents.class_ if record.talents is not None else None
+    if section is None:
+        return f"the class talent record is {labaddon.NOT_IN_FILE}"
+    if isinstance(section, labaddon.AbsentSection):
+        return f"class talents are absent, with the addon's reason: {section.absent}"
+    config = section.config
+    if isinstance(config, labaddon.AbsentConfig):
+        return f"the class talent config is absent, with the addon's reason: {config.absent}"
+    if len(config.trees) != 1:
+        return (
+            f"the class talent config holds {_plural(len(config.trees), 'tree')}, and wowlab "
+            "reads a config of one tree"
+        )
+    return config.id, config.trees[0]
+
+
+def _char_export(record: labaddon.CharDB) -> tuple[str | None, str | None]:
+    """The recorded export string, or why there is none."""
+    section = record.talents.class_ if record.talents is not None else None
+    if not isinstance(section, labaddon.ClassTalents):
+        return None, None
+    if section.export:
+        return section.export, None
+    if section.export == "":
+        return None, "the game returned an empty string"
+    if section.export_absent is not None:
+        return None, f"absent, with the addon's reason: {section.export_absent}"
+    return None, "the game did not return one"
+
+
+def _char_loadout_check(
+    export: str, tree: labaddon.TraitTree, plan: talents.Plan, spec_id: int | None
+) -> tuple[Literal["agrees", "differs", "unread"], str]:
+    """Whether the recorded export string, placed on the recorded tree's own
+    nodes (no table needed), decodes to the recorded ranks and spec."""
+    try:
+        loadout = talentstring.decode(export)
+        applied = talentstring.apply(loadout, talentstring.nodes_from_record(tree))
+    except talentstring.LoadoutStringError as exc:
+        return "unread", _TALENTS_CHAR_UNREAD.format(why=exc)
+    from_string = {n.node: n.rank for n in applied if n.rank > 0}
+    recorded = {n.node: n.rank for n in plan.nodes if n.rank > 0}
+    differ = sorted(
+        n for n in set(from_string) | set(recorded) if from_string.get(n) != recorded.get(n)
+    )
+    if differ:
+        named = ", ".join(f"node {n}" for n in differ[:_TALENTS_CHAR_SHOWN])
+        more = len(differ) - _TALENTS_CHAR_SHOWN
+        tail = f" and {more} more" if more > 0 else ""
+        return "differs", _TALENTS_CHAR_DIFFERS.format(nodes=named + tail)
+    spec = loadout.header.spec_id
+    if spec_id is not None and spec != spec_id:
+        return "differs", _TALENTS_CHAR_SPEC.format(spec=spec, held=spec_id)
+    return "agrees", _TALENTS_CHAR_AGREES
+
+
+def _char_talent_data(
+    data: gamedata.GameData, version: str, fetch: bool
+) -> tuple[talents.TalentData | None, list[str]]:
+    """`version`'s talent trees, named when the spell name table is there,
+    and the tables the cache lacks. Without `fetch` nothing is downloaded:
+    a missing talent table leaves no trees."""
+    if fetch:
+        return _talent_data(data, version), []
+    _check_table_key(data, talents.TABLES[0], version)
+    try:
+        missing = gamedata.missing_tables(
+            (*talents.TABLES, talents.NAME_TABLE), version, cache_dir=data.cache_dir
+        )
+    except ValueError as exc:
+        raise CliError(str(exc), EXIT_USAGE) from exc
+    if any(t in missing for t in talents.TABLES):
+        return None, missing
+    return _talent_data(data, version, names=not missing), missing
+
+
+class _CharTalents(NamedTuple):
+    tree: TalentsTreeReport | None
+    plan: TalentPlanReport | None
+    plans: list[TalentPlanReport]
+    standing: list[str]
+
+
+def _char_on_tree(
+    model: talents.TalentData,
+    tree: talents.TalentTree,
+    saved: talentstore.SavedPlan,
+    others: Sequence[tuple[Path, talentstore.SavedPlan]],
+    befores: Mapping[str, talents.TalentData | str],
+) -> _CharTalents:
+    """The tree laid out, the recorded talents checked on it, and each saved
+    plan on the same tree checked against the same build."""
+    layout, standing = _tree_report(tree, model.build, [])
+    overlays = [
+        _plan_report(model, one, path, before=befores.get(one.saved_build))
+        for path, one in others
+        if one.plan.tree == tree.id
+    ]
+    return _CharTalents(layout, _plan_report(model, saved, None), overlays, standing)
+
+
+@talents_app.command("char", short_help="A character's recorded talents on its talent tree.")
+@_handled
+def talents_char(
+    character: CharacterOpt = None,
+    account: AccountOpt = None,
+    fetch: Annotated[
+        bool,
+        typer.Option(
+            "--fetch",
+            help="Download the talent tables wowlab's cache lacks. Without it nothing is "
+            "downloaded, and the tree is shown only when its tables are already there.",
+        ),
+    ] = False,
+    build: TalentsBuildOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes: NotesOpt = False,
+) -> None:
+    """A character's class talents as the lab-addon recorded them at its
+    last logout or /reload: the talent tree from the build's tables with
+    each recorded rank, the loadout string the game exported then, checked
+    against the recorded ranks, and the saved talent plans on the same
+    tree. Reads the character's WowLab.lua (read only); without
+    --character, the one written last. Saves nothing and changes nothing in
+    the game.
+
+    \f
+    JSON: TalentsCharReport."""
+    _, chosen, lay = _open(root, flavor)
+    acct = _select_account(lay, account)
+    files = [f for f in lay.saved_variables() if f.account == acct.folder and _is_lab_file(f)]
+    target, how, tie = _lab_char_file(acct, files, character)
+    who = f"{target.realm_folder}/{target.character_folder}"
+    record = _listed(labaddon.read_char, lay, target.path)
+    client = labaddon.client_build(record)
+    level = dressing.level_of(record)
+    spec = record.spec
+    spec_id = spec.id if isinstance(spec, labaddon.Spec) else None
+    found = _char_class_tree(record)
+    loadout, loadout_absent = _char_export(record)
+    remarks: list[str] = []
+    standing = [_TALENTS_CHAR_READ]
+    model: talents.TalentData | None = None
+    missing: list[str] = []
+    others: list[tuple[Path, talentstore.SavedPlan]] = []
+    damaged: list[talentstore.DamagedPlan] = []
+    befores: dict[str, talents.TalentData | str] = {}
+    with _open_gamedata() as data:
+        version, build_remarks = _talents_build(data, build, root, flavor)
+        remarks.extend(build_remarks)
+        class_id, class_name, class_absent = (
+            _spec_class(data, version, spec_id)
+            if spec_id is not None
+            else (None, None, "The record holds no spec, so the class is not named.")
+        )
+        if not isinstance(found, str):
+            model, missing = _char_talent_data(data, version, fetch)
+            if model is not None:
+                others, damaged = talentstore.PlanStore().entries()
+                for _, one in others:
+                    if one.plan.tree == found[1].id and one.saved_build != version:
+                        befores.setdefault(
+                            one.saved_build, _cached_talent_data(data, one.saved_build)
+                        )
+    if class_id is not None:
+        standing.append(_TALENTS_CLASS_FROM_SPEC.format(spec=spec_id))
+    elif class_absent is not None:
+        remarks.append(class_absent)
+    config_id: int | None = None
+    tree_id: int | None = None
+    check: Literal["agrees", "differs", "unread"] | None = None
+    check_words: str | None = None
+    drawn = _CharTalents(None, None, [], [])
+    if not isinstance(found, str):
+        config_id, recorded = found
+        tree_id = recorded.id
+        try:
+            plan = talents.plan_from_config(
+                recorded, name=_TALENTS_CHAR_PLAN, build=version, level=level
+            )
+        except ValidationError as exc:
+            raise CliError(
+                f"{who}: the class talent record cannot be read ({exc.errors()[0]['msg']})"
+            ) from None
+        if loadout is not None:
+            check, check_words = _char_loadout_check(loadout, recorded, plan, spec_id)
+        tree = model.tree(tree_id) if model is not None else None
+        if model is None:
+            lacking = ", ".join(t for t in missing if t in talents.TABLES)
+            remarks.append(_TALENTS_CHAR_MISSING.format(version=version, tables=lacking))
+        elif tree is None:
+            remarks.append(_TALENTS_CHAR_NO_TREE.format(tree=tree_id, version=version))
+        else:
+            if missing:
+                remarks.append(_TALENTS_CHAR_UNNAMED.format(version=version))
+            saved = talentstore.SavedPlan(
+                saved_build=version, recorded_client_build=client, plan=plan
+            )
+            drawn = _char_on_tree(model, tree, saved, others, befores)
+            # The side-by-side and tables-only remarks are `_standing_notes`'.
+            said = (_TALENTS_CLASSIC, _TALENTS_EXPORTED_ONLY.format(version=version))
+            standing.extend(s for s in drawn.standing if s not in standing and s not in said)
+    report = TalentsCharReport(
+        flavor_folder=chosen.folder,
+        account=acct.folder,
+        character=who,
+        chosen_by=how,
+        file=target.path,
+        mtime_ns=target.mtime_ns,
+        recorded_client_build=client,
+        level=level,
+        spec_id=spec_id,
+        class_id=class_id,
+        class_name=class_name,
+        class_absent=class_absent,
+        absent=found if isinstance(found, str) else None,
+        config_id=config_id,
+        tree_id=tree_id,
+        loadout=loadout,
+        loadout_absent=loadout_absent,
+        loadout_check=check,
+        loadout_words=check_words,
+        build=version,
+        tables_missing=missing,
+        tree=drawn.tree,
+        plan=drawn.plan,
+        plans=drawn.plans,
+        damaged=damaged,
+        remarks=[*remarks, *standing],
+    )
+    if json_out:
+        _emit(report)
+    else:
+        _say(f"Character: {who} in account {acct.folder}{_picked_words(how, tie)}")
+        _say(f"File: {target.path}")
+        _say(f"Written: {_local_time(target.mtime_ns)} (the file's modification time)")
+        _say_char_talents(report, model)
+        for remark in remarks:
+            _say(_player_copy(remark))
+        _say_notes(
+            _standing_notes(
+                report.plan.notes if report.plan is not None else [],
+                version,
+                standing,
+                classic=bool(report.tree is not None and report.tree.classic_trees),
+            ),
+            notes,
+        )
+    for bad in damaged:
+        _note("wowlab: damaged talent plan file {}: {}", bad.file, bad.error)
+
+
+def _say_char_talents(report: TalentsCharReport, model: talents.TalentData | None) -> None:
+    """The text of `talents char` after the character's own lines."""
+    if report.class_id is not None:
+        _say(f"Class: {report.class_name or 'unnamed'} ({report.class_id})")
+    if report.absent is not None:
+        _say(f"No class talents: {report.absent}.")
+        return
+    if report.loadout is not None:
+        _say(f"Loadout string: {report.loadout}")
+        if report.loadout_words is not None:
+            _say(f"  {_player_copy(report.loadout_words)}")
+    elif report.loadout_absent is not None:
+        _say(f"Loadout string: {report.loadout_absent}")
+    if report.plan is not None and model is not None:
+        _say_plan(report.plan, _words_for(model, report.plan.tree), heading="The")
+    elif report.tree_id is not None:
+        _say(f"Talent tree {report.tree_id}: not drawn (see below)")
+    if report.plans:
+        names = ", ".join(p.name for p in report.plans)
+        _say(f"Saved plans on this tree: {names} (talents show NAME shows one)")

@@ -3961,6 +3961,23 @@ string, once encoding is possible, §14.5 D6).
   overlaid, a tooltip per node from the tables. Planning is done with `save
   --rank NODE=RANK`, so every rule stays in graded Python.
 
+*Amended 2026-12-07 (M25-47, carrying M12-08):* the page is the Character
+page's **Talents** panel in `wowlab ui`, not a static file, so there is no
+`talents page` and no `--out`. Its command is `wowlab talents char
+[--character C] [--account A] [--fetch] [--build V]` (`TalentsCharReport`):
+the record's class tree from the build's tables (the `talents tree` layout,
+`pos_x`/`pos_y` and the edges), the recorded ranks checked as a plan, the
+recorded export string and whether it decodes, on the record's own nodes, to
+the recorded ranks and spec, and the saved plans on the same tree checked
+against the same build. It reads only: no plan is saved, and without
+`--fetch` no table is downloaded (the panel's Show the talents runs it so;
+its Download the talent tables button adds `--fetch`). The panel draws the
+tree as SVG from those places, lists every talent as a button (the keyboard
+and screen-reader path), shows a picked talent's tip (name, ranks, entries,
+side tree and row, neighbours by name) and marks the talents a picked saved
+plan ranks. Every word on it is the report's, set as text; the server's CSP
+and the page's text-only rule stand in for the file's own CSP and escaping.
+
 *Amended 2026-12-01 (M25-27, carrying M12-05; the model `wowlab_core.talents`):*
 what the recorded tables of 1.60.1.70058 settled, and what stays **[verify]**.
 
