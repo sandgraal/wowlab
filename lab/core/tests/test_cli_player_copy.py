@@ -614,6 +614,10 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
             "--notes",
         ],
         ["talents", "decode", "CIdBa0K!"],
+        # M25-47: each sandbox character's recorded talents on the recorded
+        # 70058 tables (cached by the commands above), with the saved plans
+        # on the same tree; one without class talents says why.
+        *[["talents", "char", "--character", c, "--build", TALENT_BUILD, "--notes"] for c in chars],
         # M22-11: the sandbox keeps no Blizzard API client, so each says how to
         # add one and asks Blizzard nothing (test_cli_blizzard.py runs them
         # on constructed replies); login, given no input, saves nothing.
