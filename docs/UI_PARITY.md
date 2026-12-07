@@ -41,6 +41,7 @@ it), *refused* (with the reason), or *not offered*.
 | `macros fix` | `--expect` (the plan and Confirm), `--apply` (refused: from the UI a proposal file is not read), `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: a change to the game folder with no panel yet; the form shows its plan before Confirm |
 | `addons list` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Where they came from; Advanced > Explorer > Preview |
 | `addons check` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Patch day; Advanced > Explorer > Preview |
+| `addons scan` | `FOLDERS`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Addons table's health column is a follow-up ticket; until then the form scans the addons named, or all |
 | `addons disable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: turns an addon off for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm |
 | `addons enable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: turns an addon on for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm |
 | `addons updates` | `FOLDERS`, `--all`, `--repo`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Addons table's Check for updates button comes with that table; until then the form asks GitHub about the addons named |
@@ -210,4 +211,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (106) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (107) |

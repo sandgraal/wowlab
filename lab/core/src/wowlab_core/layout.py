@@ -94,6 +94,8 @@ from wowlab_core.verdict import gate_refuses_stat
 __all__ = [
     "Account",
     "Addon",
+    "AddonFile",
+    "AddonFiles",
     "AddonToc",
     "AddonsScan",
     "Area",
@@ -370,6 +372,23 @@ class Area(_Model):
 class Other(_Model):
     areas: tuple[Area, ...]
     overrides: tuple[Override, ...]
+
+
+class AddonFile(_Model):
+    path: FsText  # relative to the addon folder, `/`-separated
+    size: int
+
+
+class AddonFiles(_Model):
+    """`Layout.addon_files()` (M25-22): every regular file below one addon
+    folder, sorted depth first, and what the walk could not see."""
+
+    files: tuple[AddonFile, ...]
+    # Links met below the folder (never followed), and entries that could
+    # not be listed or read, relative to the flavor folder.
+    links: tuple[FsText, ...]
+    errors: tuple[FsText, ...]
+    truncated: bool  # past the walk's bound on depth or entries
 
 
 class AddonsScan(_Model):
@@ -1268,6 +1287,24 @@ class Layout:
     def addons(self) -> tuple[Addon, ...]:
         """Every folder under `Interface/AddOns/`, with every TOC parsed."""
         return tuple(self._scan_addons(_Report()))
+
+    def addon_files(self, addon: Addon) -> AddonFiles:
+        """Every regular file below `addon`'s folder, links reported and
+        never followed (M25-22). Operating-system metadata
+        (`.DS_Store`, AppleDouble files) is left out."""
+        report = _Report()
+        top = tuple(addon.path.split("/"))
+        files: list[AddonFile] = []
+        for e in self._walk(top, report):
+            if e.is_dir or self._os_metadata(e, report):
+                continue
+            files.append(AddonFile(path=_rel_text(e.rel[len(top) :]), size=e.size))
+        return AddonFiles(
+            files=tuple(files),
+            links=tuple(s.path for s in report.symlinks),
+            errors=tuple(e.path for e in report.errors),
+            truncated=report.truncated,
+        )
 
     def addons_scan(self) -> AddonsScan:
         """`addons()`, with what the scan could not see (M25-41)."""

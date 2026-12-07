@@ -673,6 +673,25 @@ the owner's install at 1.60.1.70450 on 2026-10-19 (read-only).
   blocks (another locale, the other platform, `LowViolence`) is worded "not
   among the files this client loads for your language and platform"; "not
   part of this game version's files" is kept for an id with no root row.
+  *Amended 2026-12-07 (M25-22; derived fixture
+  `lab/core/tests/fixtures/macos-71309/derived/api-docs.json`, read from the
+  owner's install at 1.60.1.71309):* **Name hashes.** A root row's 64-bit
+  name hash is Jenkins' `hashlittle2` of the file's path in upper case with
+  `\` for `/`, both seeds 0, taken as `(pc << 32) | pb` and stored
+  little-endian (`casc.name_hash`). At 71309 the root holds 2,433,308
+  records, 231,048 of them named; blocks flagged `NoNameHash` (`0x10000000`)
+  store none. Confirmed on the paths of the client's API documentation
+  addon, `Interface/AddOns/Blizzard_APIDocumentationGenerated/`: its TOC
+  (id 4637036) and all 643 files it lists were found by hash in blocks
+  taken for enUS on macOS, every one local and plain, 3.6 MB in all. Each
+  file is one table literal (a system's `Name`, `Type`, `Namespace`,
+  `Functions` with a `Name` each, `Events`, `Tables`) followed by
+  `APIDocumentation:AddDocumentationTable(X);`; 31 of them
+  (`files_luadata_refuses` in the fixture) hold a default
+  that names a constant (`Enum.X.Y`, `Constants.X`, `MAX_RAID_MARKERS`), so
+  they are not data to `luadata`'s grammar, and `apidocs` reads them from
+  tokens instead (L3). 286 namespaces and 4,413 functions. Whether every
+  build and flavor ships them is **[verify]**.
 
 ## 11. BLP textures (M15-07)
 
@@ -2536,3 +2555,8 @@ Dated entries, newest last. Each names the fixture that prompted it.
   recorded disabled addons). Still
   **[verify]**: an unlisted addon's effective state, and which copy the client
   reads when a character has two.
+- **2026-12-07, §10, root name hashes (M25-22; `macos-71309/derived/api-docs.json`,
+  1.60.1.71309).** The name hash rule and its confirmation on the client's
+  API documentation files, recorded in §10's amendment of this date. The
+  documentation's files are read from tokens, not by `luadata`: 31 of 643
+  hold defaults that name constants.
