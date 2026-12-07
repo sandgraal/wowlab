@@ -339,6 +339,7 @@ _ROUTES = {
     "/api/art/",
     "/api/art/add",  # M25-04's upload route (#823)
     "/site-icon/",
+    "/vendor/three/",  # M25-16: the vendored three.js (ADR-0034)
 }
 
 
