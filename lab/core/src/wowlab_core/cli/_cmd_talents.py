@@ -1,5 +1,6 @@
-"""`wowlab talents`: trees, tree, save, show, compare and import-char
-(docs/LAB_PLAN.md §14.3; M12-06, carried as M25-45).
+"""`wowlab talents`: trees, tree, save, show, compare, import-char and
+decode (docs/LAB_PLAN.md §14.3; M12-06 and M12-07, carried as M25-45 and
+M25-46).
 
 A plan is data: the tables of one build check it (`talents.check`), and a
 plan is saved under the user data directory (`talentstore`), never in an
@@ -22,6 +23,7 @@ from wowlab_core import (
     labaddon,
     talents,
     talentstore,
+    talentstring,
 )
 from wowlab_core.cli._cmd_char import (
     _picked_words,
@@ -1549,3 +1551,165 @@ def talents_import_char(
         )
     if path is None:
         raise CliError(f"plan {name} is refused by build {version}'s tables; nothing was saved")
+
+
+# ─── decode ──────────────────────────────────────────────────────────────────
+
+_TALENTS_DECODE_HASH = (
+    "The string's tree hash is shown, not checked: wowlab cannot compute it, so a string "
+    "made for another build of the tree may decode to other talents than the game would read."
+)
+_TALENTS_DECODE_ORDER = (
+    "Talents are read in the order of build {version}'s tree, by node id; a choice node, a "
+    "talent the game grants and a talent of several ranks spread over entries have not been "
+    "seen in a string yet [verify]."
+)
+_TALENTS_DECODE_PLAN = "loadout string"
+
+
+class TalentsDecodeReport(_Out):
+    """`wowlab talents decode STRING --json`. The header always; with
+    `--tree`, the build whose tables placed the talents, each selected node
+    with its rank (`nodes`), and the string read as a plan and checked
+    (`plan`); without it those are None and `nodes` is empty. `records` are
+    the selected positions as the string holds them (1 is the tree's first
+    node in its order)."""
+
+    version: int
+    spec_id: int
+    tree_hash: str
+    hash_zero: bool
+    positions: int
+    records: list[talentstring.Record]
+    tree: int | None
+    build: str | None
+    class_id: int | None
+    class_name: str | None
+    nodes: list[talentstring.AppliedNode]
+    plan: TalentPlanReport | None
+    remarks: list[str]
+
+
+def _decoded_record_words(record: talentstring.Record) -> str:
+    if not record.purchased:
+        rank = "granted"
+    elif record.ranks is None:
+        rank = "full rank"
+    else:
+        rank = f"rank {record.ranks}"
+    entry = f", entry {record.entry_index + 1}" if record.entry_index is not None else ""
+    return f"position {record.position + 1}: {rank}{entry}"
+
+
+@talents_app.command("decode", short_help="Read a talent loadout string.")
+@_handled
+def talents_decode(
+    text: Annotated[
+        str,
+        typer.Argument(metavar="STRING", help="The loadout string, as the game exports it."),
+    ],
+    tree_id: Annotated[
+        str | None,
+        typer.Option(
+            "--tree",
+            metavar="ID",
+            help="The class's talent tree (talents trees lists them): names each talent "
+            "the string selects and checks the result like a plan.",
+        ),
+    ] = None,
+    build: TalentsBuildOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes: NotesOpt = False,
+) -> None:
+    """Read a talent loadout string: its format version, its specialization
+    and, with --tree, each talent it selects at its rank, checked against the
+    tables like a saved plan. Nothing is saved and nothing reaches the game.
+    A string that is not a loadout string wowlab can read is refused with the
+    reason (exit 1).
+
+    \f
+    JSON: TalentsDecodeReport."""
+    try:
+        loadout = talentstring.decode(text.strip())
+    except talentstring.LoadoutStringError as exc:
+        raise CliError(f"not read as a loadout string: {exc}") from None
+    head = loadout.header
+    standing = [_TALENTS_DECODE_HASH]
+    remarks: list[str] = []
+    applied: list[talentstring.AppliedNode] = []
+    plan_report: TalentPlanReport | None = None
+    version: str | None = None
+    tree: talents.TalentTree | None = None
+    model: talents.TalentData | None = None
+    class_id: int | None = None
+    class_name: str | None = None
+    if tree_id is not None:
+        with _open_gamedata() as data:
+            version, remarks = _talents_build(data, build, root, flavor)
+            model = _talent_data(data, version)
+            class_id, class_name, class_absent = _spec_class(data, version, head.spec_id)
+        tree = _tree_or_fail(model, tree_id)
+        try:
+            applied = talentstring.apply(loadout, talentstring.nodes_from_tables(tree))
+        except talentstring.LoadoutStringError as exc:
+            raise CliError(
+                f"the string does not fit tree {tree.id} of build {version}: {exc}"
+            ) from None
+        if class_absent is not None:
+            remarks.append(class_absent)
+        else:
+            standing.append(_TALENTS_CLASS_FROM_SPEC.format(spec=head.spec_id))
+        standing.append(_TALENTS_DECODE_ORDER.format(version=version))
+        plan = talents.Plan(
+            name=_TALENTS_DECODE_PLAN,
+            tree=tree.id,
+            build=version,
+            nodes=tuple(
+                talents.PlanNode(node=n.node, rank=n.rank, entry=n.entry)
+                for n in applied
+                if n.rank > 0
+            ),
+        )
+        saved = talentstore.SavedPlan(saved_build=version, recorded_client_build=None, plan=plan)
+        plan_report = _plan_report(model, saved, None, [*remarks, *standing])
+    report = TalentsDecodeReport(
+        version=head.version,
+        spec_id=head.spec_id,
+        tree_hash=head.tree_hash,
+        hash_zero=head.hash_zero,
+        positions=loadout.positions,
+        records=list(loadout.records),
+        tree=tree.id if tree is not None else None,
+        build=version,
+        class_id=class_id,
+        class_name=class_name,
+        nodes=applied,
+        plan=plan_report,
+        remarks=[*remarks, *standing],
+    )
+    if json_out:
+        _emit(report)
+        return
+    _say(f"Loadout string: format version {head.version}, specialization {head.spec_id}")
+    if class_id is not None:
+        _say(f"Class: {class_name or 'unnamed'} ({class_id})")
+    zero = " (all zero: the game skips its tree check)" if head.hash_zero else ""
+    _say(f"Tree hash: {head.tree_hash}{zero}")
+    if plan_report is None or model is None or version is None:
+        _say(f"Talents selected: {len(loadout.records)}")
+        for record in loadout.records:
+            _say(f"  {_decoded_record_words(record)}")
+        _say("--tree ID names them (talents trees lists the trees).")
+        _say_notes(standing, notes)
+        return
+    _say_plan(
+        plan_report, _words_for(model, plan_report.tree), heading="Decoded", standing=standing
+    )
+    _say_notes(
+        _standing_notes(
+            plan_report.notes, version, standing, classic=bool(plan_report.classic_points)
+        ),
+        notes,
+    )

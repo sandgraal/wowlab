@@ -797,6 +797,31 @@ live, and the button that copies an inspected player's loadout
 import a loadout string in game at all, the serialization version, and the
 order `C_Traits.GetTreeNodes` gives on Forever are all unobserved.
 
+*Amended 2026-12-06 (M25-46, carrying M12-07; `wowlab_core.talentstring`):*
+the lab-addon records the client's own export string beside the class
+config (`talents.class.export`, from `C_Traits.GenerateImportString`), and
+eight are in the committed captures (`macos`, `macos-70058`, `macos-70425`,
+`macos-70450` twice, `macos-70888`, `macos-71139`; trees 1116 and 1112,
+specializations 1490 and 1482, 36 to 43 characters). Read with the layout
+above and the record's node ids in ascending order, every one decodes to
+exactly the ranks and entries recorded beside it, its specialization is the
+recorded `spec.id`, and what is left after the last node is under one
+character of zero bits. Settled: **the serialization version on Forever is
+2**; **the content is in ascending node id**, over every node the record
+lists for the tree; the bit order, the header and the selected, purchased,
+partially-ranked (6 bits) and choice bits are as above; a full-rank node
+carries no ranks field (a 2-of-2 node at full, a 2-of-5 node partial). No
+string's tree hash is zero (1116's is `1aadfcfa379630fa406798e1f713b714` at
+every build from 1.60.1.70058 to 1.60.1.71139, although node 105923's
+maximum went from 5 to 2 in that span, so the hash does not cover maximum
+ranks **[verify]**). Still **[verify]**: a granted node, a choice node and
+its entry index, and a tiered node (none in a capture), and whether the game
+lets a player import or export a string at all on Forever (the addon calls
+the API; the talent frame's buttons stay hidden). wowlab refuses what the
+game may tolerate (a character outside the alphabet, a record cut by the
+end, more than a character of padding after the last node), since the game
+never writes one.
+
 ## 14. QuestieDB's data (third-party addon data; M22-08)
 
 QuestieDB is the database the Questie addon reads. `wowlab lookup`

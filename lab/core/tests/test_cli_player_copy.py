@@ -589,6 +589,20 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["talents", "show", "--build", TALENT_BUILD],
         ["talents", "show", "gated", "--build", TALENT_BUILD, "--notes"],
         ["talents", "compare", "typed", "gated", "--build", TALENT_BUILD, "--notes"],
+        # M25-46: the 70058 capture's real export string, without and with
+        # the tree, and a constructed string that is refused.
+        ["talents", "decode", "CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA", "--notes"],
+        [
+            "talents",
+            "decode",
+            "CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA",
+            "--tree",
+            "1116",
+            "--build",
+            TALENT_BUILD,
+            "--notes",
+        ],
+        ["talents", "decode", "CIdBa0K!"],
         # M22-11: the sandbox keeps no Blizzard API client, so each says how to
         # add one and asks Blizzard nothing (test_cli_blizzard.py runs them
         # on constructed replies); login, given no input, saves nothing.
