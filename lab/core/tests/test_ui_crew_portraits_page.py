@@ -49,8 +49,22 @@ NOT_FOUND = {
     "stdout": json.dumps({"configured": True, "fetched": True, "profile": None}),
     "stderr": "",
 }
-# The client refused: no report at all.
-REFUSED = {"code": 1, "stdout": "", "stderr": "wowlab: invented: Blizzard refused the client\n"}
+
+
+def _error(kind: str, message: str) -> dict[str, Any]:
+    """What the real `blizzard fetch --json` prints when it ends in an error:
+    the CLI's error object on stdout (`ErrorReport`: the error's class, the
+    line, the exit code), the same line on stderr, exit 1."""
+    report = {"kind": kind, "message": message, "exit_code": 1, "notes": []}
+    return {"code": 1, "stdout": json.dumps(report, indent=2), "stderr": f"wowlab: {message}\n"}
+
+
+# The client refused (invented words, in the real shape).
+REFUSED = _error("BnetRefusedError", "invented: Blizzard refused the client")
+# Blizzard asked to slow down (invented words, in the real shape).
+SLOW_DOWN = _error("BnetRefusedError", "invented: Blizzard asked wowlab to slow down")
+# A name Blizzard's addresses cannot take (invented words, in the real shape).
+BAD_NAME = _error("BnetNameError", "invented: a name Blizzard's addresses cannot take")
 SETUP = "No Blizzard API client is kept: invented setup words."
 
 _JS = r"""
@@ -301,5 +315,67 @@ def test_a_refusal_stops_the_run_and_a_missing_profile_does_not_constructed(
     assert fetched["status"] == (
         "Asked the armory for 3 players on this page; 0 answered. "
         "Stopped there: wowlab: invented: Blizzard refused the client"
+    )
+    assert _side(fetched) == _side(opened)
+
+
+@pytest.mark.parametrize(
+    "stop",
+    [
+        pytest.param(SLOW_DOWN, id="slow_down"),
+        pytest.param({"code": 1, "stdout": "", "stderr": "wowlab: invented\n"}, id="no_report"),
+    ],
+)
+def test_a_slow_down_or_no_report_stops_and_a_bad_name_is_skipped_constructed(
+    crew_at: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop: dict[str, Any]
+) -> None:
+    crew = crew_at(_book())
+    answers = {
+        "status": json.dumps({"configured": True, "credentials_path": "<HOME>/x", "setup": None}),
+        # KEY_A: a name the addresses cannot take, skipped; KEY_B: no
+        # profile; KEY_C: the run stops there.
+        "fetch": {KEY_A: BAD_NAME, KEY_C: stop},
+        "missing": NOT_FOUND,
+    }
+    _landing, opened, fetched = _drive(
+        crew,
+        tmp_path,
+        [{"side_open": "crew-friends-open"}, {"crew_click": "crew-portraits"}],
+        answers,
+        monkeypatch,
+    )
+    names = [
+        b["params"]["name"] for b in _blizzard(fetched) if b["command"] == ["blizzard", "fetch"]
+    ]
+    assert names == [KEY_A, KEY_B, KEY_C]
+    assert fetched["status"] == (
+        "Asked the armory for 2 players on this page; 0 answered. "
+        "Not asked, as Blizzard's addresses cannot take the name: 1. "
+        "Stopped there: " + stop["stderr"].strip()
+    )
+    assert _side(fetched) == _side(opened)
+
+
+def test_bad_names_are_skipped_and_the_run_goes_on_constructed(
+    crew_at: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    crew = crew_at(_book())
+    answers = {
+        "status": json.dumps({"configured": True, "credentials_path": "<HOME>/x", "setup": None}),
+        "fetch": {KEY_A: BAD_NAME, KEY_B: BAD_NAME},
+        "missing": NOT_FOUND,
+    }
+    _landing, opened, fetched = _drive(
+        crew,
+        tmp_path,
+        [{"side_open": "crew-friends-open"}, {"crew_click": "crew-portraits"}],
+        answers,
+        monkeypatch,
+    )
+    fetches = [b for b in _blizzard(fetched) if b["command"] == ["blizzard", "fetch"]]
+    assert len(fetches) == 100
+    assert fetched["status"] == (
+        "Asked the armory for 98 players on this page; 0 answered. "
+        "Not asked, as Blizzard's addresses cannot take the name: 2."
     )
     assert _side(fetched) == _side(opened)
