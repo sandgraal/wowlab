@@ -3968,7 +3968,9 @@ page's **Talents** panel in `wowlab ui`, not a static file, so there is no
 the record's class tree from the build's tables (the `talents tree` layout,
 `pos_x`/`pos_y` and the edges), the recorded ranks checked as a plan, the
 recorded export string and whether it decodes, on the record's own nodes, to
-the recorded ranks and spec, and the saved plans on the same tree checked
+the recorded spec, purchased ranks (`ranks_purchased`, else `active_rank`; a
+node the string marks granted is left out) and chosen entries **[verify]**,
+and the saved plans on the same tree checked
 against the same build. It reads only: no plan is saved, and without
 `--fetch` no table is downloaded (the panel's Show the talents runs it so;
 its Download the talent tables button adds `--fetch`). The panel draws the

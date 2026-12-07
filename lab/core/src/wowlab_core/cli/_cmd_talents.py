@@ -75,12 +75,15 @@ _TALENTS_IN_GAME = (
     "a plan is applied in the game's talent window."
 )
 _TALENTS_UNCONFIRMED = "The tables do not confirm {what}."
+_TALENTS_RANK_CAVEAT = (
+    "The recorded rank is taken as the one the character committed; wowlab cannot yet tell "
+    "whether it also counts a change not yet applied, or ranks the game grants rather than "
+    "the character buys."
+)
 _TALENTS_IMPORTED = (
     "Plan {name} was imported from a character's lab-addon record: each node's rank and "
     "chosen entry as the addon recorded them at the character's last logout or /reload, not "
-    "changes made since. The recorded rank is taken as the one the character committed; "
-    "wowlab cannot yet tell whether it also counts a change not yet applied, or ranks the "
-    "game grants rather than the character buys."
+    "changes made since. " + _TALENTS_RANK_CAVEAT
 )
 _TALENTS_CLASS_FROM_SPEC = (
     "The class is the one the build's specialization table gives the recorded spec {spec}."
@@ -1936,14 +1939,21 @@ _TALENTS_CHAR_MISSING = (
 _TALENTS_CHAR_NO_TREE = "Tree {tree} is not in build {version}'s tables, so it is not drawn."
 _TALENTS_CHAR_AGREES = "The loadout string holds the same ranks as the recorded talents."
 _TALENTS_CHAR_DIFFERS = (
-    "The loadout string and the recorded talents differ on {nodes}: the string may have been "
-    "exported before a change, or for another tree."
+    "The loadout string and the recorded talents differ on {nodes}. Both were recorded "
+    "together, so wowlab may be misreading a granted rank, a change not yet applied, or a "
+    "choice [verify]."
 )
 _TALENTS_CHAR_SPEC = (
-    "The loadout string is for specialization {spec}; the record holds specialization {held}."
+    "The loadout string is for specialization {spec}, and the record holds specialization "
+    "{held}: the game would not import it for this specialization."
+)
+_TALENTS_CHAR_CLIENT = (
+    "The talents were recorded by client {client}; the tree and maximum ranks are build "
+    "{version}'s, so a rank the tables refuse may be the build change, not the character."
 )
 _TALENTS_CHAR_UNREAD = "The loadout string is not read: {why}."
 _TALENTS_CHAR_PLAN = "recorded talents"
+_FULL_BUILD = re.compile(r"[0-9]+(\.[0-9]+){3}")
 # At most this many differing nodes are named in the loadout check's words.
 _TALENTS_CHAR_SHOWN = 8
 
@@ -2025,28 +2035,44 @@ def _char_export(record: labaddon.CharDB) -> tuple[str | None, str | None]:
 
 
 def _char_loadout_check(
-    export: str, tree: labaddon.TraitTree, plan: talents.Plan, spec_id: int | None
+    export: str, tree: labaddon.TraitTree, spec_id: int | None
 ) -> tuple[Literal["agrees", "differs", "unread"], str]:
     """Whether the recorded export string, placed on the recorded tree's own
-    nodes (no table needed), decodes to the recorded ranks and spec."""
+    nodes (no table needed), is for the recorded spec and holds the recorded
+    purchased ranks and chosen entries.
+
+    The string counts ranks bought, so the record's side is
+    `ranks_purchased` (`active_rank` when the record lacks it); a node the
+    string marks granted by the game is left out on both sides. A chosen
+    entry is compared when both sides name one."""
     try:
         loadout = talentstring.decode(export)
         applied = talentstring.apply(loadout, talentstring.nodes_from_record(tree))
     except talentstring.LoadoutStringError as exc:
         return "unread", _TALENTS_CHAR_UNREAD.format(why=exc)
-    from_string = {n.node: n.rank for n in applied if n.rank > 0}
-    recorded = {n.node: n.rank for n in plan.nodes if n.rank > 0}
-    differ = sorted(
-        n for n in set(from_string) | set(recorded) if from_string.get(n) != recorded.get(n)
-    )
+    spec = loadout.header.spec_id
+    if spec_id is not None and spec != spec_id:
+        return "differs", _TALENTS_CHAR_SPEC.format(spec=spec, held=spec_id)
+    granted = {n.node for n in applied if n.granted}
+    from_string = {n.node: (n.rank, n.entry) for n in applied if not n.granted and n.rank > 0}
+    recorded: dict[int, tuple[int, int | None]] = {}
+    for n in tree.nodes:
+        bought = n.ranks_purchased if n.ranks_purchased is not None else n.active_rank
+        if n.id not in granted and bought is not None and bought > 0:
+            recorded[n.id] = (bought, n.active_entry or None)
+
+    def same(node: int) -> bool:
+        a, b = from_string.get(node), recorded.get(node)
+        if a is None or b is None:
+            return a is b
+        return a[0] == b[0] and (a[1] is None or b[1] is None or a[1] == b[1])
+
+    differ = sorted(n for n in set(from_string) | set(recorded) if not same(n))
     if differ:
         named = ", ".join(f"node {n}" for n in differ[:_TALENTS_CHAR_SHOWN])
         more = len(differ) - _TALENTS_CHAR_SHOWN
         tail = f" and {more} more" if more > 0 else ""
         return "differs", _TALENTS_CHAR_DIFFERS.format(nodes=named + tail)
-    spec = loadout.header.spec_id
-    if spec_id is not None and spec != spec_id:
-        return "differs", _TALENTS_CHAR_SPEC.format(spec=spec, held=spec_id)
     return "agrees", _TALENTS_CHAR_AGREES
 
 
@@ -2137,7 +2163,7 @@ def talents_char(
     found = _char_class_tree(record)
     loadout, loadout_absent = _char_export(record)
     remarks: list[str] = []
-    standing = [_TALENTS_CHAR_READ]
+    standing = [_TALENTS_CHAR_READ, _TALENTS_RANK_CAVEAT]
     model: talents.TalentData | None = None
     missing: list[str] = []
     others: list[tuple[Path, talentstore.SavedPlan]] = []
@@ -2172,16 +2198,21 @@ def talents_char(
     if not isinstance(found, str):
         config_id, recorded = found
         tree_id = recorded.id
+        # The plan carries the recording client's build, so the check notes a
+        # build other than the tables' (`build_differs`).
+        stamped = client if client is not None and _FULL_BUILD.fullmatch(client) else version
+        if labaddon.older_client(client, version) or labaddon.older_client(version, client):
+            remarks.append(_TALENTS_CHAR_CLIENT.format(client=client, version=version))
         try:
             plan = talents.plan_from_config(
-                recorded, name=_TALENTS_CHAR_PLAN, build=version, level=level
+                recorded, name=_TALENTS_CHAR_PLAN, build=stamped, level=level
             )
         except ValidationError as exc:
             raise CliError(
                 f"{who}: the class talent record cannot be read ({exc.errors()[0]['msg']})"
             ) from None
         if loadout is not None:
-            check, check_words = _char_loadout_check(loadout, recorded, plan, spec_id)
+            check, check_words = _char_loadout_check(loadout, recorded, spec_id)
         tree = model.tree(tree_id) if model is not None else None
         if model is None:
             lacking = ", ".join(t for t in missing if t in talents.TABLES)

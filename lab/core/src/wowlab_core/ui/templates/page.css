@@ -668,6 +668,9 @@ span.gear-name { cursor: auto; }
 .talent-check { margin: var(--space-1) 0 0; font-size: 14px; }
 .talent-check-agrees { color: var(--ok); }
 .talent-check-differs { color: var(--accent); }
+.talent-check-unread { color: var(--muted); }
+.talent-verdict { color: var(--text); }
+.talent-refused { color: var(--ruin); }
 .talent-tree { max-width: 48rem; }
 .talent-svg { display: block; width: 100%; height: auto; margin: var(--space-2) 0; }
 .talent-edge { fill: none; stroke: var(--line-strong); stroke-width: 40; }

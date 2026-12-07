@@ -35,7 +35,7 @@ import test_ui_explorer as first_stage
 from test_cli_talents import BUILD, CAPTURE, RANKED, RANKED_NAME, TREE, _Source
 from test_ui_explorer import FLAVOR, IMG, LSEP, RLO, _stdout
 
-from wowlab_core import cli, gamedata, talents
+from wowlab_core import cli, gamedata, talents, ui
 
 home = first_stage.home
 server = first_stage.server
@@ -76,6 +76,8 @@ function talentView() {
 """
 
 _STEPS = r"""
+      } else if (step.talent_view !== undefined) {
+        out.steps.push(talentView());
       } else if (step.talent_show !== undefined) {
         const before = requests.length;
         ids["char-talent-show"].fire("click"); await tick();
@@ -181,7 +183,13 @@ def test_the_tree_is_drawn_from_the_report_s_places_and_edges(
     assert report.tree is not None and report.tree.id == TREE and report.plan is not None
     steps = [{"char_tab": True}, {"pick": 0}, {"talent_show": True}]
     out = _drive(tmp_path / "node", _scenario(server, steps, printed))
+    # Before a character is picked, Show the talents is off (as Twink's):
+    # the shell's button is disabled (the stand-in DOM keeps only `hidden`).
+    shell = (Path(ui.__file__).resolve().parent / "templates" / "page.html").read_text("utf-8")
+    assert '<button id="char-talent-show" class="twink-show" type="button" disabled>' in shell
     view = out["steps"][-1]
+    # The recorded talents' verdict leads the notes.
+    assert view["notes"][0] == "The game tables do not refuse the recorded talents."
     # One run, the pick's parameters only: nothing asks for a download.
     assert _requests(view) == [{"command": TALENTS, "params": _params()}]
     assert view["statusError"] is False and view["fetchHidden"] is True
@@ -204,11 +212,11 @@ def test_the_tree_is_drawn_from_the_report_s_places_and_edges(
         if e.left in places and e.right in places
     ]
     assert len(view["nodes"]) == len(report.tree.nodes) == 52
-    # The recorded rank: the one talent the character has, at 4 of 5.
+    # The recorded rank: the one talent the character has, at 4 of the tables' 5.
     at = [n.id for n in report.tree.nodes].index(RANKED)
     assert "talent-ranked" in view["dots"][at]["cls"].split()
     assert view["ranks"][at] == "4/5"
-    assert view["nodes"][at]["text"] == f"{RANKED_NAME}: rank 4 of 5"
+    assert view["nodes"][at]["text"] == f"{RANKED_NAME}: rank 4, maximum 5 in the tables"
     assert "talent-node-ranked" in view["nodes"][at]["cls"].split()
     assert sum("talent-ranked" in d["cls"] or "talent-full" in d["cls"] for d in view["dots"]) == 1
     # The loadout string, with its Copy button, and its check.
@@ -242,7 +250,7 @@ def test_a_talent_picked_shows_its_tip_by_button_and_by_dot(
     assert opened["tip"]["hidden"] is False
     assert opened["tip"]["text"].startswith(RANKED_NAME)
     facts = opened["tip"]["facts"]
-    assert facts[:2] == ["Recorded", "rank 4 of 5"]
+    assert facts[:2] == ["Recorded", "rank 4, maximum 5 in the tables"]
     entry = ranked.entries[0]
     assert f"Entry {entry.id}" in facts
     assert facts[facts.index(f"Entry {entry.id}") + 1] == (
@@ -250,9 +258,9 @@ def test_a_talent_picked_shows_its_tip_by_button_and_by_dot(
     )
     assert "Where" in facts and "the left tree, row 1" in facts
     pressed = [n for n in opened["nodes"] if n["pressed"] == "true"]
-    assert [n["text"] for n in pressed] == [f"{RANKED_NAME}: rank 4 of 5"]
+    assert [n["text"] for n in pressed] == [f"{RANKED_NAME}: rank 4, maximum 5 in the tables"]
     # The button keeps the focus when the list is drawn again.
-    assert opened["focused"] == f"{RANKED_NAME}: rank 4 of 5"
+    assert opened["focused"] == f"{RANKED_NAME}: rank 4, maximum 5 in the tables"
     # A second pick of the same talent closes its tip.
     assert closed["tip"]["hidden"] is True
     assert all(n["pressed"] == "false" for n in closed["nodes"])
@@ -295,13 +303,36 @@ def test_a_saved_plan_is_laid_over_the_tree(server: Any, install: Path, tmp_path
     assert "talent-differs" in laid["dots"][at]["cls"].split()  # 4 recorded, 5 planned
     assert "talent-planned" in laid["dots"][other]["cls"].split()
     assert laid["ranks"][at] == "4→5" and laid["ranks"][other] == "0→1"
-    assert laid["nodes"][at]["text"] == f"{RANKED_NAME}: rank 4 of 5 · plan 5"
+    assert laid["nodes"][at]["text"] == f"{RANKED_NAME}: rank 4, maximum 5 in the tables · plan 5"
     assert laid["status"].startswith(
         "Plan corruption: 6 points spent; the tables do not refuse it."
     )
     assert tipped["tip"]["facts"][2:4] == ["Plan corruption", "rank 5"]
     assert not any("talent-planned" in d["cls"] for d in gone["dots"])
     assert gone["ranks"][at] == "4/5"
+    # The open tip follows the plan picker: the plan's line goes with it.
+    assert gone["tip"]["hidden"] is False
+    assert not any(f.startswith("Plan ") for f in gone["tip"]["facts"])
+
+
+def test_an_open_tip_follows_a_plan_picked_after_it(
+    server: Any, install: Path, tmp_path: Path
+) -> None:
+    _cache_tables()
+    plan = {"name": "corruption", "tree": str(TREE), "rank": [f"{RANKED}=5"]}
+    assert json.loads(_stdout(server, ["talents", "save"], plan))["path"]
+    printed = _stdout(server, TALENTS, _params())
+    steps = [
+        {"char_tab": True},
+        {"pick": 0},
+        {"talent_show": True},
+        {"talent_node": RANKED_NAME},
+        {"talent_plan": "0"},
+    ]
+    out = _drive(tmp_path / "node", _scenario(server, steps, printed))
+    before, after = out["steps"][-2:]
+    assert not any(f.startswith("Plan ") for f in before["tip"]["facts"])
+    assert after["tip"]["facts"][2:4] == ["Plan corruption", "rank 5"]
 
 
 # ─── the tables missing: the Download button ─────────────────────────────────
@@ -334,6 +365,22 @@ def test_without_the_tables_the_download_button_runs_fetch(
     assert any("--fetch downloads them" in n for n in missing["notes"])
     assert _requests(fetched) == [{"command": TALENTS, "params": {**_params(), "fetch": True}}]
     assert len(fetched["dots"]) == 52 and fetched["fetchHidden"] is True
+
+
+def test_with_only_the_names_missing_the_tree_draws_and_download_is_offered(
+    server: Any, install: Path, tmp_path: Path
+) -> None:
+    data = gamedata.GameData(_Source(), cache_dir=gamedata.default_cache_dir())
+    for table in talents.TABLES:
+        data.table(table, BUILD)
+    printed = _stdout(server, TALENTS, _params())
+    report = cli.TalentsCharReport.model_validate_json(printed)
+    assert report.tables_missing == [talents.NAME_TABLE] and report.tree is not None
+    steps = [{"char_tab": True}, {"pick": 0}, {"talent_show": True}]
+    out = _drive(tmp_path / "node", _scenario(server, steps, printed))
+    view = out["steps"][-1]
+    assert len(view["dots"]) == 52
+    assert view["fetchHidden"] is False
 
 
 def test_a_failed_run_shows_the_cli_s_words(server: Any, install: Path, tmp_path: Path) -> None:
@@ -380,7 +427,7 @@ def test_hostile_talent_and_plan_text_draws_as_inert_text_constructed(
     assert _talents_run(scenario, _params())["plans"][0]["name"] == hostile
     out = _drive(tmp_path / "node", scenario)
     shown, laid, tipped = out["steps"][-3:]
-    assert shown["status"] == f"Talent {escaped}, from the game tables of build {BUILD}."
+    assert shown["status"] == f"Talent {escaped}. Drawn from the game tables of build {BUILD}."
     assert escaped in shown["loadout"]["text"]
     assert shown["notes"][-1] == escaped
     assert [o["text"] for o in shown["plan"]["options"]] == ["None", escaped]

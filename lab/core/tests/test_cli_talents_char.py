@@ -24,6 +24,7 @@ from test_cli_talents import (  # noqa: F401  (fixtures, used by name)
     CHAR_FILE,
     CHARACTER,
     FLAVOR,
+    OTHER,
     RANKED,
     RANKED_ENTRY,
     RANKED_NAME,
@@ -235,6 +236,83 @@ def test_the_text_names_the_class_and_the_ranked_talent(root: Path, user_data: P
     noted = ok("talents", "char", "--notes").stdout
     assert "The talents are the class talents the lab-addon recorded" in noted
     assert noted.count("(not yet confirmed)") <= 1
+
+
+def test_a_record_of_another_build_is_checked_as_that_build_s(root: Path) -> None:
+    """Constructed 70059 tables (test_cli_talents' OTHER): the record was made
+    by client 70058, so the plan carries that build and the check says so."""
+    report = _json(cli.TalentsCharReport, "talents", "char", "--fetch", "--build", OTHER)
+    assert report.build == OTHER and report.recorded_client_build == BUILD
+    assert any(
+        r.startswith(f"The talents were recorded by client {BUILD};") for r in report.remarks
+    )
+    assert report.plan is not None
+    assert "build_differs" in {n.kind for n in report.plan.notes}
+
+
+def test_the_rank_caveat_is_a_standing_remark(root: Path) -> None:
+    report = _fetched()
+    assert any("ranks the game grants rather than the character buys" in r for r in report.remarks)
+
+
+# ─── the loadout check on constructed trees ──────────────────────────────────
+
+
+def _bits(value: int, width: int) -> str:
+    return "".join(str((value >> i) & 1) for i in range(width))
+
+
+def _string(spec: int, *records: str) -> str:
+    """Constructed: a version-2 loadout string, header then node records in
+    stream order, zero-padded."""
+    bits = _bits(2, 8) + _bits(spec, 16) + "0" * 128 + "".join(records)
+    bits += "0" * (-len(bits) % 6)
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    return "".join(
+        alphabet[sum(int(b) << i for i, b in enumerate(bits[k : k + 6]))]
+        for k in range(0, len(bits), 6)
+    )
+
+
+def _tree(*nodes: dict[str, object]) -> labaddon.TraitTree:
+    return labaddon.TraitTree.model_validate({"id": 1, "nodes": list(nodes), "currencies": []})
+
+
+FULL = "1100"  # selected, purchased, full rank, no choice
+GRANTED = "10"  # selected, not purchased: the game grants it
+
+
+def _choice(index: int) -> str:
+    return "1101" + _bits(index, 2)  # selected, purchased, full rank, a choice
+
+
+def test_a_choice_node_s_entry_is_compared_constructed() -> None:
+    tree = _tree(
+        {"id": 100, "entries": [1001], "max_ranks": 1, "ranks_purchased": 1, "active_entry": 1001},
+        {"id": 200, "entries": [2001, 2002], "max_ranks": 1, "ranks_purchased": 1,
+         "active_entry": 2002},
+    )  # fmt: skip
+    same = cli._char_loadout_check(_string(1490, FULL, _choice(1)), tree, 1490)
+    assert same[0] == "agrees"
+    other = cli._char_loadout_check(_string(1490, FULL, _choice(0)), tree, 1490)
+    assert other[0] == "differs" and "node 200" in other[1] and "[verify]" in other[1]
+
+
+def test_a_granted_node_is_not_a_difference_constructed() -> None:
+    """The string marks the second node granted; the record's active rank
+    counts the grant, its purchased ranks do not."""
+    tree = _tree(
+        {"id": 100, "entries": [1001], "max_ranks": 1, "ranks_purchased": 1, "active_rank": 1},
+        {"id": 200, "entries": [2001], "max_ranks": 1, "ranks_purchased": 0, "active_rank": 1},
+    )
+    assert cli._char_loadout_check(_string(1490, FULL, GRANTED), tree, 1490)[0] == "agrees"
+
+
+def test_another_spec_differs_first_constructed() -> None:
+    tree = _tree({"id": 100, "entries": [1001], "max_ranks": 1, "ranks_purchased": 1})
+    check, words = cli._char_loadout_check(_string(1482, FULL), tree, 1490)
+    assert check == "differs"
+    assert words.startswith("The loadout string is for specialization 1482")
 
 
 def test_the_json_round_trips(root: Path) -> None:
