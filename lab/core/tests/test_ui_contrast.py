@@ -1153,6 +1153,12 @@ async function main() {
       // under them is gone since M25-01).
       await page.waitForSelector("#char-cards .char-card", { timeout: 60000 });
       out.push(await measure(page, scheme + " account"));
+      // M25-02: the install dialog, open on the roster, once it has said
+      // what it found (a plan, or why not).
+      await page.click("#char-cards .card-missing .link-button");
+      await page.waitForFunction(() => document.querySelector("#addon-dialog-status").textContent.indexOf("…") < 0, null, { timeout: 60000 }).catch(() => {});
+      out.push(await measure(page, scheme + " install dialog"));
+      await page.click("#addon-dialog-close");
 
       // M18-03: Backups and Addons are sections of their own, and the
       // Advanced section holds Explorer, Gaps, Commands and Looks.
@@ -1278,8 +1284,8 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
     states = out["states"]
     # Nine states per scheme since M18-03 (backups, addons and keybinds
     # added), two under a faction since M23-10, and Choose art open in each
-    # scheme since M23-12.
-    assert len(states) == 22
+    # scheme since M23-12, and the install dialog open in each since M25-02.
+    assert len(states) == 24
     assert [s["state"] for s in states if s["state"].endswith(" choose art")] == [
         "dark choose art",
         "light choose art",

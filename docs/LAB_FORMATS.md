@@ -1455,6 +1455,14 @@ Dated entries, newest last. Each names the fixture that prompted it.
   as text. `chat-cache.txt` ends with a blank line, and `ZONECHANNELS` is a
   bitmask, not a count. The macro icon `134400` is believed to be the
   question-mark icon, meaning "use the spell's icon" **[verify]**.
+- **2026-12-06, §6, the macos-70888 character `bindings-cache.wtf` (M25-18).**
+  `bind KEY NONE` is now seen on a real capture: the character file holds
+  `NUMPADPLUS`, `NUMPADMINUS` and `BUTTON5` bound to `NONE`, the game's own
+  way of writing a cleared key, so the M10-07 "cleared keys" line is
+  confirmed for this form; the empty-action form stays **[verify]**. Whether
+  a `NONE` line also clears a key's client default, rather than only the
+  cached change, is **[verify]**; `binds coach --apply` says so when it
+  plans an unbind.
 - **2026-09-22, §6, no fixture (M10-07 domain review).** All **[verify]**,
   from memory, none observed: other line kinds a `bindings-cache.wtf` may
   carry are `BINDINGMODE <n>`, `modifiedclick <ACTION> <MODIFIER>`, and

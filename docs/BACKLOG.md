@@ -4959,7 +4959,7 @@ Reinstall the addon, play one battleground to its end, `/dump C_PvP.GetScoreInfo
 
 Every ticket below is template work in `ui/templates/` (`page.html`, `page.js`, `page.css`) on data the CLI already gives, unless it says otherwise. Each keeps the UI parity tests, the 320 px reflow test (ADR-0042) and the shell budget green, and is reviewed by `code-reviewer` and `security-reviewer` (the UI). User-facing: yes, for all.
 
-## [ ] M25-01 — All characters: no hub table, one icon per meaning, a short source list
+## [x] M25-01 — All characters: no hub table, one icon per meaning, a short source list
 **Size:** S · also reviewed by `domain-reviewer` (install-art resolution)
 
 - Remove the filterable hub table under the character cards (`drawHub`, `page.js` about line 4958, and its markup); the cards are the roster.
@@ -4975,7 +4975,7 @@ The "Install the wowlab addon" button opens a dialog on the roster instead of se
 
 **Acceptance:** UI tests for one flavor, two flavors, the client running, and an already-installed addon; the command run matches what the Commands tab would run.
 
-## [ ] M25-03 — The character banner
+## [x] M25-03 — The character banner
 **Size:** M
 
 Replace the hero's floating tiles (`ART_PAGE`, `artPage`; `page.css` about lines 986-1001) with one composed banner: the resolved hero or background art full width (the player's pins first), a single framed mark (crest, else class icon), the name, level, race and class on a readable band with the class colour, and the header stats (item level, last played) folded into it. "Choose art" stays as a small button on the banner. A saved Blizzard portrait, where one exists, sits in the frame instead of the crest (see M25-07). The look holds at 320 px and in both colour schemes.
@@ -5107,14 +5107,14 @@ Show the glTF that `charmodel.py`/`compositor.py`/`gltf.py` already build from t
 
 ### Part 3 — Keybinds, macros and the Coach (LAB_PLAN §16.5)
 
-## [ ] M25-17T — [TEST] graders for `wowlab_core.proposal` (F3)
+## [x] M25-17T — [TEST] graders for `wowlab_core.proposal` (F3)
 **Size:** M · test-writer · **Sources:** LAB_PLAN §16.5 F3 and its 2026-10-21 amendment, ADR-0032, ADR-0044
 
 Expected-failure graders for the proposal format and validator: `bind KEY COMMAND`, `unbind KEY`, `macro set|add|remove`, and (for ADR-0044) `patch ADDON FILE` with a unified diff and the file's hash before. Labelled constructed proposals, hostile cases included (a shell character in a command, a 1,000-character key, `|` escapes, a `/run`, `/script` or `/console` line, an unknown `/click`, a diff touching a path outside the addon folder, a hash mismatch). A failing proposal is refused with every reason and plans nothing.
 
 **Acceptance:** graders land marked expected-failure; reviewed by `code-reviewer` and `security-reviewer`.
 
-## [ ] M25-17 — [IMPL] `wowlab_core.proposal`: the proposal format and its validator
+## [x] M25-17 — [IMPL] `wowlab_core.proposal`: the proposal format and its validator
 **Size:** M · **Depends on:** M25-17T
 
 Implement the validator the graders describe, activating them by marker deletion only. Load-bearing (ADR-0013 amendment): the implementer never edits the graders.
@@ -5160,7 +5160,7 @@ Replace the patch-day word list with a table: name, version, source (from `addon
 
 **Acceptance:** UI tests for each status and each action building the expected command; nothing new writes outside guard. Reviewed also by `security-reviewer` and `domain-reviewer`.
 
-## [ ] M25-41 — Addon fix commands through guard
+## [x] M25-41 — Addon fix commands through guard
 **Size:** M
 
 The write commands M25-21's buttons need, none of which exist today: `wowlab addons disable|enable ADDON --character NAME` (a lossless writer for the character's `AddOns.txt`, L4, graded on real fixtures with `make test-parser`); `wowlab sv remove-orphans` (orphan SavedVariables removed through the snapshot, so undo brings them back); and `wowlab cvar set NAME VALUE`, a lossless `Config.wtf` writer, limited for now to the client's "load out of date addons" switch. Each prints its plan without `--yes`, writes through one guard transaction, and is undoable.
@@ -5188,7 +5188,7 @@ A read-only parser for the client's `Errors/*.txt` crash reports: the error, the
 
 **Acceptance:** the real capture with its provenance row; hostile-input tests on constructed, labelled files; a UI test. Reviewed also by `domain-reviewer` and `security-reviewer` (fixtures).
 
-## [ ] M25-24 — Addon source: GitHub releases (ADR-0043)
+## [x] M25-24 — Addon source: GitHub releases (ADR-0043)
 **Size:** M
 
 The first reader, and the shared parts every source uses, on ADR-0043's terms: hosts in a packaged data file with provenance rows, keys set only in a terminal (`wowlab addons key set`), recorded replies, no redirect to an unlisted host, header dropped on redirect, a stated click trigger. Each source's terms read and noted before its reader ships. `addons updates [--json]` lists available versions for the addons asked about.
@@ -5225,7 +5225,7 @@ From an error card or by hand: open the file at the error's line, edit, and see 
 
 ### Part 5 — Deferred and follow-ups
 
-## [ ] M25-27 — Talents: the model (M12-05, carried)
+## [x] M25-27 — Talents: the model (M12-05, carried)
 **Size:** M · **Sources:** `docs/handoffs/M12-deferred.md`
 
 M12-05 (`wowlab_core.talents`) as written there, re-checked against today's code: `db2lake` and `db2` exist (M12-03 and M12-04 were built since), so its dependencies hold. M12-11 (the owner's capture of a build with points spent) is part of M25-O1.
@@ -5253,14 +5253,14 @@ M12-08's `talents page`, now a section of the character page: the character's tr
 
 **Acceptance:** as M12-08 states, plus a UI test. Reviewed also by `domain-reviewer`.
 
-## [ ] M25-28 — The macro check judges subtyped slots
+## [x] M25-28 — The macro check judges subtyped slots
 **Size:** S · **Sources:** `docs/handoffs/M24-review.md` follow-ups
 
 `macrocheck` gives up when a macro slot has a subtype; the owner's file has five, so nothing is judged. Per the M24-06 capture the subtype is the shown spell: set subtyped slots aside with a note and judge the rest.
 
 **Acceptance:** tests on the M24-06 capture and a constructed file. Reviewed also by `domain-reviewer`.
 
-## [ ] M25-29 — Test and tool follow-ups from M24
+## [x] M25-29 — Test and tool follow-ups from M24
 **Size:** S
 
 - `scripts/lab_capture.py` numbers GUID placeholders per file; number them per capture so one placeholder never names two players across a run's files (re-run on no existing fixture; new captures only).
@@ -5270,7 +5270,7 @@ M12-08's `talents page`, now a section of the character page: the character's tr
 
 **Acceptance:** a test for each. Reviewed also by `security-reviewer` (capture tool, test audit).
 
-## [ ] M25-30 — Art follow-ups: deep-page picks
+## [x] M25-30 — Art follow-ups: deep-page picks
 **Size:** XS · **Sources:** `docs/handoffs/M23-review.md`
 
 A pick on a list's page 5 or later spends most of a fill's budget, and past item 500 reads as gone. Resolve a pick by asset id where SteamGridDB allows it, or refuse such picks in `art_picks.toml`'s check with a message.
