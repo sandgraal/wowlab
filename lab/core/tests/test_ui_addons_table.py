@@ -484,7 +484,10 @@ def test_an_addon_off_for_a_character_is_turned_on_constructed(
     params = _disable_params()
     _hold(scenario, ENABLE, params, _real_plan(server, ENABLE, params))
     out = _drive(tmp_path / "node", scenario)
-    assert out["steps"][1]["addons"]["act"]["pick"] == [f"Turn on for {CHARACTER}"]
+    # The capture's account also holds a Labchard-<Second> folder, so this
+    # one is marked as the first-name folder.
+    [choice] = out["steps"][1]["addons"]["act"]["pick"]
+    assert choice.startswith(f"Turn on for {CHARACTER}")
     assert _bodies(out["steps"][2]) == [{"command": ENABLE, "params": params}]
 
 
@@ -791,6 +794,7 @@ def test_an_unlisted_addon_offers_both_and_a_first_name_folder_is_marked_constru
             dict(base, realm_folder="1", character_folder="Sandgraal-Rizzen"),
             dict(base, realm_folder="Constructed Realm", character_folder="Sandgraal"),
         ]
+        check["first_names"] = [{"account": base["account"], "first_name": "Sandgraal"}]
         for addon in check["addons"]:
             addon["characters"] = []
 
@@ -858,3 +862,69 @@ def test_the_out_of_date_and_orphan_words_say_what_is_not_confirmed() -> None:
     assert "that this game uses the same setting is not yet confirmed" in section
     assert "(not yet confirmed for this game)" in _SCRIPT.read_text(encoding="utf-8")
     assert "If an addon of this name declares this saved data again" in section
+
+
+def test_a_first_name_folder_is_marked_from_the_accounts_folders_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Builds up to 69977 kept the AddOns.txt only in `<Realm>/<First>/`: the
+    mark comes from the account's folders, not from the AddOns.txt list."""
+    scenario = _scenario(server, [{"addons_do": "On or off…", "row": "Auctionator"}])
+
+    def folders(report: dict[str, Any]) -> None:
+        check = report["check"]
+        base = check["addons_txt"][0]
+        check["addons_txt"] = [
+            dict(base, realm_folder="Constructed Realm", character_folder="Sandgraal")
+        ]
+        check["first_names"] = [{"account": base["account"], "first_name": "Sandgraal"}]
+        realm = "Constructed Realm"
+        for addon in check["addons"]:
+            addon["characters"] = [
+                {
+                    "account": base["account"],
+                    "realm_folder": realm,
+                    "character_folder": "Sandgraal",
+                    "state": "maybe",
+                    "enabled": None,
+                }
+            ]
+
+    _edit(scenario, CHECK, FOREVER, folders)
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][1]["addons"]["act"]
+    shared = " (first-name folder; may be shared by characters of this first name)"
+    said = " (the file says 'maybe')"
+    assert act["pick"] == [
+        "Turn off for Constructed Realm/Sandgraal" + shared + said,
+        "Turn on for Constructed Realm/Sandgraal" + shared + said,
+    ]
+
+
+def test_a_plan_too_long_to_show_keeps_confirm_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """The server leaves the lines out of a plan over its output limit and
+    still sends the token and the note."""
+    scenario = _scenario(server, [{"addons_do": "Restore all addons…"}, {"addons_plan": 0}])
+    _hold(scenario, PROFILES, {}, _ran({}, _profiles()))
+    long = _ran(
+        {
+            "confirm": {
+                "stage": "plan",
+                "token": "constructed-token",
+                "plan_lines": [],
+                "label": "Apply the profile",
+                "note": "Constructed note: the plan is long.",
+            }
+        },
+        {"dry_run": True, "applied": False, "plan": [{"path": "Interface/AddOns/X/X.toc"}]},
+    )
+    _hold(scenario, APPLY, {"name": "addons-20261202-110000"}, long)
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][2]["addons"]["act"]
+    assert not act["confirmHidden"]
+    assert act["confirm"] == "Apply the profile"
+    assert act["note"] == "Constructed note: the plan is long."
+    assert act["planLines"].startswith("The plan is too long to show here.")
+    assert "wowlab profile apply" in act["planLines"]

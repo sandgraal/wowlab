@@ -70,6 +70,7 @@ __all__ = [
     "AddonsTxt",
     "CharacterState",
     "Dependency",
+    "FirstName",
     "Orphans",
     "TocCheck",
     "check_addons",
@@ -151,11 +152,24 @@ class AddonsTxt(_Model):
     error: str | None  # why it could not be read
 
 
+class FirstName(_Model):
+    """An account's character folder of the `<digits>/<First>-<Second>/`
+    shape, by its first name (M25-21): a `<Realm>/<First>/` folder of the
+    same account and first name is then the first-name folder, which
+    characters of that first name may share."""
+
+    account: FsText
+    first_name: FsText
+
+
 class AddonsCheck(_Model):
     client_version: str | None  # the flavor's version, from `.build.info`
     client_interface: int | None  # by the patch-number rule; None when it cannot be derived
     addons: tuple[AddonCheck, ...]
     addons_txt: tuple[AddonsTxt, ...]
+    # Every `<digits>/<First>-<Second>/` character folder, by account and
+    # first name, whether or not it holds an AddOns.txt (M25-21).
+    first_names: tuple[FirstName, ...] = ()
 
 
 class Orphans(_Model):
@@ -348,6 +362,15 @@ def check_addons(lay: layout.Layout, version: str | None) -> AddonsCheck:
         client_interface=interface,
         addons=tuple(checks),
         addons_txt=tuple(meta for meta, _ in lists),
+        first_names=tuple(
+            dict.fromkeys(
+                FirstName(account=acct.folder, first_name=char.first_name)
+                for acct in walk.accounts
+                for realm in acct.realms
+                for char in realm.characters
+                if char.shape == "numeric_folder"
+            )
+        ),
     )
 
 

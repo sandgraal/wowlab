@@ -8244,6 +8244,9 @@
       // The AddOns.txt files read, for the table's On or off (M25-21).
       read.lists = objects(report.addons_txt).filter((l) => typeof l.account === "string" &&
         typeof l.realm_folder === "string" && typeof l.character_folder === "string");
+      // The account's numbered-realm `<First>-<Second>` folders, by first name.
+      read.firstNames = objects(report.first_names).filter((f) => typeof f.account === "string" &&
+        typeof f.first_name === "string");
     } else {
       read.checkError = check.error ? shown(check.error) : "wowlab addons check printed something this page does not know.";
     }
@@ -9039,10 +9042,11 @@
       // A `<Realm>/<First>` folder beside a `<First>-<Second>` one of the
       // same account: the first-name folder, which characters of that
       // first name may share.
-      const shared = !String(l.character_folder).includes("-") && lists.some((o) => o !== l &&
-        o.account === l.account && String(o.character_folder).startsWith(first + "-"));
+      const shared = !String(l.character_folder).includes("-") && (read.firstNames || []).some((o) =>
+        o.account === l.account && o.first_name === first);
       return { account: l.account, character: l.realm_folder + "/" + l.character_folder, first: first, shared: shared,
-        state: !state ? "unlisted" : state.enabled === false ? "off" : state.enabled === true ? "on" : "unknown" };
+        state: !state ? "unlisted" : state.enabled === false ? "off" : state.enabled === true ? "on" : "unknown",
+        word: state && typeof state.state === "string" ? state.state : "" };
     });
   }
 
@@ -9306,8 +9310,14 @@
       return;
     }
     const lines = Array.isArray(offer.plan_lines) ? offer.plan_lines.filter((l) => typeof l === "string") : [];
-    if (!lines.length) {
-      // A plan with nothing in it: no Confirm.
+    let report = null;
+    try {
+      report = JSON.parse(result.stdout);
+    } catch (_) {
+      // no report: the plan lines and the note say what it does
+    }
+    if (addonsPlanEmpty(report)) {
+      // The plan's own report holds nothing to change: no Confirm.
       addonsActSay("Nothing would change.", false);
       return;
     }
@@ -9317,8 +9327,13 @@
     addonsAct.pending = { command: command, params: params, token: token };
     addonsActSay(outcome ? outcome.text : "", false);
     const planLines = byId("addons-act-plan-lines");
-    planLines.textContent = lines.map(shown).join("\n");
-    planLines.hidden = lines.length === 0;
+    // The server leaves the lines out of a plan too long for its output
+    // limit, and still sends the token and the note: say so, with the
+    // command, and keep Confirm.
+    planLines.textContent = lines.length ? lines.map(shown).join("\n")
+      : "The plan is too long to show here. To read it whole first, run wowlab " + command.join(" ") +
+        " in a terminal: it shows the plan and asks before it changes anything.";
+    planLines.hidden = false;
     byId("addons-act-confirm-box").hidden = false;
     byId("addons-act-note").textContent = typeof offer.note === "string" ? shown(offer.note) : "";
     const confirm = byId("addons-act-confirm");
@@ -9326,6 +9341,16 @@
     confirm.hidden = false;
     confirm.disabled = false;
     byId("addons-act-plan-heading").focus();
+  }
+
+  // Whether a plan's report holds nothing to change: its writes and
+  // deletes (`plan`), its line changes (`changes`) or its files (`files`)
+  // are there and every one of them is empty. A report with none of them
+  // is not taken as empty.
+  function addonsPlanEmpty(report) {
+    if (!report || typeof report !== "object" || Array.isArray(report)) return false;
+    const lists = ["plan", "changes", "files"].filter((key) => Array.isArray(report[key]));
+    return lists.length > 0 && lists.every((key) => report[key].length === 0);
   }
 
   // The confirmed run of the plan shown: its command and parameters as the
@@ -9408,7 +9433,8 @@
     for (const first of firsts) {
       for (const c of who.filter((w) => w.first === first)) {
         const name = visible(c.character) + (c.shared ? " (first-name folder; may be shared by characters of this first name)" : "");
-        const why = c.state === "unlisted" ? " (not listed: at the game's default)" : "";
+        const why = c.state === "unlisted" ? " (not listed: at the game's default)"
+          : c.state === "unknown" ? " (the file says '" + visible(c.word) + "')" : "";
         const params = { addon: addon.name, character: c.character, account: c.account, flavor: read.flavor };
         if (c.state !== "off") choices.push({ group: first, label: "Turn off for " + name + why, command: ADDONS_DISABLE, params: params });
         if (c.state !== "on") choices.push({ group: first, label: "Turn on for " + name + why, command: ADDONS_ENABLE, params: params });

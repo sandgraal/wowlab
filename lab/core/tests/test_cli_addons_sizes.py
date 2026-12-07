@@ -107,3 +107,18 @@ def test_a_link_inside_an_addon_folder_is_not_followed_constructed(
     [size] = [x for x in sources._report().sizes if x.folder == first.name]
     assert (size.files, size.bytes) == (files, total)
     assert size.complete is False
+
+
+def test_a_folder_past_the_depth_limit_marks_only_itself_constructed(
+    forever: Path, home: Path
+) -> None:
+    """Constructed depth: a folder nested past `max_depth` in the first addon."""
+    path = forever / FOREVER
+    names = [a.name for a in layout.Layout(path).addons()]
+    deep = path / "Interface" / "AddOns" / names[0] / "a_constructed" / "b_constructed"
+    deep.mkdir(parents=True)
+    (deep / "x.lua").write_bytes(b"x")
+    sizes = layout.Layout(path, limits=layout.Limits(max_depth=1)).addon_sizes(names)
+    assert sizes[0].complete is False
+    assert all(s.files is not None for s in sizes)
+    assert all(s.complete for s in sizes[1:])
