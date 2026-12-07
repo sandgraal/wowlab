@@ -9331,8 +9331,8 @@
     // limit, and still sends the token and the note: say so, with the
     // command, and keep Confirm.
     planLines.textContent = lines.length ? lines.map(shown).join("\n")
-      : "The plan is too long to show here. To read it whole first, run wowlab " + command.join(" ") +
-        " in a terminal: it shows the plan and asks before it changes anything.";
+      : "The plan is too long to show here. To read it whole first, run this in a terminal: " +
+        addonsCommandText(command, params) + " (it shows the plan and asks before it changes anything).";
     planLines.hidden = false;
     byId("addons-act-confirm-box").hidden = false;
     byId("addons-act-note").textContent = typeof offer.note === "string" ? shown(offer.note) : "";
@@ -9341,6 +9341,39 @@
     confirm.hidden = false;
     confirm.disabled = false;
     byId("addons-act-plan-heading").focus();
+  }
+
+  // A value as a terminal takes it: bare when it is plain, else in double
+  // quotes with `"`, `\`, `$` and `` ` `` escaped (realm folders hold spaces).
+  function addonsQuote(value) {
+    const text = String(value);
+    if (/^[A-Za-z0-9_.,:\/=+@%][A-Za-z0-9_.,:\/=+@%#-]*$/.test(text)) return text;
+    return '"' + text.replace(/["\\$`]/g, (ch) => "\\" + ch) + '"';
+  }
+
+  // The whole command a plan ran, as the player would type it: the command
+  // words, its arguments in the order the command declares them, then every
+  // option in the order the page gave it, by the option text the server
+  // sent. Shown as text, never run.
+  function addonsCommandText(command, params) {
+    const offered = offeredCommands.find((c) => c && samePath(c.path, command));
+    const declared = offered && Array.isArray(offered.params) ? offered.params : [];
+    const words = ["wowlab", ...command];
+    for (const p of declared) {
+      if (p && p.kind === "argument" && params[p.name] !== undefined) {
+        for (const v of [].concat(params[p.name])) words.push(addonsQuote(v));
+      }
+    }
+    for (const name of Object.keys(params)) {
+      const p = declared.find((d) => d && d.name === name);
+      if (p && p.kind === "argument") continue;
+      const label = p && typeof p.label === "string" && p.label ? p.label : "--" + name.replace(/_/g, "-");
+      const value = params[name];
+      if (value === true) words.push(label);
+      else if (value === false || value === null || value === undefined) continue;
+      else for (const v of [].concat(value)) words.push(label, addonsQuote(v));
+    }
+    return visible(words.join(" "));
   }
 
   // Whether a plan's report holds nothing to change: its writes and

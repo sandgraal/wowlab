@@ -1303,7 +1303,12 @@ class Layout:
         top = _Report()
         interface = self._top(_INTERFACE, top)
         addons_rel = self._sub(interface, _ADDONS, top) if interface is not None else None
-        entries = 0
+        # `Interface/AddOns/` listed once for every name, by exact name; its
+        # entries count against the one bound.
+        listed: dict[str, os.DirEntry[str]] = {}
+        if addons_rel is not None:
+            listed = {entry.name: entry for entry in self._children(addons_rel, top)}
+        entries = len(listed)
         out: list[AddonSize] = []
         for name in folders:
             plain = (
@@ -1318,8 +1323,15 @@ class Layout:
                 continue
             # A real folder of that name, or nothing: a link, a file or a
             # missing name is never walked.
-            rel = self._sub(addons_rel, name, _Report())
-            if rel is None or rel[-1] != name:
+            found = listed.get(name)
+            if found is None:
+                out.append(unread(name))
+                continue
+            rel = (*addons_rel, found.name)
+            # `lstat` of that one entry: a link (reported, not followed) or
+            # anything but a folder is not walked.
+            stat_of = self._stat(rel, found, _Report())
+            if stat_of is None or not stat_of.is_dir:
                 out.append(unread(name))
                 continue
             report = _Report(entries=entries)

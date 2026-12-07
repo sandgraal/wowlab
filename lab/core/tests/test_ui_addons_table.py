@@ -29,6 +29,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
 import test_ui_account as hub_tab
 import test_ui_account_patch_day as card
 from test_ui_explorer import _run, _send
@@ -928,3 +929,128 @@ def test_a_plan_too_long_to_show_keeps_confirm_constructed(
     assert act["note"] == "Constructed note: the plan is long."
     assert act["planLines"].startswith("The plan is too long to show here.")
     assert "wowlab profile apply" in act["planLines"]
+
+
+def _too_long(report: dict[str, Any]) -> dict[str, Any]:
+    """Constructed: a plan whose lines the server left out (over its output
+    limit), with its token and note."""
+    return _ran(
+        {
+            "exit_code": 1,
+            "confirm": {
+                "stage": "plan",
+                "token": "constructed-token",
+                "plan_lines": [],
+                "label": "Confirm",
+                "note": "Constructed note.",
+            },
+        },
+        report,
+    )
+
+
+_DISABLE_TEXT = (
+    f'wowlab addons disable DBM-Brawlers --character "{CHARACTER}" --account {ACCOUNT} '
+    f"--flavor {BETA}"
+)
+
+
+@pytest.mark.parametrize(
+    ("kind", "steps", "command", "params", "text"),
+    [
+        (
+            "disable",
+            [{"addons_do": "On or off…", "row": "DBM-Brawlers"}, {"addons_plan": 0}],
+            DISABLE,
+            {"addon": "DBM-Brawlers", "character": CHARACTER, "account": ACCOUNT, "flavor": BETA},
+            _DISABLE_TEXT,
+        ),
+        (
+            "orphans",
+            [{"addons_do": "Remove"}],
+            ORPHANS,
+            {"flavor": BETA, "addon": "DBM-Party-Vanilla"},
+            f"wowlab sv remove-orphans --flavor {BETA} --addon DBM-Party-Vanilla",
+        ),
+        (
+            "orphans-all",
+            [{"addons_do": "Remove all of them"}],
+            ORPHANS,
+            {"flavor": BETA},
+            f"wowlab sv remove-orphans --flavor {BETA}",
+        ),
+        (
+            "cvar",
+            [{"addons_do": "Load out of date addons"}],
+            CVAR,
+            {"flavor": BETA, "name": "checkAddonVersion", "value": "0"},
+            f"wowlab cvar set checkAddonVersion 0 --flavor {BETA}",
+        ),
+    ],
+)
+def test_a_plan_too_long_to_show_names_the_whole_command_constructed(
+    server: Any,
+    both: Path,
+    tmp_path: Path,
+    kind: str,
+    steps: list[dict[str, Any]],
+    command: list[str],
+    params: dict[str, Any],
+    text: str,
+) -> None:
+    scenario = _scenario(server, steps)
+    _hold(scenario, command, params, _too_long({"changes": [{"line": 1}], "files": [{}]}))
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][-1]["addons"]["act"]
+    assert not act["confirmHidden"], kind
+    assert act["planLines"] == (
+        "The plan is too long to show here. To read it whole first, run this in a terminal: "
+        + text
+        + " (it shows the plan and asks before it changes anything)."
+    )
+
+
+def test_a_restore_too_long_to_show_names_the_whole_command_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "Restore all addons…"}, {"addons_plan": 0}])
+    _hold(scenario, PROFILES, {}, _ran({}, _profiles()))
+    _hold(
+        scenario,
+        APPLY,
+        {"name": "addons-20261202-110000"},
+        _too_long({"dry_run": True, "plan": [{"path": "x"}]}),
+    )
+    out = _drive(tmp_path / "node", scenario)
+    lines = out["steps"][2]["addons"]["act"]["planLines"]
+    assert "run this in a terminal: wowlab profile apply addons-20261202-110000 (" in lines
+
+
+def test_an_enable_too_long_to_show_names_the_whole_command_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(
+        server, [{"addons_do": "On or off…", "row": "DBM-Brawlers"}, {"addons_plan": 0}]
+    )
+
+    def off(report: dict[str, Any]) -> None:
+        [addon] = [a for a in report["check"]["addons"] if a["name"] == "DBM-Brawlers"]
+        realm, character = CHARACTER.split("/")
+        addon["characters"] = [
+            {
+                "account": ACCOUNT,
+                "realm_folder": realm,
+                "character_folder": character,
+                "state": "disabled",
+                "enabled": False,
+            }
+        ]
+
+    _edit(scenario, CHECK, BETA, off)
+    params = _disable_params()
+    _hold(scenario, ENABLE, params, _too_long({"changes": [{"line": 1}]}))
+    out = _drive(tmp_path / "node", scenario)
+    lines = out["steps"][2]["addons"]["act"]["planLines"]
+    assert (
+        "run this in a terminal: " + _DISABLE_TEXT.replace(" disable ", " enable ") + " ("
+    ) in lines
