@@ -182,7 +182,11 @@ def test_sends_inside_timers_and_onupdate_scripts_are_flagged_constructed(
     flags = _of(_scan(tmp_path, {"Core.lua": code}), "send_from_timer")
     assert [(f.line, f.detail) for f in flags] == [
         (2, "calls SendAddonMessage from a repeating timer"),
-        (5, "calls SendChatMessage from an OnUpdate script, which runs every frame"),
+        (
+            5,
+            "calls SendChatMessage from an OnUpdate script, which runs every frame while its "
+            "frame is shown",
+        ),
         (8, "calls SendCommMessage from a repeating timer"),
         (14, "calls SendChatMessage from a one-shot timer"),
         (15, "calls SendCommMessage from a one-shot timer"),
@@ -305,6 +309,15 @@ def test_a_missing_file_names_the_tocs_game_type_and_the_lines_condition_constru
             "names Later.lua, which is not in the folder (this TOC is for the game type "
             "Mainline) (a line loaded only when [AllowLoadGameType standard])",
         ),
+    ]
+
+
+def test_a_suffix_that_is_no_game_type_is_named_as_a_suffix_constructed(
+    tmp_path: Path,
+) -> None:
+    health = _scan(tmp_path, {"Labaddon_Options.toc": b"Gone.lua\n"})
+    assert [f.detail for f in _of(health, "toc_file_missing")] == [
+        "names Gone.lua, which is not in the folder (TOC suffix Options)"
     ]
 
 

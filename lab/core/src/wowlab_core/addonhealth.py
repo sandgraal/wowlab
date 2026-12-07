@@ -56,8 +56,9 @@ The flags (`FlagKind`):
   needs it.
 - `toc_file_missing`: a file line of a TOC the client may read (named after
   the folder) whose file is not in the folder, compared without case;
-  the flag names the TOC's game-type suffix and the line's load condition,
-  when it has them. A line with a `[Variable]` in its path, or a `..` part,
+  the flag names the TOC's suffix (as a game type when it is one of
+  LAB_FORMATS §3's known suffixes) and the line's load condition, when it
+  has them. A line with a `[Variable]` in its path, or a `..` part,
   is not checked, nor are the files an XML file's `<Include>` or `<Script>`
   names.
 - `api_not_documented`: a call `Namespace.Function(...)` where the
@@ -153,6 +154,12 @@ _CLOCKS = frozenset(
     {b"GetTime", b"GetTimePreciseSec", b"GetServerTime", b"debugprofilestop", b"time"}
 )
 _GLOBAL_PREFIXES = (b"SLASH_", b"BINDING_")
+# The TOC suffixes that name a game type (LAB_FORMATS §3, "Known suffixes"):
+# the format's vocabulary, matched without case. Any other suffix is only
+# named as one (an addon's own `Foo_Options.toc` is no game type).
+_GAME_TYPE_SUFFIXES = frozenset(
+    s.casefold() for s in ("Mainline", "Classic", "Vanilla", "TBC", "Wrath", "Cata", "Mists")
+)
 # TOC directives whose value is a global function the client calls by name.
 _COMPARTMENT_KEYS = (
     "AddonCompartmentFunc",
@@ -644,7 +651,7 @@ def _function_header(tokens: Sequence[Token], i: int) -> _Header:
 _WHERE: dict[_Context, str] = {
     "once": "a one-shot timer",
     "repeat": "a repeating timer",
-    "onupdate": "an OnUpdate script, which runs every frame",
+    "onupdate": "an OnUpdate script, which runs every frame while its frame is shown",
 }
 
 
@@ -697,8 +704,10 @@ def _missing_toc_files(addon: Addon, present: set[str]) -> list[HealthFlag]:
                 continue
             if "/".join(parts).casefold() not in present:
                 detail = f"names {line.path.strip()}, which is not in the folder"
-                if t.suffix:
+                if t.suffix and t.suffix.casefold() in _GAME_TYPE_SUFFIXES:
                     detail += f" (this TOC is for the game type {t.suffix})"
+                elif t.suffix:
+                    detail += f" (TOC suffix {t.suffix})"
                 if line.conditions:
                     when = ", ".join(c.text for c in line.conditions)
                     detail += f" (a line loaded only when [{when}])"

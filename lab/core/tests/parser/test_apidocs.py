@@ -5,8 +5,8 @@ The documentation files are Blizzard's and never enter the repository
 (ADR-0033): `parse_doc` is graded on constructed files in their shape
 (labelled `constructed`), the reader's lookups on a stand-in source, and
 what the real files held on the derived fixture
-(`parser/test_casc_names.py`) and the owner's `@live` check
-(`test_apidocs_live.py`).
+(`test_casc_names.py`, beside this file) and the owner's `@live` check
+(`lab/core/tests/test_apidocs_live.py`).
 """
 
 from __future__ import annotations
