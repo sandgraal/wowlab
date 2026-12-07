@@ -18,7 +18,7 @@ _BROWSER_WAIT_S = 1.0
 def ui_command() -> None:
     """Open the local UI in your browser and serve it until Ctrl-C.
 
-    Reading never changes anything. Fifteen commands can change game files;
+    Reading never changes anything. Sixteen commands can change game files;
     each shows a plan and runs only when you confirm, after a snapshot.
 
     The server listens on 127.0.0.1 only, at a port the system picks, and
@@ -38,7 +38,8 @@ def ui_command() -> None:
 
     On the Commands tab, a command that asks first (--yes) runs as a plan
     that changes nothing, and runs for real only when you press Confirm
-    under it. snap gc and doctor change only wowlab's own store. The
+    under it. snap gc and doctor change only wowlab's own store, and binds
+    coach only reads there: binds coach --apply runs in a terminal. The
     commands that change game files are snap restore, undo, profile apply,
     sv merge, macros fix, addon install, addon remove, crew forget, crew
     rate, crew note, crew send, addons disable, addons enable, cvar set and
@@ -49,13 +50,13 @@ def ui_command() -> None:
     the others apply what is there when you confirm. ui itself, log tail
     --follow, looks page --out, casc cat --out, char model --out, char
     sim-export --out, crew scan-log PATH, share show --file, share diff
-    --file, share save --file, snap export, snap rm, blizzard login,
+    --file, share save --file, binds coach --apply, macros fix --apply, snap export, snap rm, blizzard login,
     blizzard logout, art key set, art key remove, addons key set, addons
     key remove, art clear --pins, mcp allow, mcp deny and wowlab mcp itself
     are not offered, so casc cat and char model write only to their default
     places, char sim-export writes no file, crew scan-log reads every combat
     log in the Logs folder it has not read before, a share string is pasted
-    rather than read from a file, a Blizzard API client, a SteamGridDB key
+    rather than read from a file, a proposal file is applied only in a terminal, a Blizzard API client, a SteamGridDB key
     and an addon site's key are added and removed in a terminal, every art
     pin is dropped at once only in a terminal, what wowlab mcp may hand your
     Claude Code is set only in a terminal, and wowlab mcp is started by
