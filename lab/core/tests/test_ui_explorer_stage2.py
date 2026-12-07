@@ -271,8 +271,10 @@ def test_the_page_has_the_gaps_tab_and_the_gaps_only_filter(server: Any) -> None
     assert re.search(r'<input id="gaps-only"[^>]*type="checkbox"', body) or re.search(
         r'<input type="checkbox"[^>]*id="gaps-only"', body
     ), "the gaps-only checkbox"
-    # Still one script and one style, both hashed by the CSP (first stage).
-    assert body.count("<script") == 1 and body.count("<style") == 1
+    # Still one script and one style, both hashed by the CSP (first stage),
+    # and since M25-16 the import map, which runs nothing.
+    assert body.count("<script") == 2 and body.count('<script type="importmap">') == 1
+    assert body.count("<style") == 1
 
 
 # ─── the tree: the whole install ─────────────────────────────────────────────
