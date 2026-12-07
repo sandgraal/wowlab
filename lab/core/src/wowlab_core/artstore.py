@@ -152,7 +152,8 @@ MAX_INDEX_BYTES = 16 * 1024 * 1024
 MAX_ART_BYTES = 2 * 1024 * 1024
 
 ImageKind = Literal["png", "jpeg", "webp"]
-ImageSource = Literal["install", "steamgriddb"]
+# "player": the player's own file, stored by `wowlab art add` (M25-04, ADR-0046).
+ImageSource = Literal["install", "steamgriddb", "player"]
 ArtLevel = Literal["full", "install", "off"]
 Slot = Literal["background", "hero", "logo", "crest", "class_icon", "spec_icon"]
 
@@ -674,6 +675,30 @@ class ArtStore:
             )
             return self._finish(entry, added, None, outermost)
 
+    def put_pinned(
+        self,
+        data: bytes,
+        sniffed: Sniffed,
+        *,
+        scope: str,
+        slot: Slot,
+        now: datetime | None = None,
+    ) -> tuple[Stored, ArtFile]:
+        """Store ``data``, the player's own image (source ``player``), and
+        pin it to ``slot`` for ``scope``, under one hold of the lock, so no
+        eviction or clear between the two can take the image before its pin
+        protects it (`wowlab art add`, M25-04). An image already stored
+        keeps its record, its source included."""
+        kind = _check_bytes(data, sniffed)
+        try:
+            Pin(scope=scope, slot=slot, sha256="0" * 64)
+        except ValidationError as exc:
+            raise ArtStoreError(f"the pin is refused: {exc.errors()[0]['msg']}") from None
+        with self._locked() as outermost:
+            entry, added = self._put(self.index(), data, kind, sniffed, "player", None, None, now)
+            stored = self._finish(entry, added, None, outermost, keep=entry.sha256)
+            return stored, self.pin(scope, slot, stored.entry.sha256)
+
     def put_install(
         self,
         key: InstallKey,
@@ -745,11 +770,18 @@ class ArtStore:
         return entry, True
 
     def _finish(
-        self, entry: ImageEntry, added: bool, key: InstallKey | None, outermost: bool
+        self,
+        entry: ImageEntry,
+        added: bool,
+        key: InstallKey | None,
+        outermost: bool,
+        keep: str | None = None,
     ) -> Stored:
         """Index the published image (and ``key``, when it is install art)
         in the index as it is now, evict to the cap, write the index, and,
-        for the outermost hold of the lock, sweep what it does not list."""
+        for the outermost hold of the lock, sweep what it does not list.
+        ``keep`` names an image the eviction spares as if it were pinned:
+        the one `put_pinned` pins next."""
         index = self.index()
         present = next((e for e in index.images if e.sha256 == entry.sha256), None)
         if present is None:
@@ -763,7 +795,8 @@ class ArtStore:
         if key is not None and not any(a.key == key for a in index.install):
             row = InstallArt(key=key, sha256=entry.sha256)
             index = index.model_copy(update={"install": _with_install_row(index.install, row)})
-        index, evicted = self._evicted(index, self._pinned(index))
+        spared = self._pinned(index) | ({keep} if keep is not None else set())
+        index, evicted = self._evicted(index, spared)
         self._write_json(_INDEX, index, MAX_INDEX_BYTES)
         self._remove(evicted)
         if outermost:
