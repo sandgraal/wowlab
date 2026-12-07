@@ -378,7 +378,7 @@ def test_keybinds_shows_the_keys_and_macros_with_a_label_of_their_own(
     # M25-19: its own view, labelled by its own heading.
     assert '<section id="keybinds-view" role="tabpanel" aria-labelledby="kb-title"' in body
     assert keys["shown"] == ["keybinds-view"]
-    assert out["steps"][1]["title"] == "Character"
+    assert '<h2 id="char-view-title" class="unseen">Character</h2>' in body
 
 
 def test_all_characters_goes_back_to_the_cards(server: Any, both: Path, tmp_path: Path) -> None:

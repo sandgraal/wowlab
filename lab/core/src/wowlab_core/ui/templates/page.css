@@ -1114,7 +1114,13 @@ span.gear-name { cursor: auto; }
 .kb-panels { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
 .kb-map-panel { flex: 3 1 40rem; }
 .kb-side { flex: 1 1 18rem; }
-.kb-layers { margin-bottom: var(--space-3); }
+.kb-layers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-3); }
+.kb-layers-word { margin-right: var(--space-2); font-size: 14px; font-weight: 500; }
+.kb-layer {
+  min-height: 44px; padding: var(--space-2) var(--space-4); cursor: pointer; font-weight: 500;
+  color: var(--muted); background: none; border: none; border-bottom: 2px solid transparent;
+}
+.kb-layer[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .kb-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); list-style: none; margin: 0 0 var(--space-3); padding: 0; font-size: 14px; }
 .kb-legend li { display: inline-flex; align-items: center; gap: var(--space-2); }
 .kb-swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--line-strong); border-radius: 3px; }
@@ -1139,7 +1145,7 @@ span.gear-name { cursor: auto; }
 .kb-item { color: var(--blight); background: var(--blight-bg); border-color: var(--blight-border); }
 .kb-slot { color: var(--stone); background: var(--stone-bg); border-color: var(--stone-border); }
 .kb-game { color: var(--text); background: var(--surface); border-color: var(--line-strong); }
-.kb-addon { color: var(--order); background: var(--order-bg); border-color: var(--order-border); }
+.kb-addoncmd { color: var(--order); background: var(--order-bg); border-color: var(--order-border); }
 .kb-unbound { color: var(--ruin); background: var(--ruin-bg); border-color: var(--ruin-border); }
 .kb-free { color: var(--muted); background: var(--bar); border-style: dashed; }
 .kb-key[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -1205,4 +1211,5 @@ span.gear-name { cursor: auto; }
 @media (forced-colors: active) {
   .row.selected, #commands button[aria-pressed="true"], .tab[aria-selected="true"], .sec[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   .kb-key[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 1px; }
+  .kb-layer[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }

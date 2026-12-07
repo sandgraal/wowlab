@@ -4252,7 +4252,7 @@
   // too, so the colour is never the only sign.
   const KB_KIND_WORDS = {
     spell: "spell", macro: "macro", item: "item", slot: "other action button",
-    game: "game command", addon: "addon command", unbound: "cleared key", free: "nothing on it",
+    game: "game command", addoncmd: "addon command", unbound: "cleared key", free: "nothing on it",
   };
   // The modifiers the game writes, in its order; an L or R form is its own.
   const KB_MODS = ["ALT", "LALT", "RALT", "CTRL", "LCTRL", "RCTRL", "SHIFT", "LSHIFT", "RSHIFT", "META", "LMETA", "RMETA"];
@@ -4296,10 +4296,16 @@
   }
 
   // The row a key is drawn from: one the files and the record agree on,
-  // else the first the report gives.
+  // else one from a bindings file (what the game reads at login, and what
+  // a write changes), else the first the report gives.
   function kbPrimary(key) {
     const rows = kb.rows.get(key) || [];
-    return rows.find((r) => r.disagrees !== true) || rows[0] || null;
+    return (
+      rows.find((r) => r.disagrees !== true) ||
+      rows.find((r) => texts(r.sources).some((s) => s !== "record")) ||
+      rows[0] ||
+      null
+    );
   }
 
   function kbKind(row) {
@@ -4308,7 +4314,7 @@
     const type = row.holds && typeof row.holds === "object" && typeof row.holds.type === "string" ? row.holds.type : "";
     if (type === "spell" || type === "macro" || type === "item") return type;
     if (typeof row.slot === "number") return "slot";
-    if (row.client_command === false) return "addon";
+    if (row.client_command === false) return "addoncmd";
     return "game";
   }
 
@@ -4435,7 +4441,7 @@
     const box = byId("kb-map");
     const other = byId("kb-other");
     for (const layer of KB_LAYERS) {
-      byId("kb-layer-" + layer.id).setAttribute("aria-selected", layer.id === kb.layer ? "true" : "false");
+      byId("kb-layer-" + layer.id).setAttribute("aria-pressed", layer.id === kb.layer ? "true" : "false");
     }
     if (!character.binds || !character.binds.report) {
       box.replaceChildren();

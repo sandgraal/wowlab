@@ -288,19 +288,19 @@
 <div class="kb-panels">
 <section id="kb-map-panel" class="panel char-panel kb-map-panel" aria-labelledby="kb-map-title">
 <h3 id="kb-map-title">Keyboard and mouse</h3>
-<div id="kb-layers" class="tabs kb-layers" role="tablist" aria-label="Keys held down">
-<button id="kb-layer-none" class="tab" type="button" role="tab" aria-selected="true" aria-controls="kb-map">No modifier</button>
-<button id="kb-layer-shift" class="tab" type="button" role="tab" aria-selected="false" aria-controls="kb-map">Shift</button>
-<button id="kb-layer-ctrl" class="tab" type="button" role="tab" aria-selected="false" aria-controls="kb-map">Ctrl</button>
-<button id="kb-layer-alt" class="tab" type="button" role="tab" aria-selected="false" aria-controls="kb-map">Alt</button>
-</div>
+<p class="kb-layers"><span class="kb-layers-word">Held down:</span>
+<button id="kb-layer-none" class="kb-layer" type="button" aria-pressed="true" aria-controls="kb-map">No modifier</button>
+<button id="kb-layer-shift" class="kb-layer" type="button" aria-pressed="false" aria-controls="kb-map">Shift</button>
+<button id="kb-layer-ctrl" class="kb-layer" type="button" aria-pressed="false" aria-controls="kb-map">Ctrl</button>
+<button id="kb-layer-alt" class="kb-layer" type="button" aria-pressed="false" aria-controls="kb-map">Alt</button>
+</p>
 <ul class="kb-legend">
 <li><span class="kb-swatch kb-spell" aria-hidden="true"></span>Spell</li>
 <li><span class="kb-swatch kb-macro" aria-hidden="true"></span>Macro</li>
 <li><span class="kb-swatch kb-item" aria-hidden="true"></span>Item</li>
 <li><span class="kb-swatch kb-slot" aria-hidden="true"></span>Other action button</li>
 <li><span class="kb-swatch kb-game" aria-hidden="true"></span>Game command</li>
-<li><span class="kb-swatch kb-addon" aria-hidden="true"></span>Addon command</li>
+<li><span class="kb-swatch kb-addoncmd" aria-hidden="true"></span>Addon command</li>
 <li><span class="kb-swatch kb-unbound" aria-hidden="true"></span>Cleared</li>
 <li><span class="kb-swatch kb-free" aria-hidden="true"></span>Nothing on it</li>
 </ul>
@@ -364,6 +364,9 @@
 </div>
 <div id="char-keys" role="region" aria-label="Key bindings" tabindex="0"></div>
 </section>
+<details class="about"><summary>About this data</summary>
+<p class="intro">The keys and macros as the game last saved them, at logout or /reload, from the character's bindings and macro files and the lab-addon's record. A change is written only when you confirm its plan with the game closed; a snapshot is taken first, and <code>wowlab undo</code> puts the files back.</p>
+</details>
 </section>
 <section id="crew-view" role="tabpanel" aria-labelledby="tab-crew" hidden>
 <div class="chars-head">

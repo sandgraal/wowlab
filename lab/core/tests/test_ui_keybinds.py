@@ -157,7 +157,7 @@ function kbView() {
     status: t("kb-status"),
     picker: Array.from(ids["kb-picker"].options, (o) => o.textContent),
     pickerValue: ids["kb-picker"].value,
-    layers: ["none", "shift", "ctrl", "alt"].map((l) => ids["kb-layer-" + l].getAttribute("aria-selected")),
+    layers: ["none", "shift", "ctrl", "alt"].map((l) => ids["kb-layer-" + l].getAttribute("aria-pressed")),
     groups: ids["kb-map"].all().filter((e) => e.tagName === "h4").map((e) => e.textContent),
     map: kbKeys(ids["kb-map"]),
     other: kbKeys(ids["kb-other"]),
@@ -314,7 +314,7 @@ def test_keybinds_is_a_view_of_its_own_with_the_map(keys: Keys, tmp_path: Path) 
     assert by_key["9"]["cls"] == "kb-key kb-item"
     assert by_key["1"]["cls"] == "kb-key kb-slot"
     assert by_key["W"]["cls"] == "kb-key kb-game" and by_key["W"]["what"] == "Move Forward"
-    assert by_key[";"]["cls"] == "kb-key kb-addon"
+    assert by_key[";"]["cls"] == "kb-key kb-addoncmd"
     assert by_key["NUMPADPLUS"]["cls"] == "kb-key kb-unbound"
     assert by_key["V"]["cls"] == "kb-key kb-free"
     assert by_key["V"]["label"] == "V: nothing on it"
@@ -333,7 +333,7 @@ def test_keybinds_is_a_view_of_its_own_with_the_map(keys: Keys, tmp_path: Path) 
     shifted = {k["key"]: k for k in shift["map"]}
     assert shifted["SHIFT-Q"]["what"] == "Curse of Tongues"
     assert shifted["SHIFT-MOUSEWHEELUP"]["cls"] == "kb-key kb-game kb-w2"
-    assert {k["key"]: k for k in alt["map"]}["ALT-I"]["cls"] == "kb-key kb-addon"
+    assert {k["key"]: k for k in alt["map"]}["ALT-I"]["cls"] == "kb-key kb-addoncmd"
     # Reading the view ran only reads: no write, no confirm.
     bodies = [b for st in out["steps"] for b in _bodies(st)]
     assert not [b for b in bodies if "confirm" in b or b["command"] in (COACH, FIX, CHECK)]
