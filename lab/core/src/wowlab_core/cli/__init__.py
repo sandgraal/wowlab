@@ -177,6 +177,7 @@ if TYPE_CHECKING:
     from wowlab_core import addoncheck as addoncheck
     from wowlab_core import addoninstall as addoninstall
     from wowlab_core import addonsource as addonsource
+    from wowlab_core import advice as advice
     from wowlab_core import bindscoach as bindscoach
     from wowlab_core import combatlog as combatlog
     from wowlab_core import crewbook as crewbook
@@ -225,6 +226,7 @@ if TYPE_CHECKING:
     from wowlab_core.cli import _cmd_binds as _cmd_binds
     from wowlab_core.cli import _cmd_casc as _cmd_casc
     from wowlab_core.cli import _cmd_char as _cmd_char
+    from wowlab_core.cli import _cmd_charadvise as _cmd_charadvise
     from wowlab_core.cli import _cmd_charmodel as _cmd_charmodel
     from wowlab_core.cli import _cmd_crew as _cmd_crew
     from wowlab_core.cli import _cmd_cvar as _cmd_cvar
@@ -692,6 +694,9 @@ if TYPE_CHECKING:
         _bindings_note as _bindings_note,
     )
     from wowlab_core.cli._cmd_binds import (
+        _binds_coach_run as _binds_coach_run,
+    )
+    from wowlab_core.cli._cmd_binds import (
         _caster_match as _caster_match,
     )
     from wowlab_core.cli._cmd_binds import (
@@ -950,6 +955,12 @@ if TYPE_CHECKING:
         _char_binds_file as _char_binds_file,
     )
     from wowlab_core.cli._cmd_char import (
+        _char_binds_run as _char_binds_run,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _char_gear_run as _char_gear_run,
+    )
+    from wowlab_core.cli._cmd_char import (
         _char_links_field as _char_links_field,
     )
     from wowlab_core.cli._cmd_char import (
@@ -960,6 +971,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _char_macros_file as _char_macros_file,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _char_macros_run as _char_macros_run,
     )
     from wowlab_core.cli._cmd_char import (
         _char_names as _char_names,
@@ -987,6 +1001,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _gear_table_note as _gear_table_note,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _GearRun as _GearRun,
     )
     from wowlab_core.cli._cmd_char import (
         _guild_of as _guild_of,
@@ -1197,6 +1214,78 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         char_twink as char_twink,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _ADVISE_NOTES as _ADVISE_NOTES,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _CHECK_NOTES as _CHECK_NOTES,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _REDACT as _REDACT,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        AdviceSection as AdviceSection,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        CharAdviseReport as CharAdviseReport,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        ProposalChangeRow as ProposalChangeRow,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        ProposalCheckReport as ProposalCheckReport,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        ProposalFileOpt as ProposalFileOpt,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _absent as _absent,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _addons_folder as _addons_folder,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _coach_part as _coach_part,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _costs_part as _costs_part,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _gear_part as _gear_part,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _keycosts as _keycosts,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _keys_part as _keys_part,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _macros_part as _macros_part,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _packet as _packet,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _proposal_bytes as _proposal_bytes,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _proposal_checked_character as _proposal_checked_character,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _proposal_row as _proposal_row,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _shown as _shown,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        _version_words as _version_words,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        char_advise as char_advise,
+    )
+    from wowlab_core.cli._cmd_charadvise import (
+        char_proposal as char_proposal,
     )
     from wowlab_core.cli._cmd_charlink import (
         CharLinkChangeReport as CharLinkChangeReport,

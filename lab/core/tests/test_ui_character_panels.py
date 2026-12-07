@@ -1072,6 +1072,10 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # and its hidden file input, which send a picture of the player's own to
     # `POST /api/art/add` (`art add -`): it writes only wowlab's art store,
     # never the game folder (test_ui_art_add.py, test_ui_art_add_page.py).
+    # Since M25-20, Ask an assistant, which runs `char advise` (it writes only its packet under
+    # wowlab's user data directory), and the proposal file picker, whose
+    # file's text is only checked by `char proposal`, which plans and writes
+    # nothing (test_ui_advise.py). Neither edits anything in the game folder.
     assert named == [
         ("button", "art-mine", "button"),
         ("button", "art-more", "button"),
@@ -1081,6 +1085,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "art-unpin-me", "button"),
         ("button", "art-unpin-side", "button"),
         ("button", "bnet-char-fetch", "button"),
+        ("button", "char-advise-button", "button"),
         ("button", "char-back", "button"),
         ("button", "char-saved-confirm", "button"),
         ("button", "char-saved-ft-build-forget", "button"),
@@ -1091,6 +1096,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "char-talents-fetch", "button"),
         ("button", "char-twink-show", "button"),
         ("input", "art-file", "file"),
+        ("input", "char-advise-file", "file"),
         ("input", "char-keys-disagree", "checkbox"),
         ("input", "char-keys-filter", "search"),
         ("input", "char-macros-findings", "checkbox"),

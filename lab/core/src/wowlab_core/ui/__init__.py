@@ -62,7 +62,10 @@ arguments after `--`, flags given or not, never through a shell. Refused
 that declares `--yes` (read from the tree) whose plan run has none of the
 three shapes below (none on 2026-10-19), `ui` itself, `log tail` with
 `follow` (a run must end), `looks page` with `out` (it can create a file
-anywhere outside an install), `casc cat` with `out` in either form, a path
+anywhere outside an install), `char proposal` with `file` (from the
+UI the page reads a dropped proposal itself and passes its text as the
+command's argument, as `share show` takes a pasted string; M25-20; no body
+reaches the command's standard input), `casc cat` with `out` in either form, a path
 or `-` for its output (from the UI an extracted file goes only to its
 default place under the user data directory; §17.1, M15-06), `char
 sim-export` with `out` (from the UI the export is shown to copy, M21-08),
@@ -418,6 +421,11 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
     },
     ("share", "save"): {
         "file": (False, "from the UI a share string is pasted, not read from a file")
+    },
+    # M25-20: `char proposal --file PATH` reads any file it is named;
+    # from the UI the page reads the dropped file itself and passes its text.
+    ("char", "proposal"): {
+        "file": (False, "from the UI a proposal is dropped into the page, not read from a file")
     },
     # M25-18 (security review): `--apply PROPOSAL` reads any file it is
     # named; from the UI no proposal file is read (a later ticket brings the

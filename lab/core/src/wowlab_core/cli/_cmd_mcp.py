@@ -29,16 +29,11 @@ from wowlab_core import (
     __version__,
     doctorredact,
     install,
-    keymap,
-    labaddon,
-    macrocheck,
     mcp,
     proposal,
     redact,
-    snapshot,
-    wtfconfig,
 )
-from wowlab_core.cli._cmd_macros import _MACROS_LIMIT, _check_record
+from wowlab_core.cli._cmd_charadvise import _proposal_checked_character
 from wowlab_core.cli._common import (
     EXIT_USAGE,
     CliError,
@@ -47,7 +42,6 @@ from wowlab_core.cli._common import (
     _emit,
     _handled,
     _home_words,
-    _listed,
     _open,
     _Out,
     _plural,
@@ -56,15 +50,12 @@ from wowlab_core.cli._common import (
     _say_err,
     _select_account,
     _select_character,
-    _wtf_file,
     mcp_app,
 )
 
 MCP_ADD_LINE = "claude mcp add wowlab -- wowlab mcp"
 """How a player adds the server to their own Claude Code."""
 
-_INTERFACE = "Interface"
-_ADDONS = "AddOns"
 
 # ─── the server ──────────────────────────────────────────────────────────────
 
@@ -83,39 +74,20 @@ def _mcp_redactor(root: Path | None) -> redact.Redactor:
 
 
 def _mcp_character_reader(root: Path | None, server_flavor: str | None) -> mcp.CharacterFor:
-    """What the proposal tool validates against: the character folder, the
-    binding commands and spellbook names its lab-addon record lists, and
-    the account's and the character's macros, read as `macros check` reads
-    them. The record lists no frame, so every `/click` line a proposal adds
-    is refused."""
+    """What the proposal tool validates against: `char proposal`'s own
+    `_proposal_checked_character` (M25-20), so the two check a proposal alike: the
+    character folder, the binding commands and learned spell names its
+    lab-addon record lists (never a spell not yet learned), the account's
+    and the character's macros, and the flavor's `Interface/AddOns` folder
+    found in any casing and never through a link (None without one). The
+    record lists no frame, so every `/click` line a proposal adds is
+    refused."""
 
     def read(character: str, flavor: str | None) -> tuple[proposal.Character, Path | None]:
         _, _, lay = _open(root, flavor if flavor is not None else server_flavor)
         acct = _select_account(lay, None)
         char = _select_character(acct, character)
-        macros: list[macrocheck.SourceMacro] = []
-        for scope in ("account", "character"):
-            _, found = _wtf_file(lay, "macros-cache.txt", scope, acct.folder, character)
-            if found is None:
-                continue
-            data = _listed(snapshot.read_regular_file, lay, found.path, limit=_MACROS_LIMIT)
-            doc = wtfconfig.parse_macros(data)
-            macros.extend(
-                macrocheck.SourceMacro(scope=scope, file=found.path, macro=m) for m in doc.macros
-            )
-        _, record, _ = _check_record(lay, acct, character)
-        commands: frozenset[str] = frozenset()
-        if isinstance(record, labaddon.CharDBV3) and isinstance(record.bindings, labaddon.Bindings):
-            commands = frozenset(str(b.command) for b in record.bindings.list_)
-        names, _, _ = keymap.spellbook(record)
-        who = proposal.Character(
-            name=char.folder,
-            binding_commands=commands,
-            spells=frozenset(names.values()),
-            frames=frozenset(),
-            macros=tuple(macros),
-        )
-        return who, lay.flavor_path / _INTERFACE / _ADDONS
+        return _proposal_checked_character(lay, acct, f"{char.realm_folder}/{char.folder}")
 
     return read
 

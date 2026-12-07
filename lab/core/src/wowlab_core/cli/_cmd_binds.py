@@ -600,60 +600,14 @@ ApplyExpectOpt = Annotated[
 ]
 
 
-@binds_app.command(
-    "coach", short_help="Spells you cast often on costly keys, and keys you never use."
-)
-@_handled
-def binds_coach(
-    account: AccountOpt = None,
-    character: CharacterOpt = None,
-    log: LogNameOpt = None,
-    apply: ApplyOpt = None,
-    yes: ApplyYesOpt = False,
-    expect: ApplyExpectOpt = None,
-    root: RootOpt = None,
-    flavor: FlavorOpt = None,
-    json_out: JsonOpt = False,
-    notes_out: NotesOpt = False,
-) -> None:
-    """Coach your key bindings from a combat log: spells you cast often on
-    high-cost keys, spells you cast with no key, and keys bound to spells you did not
-    cast in that log (only from a stated number of your casts up). Keys reach spells
-    through the lab-addon's record of the action bars and bindings of one character:
-    --character, or the one whose record has the newest schema, then the one written
-    last. The log is --log, or the newest with that character's casts. Combat logging
-    must be on (/combatlog) for a log to exist. What a key costs is an opinion, from a
-    table you can override. Reads only.
-
-    With --apply PROPOSAL, changes key bindings and macros instead: the proposal file
-    (yours, or one an assistant wrote) names the character and lists bind, unbind and
-    macro changes. Each is checked against that character's lab-addon record and
-    macros; a proposal with any problem is refused with every reason and nothing is
-    changed. Shows the plan and asks first, then writes through the write gate: the
-    game must be closed, a snapshot is taken first, and `wowlab undo` puts every file
-    back.
-
-    \f
-    JSON: BindsCoachReport; with --apply, ProposalApplyReport."""
-    if apply is None:
-        if yes or expect is not None:
-            raise CliError("--yes and --expect go with --apply PROPOSAL", EXIT_USAGE)
-    else:
-        if log is not None:
-            raise CliError("--log does not go with --apply", EXIT_USAGE)
-        _apply_proposal(
-            "binds coach",
-            apply,
-            account=account,
-            character=character,
-            yes=yes,
-            expect=expect,
-            root=root,
-            flavor=flavor,
-            json_out=json_out,
-            notes_out=notes_out,
-        )
-        return
+def _binds_coach_run(
+    account: str | None,
+    character: str | None,
+    log: str | None,
+    root: Path | None,
+    flavor: str | None,
+) -> tuple[BindsCoachReport, layout.Account]:
+    """`binds coach`'s report and the account it read (for `char advise` too)."""
     _, chosen, lay = _open(root, flavor)
     acct = _select_account(lay, account)
     how: Literal["--character", "newest schema"] | None
@@ -708,6 +662,64 @@ def binds_coach(
         caveats=result.caveats,
         notes=[_COMBATLOG_ON, f"{_BATCHES[:1].upper()}{_BATCHES[1:]}.", *_COACH_NOTES],
     )
+    return report, acct
+
+
+@binds_app.command(
+    "coach", short_help="Spells you cast often on costly keys, and keys you never use."
+)
+@_handled
+def binds_coach(
+    account: AccountOpt = None,
+    character: CharacterOpt = None,
+    log: LogNameOpt = None,
+    apply: ApplyOpt = None,
+    yes: ApplyYesOpt = False,
+    expect: ApplyExpectOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes_out: NotesOpt = False,
+) -> None:
+    """Coach your key bindings from a combat log: spells you cast often on
+    high-cost keys, spells you cast with no key, and keys bound to spells you did not
+    cast in that log (only from a stated number of your casts up). Keys reach spells
+    through the lab-addon's record of the action bars and bindings of one character:
+    --character, or the one whose record has the newest schema, then the one written
+    last. The log is --log, or the newest with that character's casts. Combat logging
+    must be on (/combatlog) for a log to exist. What a key costs is an opinion, from a
+    table you can override. Reads only.
+
+    With --apply PROPOSAL, changes key bindings and macros instead: the proposal file
+    (yours, or one an assistant wrote) names the character and lists bind, unbind and
+    macro changes. Each is checked against that character's lab-addon record and
+    macros; a proposal with any problem is refused with every reason and nothing is
+    changed. Shows the plan and asks first, then writes through the write gate: the
+    game must be closed, a snapshot is taken first, and `wowlab undo` puts every file
+    back.
+
+    \f
+    JSON: BindsCoachReport; with --apply, ProposalApplyReport."""
+    if apply is None:
+        if yes or expect is not None:
+            raise CliError("--yes and --expect go with --apply PROPOSAL", EXIT_USAGE)
+    else:
+        if log is not None:
+            raise CliError("--log does not go with --apply", EXIT_USAGE)
+        _apply_proposal(
+            "binds coach",
+            apply,
+            account=account,
+            character=character,
+            yes=yes,
+            expect=expect,
+            root=root,
+            flavor=flavor,
+            json_out=json_out,
+            notes_out=notes_out,
+        )
+        return
+    report, acct = _binds_coach_run(account, character, log, root, flavor)
     if json_out:
         _emit(report)
         return

@@ -213,6 +213,20 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > Character",
+        "Ask an assistant: the packet to copy",
+        "char-advise-button",
+        "Ask an assistant",
+        ("char advise",),
+    ),
+    Control(
+        "Characters > Character",
+        "Ask an assistant: drop or choose a proposal file",
+        "char-advise-drop",
+        "Ask an assistant",
+        ("char proposal",),
+    ),
+    Control(
+        "Characters > Character",
         "Open my talents: download the talent tables",
         "char-talents-fetch",
         "Open my talents",
