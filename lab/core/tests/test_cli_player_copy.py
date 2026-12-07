@@ -672,6 +672,9 @@ NOT_RUN = {
     ("char", "link", "set"): "writes into wowlab's user data directory",
     ("char", "link", "forget"): "writes into wowlab's user data directory",
     ("ui",): "runs a local server",
+    # M25-04: test_cli_art_add.py runs it on the project's own images and
+    # checks its text.
+    ("art", "add"): "writes the player's picture into wowlab's art store",
 }
 
 
