@@ -164,7 +164,9 @@ function kbView() {
     otherHeads: ids["kb-other"].all().filter((e) => e.tagName === "h4").map((e) => e.textContent),
     commands: ids["kb-commands"].children.map((o) => o.value),
     edit: { hidden: ids["kb-edit"].hidden, title: t("kb-edit-title"), now: t("kb-edit-now"),
-      unbind: !ids["kb-unbind"].disabled, swap: ids["kb-swap"].getAttribute("aria-pressed") },
+      unbind: !ids["kb-unbind"].disabled, swap: ids["kb-swap"].getAttribute("aria-pressed"),
+      bind: !ids["kb-bind"].disabled, swapOn: !ids["kb-swap"].disabled },
+    inUse: ids["kb-in-use"].hidden ? "" : t("kb-in-use"), inUseError: has(ids["kb-in-use"], "error"),
     changes: ids["kb-changes"].children.map((li) => li.children[0].textContent),
     noneHidden: ids["kb-changes-none"].hidden,
     review: !ids["kb-review"].disabled,
@@ -290,7 +292,7 @@ def _plans_then_confirms(
     assert not any(a.startswith("--apply") for a in plan_argv + done_argv)
     (record,) = keys.history()
     assert record.state == "committed"
-    assert record.label == f"{' '.join(command)} --apply {WHO}"
+    assert record.label == f"{' '.join(command)} --proposal {WHO}"
 
 
 # ─── the view and the map ────────────────────────────────────────────────────
@@ -639,3 +641,28 @@ def test_apply_stays_refused_and_proposal_is_offered(keys: Keys, path: list[str]
     assert params["proposal_text"]["refused"] is None
     assert params["apply"]["refused"] == "from the UI a proposal file is not read"
     assert listed["confirm"] == "declined"
+
+
+def test_a_record_that_cannot_say_which_file_is_in_use_is_said_and_keys_are_not_edited(
+    keys: Keys, tmp_path: Path
+) -> None:
+    """The 70888 capture's own schema-4 record has no binding set: the page
+    says wowlab cannot tell, draws the record's keys, and offers no key edit
+    (`binds coach` would refuse it); macros can still be edited."""
+    shutil.copy2(CAPTURE / "forever" / CHAR_RECORD, keys.flavor / CHAR_RECORD)
+    out = _drive(keys, tmp_path / "node", [{"kb_key": "Q"}])
+    tab, picked = out["steps"]
+    assert tab["inUse"].startswith("wowlab cannot tell whether this character uses its own key")
+    assert tab["inUseError"] is True
+    assert picked["edit"]["bind"] is False and picked["edit"]["swapOn"] is False
+    assert picked["edit"]["unbind"] is False
+    assert tab["newMacro"] is True
+
+
+def test_the_bindings_file_in_use_is_named_on_the_page(keys: Keys, tmp_path: Path) -> None:
+    out = _drive(keys, tmp_path / "node", [])
+    (tab,) = out["steps"]
+    assert tab["inUse"] == (
+        "Keys as this character's own bindings file has them, the file the game loads for it."
+    )
+    assert tab["inUseError"] is False

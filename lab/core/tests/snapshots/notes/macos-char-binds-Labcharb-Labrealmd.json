@@ -25,6 +25,7 @@
   "record_mtime_ns": null,
   "record_schema": null,
   "record_error": "no WowLab.lua in 1/Labcharb-Labrealmd. Character folders in account 90000001#6 that have one: 1/Labcharb-Labrealmf, 1/Labchard-Labrealmg. If none is listed: install the lab-addon (wowlab addon install lab), log in on the character, then log out or /reload.",
+  "bindings_in_use": null,
   "keys": [
     {
       "key": "Q",

@@ -4264,6 +4264,7 @@
     changes: [], // the edits, in order: {op, key, command} or {op, scope, id, name, body}
     rows: new Map(), // key name -> its rows of `char binds`
     commands: new Map(), // command -> the game's name for it, for the commands the record lists
+    inUse: null, // "account" or "character": the bindings file the game loads; null when unknown
     editing: null, // the macro the editor holds
     pending: null, // the plan shown: {command, params, token}
     actSeq: 0, // bumped by every check, plan, confirm and clear
@@ -4295,17 +4296,22 @@
     return mod ? mod + "-" + base : base;
   }
 
-  // The row a key is drawn from: one the files and the record agree on,
-  // else one from a bindings file (what the game reads at login, and what
-  // a write changes), else the first the report gives.
+  // The row a key is drawn from: the line of the bindings file the game
+  // loads for this character (`bindings_in_use`, from the record's binding
+  // set: what a write changes); else one the files and the record agree
+  // on; else the record's (the key as the game last had it, a default the
+  // file does not write). The other file's line is never taken for this
+  // character's. When the report cannot say which file is in use, the
+  // record's row is drawn and the page says so (`kbDrawInUse`).
   function kbPrimary(key) {
     const rows = kb.rows.get(key) || [];
-    return (
-      rows.find((r) => r.disagrees !== true) ||
-      rows.find((r) => texts(r.sources).some((s) => s !== "record")) ||
-      rows[0] ||
-      null
-    );
+    const own = kb.inUse ? rows.find((r) => texts(r.sources).includes(kb.inUse + " file")) : null;
+    if (own) return own;
+    const agreed = rows.find((r) => r.disagrees !== true);
+    if (agreed && (!kb.inUse || texts(agreed.sources).every((s) => s === "record" || s === kb.inUse + " file"))) {
+      return agreed;
+    }
+    return rows.find((r) => texts(r.sources).includes("record")) || (kb.inUse ? null : rows[0] || null);
   }
 
   function kbKind(row) {
@@ -4369,6 +4375,8 @@
     byId("kb-map").replaceChildren();
     byId("kb-other").replaceChildren();
     byId("kb-commands").replaceChildren();
+    kb.inUse = null;
+    kbDrawInUse(false);
     byId("kb-macro-edit").hidden = true;
     byId("kb-macro-new").disabled = true;
     kbClearPlan();
@@ -4416,6 +4424,9 @@
     const report = character.binds && character.binds.report;
     kb.rows = new Map();
     kb.commands = new Map();
+    const inUse = report ? report.bindings_in_use : null;
+    kb.inUse = inUse === "account" || inUse === "character" ? inUse : null;
+    kbDrawInUse(Boolean(report));
     const list = byId("kb-commands");
     list.replaceChildren();
     if (report) {
@@ -4435,6 +4446,21 @@
       }
     }
     kbDrawMap();
+  }
+
+  // Which bindings file the keys come from, or that wowlab cannot tell; key
+  // edits are offered only when it can (`binds coach` refuses them else).
+  function kbDrawInUse(read) {
+    const node = byId("kb-in-use");
+    node.hidden = !read;
+    node.classList.toggle("error", read && !kb.inUse);
+    if (!read) node.textContent = "";
+    else if (kb.inUse === "character") node.textContent = "Keys as this character's own bindings file has them, the file the game loads for it.";
+    else if (kb.inUse === "account") node.textContent = "Keys as the account's bindings file has them, the file the game loads for this character.";
+    else {
+      node.textContent =
+        "wowlab cannot tell whether this character uses its own key bindings or the account's, so keys are shown as the lab-addon last recorded them and cannot be changed here. Log in once on the character with the current lab-addon installed, log out, and open Keybinds again.";
+    }
   }
 
   function kbDrawMap() {
@@ -4563,7 +4589,9 @@
     const change = kbChangeOf(key);
     if (change) now += " Your change: " + kbChangeWords(change) + ".";
     byId("kb-edit-now").textContent = now;
-    byId("kb-unbind").disabled = kbEffective(key) === null;
+    byId("kb-unbind").disabled = kbEffective(key) === null || !kb.inUse;
+    byId("kb-bind").disabled = !kb.inUse;
+    byId("kb-swap").disabled = !kb.inUse;
   }
 
   // Adds a key's change, in place of any earlier one for that key; a change

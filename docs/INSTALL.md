@@ -418,9 +418,8 @@ What to look for:
   `binds coach` and `macros fix` take a proposal as text (`--proposal`); a
   proposal file (`--apply`) is applied only in a terminal.
 - **Character.** One character as the lab-addon last saved it, at logout
-  or `/reload`: gear, key bindings and macros, the same answers
-  `wowlab char gear`, `wowlab char binds` and `wowlab char macros` give.
-  It only reads.
+  or `/reload`: its gear, the same answer `wowlab char gear` gives. Its key
+  bindings and macros are in the Keybinds view below. It only reads.
 - **Keybinds.** A character's keys on a drawn keyboard and mouse, one
   modifier at a time (none, Shift, Ctrl, Alt), coloured by what is on
   each, and its macros. Click a key to bind, unbind or swap it, or edit,
@@ -428,6 +427,9 @@ What to look for:
   into a list, and Check and show the plan checks the list against the
   character and shows what would be written. Nothing changes until you
   press Confirm with the game closed, and `wowlab undo` puts it back.
+  The keys and macros are the answers `wowlab char binds` and
+  `wowlab char macros` give, keys as the bindings file the game loads for
+  that character has them.
 - **Looks.** The page `wowlab looks page` writes into wowlab's own data
   folder: the races, body types, classes and customization options of the
   build's tables, and your saved looks checked against that build. It

@@ -15,14 +15,17 @@ size limit. Nothing here reads or writes a real install.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
 import test_cli_proposal_apply as apply_tests
 from test_cli_proposal_apply import (
     BIND_CHANGES,
+    CAPTURE,
     CHAR_BINDS,
     CHAR_MACROS,
+    CHAR_RECORD,
     CHARACTER,
     MACRO_CHANGES,
     _proposal,
@@ -69,7 +72,7 @@ def test_yes_writes_and_undo_puts_it_back(flavor: Path, tmp_path: Path) -> None:
         b"bind ALT-I ITEMTREE_OPEN\r\n", b"bind ALT-I NONE\r\n"
     ) + (b"bind CTRL-F11 JUMP\r\n")
     (record,) = guard.history()
-    assert record.label == f"binds coach --apply 1/{CHARACTER}"
+    assert record.label == f"binds coach --proposal 1/{CHARACTER}"
     undone = run("undo", "--yes")
     assert undone.exit_code == 0, (undone.stdout, undone.stderr)
     assert (flavor / CHAR_BINDS).read_bytes() == before
@@ -172,7 +175,7 @@ def test_macros_fix_proposal_is_macros_fix_apply(flavor: Path, tmp_path: Path) -
     done = apply_json("macros", "fix", "--proposal", text, "--yes", f"--expect={pin}")
     assert done.written and (flavor / CHAR_MACROS).read_bytes() != before
     (record,) = guard.history()
-    assert record.label == f"macros fix --apply 1/{CHARACTER}"
+    assert record.label == f"macros fix --proposal 1/{CHARACTER}"
     undone = run("undo", "--yes")
     assert undone.exit_code == 0, (undone.stdout, undone.stderr)
     assert (flavor / CHAR_MACROS).read_bytes() == before
@@ -182,3 +185,26 @@ def test_macros_fix_without_either_is_unchanged(flavor: Path) -> None:
     result = run("macros", "fix", "--json", input="")
     assert result.exit_code in (0, 1), (result.stdout, result.stderr)
     assert "proposal_sha256" not in result.stdout
+
+
+# ─── char binds names the bindings file in use (M25-19 code review) ──────────
+
+
+def test_char_binds_names_the_bindings_file_the_record_says_is_in_use(flavor: Path) -> None:
+    """The schema-5 record of the 71139 capture names the character's own
+    set: `char binds --json` says so, the same choice `binds coach --apply`
+    makes for the file it writes."""
+    result = run("char", "binds", "--character", CHARACTER, "--json")
+    assert result.exit_code == 0, (result.stdout, result.stderr)
+    report = cli.CharBindsReport.model_validate_json(result.stdout)
+    assert report.bindings_in_use == "character"
+    assert cli.BINDINGS_IN_USE_WORDS["character"] == "the character uses its own key bindings"
+
+
+def test_char_binds_says_null_when_the_record_cannot_tell(flavor: Path) -> None:
+    """The 70888 capture's own schema-4 record has no binding set: nothing
+    is guessed."""
+    shutil.copy2(CAPTURE / "forever" / CHAR_RECORD, flavor / CHAR_RECORD)
+    result = run("char", "binds", "--character", CHARACTER, "--json")
+    assert result.exit_code == 0, (result.stdout, result.stderr)
+    assert cli.CharBindsReport.model_validate_json(result.stdout).bindings_in_use is None

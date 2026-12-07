@@ -646,6 +646,9 @@ if TYPE_CHECKING:
         _SPAN_TIME as _SPAN_TIME,
     )
     from wowlab_core.cli._cmd_binds import (
+        BINDINGS_IN_USE_WORDS as BINDINGS_IN_USE_WORDS,
+    )
+    from wowlab_core.cli._cmd_binds import (
         ApplyExpectOpt as ApplyExpectOpt,
     )
     from wowlab_core.cli._cmd_binds import (
@@ -695,6 +698,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_binds import (
         _bindings_choice as _bindings_choice,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _bindings_in_use as _bindings_in_use,
     )
     from wowlab_core.cli._cmd_binds import (
         _bindings_note as _bindings_note,

@@ -1095,23 +1095,39 @@ def _read_wtf(
     return proposalwrite.FileRead(path=found.path, data=data)
 
 
+BINDINGS_IN_USE_WORDS: dict[str, str] = {
+    "character": "the character uses its own key bindings",
+    "account": "the character uses the account's key bindings",
+}
+
+
+def _bindings_in_use(record: labaddon.CharDB | None) -> Literal["account", "character"] | None:
+    """Which bindings file the character uses: the one the record's binding
+    set names (the client's own `Enum.BindingSet`, read from the record, so
+    no number is assumed here). None when the record cannot say: the file is
+    never guessed. `binds coach --apply` writes this file, and `char binds`
+    reports it (M25-19)."""
+    section = getattr(record, "bindings", None)
+    if isinstance(section, labaddon.BindingsV5) and section.binding_sets:
+        which = section.binding_set
+        if which is not None and section.binding_sets.get("Character") == which:
+            return "character"
+        if which is not None and section.binding_sets.get("Account") == which:
+            return "account"
+    return None
+
+
 def _bindings_choice(
     record: labaddon.CharDB,
     account_file: proposalwrite.FileRead,
     character_file: proposalwrite.FileRead,
 ) -> tuple[proposalwrite.FileRead, str] | None:
-    """The bindings file the character uses: the one the record's binding
-    set names (the client's own `Enum.BindingSet`, read from the record, so
-    no number is assumed here). None when the record cannot say: the file is
-    never guessed."""
-    section = getattr(record, "bindings", None)
-    if isinstance(section, labaddon.BindingsV5) and section.binding_sets:
-        which = section.binding_set
-        if which is not None and section.binding_sets.get("Character") == which:
-            return character_file, "the character uses its own key bindings"
-        if which is not None and section.binding_sets.get("Account") == which:
-            return account_file, "the character uses the account's key bindings"
-    return None
+    """The bindings file the character uses (`_bindings_in_use`) and why;
+    None when the record cannot say."""
+    scope = _bindings_in_use(record)
+    if scope is None:
+        return None
+    return (character_file if scope == "character" else account_file), BINDINGS_IN_USE_WORDS[scope]
 
 
 def _apply_macro_limits(record: labaddon.CharDB) -> dict[proposalwrite.MacroScope, int]:
@@ -1324,7 +1340,9 @@ def _apply_proposal(
         if json_out:
             _emit(done())
         raise
-    with guard.transaction(chosen, label=f"{command} --apply {who}", store=store.path) as tx:
+    # The journal names the form the proposal came in (`undo` shows it).
+    form = "--apply" if given.name is not None else "--proposal"
+    with guard.transaction(chosen, label=f"{command} {form} {who}", store=store.path) as tx:
         for fw in planned.files:
             tx.write(fw.path, fw.data)
         # Under the write gate's locks: raising here rolls every write back.
