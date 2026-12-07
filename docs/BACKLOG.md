@@ -4832,6 +4832,8 @@ Reviewed by `security-reviewer`. User-facing: yes.
 
 *Amendment 2026-12-06 (owner decision in session):* the JS budget is raised from 20,000 to 40,000 bytes of growth over the same baseline (d3fa8125), for M25's page rework. CSS stays at 6,000.
 
+*Amendment 2026-12-06, later (owner decision in session):* both budgets raised for the rest of M25's page work, over the same baseline: JS to 80,000 bytes of growth, CSS to 12,000. Main had gone 126 bytes over the CSS budget when #816 and #822 merged, each fitting alone.
+
 User-facing: no.
 
 ---

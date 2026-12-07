@@ -114,6 +114,7 @@ it), *refused* (with the reason), or *not offered*.
 | `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--choices`, `--page`, `--json` (always given) | Characters > Character > Banner: its art, its mark (crest or class icon) and the background; Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
 | `art choices` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
 | `art pin` | `IMAGE`, `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art: Pin for this character, Pin for its side |
+| `art add` | `IMAGE`, `--slot`, `--character`, `--account`, `--root`, `--flavor`, `--json` | Command line only: the page sends the picture itself, from Choose art: Use my image, never a file's path |
 | `art unpin` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art: Unpin for this character, Unpin for its side |
 | `art level` | `LEVEL`, `--json` (always given) | Characters > Character > Choose art: Art level |
 | `art list` | `--json` (always given) | Commands form only: the page shows art, fills it and chooses it with Choose art; listing and clearing the art folder are reached from the form |
