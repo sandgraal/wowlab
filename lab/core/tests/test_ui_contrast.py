@@ -932,8 +932,18 @@ def test_constructed_a_thin_scrim_fails_the_faction_grade() -> None:
 # The character banner's band (M25-03) sits over the hero art, inside a
 # panel: its ground is graded over both ends of any picture as well as the
 # chrome grounds, in the dark scheme and each faction's. The words on it:
-# the name, the figures, the class line in each class colour, Choose art.
-_BAND_TEXT = (".char-name", ".char-stat-word", ".char-stat-value", ".card-class", ".link-button")
+# the name, the figures, the class line in each class colour, Choose art,
+# and since M25-05 the guild line (its title, link and why there is none).
+_BAND_TEXT = (
+    ".char-name",
+    ".char-stat-word",
+    ".char-stat-value",
+    ".card-class",
+    ".link-button",
+    ".profiles-title",
+    ".profiles-why",
+    ".dressing-link",
+)
 _CLASS_LINE = re.compile(r"^\.cls-[a-z]+ \.card-class$")
 
 

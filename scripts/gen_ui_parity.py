@@ -199,7 +199,7 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > Character",
-        "Saved addresses: save, forget",
+        "Edit links (saved addresses): save, forget",
         "char-saved-address",
         "addresses the player saved",
         ("char link set", "char link forget"),

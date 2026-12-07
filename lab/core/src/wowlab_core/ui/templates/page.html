@@ -115,6 +115,9 @@
 <span class="card-stripe band-stripe" aria-hidden="true"></span>
 <span id="char-mark" class="art-mark card-level" aria-hidden="true"><span id="char-mark-level"></span></span>
 <div id="char-header"></div>
+<p id="char-guild" class="char-profiles" hidden><span class="profiles-title">Guild:</span>
+<a id="char-guild-link" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden></a><span id="char-guild-text" class="profiles-why"></span>
+</p>
 <button id="art-open" class="link-button" type="button" hidden>Choose art</button>
 </div>
 </div>
@@ -129,25 +132,46 @@
 <p id="art-note"></p>
 </div>
 <p id="char-kept" class="char-kept" hidden></p>
-<p id="char-profiles" class="char-profiles" hidden><span class="profiles-title">Profiles:</span>
-<a id="char-profile-armory" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>Armory</a>
-<a id="char-profile-ft" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>ForeverTwinking</a>
-<a id="char-profile-journey" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>Journey Companion</a>
-<a id="char-profile-raiderio" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>Raider.IO</a>
-<span id="char-profiles-why" class="profiles-why"></span>
+<nav id="char-links" class="site-row" aria-label="Links">
+<div id="char-profiles" class="site-group" role="group" aria-label="Profiles" hidden><span class="profiles-title">Profiles</span>
+<a id="char-profile-armory" class="site-btn" target="_blank" rel="noopener noreferrer" title="Armory: this character's armory page, in a new tab" hidden><img id="icon-blizzard" class="site-icon" alt="" hidden><span class="unseen">Armory</span></a>
+<a id="char-profile-raiderio" class="site-btn" target="_blank" rel="noopener noreferrer" title="Raider.IO: this character's Raider.IO page, in a new tab" hidden><img id="icon-raiderio" class="site-icon" alt="" hidden><span class="unseen">Raider.IO</span></a>
+<a id="char-profile-ft" class="site-btn" target="_blank" rel="noopener noreferrer" title="ForeverTwinking: the character page you saved, in a new tab" hidden><img id="icon-forevertwinking" class="site-icon" alt="" hidden><span class="unseen">ForeverTwinking</span></a>
+<a id="char-profile-journey" class="site-btn" target="_blank" rel="noopener noreferrer" title="Journey Companion: this character looked up, in a new tab" hidden><img id="icon-journey" class="site-icon" alt="" hidden><span class="unseen">Journey Companion</span></a>
+</div>
+<div id="char-tools" class="site-group" role="group" aria-label="Tools"><span class="profiles-title">Tools</span>
+<a id="char-dressing-link" class="site-btn" target="_blank" rel="noopener noreferrer" hidden><img id="icon-wowhead" class="site-icon" alt="" hidden><span class="unseen">See it dressed on Wowhead</span></a>
+<a id="char-purist-link" class="site-btn" target="_blank" rel="noopener noreferrer" hidden><img id="icon-purist" class="site-icon" alt="" hidden><span class="unseen">See my look</span></a>
+<button id="char-sim-button" class="site-btn" type="button" aria-controls="char-sim" aria-expanded="false" title="WoWSims: copy this character for the sim, or open it there" hidden><img id="icon-wowsims" class="site-icon" alt="" hidden><span class="unseen">Copy for WoWSims</span></button>
+<a id="char-talents-link" class="site-btn" target="_blank" rel="noopener noreferrer" hidden><img id="icon-wowforeverbuilds" class="site-icon" alt="" hidden><span class="unseen">Open my talents</span></a>
+</div>
+<details id="char-saved" class="char-saved" hidden><summary>Edit links</summary>
+<p class="char-saved-links"><span class="saved-title">Your links:</span>
+<span id="char-saved-ft-profile-box" class="saved-link" hidden><a id="char-saved-ft-profile" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>ForeverTwinking</a><span id="char-saved-ft-profile-text" class="saved-text"></span> <button id="char-saved-ft-profile-forget" class="link-button" type="button">Forget</button></span>
+<span id="char-saved-ft-build-box" class="saved-link" hidden><a id="char-saved-ft-build" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>ForeverTwinking build</a><span id="char-saved-ft-build-text" class="saved-text"></span> <button id="char-saved-ft-build-forget" class="link-button" type="button">Forget</button></span>
+<span id="char-saved-wcl-report-box" class="saved-link" hidden><a id="char-saved-wcl-report" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>Warcraft Logs report</a><span id="char-saved-wcl-report-text" class="saved-text"></span> <button id="char-saved-wcl-report-forget" class="link-button" type="button">Forget</button></span>
+<span id="char-saved-none" class="saved-none">none saved</span>
+</p>
+<details class="char-saved-add"><summary>Add a link</summary>
+<label>Address <input id="char-saved-address" type="text" autocomplete="off" spellcheck="false"></label>
+<button id="char-saved-plan" type="button">Show the plan</button>
+<p class="saved-hint">Paste a ForeverTwinking character page or build, or a Warcraft Logs report, from your browser's address bar. wowlab keeps it in its own data folder for this character's folder and shows it here as a link; it opens in your browser only when you click it. If the character folder is renamed, the address is no longer shown here; <code>wowlab char link list</code> lists it as kept for a folder that is gone.</p>
+</details>
+<p id="char-saved-status" class="saved-status"></p>
+<div id="char-saved-confirm-box" class="confirm-box" hidden>
+<pre id="char-saved-plan-lines" class="plan-lines" hidden></pre>
+<p id="char-saved-confirm-note"></p>
+<button id="char-saved-confirm" type="button" hidden>Confirm</button>
+</div>
+</details>
+</nav>
+<p class="char-profiles"><span id="char-profiles-why" class="profiles-why"></span>
+<span id="char-dressing-short" class="dressing-short"></span>
 </p>
 <p id="char-bnet" class="char-profiles char-bnet" hidden><button id="bnet-char-fetch" class="link-button" type="button">Fetch from Blizzard</button>
 <span id="bnet-char-status" class="bnet-status"></span>
 </p>
-<p id="char-guild" class="char-profiles" hidden><span class="profiles-title">Guild:</span>
-<a id="char-guild-link" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden></a><span id="char-guild-text" class="profiles-why"></span>
-</p>
-<p class="char-dress">
-<a id="char-dressing-link" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>See it dressed</a>
-<span id="char-dressing-short" class="dressing-short"></span>
-<a id="char-purist-link" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>See my look</a>
-<button id="char-sim-button" class="sim-button" type="button" aria-controls="char-sim" aria-expanded="false" hidden>Copy for WoWSims</button>
-<button id="char-advise-button" class="sim-button" type="button" aria-controls="char-advise" aria-expanded="false" hidden>Ask an assistant</button>
+<p class="char-profiles"><button id="char-advise-button" class="sim-button" type="button" aria-controls="char-advise" aria-expanded="false" hidden>Ask an assistant</button>
 </p>
 <div id="char-sim" class="char-sim" hidden>
 <p id="char-sim-status" class="sim-status"></p>
@@ -169,29 +193,9 @@
 <div id="char-advise-result" class="advise-result"></div>
 </div>
 <p id="char-talents" class="char-talents" hidden>
-<a id="char-talents-link" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>Open my talents</a>
 <span id="char-talents-why" class="talents-why"></span>
 <button id="char-talents-fetch" class="link-button" type="button" hidden>Download the talent tables</button>
 </p>
-<div id="char-saved" class="char-saved" hidden>
-<p class="char-saved-links"><span class="saved-title">Your links:</span>
-<span id="char-saved-ft-profile-box" class="saved-link" hidden><a id="char-saved-ft-profile" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>ForeverTwinking</a><span id="char-saved-ft-profile-text" class="saved-text"></span> <button id="char-saved-ft-profile-forget" class="link-button" type="button">Forget</button></span>
-<span id="char-saved-ft-build-box" class="saved-link" hidden><a id="char-saved-ft-build" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>ForeverTwinking build</a><span id="char-saved-ft-build-text" class="saved-text"></span> <button id="char-saved-ft-build-forget" class="link-button" type="button">Forget</button></span>
-<span id="char-saved-wcl-report-box" class="saved-link" hidden><a id="char-saved-wcl-report" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>Warcraft Logs report</a><span id="char-saved-wcl-report-text" class="saved-text"></span> <button id="char-saved-wcl-report-forget" class="link-button" type="button">Forget</button></span>
-<span id="char-saved-none" class="saved-none">none saved</span>
-</p>
-<details class="char-saved-add"><summary>Add a link</summary>
-<label>Address <input id="char-saved-address" type="text" autocomplete="off" spellcheck="false"></label>
-<button id="char-saved-plan" type="button">Show the plan</button>
-<p class="saved-hint">Paste a ForeverTwinking character page or build, or a Warcraft Logs report, from your browser's address bar. wowlab keeps it in its own data folder for this character's folder and shows it here as a link; it opens in your browser only when you click it. If the character folder is renamed, the address is no longer shown here; <code>wowlab char link list</code> lists it as kept for a folder that is gone.</p>
-</details>
-<p id="char-saved-status" class="saved-status"></p>
-<div id="char-saved-confirm-box" class="confirm-box" hidden>
-<pre id="char-saved-plan-lines" class="plan-lines" hidden></pre>
-<p id="char-saved-confirm-note"></p>
-<button id="char-saved-confirm" type="button" hidden>Confirm</button>
-</div>
-</div>
 </section>
 <div class="char-grid">
 <section id="char-gear-panel" class="panel char-panel" aria-labelledby="char-gear-title">

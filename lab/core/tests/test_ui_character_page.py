@@ -55,6 +55,8 @@ _STEPS = r"""
             macros: shown("char-macros-panel") },
           title: ids["char-view-title"].textContent,
           dressingNote: ids["char-dressing-note"].textContent,
+          // M25-05: See it dressed is a square button; its tooltip names it.
+          dressingTitle: ids["char-dressing-link"].hidden ? null : ids["char-dressing-link"].title,
           // Every run the page asked for so far (M25-07: `char binds` only for Keybinds).
           asked: requests.filter((r) => r.body).map((r) => r.body.command.join(" ")),
           shown: Object.keys(ids).filter((id) => id.endsWith("-view") && !ids[id].hidden) });
@@ -333,7 +335,9 @@ def test_the_main_view_holds_no_path_folder_id_or_caveat(
     # carries is under About this data, word for word.
     hero = " ".join(page["main"][:3])
     assert "url" in gear["dressing"], "the launch capture's warlock has a dressing room"
-    assert "See it dressed on Wowhead" in hero
+    assert page["dressingTitle"] == (
+        "Wowhead: this character dressed, in its dressing room, in a new tab"
+    )
     assert "Opens Wowhead in your browser; wowlab sends nothing." in hero
     assert gear["dressing"]["note"] not in hero
     assert page["dressingNote"] == gear["dressing"]["note"]

@@ -1,0 +1,12 @@
+The image files in this folder are not covered by wowlab's licence
+(Apache-2.0). Each is the favicon of the site it is named after, the mark
+of that site's owner, shipped only to show which site a button on the
+`wowlab ui` character page opens, never as decoration or as wowlab's own
+branding. Where and when each was taken is in icons.toml beside this file.
+A site that objects has its icon removed.
+
+blizzard.png          World of Warcraft icon, Blizzard Entertainment, Inc.
+raiderio.ico          Raider.IO icon, Raider.IO (one image of its favicon)
+wowhead.png           Wowhead icon, Wowhead
+wowsims.ico           WoWSims icon, the WoWSims project
+wowforeverbuilds.png  WoW Forever Builds icon, WoW Forever Builds

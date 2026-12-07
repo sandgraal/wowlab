@@ -2293,6 +2293,19 @@
     img.src = address;
   }
 
+  // The site buttons' icons (M25-05): the server's own `/site-icon/` path
+  // of each site `site_icons` names, in that site's static `img`; a site
+  // with none keeps its glyph.
+  function drawSiteIcons(given) {
+    for (const [site, path] of Object.entries(charObj(given))) {
+      const img = /^[a-z]{1,32}$/.test(site) ? byId("icon-" + site) : null;
+      if (!img || !["png", "ico"].some((e) => path === "/site-icon/" + site + "." + e)) continue;
+      img.addEventListener("error", () => { img.hidden = true; });
+      img.src = path;
+      img.hidden = false;
+    }
+  }
+
   // The character `art` holds for this account, character folder and
   // flavor; null when its read failed; undefined when not read.
   function artOf(account, name, flavor) {
@@ -2776,7 +2789,6 @@
     link.removeAttribute("href");
     link.hidden = true;
     link.title = "";
-    link.textContent = "See it dressed";
     byId("char-dressing-short").textContent = "";
     byId("char-dressing-note").textContent = "";
     byId("char-dressing-items").replaceChildren();
@@ -2799,8 +2811,7 @@
       const site = visible(String(dressing.site));
       const link = byId("char-dressing-link");
       pointLink(link, checked);
-      link.title = "Opens " + site + "'s dressing room in a new tab";
-      link.textContent = "See it dressed on " + site;
+      link.title = site + ": this character dressed, in its dressing room, in a new tab";
       link.hidden = false;
       // One short line beside the link; what the address carries (the
       // report's note) is under About this data.
@@ -2830,7 +2841,6 @@
     look.removeAttribute("href");
     look.hidden = true;
     look.title = "";
-    look.textContent = "See my look";
     byId("char-purist-note").textContent = "";
   }
 
@@ -2849,7 +2859,7 @@
     }
     const look = byId("char-purist-link");
     pointLink(look, address);
-    look.title = "Opens Purist in a new tab; wowlab sends nothing";
+    look.title = "Purist: your look, in a new tab; wowlab sends nothing";
     look.hidden = false;
     const left = (Array.isArray(purist.left_out) ? purist.left_out : []).filter((w) => typeof w === "string");
     if (left.length) note.textContent = "See my look leaves out " + left.map(visible).join("; ") + ".";
@@ -3455,8 +3465,7 @@
       }
       const link = byId("char-talents-link");
       pointLink(link, checked);
-      link.title = "Opens " + site + " in a new tab: the talents of the spec active when the character last saved; wowlab sends nothing";
-      link.textContent = "Open my talents";
+      link.title = site + ": the talents of the spec active when the character last saved, in a new tab; wowlab sends nothing";
       link.hidden = false;
       return;
     }
@@ -9187,6 +9196,7 @@
     const data = await reply.json();
     takeLinkOrigins(data.link_origins);
     takeImageOrigins(data.image_origins);
+    drawSiteIcons(data.site_icons);
     if (typeof data.home === "string") home = data.home;
     if (typeof data.sep === "string" && data.sep) sep = data.sep;
     offeredCommands = Array.isArray(data.commands) ? data.commands : [];

@@ -120,9 +120,12 @@ def _sim_steps(out: dict[str, Any]) -> list[dict[str, Any]]:
 
 def test_the_button_is_static_markup_and_its_one_link_names_no_origin() -> None:
     page = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    # M25-05: a site button in the Tools group, its tooltip naming the site.
     assert (
-        '<button id="char-sim-button" class="sim-button" type="button" aria-controls="char-sim" '
-        'aria-expanded="false" hidden>Copy for WoWSims</button>'
+        '<button id="char-sim-button" class="site-btn" type="button" aria-controls="char-sim" '
+        'aria-expanded="false" title="WoWSims: copy this character for the sim, or open it '
+        'there" hidden><img id="icon-wowsims" class="site-icon" alt="" hidden>'
+        '<span class="unseen">Copy for WoWSims</span></button>'
     ) in page
     # No address of WoWSims anywhere in the page or its script: the one link
     # (M22-17, Open in WoWSims) takes its origin from the server's allowlist

@@ -71,6 +71,9 @@ function linksView() {
     guildHidden: ids["char-guild"].hidden,
     guild: anchorView(ids["char-guild-link"]),
     guildText: ids["char-guild-text"].textContent,
+    // M25-05: each site button's icon, its src set only from `site_icons`.
+    icons: Object.fromEntries(Object.keys(ids).filter((i) => i.startsWith("icon-")).map((i) =>
+      [i.slice(5), { hidden: ids[i].hidden, src: ids[i].src || null }])),
     items: gear.all().filter((e) => e.tagName === "li" && has(e, "gear-row") && !has(e, "gear-row-empty")).map((li) => {
       const name = li.all().find((e) => has(e, "gear-name"));
       const more = li.all().find((e) => has(e, "gear-more"));
@@ -196,19 +199,29 @@ def _saved_ft(url: str) -> dict[str, str]:
 
 def test_every_new_link_is_static_markup_with_no_href() -> None:
     page = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
-    for anchor in (
-        "char-profile-armory",
-        "char-profile-ft",
-        "char-profile-journey",
-        "char-profile-raiderio",
-        "char-guild-link",
+    # M25-05: each profile link is a square site button, its words for a
+    # screen reader and its tooltip naming the site; its icon is the site's
+    # static, src-less `img`.
+    for anchor, site, words in (
+        ("char-profile-armory", "blizzard", "Armory"),
+        ("char-profile-ft", "forevertwinking", "ForeverTwinking"),
+        ("char-profile-journey", "journey", "Journey Companion"),
+        ("char-profile-raiderio", "raiderio", "Raider.IO"),
     ):
-        tag = re.search(rf'<a id="{anchor}"[^>]*>', page)
+        tag = re.search(rf'<a id="{anchor}"[^>]*>.*?</a>', page)
         assert tag is not None, anchor
-        assert tag.group(0) == (
-            f'<a id="{anchor}" class="dressing-link" target="_blank" '
-            'rel="noopener noreferrer" hidden>'
-        )
+        assert re.fullmatch(
+            rf'<a id="{anchor}" class="site-btn" target="_blank" rel="noopener noreferrer" '
+            rf'title="{re.escape(words)}: [^"<>&]+" hidden><img id="icon-{site}" class="site-icon" '
+            rf'alt="" hidden><span class="unseen">{re.escape(words)}</span></a>',
+            tag.group(0),
+        ), tag.group(0)
+    tag = re.search(r'<a id="char-guild-link"[^>]*>', page)
+    assert tag is not None
+    assert tag.group(0) == (
+        '<a id="char-guild-link" class="dressing-link" target="_blank" '
+        'rel="noopener noreferrer" hidden>'
+    )
     gear = re.findall(r'<a id="char-gear-wowhead-(\d+)"[^>]*>', page)
     assert gear == [str(n) for n in range(20)]
     assert (

@@ -10,8 +10,9 @@ it (a POST body included):
 - `Host` is exactly `127.0.0.1:<port>` or `localhost:<port>`;
 - an `Origin`, when present, is exactly `http://` plus that `Host`;
 - but for `GET` and `HEAD` of `/` or of the tab icon `/favicon.svg`
-  (`templates/favicon.svg`, M18-11), each with no query, and of an art
-  image `/api/art/<sha256>.<png|jpg|webp>` (M23-09), it carries the
+  (`templates/favicon.svg`, M18-11), each with no query, of an art
+  image `/api/art/<sha256>.<png|jpg|webp>` (M23-09), and of a linked
+  site's icon `/site-icon/<site>.<png|ico>` (M25-05), it carries the
   session:
   the session key (`secrets.token_urlsafe(32)`) in the header
   `X-Wowlab-Session`, or in the query parameter `token`; a `token` that is
@@ -151,6 +152,20 @@ the body written to the run's standard input by a thread of its own; the
 command does the sniffing, the store and the pin. `art add` itself is
 excluded from `/api/run`, where its FILE could name any file on this
 machine.
+
+The site icons (ADR-0045 (2), M25-05). `GET` and `HEAD` of
+`/site-icon/<site>.<png|ico>` answer one of the linked sites' favicons
+shipped in `site_icons/` (provenance in its `icons.toml`, licence words in
+its `NOTICE`), with no session key, as the art route: the character page's
+buttons show them in `<img>`s. `<site>` must be a key of
+`link_sites.toml`'s [sites] that `icons.toml` gives a file, and the
+extension that file's; anything else is 404 `not_found`. The request is the
+path and nothing else (any query or fragment is 400 `bad_request`); the
+server reads only that packaged file, makes no network call, and sends the
+type `icons.toml` fixes. The Host and Origin checks and
+`Cross-Origin-Resource-Policy: same-origin` stand, and `img-src 'self'`
+already covers it, so the CSP is unchanged. `/api/commands` gives the page
+each shipped icon's path (`site_icons`).
 
 The confirm step (ADR-0029 "Writes", §16.1, M14-02, M14-03). A leaf that
 declares `--yes` is never run with `--yes` from a form: its `yes` (and
@@ -1591,12 +1606,66 @@ def _image_origins() -> dict[str, str]:
     return dict(pictures.ORIGINS)
 
 
+# The linked sites' icons (ADR-0045, M25-05): `site_icons/` in this package.
+_SITE_ICON_PREFIX = "/site-icon/"
+_SITE_ICON_ROUTE = re.compile(r"/site-icon/([a-z]{1,32})\.(png|ico)")
+_SITE_ICON_TYPES: dict[str, str] = {"png": "image/png", "ico": "image/x-icon"}
+SITE_ICON_MAX_BYTES = 16 * 1024
+
+
+@functools.cache
+def _site_icons() -> dict[str, tuple[str, str]]:
+    """Each site that has a shipped icon -> (its route path, its type): a
+    key of `link_sites.toml`'s [sites] that `site_icons/icons.toml` gives a
+    file of a listed type, whose extension matches that type. A table that
+    cannot be read gives none, so every button shows the neutral glyph."""
+    import tomllib
+
+    try:
+        text = (importlib.resources.files(__name__) / "site_icons" / "icons.toml").read_text(
+            encoding="utf-8"
+        )
+        table = tomllib.loads(text).get("icons", {})
+    except (OSError, ValueError):
+        return {}
+    sites = _link_origins()
+    found: dict[str, tuple[str, str]] = {}
+    for site, row in table.items() if isinstance(table, dict) else ():
+        if site not in sites or not isinstance(row, dict):
+            continue
+        name, kind = row.get("file"), row.get("type")
+        path = f"{_SITE_ICON_PREFIX}{name}"
+        matched = _SITE_ICON_ROUTE.fullmatch(path) if isinstance(name, str) else None
+        if matched is None or matched.group(1) != site:
+            continue
+        if _SITE_ICON_TYPES[matched.group(2)] != kind:
+            continue
+        found[site] = (path, kind)
+    return found
+
+
+def _site_icon(path: str) -> tuple[bytes, str] | None:
+    """The shipped icon at a route path, and its type; None for a path no
+    shipped icon has, or a file that is gone or over the size bound."""
+    for listed, kind in _site_icons().values():
+        if listed != path:
+            continue
+        name = path.removeprefix(_SITE_ICON_PREFIX)
+        try:
+            data = (importlib.resources.files(__name__) / "site_icons" / name).read_bytes()
+        except OSError:
+            return None
+        return (data, kind) if len(data) <= SITE_ICON_MAX_BYTES else None
+    return None
+
+
 def _commands_body(leaves: Mapping[tuple[str, ...], _Leaf]) -> bytes:
     """The `/api/commands` body. The home folder is data from the machine,
     like a file name: escaped as a run's output is. `<`, `>` and `&` occur
     only inside JSON strings, so translating the whole document is safe.
     `link_origins` is the page's allowlist of outside origins (M21-03),
-    `image_origins` that of the picture hosts (M22-10)."""
+    `image_origins` that of the picture hosts (M22-10), `site_icons` each
+    shipped site icon's path by site (M25-05)."""
     return (
         json.dumps(
             {
@@ -1605,6 +1674,7 @@ def _commands_body(leaves: Mapping[tuple[str, ...], _Leaf]) -> bytes:
                 "sep": os.sep,
                 "link_origins": _link_origins(),
                 "image_origins": _image_origins(),
+                "site_icons": {site: path for site, (path, _) in _site_icons().items()},
             },
             ensure_ascii=True,
         )
@@ -2190,8 +2260,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         `boot` field holding the boot key (the shell is served with the
         session key in it). With `icon` (`GET` and `HEAD` of the tab icon),
         no query at all passes, and nothing else does without the key. With
-        `art` (`GET` and `HEAD` of an art image's path), the key is never
-        asked for: the route answers any query with 400 itself."""
+        `art` (`GET` and `HEAD` of an art image's or a site icon's path), the
+        key is never asked for: the route answers any query with 400 itself."""
         hosts = self.headers.get_all("Host") or []
         if len(hosts) != 1 or hosts[0] not in self.server.hosts:
             return "host"
@@ -2228,7 +2298,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         route = self._route()
         reading = self.command in ("GET", "HEAD")
         shell = reading and route == "/"
-        art = reading and _ART_ROUTE.fullmatch(route) is not None
+        # An art image or a site icon (M25-05): no key; each route answers
+        # any query with 400 itself.
+        art = reading and (
+            _ART_ROUTE.fullmatch(route) is not None or _SITE_ICON_ROUTE.fullmatch(route) is not None
+        )
         refusal = self._check(shell, icon=reading and route == _ICON, art=art)
         if refusal is not None:
             query = self.path.partition("?")[2].partition("#")[0]
@@ -2262,6 +2336,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._live()
         elif _ART_ROUTE.fullmatch(path):
             self._art(path)
+        elif _SITE_ICON_ROUTE.fullmatch(path):
+            self._site_icon(path)
         elif path in ("/api/run", _ART_ADD):
             self._error(405, "method_not_allowed")
         else:
@@ -2327,6 +2403,18 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         entry, data = found
         self._reply(200, data, _ART_TYPES[entry.kind])
 
+    def _site_icon(self, path: str) -> None:
+        """`GET /site-icon/<site>.<ext>`: the path and nothing else (no
+        query, no fragment), one shipped icon with its fixed type."""
+        if self.path != path:
+            self._error(400, "bad_request")
+            return
+        found = _site_icon(path)
+        if found is None:
+            self._error(404, "not_found")
+            return
+        self._reply(200, found[0], found[1])
+
     def do_HEAD(self) -> None:
         self.do_GET()
 
@@ -2346,6 +2434,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 path in static_files()
                 or path in (_LOOKS_PAGE, _ICON, _LIVE)
                 or _ART_ROUTE.fullmatch(path)
+                or _SITE_ICON_ROUTE.fullmatch(path)
             ):
                 self._error(405, "method_not_allowed")
             else:

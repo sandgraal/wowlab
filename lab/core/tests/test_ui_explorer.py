@@ -447,6 +447,10 @@ IMAGE_SRC = "img.src = checked;"
 # the server's own `/api/art/<sha256>.<ext>`, which `artAddress` builds from a
 # checked hash and kind (test_ui_art_page.py drives it with hostile values).
 ART_SRC = "img.src = address;"
+# The site-icon sink (M25-05): a site button's static `img`, set only in
+# `drawSiteIcons` to the server's own `/site-icon/<site>.<png|ico>` path for
+# that same site (test_ui_site_icons.py drives it with hostile values).
+SITE_ICON_SRC = "img.src = path;"
 # The SVG the history charts draw (M17-03): the namespace, named once, and
 # the closed sets of elements and attributes the harness also enforces. None
 # of the attributes is a URL, a handler or a style; none of the elements can
@@ -464,8 +468,9 @@ def test_the_script_writes_text_only(server: Any) -> None:
     assert script.count(DRESSING_HREF) == 1
     assert script.count(IMAGE_SRC) == 1
     assert script.count(ART_SRC) == 1
+    assert script.count(SITE_ICON_SRC) == 1
     script = script.replace(LOOKS_SRCDOC, "").replace(DRESSING_HREF, "").replace(IMAGE_SRC, "")
-    script = script.replace(ART_SRC, "")
+    script = script.replace(ART_SRC, "").replace(SITE_ICON_SRC, "")
     for sink in _HTML_SINKS:
         assert sink not in script, sink
     # No handler set as an `on<event>` property (security review, round 2
@@ -809,6 +814,9 @@ const FORBIDDEN_TAGS = ["a", "area", "form", "iframe", "frame", "image", "script
 // Art (M23-11): the server's own art route, a stored image by its hash and
 // kind, and nothing else on the page's own origin.
 const ART_SRC = /^\/api\/art\/[0-9a-f]{64}\.(png|jpg|webp)$/;
+// A linked site's icon (M25-05): the server's own `/site-icon/` route, only
+// at a path the server's `site_icons` lists.
+const SITE_ICONS = Object.values((scenario.commands && scenario.commands.site_icons) || {});
 const IMAGE_ORIGINS = Object.values((scenario.commands && scenario.commands.image_origins) || {});
 const images = [];
 function imageSrc(tag, value) {
@@ -816,7 +824,8 @@ function imageSrc(tag, value) {
   if (tag !== "img") trap("src on " + tag);
   const ok = IMAGE_ORIGINS.some((o) => typeof o === "string" && text.startsWith(o + "/")) &&
     /^https:\/\/[a-z.]+\/[A-Za-z0-9._\/-]+$/.test(text) && new URL(text).toString() === text ||
-    ART_SRC.test(text);
+    ART_SRC.test(text) ||
+    /^\/site-icon\/[a-z]{1,32}\.(png|ico)$/.test(text) && SITE_ICONS.includes(text);
   if (!ok) trap("img src " + text);
   images.push(text);
 }
