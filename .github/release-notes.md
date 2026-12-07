@@ -181,6 +181,12 @@ The `#sha256=` at the end of the install line is the wheel's hash from `SHA256SU
 
 Scripts that read `wowlab … --json` depend on the models behind it. Each release lists here every model whose shape changed, what changed, and what a script reading it has to do.
 
+**Since v0.6.0**, nothing was removed or renamed; every change adds something except the one marked as a value change below. Changes merged after v0.6.0 are listed here as they land, and checked again when the next release is cut:
+
+- New: `AddonsUpdatesReport` (`addons updates --json`), `AddonsKeySetReport` (`addons key set --json`), `AddonsKeyRemoveReport` (`addons key remove --json`), `AddonsStateReport` (`addons disable --json`, `addons enable --json`), `SvRemoveOrphansReport` (`sv remove-orphans --json`), `CVarSetReport` (`cvar set --json`) and `McpLogReport` (`mcp log --json`).
+- `DoctorReport` (`doctor --json`): gains `addon_keys`, one per addon site (`source`, `name`, `key`, `key_set`, `key_state`, `key_folder`; never the key itself); and its `art` gains `key_move` and `key_old_folder`, what the first run after an upgrade did with a SteamGridDB key kept in the old folder.
+- `MacrosCheckReport` (`macros check --json`), a value change: a character whose action bars hold subtyped slots is now judged for the other slots instead of not at all, so `on_no_bar_at_least` may hold a number where it was null, and `findings` and `cannot_judge` gain entries (with new reasons for the slots set aside).
+
 **Since v0.5.0**, nothing was removed or renamed; every change adds something except those marked as a value change below, which change what a field already there holds:
 
 - `DoctorReport` (`doctor --json`): gains `art`, whether a SteamGridDB key is kept (`key_set`, `key_state`, `key_safe`, never the key, and `key_folder`, the folder it is kept in, replaced under `--redact`) and wowlab's art folder (`store_path`, `store_exists`, `store_images`, `store_bytes`, `store_error`).
