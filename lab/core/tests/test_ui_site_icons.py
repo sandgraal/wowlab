@@ -310,9 +310,8 @@ def test_every_link_shown_before_is_still_its_button_with_the_same_address_const
         assert view["icons"][site] == {"hidden": False, "src": f"/site-icon/{file}"}, site
     for site in GLYPH_SITES:
         assert view["icons"][site] == {"hidden": True, "src": None}, site
-    assert sorted(i for i in out["images"] if i.startswith("/site-icon/")) == sorted(
-        f"/site-icon/{file}" for file, _ in SHIPPED.values()
-    )
+    assert [i for i in out["images"] if "site-icon" in i] == []
+    assert sorted(out["site_icons"]) == sorted(f"/site-icon/{file}" for file, _ in SHIPPED.values())
     char_links._only_api(out)
 
 
@@ -354,7 +353,7 @@ def test_a_hostile_icon_list_draws_no_icon_constructed(
     out = _drive(tmp_path / "node", scenario)
     view = _views(out)[-1]
     assert all(icon == {"hidden": True, "src": None} for icon in view["icons"].values())
-    assert [i for i in out["images"] if "site-icon" in i] == []
+    assert out["site_icons"] == [] and [i for i in out["images"] if "site-icon" in i] == []
     assert view["armory"]["href"] == ARMORY
 
 

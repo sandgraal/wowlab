@@ -269,7 +269,8 @@ def test_the_style_sheet_makes_the_swap_instant_under_reduced_motion() -> None:
 def test_the_banner_is_in_the_shell_with_a_fixed_shape() -> None:
     """M25-03: one banner, the art box (holding nothing but its picture) and
     one band over its foot with the class stripe, the framed mark, the
-    header and Choose art, in that order; no floating tiles."""
+    header and Choose art, in that order; no floating tiles. M25-05 put the
+    guild line (its armory link) between the header and Choose art."""
     html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
     banner = (
         '<div id="char-banner" class="char-banner">\n'
@@ -279,6 +280,12 @@ def test_the_banner_is_in_the_shell_with_a_fixed_shape() -> None:
         '<span id="char-mark" class="art-mark card-level" aria-hidden="true">'
         '<span id="char-mark-level"></span></span>\n'
         '<div id="char-header"></div>\n'
+        '<p id="char-guild" class="char-profiles" hidden>'
+        '<span class="profiles-title">Guild:</span>\n'
+        '<a id="char-guild-link" class="dressing-link" target="_blank" '
+        'rel="noopener noreferrer" hidden></a>'
+        '<span id="char-guild-text" class="profiles-why"></span>\n'
+        "</p>\n"
         '<button id="art-open" class="link-button" type="button" hidden>Choose art</button>\n'
         "</div>\n</div>\n"
     )

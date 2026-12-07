@@ -54,6 +54,11 @@ Under the fixtures, the five project-owned images of M23-04
 they are binary PNG, JPEG and WebP files, held to their SHA-256 by
 lab/core/tests/parser/test_imagesniff_fixtures.py, which also fails on any
 other file in their folder. Any other image there is scanned.
+
+The five linked sites' icons of ADR-0045 (`SITE_ICONS`, M25-05) are left out
+the same way, by exact path: binary PNG and ICO files, held to their SHA-256
+by lab/core/tests/test_ui_site_icons.py, which also fails on any other file
+in their folder. Their provenance table and NOTICE beside them are scanned.
 """
 
 from __future__ import annotations
@@ -106,6 +111,19 @@ PINNED_FONTS = frozenset(
 PROJECT_IMAGES = frozenset(
     FIXTURES + "images/lab-gradient-48x32." + name
     for name in ("sips.png", "sips.jpg", "vp8.webp", "vp8l.webp", "vp8x-alpha.webp")
+)
+# The linked sites' icons (ADR-0045, M25-05): binary PNG and ICO files
+# fetched once by hand, each held to its SHA-256 by
+# lab/core/tests/test_ui_site_icons.py. Only these exact paths.
+SITE_ICONS = frozenset(
+    "lab/core/src/wowlab_core/ui/site_icons/" + name
+    for name in (
+        "blizzard.png",
+        "raiderio.ico",
+        "wowhead.png",
+        "wowsims.ico",
+        "wowforeverbuilds.png",
+    )
 )
 # The git index mode of a symlink, whose blob is the link's target text.
 SYMLINK = b"120000"
@@ -244,8 +262,9 @@ def _on_disk(root: Path, name: str, dirs: dict[Path, bool]) -> Path | None:
 
 def _scanned(name: str) -> bool:
     """Is the file scanned (everything but a capture under the fixtures and
-    the eight pinned font files and the five project images)?"""
-    if name in PINNED_FONTS or name in PROJECT_IMAGES:
+    the eight pinned font files, the five project images and the five site
+    icons)?"""
+    if name in PINNED_FONTS or name in PROJECT_IMAGES or name in SITE_ICONS:
         return False
     return not name.startswith(FIXTURES) or Path(name).suffix.lower() not in CAPTURE_SUFFIXES
 
@@ -342,6 +361,12 @@ def test_bidi_check_constructed_controls(tmp_path: Path) -> None:
     assert not _scanned(FIXTURES + "images/lab-gradient-48x32.sips.png")
     assert _scanned(FIXTURES + "images/planted.png")
     assert _scanned(FIXTURES + "lab-gradient-48x32.sips.png")
+    icons = "lab/core/src/wowlab_core/ui/site_icons/"
+    assert len(SITE_ICONS) == 5
+    assert not _scanned(icons + "blizzard.png")
+    assert _scanned(icons + "icons.toml")
+    assert _scanned(icons + "NOTICE")
+    assert _scanned(icons + "planted.png")
     assert _misplaced(FIXTURES + "notes.md")
     assert _misplaced(FIXTURES + "wago/test_x.py")
     assert not _misplaced(FIXTURE_INDEX)

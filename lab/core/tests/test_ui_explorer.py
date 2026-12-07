@@ -356,6 +356,11 @@ def test_no_external_url_appears_in_the_page(server: Any) -> None:
     # fetch nothing until the script gives each the server's own art path.
     assert body.count(ART_IMG) == 2
     body = body.replace(ART_IMG, "")
+    # The site buttons' eight icons (M25-05): no `src` in the shell; the
+    # script gives each the server's own `/site-icon/` path or none.
+    site_icons = re.findall(r'<img id="icon-[a-z]{1,32}" class="site-icon" alt="" hidden>', body)
+    assert len(site_icons) == 8
+    body = re.sub(r'<img id="icon-[a-z]{1,32}" class="site-icon" alt="" hidden>', "", body)
     body = body.replace(DRESSING_PARSE, "").lower()
     for marker in _EXTERNAL:
         assert marker not in body, marker
@@ -816,7 +821,10 @@ const FORBIDDEN_TAGS = ["a", "area", "form", "iframe", "frame", "image", "script
 const ART_SRC = /^\/api\/art\/[0-9a-f]{64}\.(png|jpg|webp)$/;
 // A linked site's icon (M25-05): the server's own `/site-icon/` route, only
 // at a path the server's `site_icons` lists.
+// They are kept apart from `images`, in `siteIcons`: the page asks for
+// them on every load, whatever a test's pictures are.
 const SITE_ICONS = Object.values((scenario.commands && scenario.commands.site_icons) || {});
+const siteIcons = [];
 const IMAGE_ORIGINS = Object.values((scenario.commands && scenario.commands.image_origins) || {});
 const images = [];
 function imageSrc(tag, value) {
@@ -824,8 +832,11 @@ function imageSrc(tag, value) {
   if (tag !== "img") trap("src on " + tag);
   const ok = IMAGE_ORIGINS.some((o) => typeof o === "string" && text.startsWith(o + "/")) &&
     /^https:\/\/[a-z.]+\/[A-Za-z0-9._\/-]+$/.test(text) && new URL(text).toString() === text ||
-    ART_SRC.test(text) ||
-    /^\/site-icon\/[a-z]{1,32}\.(png|ico)$/.test(text) && SITE_ICONS.includes(text);
+    ART_SRC.test(text);
+  if (!ok && /^\/site-icon\/[a-z]{1,32}\.(png|ico)$/.test(text) && SITE_ICONS.includes(text)) {
+    siteIcons.push(text);
+    return;
+  }
   if (!ok) trap("img src " + text);
   images.push(text);
 }
@@ -1289,6 +1300,7 @@ async function openAll() {
   out.pageStatus = ids.status ? ids.status.textContent : null;
   out.clipboard = clipboard;
   out.images = images;
+  out.site_icons = siteIcons;
   out.traps = traps;
   process.stdout.write(JSON.stringify(out));
 })();
