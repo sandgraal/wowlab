@@ -609,6 +609,7 @@ _VENDOR_FILES: tuple[str, ...] = (
     "addons/utils/SkeletonUtils.js",
 )
 _VENDOR_IMPORTS: dict[str, str] = {
+    "three/core": _VENDOR_PREFIX + "three.core.min.js",
     "three": _VENDOR_PREFIX + "three.module.min.js",
     "three/addons/": _VENDOR_PREFIX + "addons/",
 }

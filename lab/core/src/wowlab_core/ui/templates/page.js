@@ -10274,13 +10274,31 @@
   // come from the caller: the element fetches nothing itself, and what is
   // drawn (which parts, which textures) was decided in Python when the file
   // was written (§14.5 D3). Nothing here holds a game rule.
-  const VIEWER_MODULES = ["three", "three/addons/loaders/GLTFLoader.js", "three/addons/controls/OrbitControls.js"];
+  // Every vendored file is imported by the page itself, one after another in
+  // the order they import each other, so a file's own imports are already
+  // loaded when it asks for them. The import map gives each its integrity
+  // and the CSP names each hash; WebKit checks those only for an import the
+  // page makes, and refuses a module that another module is first to ask for.
+  const VIEWER_MODULES = [
+    "three/core",
+    "three",
+    "three/addons/utils/BufferGeometryUtils.js",
+    "three/addons/utils/SkeletonUtils.js",
+    "three/addons/loaders/GLTFLoader.js",
+    "three/addons/controls/OrbitControls.js",
+  ];
   const VIEWER_FIELD_OF_VIEW = 35;
   let viewerModules = null;
 
+  async function importInOrder() {
+    const loaded = [];
+    for (const name of VIEWER_MODULES) loaded.push(await import(name));
+    return { three: loaded[1], loader: loaded[4], controls: loaded[5] };
+  }
+
   function loadViewerModules() {
     if (viewerModules === null) {
-      const loading = Promise.all(VIEWER_MODULES.map((name) => import(name)));
+      const loading = importInOrder();
       viewerModules = loading;
       // A failed load is tried again the next time a model is shown.
       loading.catch(() => {
@@ -10355,7 +10373,7 @@
         let loaderModule;
         let controlsModule;
         try {
-          [three, loaderModule, controlsModule] = await loadViewerModules();
+          ({ three, loader: loaderModule, controls: controlsModule } = await loadViewerModules());
         } catch {
           return current() ? this.note("The 3D view could not be loaded.") : false;
         }

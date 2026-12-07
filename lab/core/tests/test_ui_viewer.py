@@ -100,12 +100,8 @@ SOURCES: dict[str, str] = {
 # The served files, in the library's order (the module build first).
 SERVED = list(_viewer.SERVED)
 PREFIX = _viewer.PREFIX
-# The one line of the page's script that imports anything.
-IMPORT_LINE = "const loading = Promise.all(VIEWER_MODULES.map((name) => import(name)));"
-MODULES_LINE = (
-    'const VIEWER_MODULES = ["three", "three/addons/loaders/GLTFLoader.js", '
-    '"three/addons/controls/OrbitControls.js"];'
-)
+IMPORT_LINE = _viewer.IMPORT_LINE
+MODULES_LINE = _viewer.MODULES_BLOCK
 
 
 def _sha(data: bytes) -> str:
@@ -202,6 +198,7 @@ def test_the_hand_run_check_compares_release_pin_and_package_constructed(
 def test_the_library_serves_the_pinned_files_and_names_them_in_the_import_map() -> None:
     assert list(ui._VENDOR_FILES) == SERVED
     assert ui._VENDOR_IMPORTS == {
+        "three/core": PREFIX + "three.core.min.js",
         "three": PREFIX + "three.module.min.js",
         "three/addons/": PREFIX + "addons/",
     }
@@ -272,6 +269,7 @@ def test_the_shell_carries_one_import_map_whose_hashes_the_csp_names(planted: An
     assert body.index('<script type="importmap">') < body.index("</head>")
     assert json.loads(maps[0]) == {
         "imports": {
+            "three/core": PREFIX + "three.core.min.js",
             "three": PREFIX + "three.module.min.js",
             "three/addons/": PREFIX + "addons/",
         },
@@ -295,16 +293,50 @@ def test_the_shell_carries_one_import_map_whose_hashes_the_csp_names(planted: An
     assert srv._csp_problems(csp) == []
 
 
-def test_the_page_imports_only_the_three_names_and_only_on_demand() -> None:
+def test_the_page_imports_only_the_six_names_and_only_on_demand() -> None:
     """The one `import(` of the page's script is the viewer's loader, of the
-    three names the import map resolves; it runs only from `show`."""
+    six names the import map resolves; it runs only from `show`."""
     script = _script()
     assert script.count("import(") == 1 and script.count(IMPORT_LINE) == 1
     assert script.count(MODULES_LINE) == 1
     assert script.count("loadViewerModules()") == 2  # its definition and one call
     show = script[script.index("async show(bytes) {") :]
-    assert "await loadViewerModules();" in show[: show.index("customElements.define")]
+    assert "= await loadViewerModules());" in show[: show.index("customElements.define")]
     assert "fetch(" not in show[: show.index("customElements.define")]
+
+
+def _resolve(specifier: str) -> str:
+    """A bare name as the shell's import map resolves it."""
+    imports = ui._VENDOR_IMPORTS
+    if specifier in imports:
+        return imports[specifier]
+    prefix = "three/addons/"
+    assert specifier.startswith(prefix), specifier
+    return imports[prefix] + specifier[len(prefix) :]
+
+
+def test_the_page_imports_every_file_itself_each_after_what_it_imports() -> None:
+    """Review of M25-16: WebKit checks the CSP's hashes only for an import the
+    page itself makes, and refuses a vendored module that another module is
+    first to ask for. So the page imports all six files, one after another,
+    and each comes after every file it imports."""
+    order = [_resolve(name) for name in _viewer.VIEWER_MODULES]
+    assert sorted(order) == sorted(PREFIX + name for name in SERVED)
+    for position, path in enumerate(order):
+        text = (VENDOR / path.removeprefix(PREFIX)).read_text(encoding="utf-8")
+        code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+        code = "\n".join(line for line in code.splitlines() if not line.lstrip().startswith("//"))
+        name = path.removeprefix(PREFIX)
+        for spec in _IMPORTED.findall(code):
+            if spec == "three":
+                needed = ui._VENDOR_IMPORTS["three"]
+            else:
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(name), spec))
+                needed = PREFIX + target
+            assert needed in order[:position], (path, needed)
+    # And it waits for each before asking for the next.
+    script = _script()
+    assert script.count(IMPORT_LINE) == 1
 
 
 # ─── the route ───────────────────────────────────────────────────────────────
@@ -350,10 +382,17 @@ def test_a_file_still_checks_host_and_origin(planted: Any) -> None:
 @pytest.mark.parametrize(
     "path",
     [PREFIX + "LICENSE", PREFIX + "PROVENANCE.toml", PREFIX, "/vendor/", "/vendor/three",
-     PREFIX + "build/", PREFIX + "build/three.module.js", PREFIX + "build/three.cjs",
-     PREFIX + "build/../build/three.core.min.js", PREFIX + "build/%74hree.core.min.js",
-     PREFIX + "BUILD/three.core.min.js", PREFIX + "examples/jsm/loaders/DRACOLoader.js",
-     "/templates/vendor/three/build/three.core.min.js", "/vendor/three/build/three.core.min.js/"],
+     PREFIX + "addons/", PREFIX + "addons/utils/", PREFIX + "three.module.js",
+     PREFIX + "three.cjs", PREFIX + "build/three.core.min.js",
+     PREFIX + "examples/jsm/loaders/GLTFLoader.js", PREFIX + "addons/loaders/DRACOLoader.js",
+     # Served names, spelt another way (security review of M25-16): each
+     # must miss the exact-path table.
+     PREFIX + "%74hree.core.min.js", PREFIX + "THREE.core.min.js",
+     PREFIX + "addons/../three.core.min.js", PREFIX + "addons%2Futils%2FSkeletonUtils.js",
+     PREFIX + "./three.core.min.js", PREFIX + "addons/utils/SkeletonUtils.js/",
+     PREFIX + "three.core.min.js/", PREFIX + "three.core.min.js%00",
+     "/vendor//three/three.core.min.js", "/VENDOR/three/three.core.min.js",
+     "/templates/vendor/three/three.core.min.js"],
 )  # fmt: skip
 def test_no_other_path_there_is_served(planted: Any, path: str) -> None:
     reply = srv._send(planted, "GET", path)

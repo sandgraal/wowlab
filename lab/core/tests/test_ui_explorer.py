@@ -93,6 +93,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import _viewer
 import pytest
 import typer
 from _user_dirs import redirect_user_dirs
@@ -322,12 +323,9 @@ _EXTERNAL = [
 
 
 # The one dynamic import (M25-16, ADR-0034): the model viewer's, of exactly
-# the three names the shell's import map resolves to the vendored three.js.
-VIEWER_IMPORT = "const loading = Promise.all(VIEWER_MODULES.map((name) => import(name)));"
-VIEWER_MODULES = (
-    'const VIEWER_MODULES = ["three", "three/addons/loaders/GLTFLoader.js", '
-    '"three/addons/controls/OrbitControls.js"];'
-)
+# the six names the shell's import map resolves to the vendored three.js.
+VIEWER_IMPORT = _viewer.IMPORT_LINE
+VIEWER_MODULES = _viewer.MODULES_BLOCK
 
 
 # The one frame (M14-04): the Looks view's, sandboxed with scripts only and
@@ -393,7 +391,7 @@ def test_no_external_url_appears_in_the_page(server: Any) -> None:
         "/api/live",  # M22-05: the Live view's poll
         "/api/art/add",  # M25-04: Use my image, the picture as the body
     }
-    # M25-16 (ADR-0034): one dynamic import, the model viewer's, of the three
+    # M25-16 (ADR-0034): one dynamic import, the model viewer's, of the six
     # names the import map resolves to the vendored three.js
     # (test_ui_viewer.py); no other.
     assert script.count(VIEWER_IMPORT) == 1 and script.count(VIEWER_MODULES) == 1

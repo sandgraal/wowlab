@@ -26,6 +26,24 @@ SERVED = (
     "addons/utils/BufferGeometryUtils.js",
     "addons/utils/SkeletonUtils.js",
 )
+# The one line of the page's script that imports anything, and the names it
+# imports, in order: every served file, each after the files it imports
+# (WebKit refuses a vendored module that another module is first to ask for;
+# review of M25-16).
+IMPORT_LINE = "for (const name of VIEWER_MODULES) loaded.push(await import(name));"
+VIEWER_MODULES = (
+    "three/core",
+    "three",
+    "three/addons/utils/BufferGeometryUtils.js",
+    "three/addons/utils/SkeletonUtils.js",
+    "three/addons/loaders/GLTFLoader.js",
+    "three/addons/controls/OrbitControls.js",
+)
+MODULES_BLOCK = (
+    "  const VIEWER_MODULES = [\n"
+    + "".join(f'    "{name}",\n' for name in VIEWER_MODULES)
+    + "  ];\n"
+)
 # The one import map, in the shell's head: the only `<script` there but the
 # page's own.
 IMPORT_MAP_TAG = '<script type="importmap">'
@@ -41,6 +59,7 @@ def import_map() -> str:
     return json.dumps(
         {
             "imports": {
+                "three/core": PREFIX + "three.core.min.js",
                 "three": PREFIX + "three.module.min.js",
                 "three/addons/": PREFIX + "addons/",
             },
