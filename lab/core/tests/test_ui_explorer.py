@@ -611,6 +611,7 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         ("snap", "create"),
         ("snap", "diff"),
         ("addons", "check"),
+        ("addons", "crashes"),  # M25-42: the Addons page's Crashes panel, a read
         ("sv", "list"),
         # M18-04: the Characters home's Download names runs `names fetch`,
         # which writes only into wowlab's own game-table cache; that only
