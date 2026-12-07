@@ -342,7 +342,9 @@ def test_a_bracket_change_marks_again_and_redraws_the_open_slot(
     for shown_c, c in zip(after["cands"], chest["candidates"], strict=True):
         words = "with its best suffix; which suffix drops is chance"
         if c["suffix"]:
-            assert f"{words} ({len(c['other_suffixes'])} others)" in shown_c["facts"]
+            n = len(c["other_suffixes"])
+            count = " (1 other)" if n == 1 else f" ({n} others)" if n else ""
+            assert f"{words}{count}" in shown_c["facts"]
         else:
             assert words not in shown_c["facts"]
     assert any(c["suffix"] for c in chest["candidates"])
@@ -351,6 +353,47 @@ def test_a_bracket_change_marks_again_and_redraws_the_open_slot(
     # The 29 list has trinkets: their empty slots are lit now; one mark each.
     assert marked["Trinket 1"]["text"] == f"+{_slot(at_29, 13)['gap']:g}"
     assert len(after["marks"]) == len({m["slot"] for m in after["marks"]})
+    assert not out["traps"]
+
+
+def test_a_worn_item_above_the_cap_and_suffix_counts_constructed(
+    server: Any, both: Path, tables: Path, tmp_path: Path
+) -> None:
+    steps = [{"twink": "show"}, {"doll_gaps": "mark", "slot": "Chest"}]
+    scenario = twink_tab._scenario(server, steps)
+    report = twink_tab._report(scenario)
+    chest = _slot(report["twink"], 5)
+    # As the library reports a worn item whose required level is above the
+    # cap (test_cli_char_twink_gaps.py runs one): set against nothing.
+    chest["worn"].update(above_cap=True, required_level=22)
+    first, second, third = chest["candidates"][:3]
+    chest["gap"] = first["score"]
+    chest["gap_words"] = (
+        "the worn item needs a level above this bracket's, so it counts as nothing; the "
+        f"best candidate scores {first['score']:g}"
+    )
+    suffix = {"id": 1, "name": "of the Owl", "score": 1.0, "stats": []}
+    for c, others in ((first, 0), (second, 1), (third, 2)):
+        c["score_gain"] = c["score"]
+        c["stat_changes"] = [
+            {"stat": t["stat"], "name": t["name"], "amount": t["amount"], "worth": 0.5}
+            for t in c["stats"]
+        ]
+        c["suffix"] = suffix
+        c["other_suffixes"] = [dict(suffix, id=10 + i) for i in range(others)]
+    twink_tab._twink_run(scenario)["stdout"] = json.dumps(report)
+    out = _drive(tmp_path / "node", scenario)
+    [opened] = _gap_steps(out)
+    assert opened["worn"].endswith(" · above this bracket's level")
+    assert opened["verdict"] == chest["gap_words"]
+    facts = [c["facts"] for c in opened["cands"][:3]]
+    for line, c in zip(facts, (first, second, third), strict=True):
+        assert f"+{c['score']:g} (the worn item counts as nothing in this bracket)" in line
+        assert "against the worn item" not in line
+    words = "with its best suffix; which suffix drops is chance"
+    assert f"{words} ·" in facts[0] and "other" not in facts[0]
+    assert f"{words} (1 other)" in facts[1]
+    assert f"{words} (2 others)" in facts[2]
     assert not out["traps"]
 
 

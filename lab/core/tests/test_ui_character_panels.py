@@ -1079,7 +1079,8 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # Since M25-47, the Talents panel's Show the talents and its Download
     # the talent tables, which run `talents char` (the second with `fetch`,
     # writing only wowlab's game-table cache), and its Plan over it picker,
-    # which runs nothing (test_ui_talent_panel.py).
+    # which runs nothing (test_ui_talent_panel.py). Since M25-12, the twink
+    # gap side panel's Close, which runs nothing (test_ui_twink_gaps.py).
     assert named == [
         ("button", "art-mine", "button"),
         ("button", "art-more", "button"),
@@ -1091,6 +1092,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "bnet-char-fetch", "button"),
         ("button", "char-advise-button", "button"),
         ("button", "char-back", "button"),
+        ("button", "char-gaps-close", "button"),
         ("button", "char-saved-confirm", "button"),
         ("button", "char-saved-ft-build-forget", "button"),
         ("button", "char-saved-ft-profile-forget", "button"),

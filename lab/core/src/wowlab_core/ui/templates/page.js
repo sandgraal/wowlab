@@ -3939,9 +3939,18 @@
     facts.push(typeof c.required_level === "number" && c.required_level > 1 ? "requires level " + c.required_level : "no level required");
     facts.push("score " + twinkScore(c.score));
     // A random suffix: the one scored is its best; which one drops is chance.
-    if (suffix) facts.push("with its best suffix; which suffix drops is chance (" + objects(c.other_suffixes).length + " others)");
+    if (suffix) {
+      const others = objects(c.other_suffixes).length;
+      const count = others === 1 ? " (1 other)" : others > 1 ? " (" + others + " others)" : "";
+      facts.push("with its best suffix; which suffix drops is chance" + count);
+    }
     const gain = gapNumber(c.score_gain);
-    if (gain !== null) facts.push(gapSigned(gain) + (worn ? " against the worn item" : " in the empty slot"));
+    // What the gain is set against: nothing when the worn item needs a level
+    // above the bracket's (the report counts it as nothing), else the worn item.
+    let against = " in the empty slot";
+    if (worn && worn.above_cap === true) against = " (the worn item counts as nothing in this bracket)";
+    else if (worn) against = " against the worn item";
+    if (gain !== null) facts.push(gapSigned(gain) + against);
     if (c.binds_on_pickup === true) facts.push("binds when picked up");
     if (c.worn === true) facts.push("worn");
     const line = make("p", facts.join(" · "));
