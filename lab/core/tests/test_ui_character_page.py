@@ -51,9 +51,11 @@ _STEPS = r"""
           // the header's three parts are read by their own ids.
           main: ["char-header", "char-dressing-link", "char-dressing-short", "char-gear", "char-timeline", "char-profs"].map((id) =>
             visibleText(ids[id])),
-          panels: { page: shown("char-page"), about: shown("char-about"), keys: shown("char-keys-panel"),
-            macros: shown("char-macros-panel") },
-          title: ids["char-view-title"].textContent,
+          // M25-19: Keybinds is a view of its own, holding the keys and the
+          // macros; the character page's parts are the Character view's.
+          panels: { page: shown("char-page") && shown("character-view"), about: shown("char-about") && shown("character-view"),
+            keys: shown("char-keys-panel") && shown("keybinds-view"), macros: shown("char-macros-panel") && shown("keybinds-view") },
+          title: shown("keybinds-view") ? ids["kb-title"].textContent : ids["char-view-title"].textContent,
           dressingNote: ids["char-dressing-note"].textContent,
           // M25-05: See it dressed is a square button; its tooltip names it.
           dressingTitle: ids["char-dressing-link"].hidden ? null : ids["char-dressing-link"].title,
@@ -367,11 +369,16 @@ def test_keybinds_shows_the_keys_and_macros_with_a_label_of_their_own(
     keys = out["steps"][3]
     assert keys["panels"] == {"page": False, "about": False, "keys": True, "macros": True}
     # The view is labelled by its own heading, which names the section shown,
-    # not by the hidden Character tab.
-    assert keys["title"] == "Keybinds"
+    # not by the hidden Character tab (M25-19: a static heading of its own).
+    assert '<h2 id="kb-title" class="page-title">Keybinds</h2>' in (
+        _TEMPLATES / "page.html"
+    ).read_text(encoding="utf-8")
     body = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
     assert '<section id="character-view" role="tabpanel" aria-labelledby="char-view-title"' in body
-    assert out["steps"][1]["title"] == "Character"
+    # M25-19: its own view, labelled by its own heading.
+    assert '<section id="keybinds-view" role="tabpanel" aria-labelledby="kb-title"' in body
+    assert keys["shown"] == ["keybinds-view"]
+    assert '<h2 id="char-view-title" class="unseen">Character</h2>' in body
 
 
 def test_all_characters_goes_back_to_the_cards(server: Any, both: Path, tmp_path: Path) -> None:

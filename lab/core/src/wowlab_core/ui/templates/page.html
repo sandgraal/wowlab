@@ -19,7 +19,7 @@
 <button id="sec-characters" class="sec" type="button" role="tab" aria-selected="true" aria-controls="account-view character-view crew-view lookup-view practice-view">Characters</button>
 <button id="sec-backups" class="sec" type="button" role="tab" aria-selected="false" aria-controls="backups-view">Backups</button>
 <button id="sec-addons" class="sec" type="button" role="tab" aria-selected="false" aria-controls="addons-view">Addons</button>
-<button id="sec-keybinds" class="sec" type="button" role="tab" aria-selected="false" aria-controls="character-view">Keybinds</button>
+<button id="sec-keybinds" class="sec" type="button" role="tab" aria-selected="false" aria-controls="keybinds-view">Keybinds</button>
 <button id="sec-live" class="sec" type="button" role="tab" aria-selected="false" aria-controls="live-view">Live</button>
 <button id="sec-advanced" class="sec" type="button" role="tab" aria-selected="false" aria-controls="explorer-view gaps-view commands-view looks-view">Advanced</button>
 </div>
@@ -272,23 +272,6 @@
 <ul id="char-talent-notes" class="char-notes"></ul>
 </section>
 </div>
-<section id="char-keys-panel" class="panel char-panel" aria-labelledby="char-keys-title" hidden>
-<h3 id="char-keys-title">Keys</h3>
-<div class="toolbar char-filters">
-<label>Find <input id="char-keys-filter" type="search" placeholder="key, command or what it does" autocomplete="off" spellcheck="false"></label>
-<label class="check"><input id="char-keys-disagree" type="checkbox"> Disagreements only</label>
-</div>
-<div id="char-keys" role="region" aria-label="Key bindings" tabindex="0"></div>
-<p class="char-read-only">Read only in this version: this panel changes no binding. Changing keys from here is planned for a later wave.</p>
-</section>
-<section id="char-macros-panel" class="panel char-panel" aria-labelledby="char-macros-title" hidden>
-<h3 id="char-macros-title">Macros</h3>
-<div class="toolbar char-filters">
-<label class="check"><input id="char-macros-findings" type="checkbox"> Findings only</label>
-</div>
-<div id="char-macros"></div>
-<p class="char-read-only">Read only in this version: this panel changes no macro. Changing macros from here is planned for a later wave.</p>
-</section>
 </div>
 <details class="about"><summary>Where this comes from</summary>
 <p class="intro">As the game last saved it, at logout or /reload; not a session in progress.</p>
@@ -306,6 +289,96 @@
 <div id="char-history"></div>
 </section>
 </div>
+</details>
+</section>
+<section id="keybinds-view" role="tabpanel" aria-labelledby="kb-title" hidden>
+<h2 id="kb-title" class="page-title">Keybinds</h2>
+<div class="toolbar panel">
+<label>Character <select id="kb-picker" disabled></select></label>
+<p id="kb-status" role="status"></p>
+</div>
+<div class="kb-panels">
+<section id="kb-map-panel" class="panel char-panel kb-map-panel" aria-labelledby="kb-map-title">
+<h3 id="kb-map-title">Keyboard and mouse</h3>
+<p class="kb-layers"><span class="kb-layers-word">Held down:</span>
+<button id="kb-layer-none" class="kb-layer" type="button" aria-pressed="true" aria-controls="kb-map">No modifier</button>
+<button id="kb-layer-shift" class="kb-layer" type="button" aria-pressed="false" aria-controls="kb-map">Shift</button>
+<button id="kb-layer-ctrl" class="kb-layer" type="button" aria-pressed="false" aria-controls="kb-map">Ctrl</button>
+<button id="kb-layer-alt" class="kb-layer" type="button" aria-pressed="false" aria-controls="kb-map">Alt</button>
+</p>
+<ul class="kb-legend">
+<li><span class="kb-swatch kb-spell" aria-hidden="true"></span>Spell</li>
+<li><span class="kb-swatch kb-macro" aria-hidden="true"></span>Macro</li>
+<li><span class="kb-swatch kb-item" aria-hidden="true"></span>Item</li>
+<li><span class="kb-swatch kb-slot" aria-hidden="true"></span>Other action button</li>
+<li><span class="kb-swatch kb-game" aria-hidden="true"></span>Game command</li>
+<li><span class="kb-swatch kb-addoncmd" aria-hidden="true"></span>Addon command</li>
+<li><span class="kb-swatch kb-unbound" aria-hidden="true"></span>Cleared</li>
+<li><span class="kb-swatch kb-free" aria-hidden="true"></span>Nothing on it</li>
+</ul>
+<p id="kb-in-use" class="kb-in-use" hidden></p>
+<div id="kb-map" class="kb-map" role="region" aria-label="Keys on this layer" tabindex="0"></div>
+<div id="kb-other" class="kb-other"></div>
+<div id="kb-edit" class="kb-edit" hidden>
+<h4 id="kb-edit-title" tabindex="-1"></h4>
+<p id="kb-edit-now" class="kb-edit-now"></p>
+<div class="toolbar kb-edit-row">
+<label>Command <input id="kb-command" type="text" list="kb-commands" autocomplete="off" spellcheck="false" placeholder="a command this character has"></label>
+<datalist id="kb-commands"></datalist>
+<button id="kb-bind" class="copy" type="button">Bind</button>
+<button id="kb-unbind" class="copy" type="button">Unbind</button>
+<button id="kb-swap" class="copy" type="button" aria-pressed="false">Swap with another key</button>
+</div>
+</div>
+</section>
+<section id="char-macros-panel" class="panel char-panel kb-side" aria-labelledby="char-macros-title">
+<h3 id="char-macros-title">Macros</h3>
+<div class="toolbar char-filters">
+<label class="check"><input id="char-macros-findings" type="checkbox"> Findings only</label>
+<button id="kb-macro-new" class="copy" type="button" disabled>New macro</button>
+</div>
+<div id="kb-macro-edit" class="kb-macro-edit" hidden>
+<h4 id="kb-macro-edit-title" tabindex="-1"></h4>
+<label id="kb-macro-scope-box" class="kb-field">For <select id="kb-macro-scope"><option value="character">this character</option><option value="account">every character of the account</option></select></label>
+<label id="kb-macro-name-box" class="kb-field">Name <input id="kb-macro-name" type="text" maxlength="16" autocomplete="off" spellcheck="false"></label>
+<label class="kb-field">Text <textarea id="kb-macro-body" rows="6" spellcheck="false" aria-describedby="kb-macro-count"></textarea></label>
+<p id="kb-macro-count" class="kb-count"></p>
+<button id="kb-macro-save" class="copy" type="button">Add to the changes</button>
+<button id="kb-macro-cancel" class="copy" type="button">Cancel</button>
+</div>
+<div id="char-macros"></div>
+</section>
+</div>
+<section id="kb-changes-panel" class="panel char-panel" aria-labelledby="kb-changes-title">
+<h3 id="kb-changes-title">Your changes</h3>
+<p id="kb-changes-none" class="kb-changes-none">None yet: pick a key on the map, or edit a macro. Nothing changes in the game until you confirm the plan.</p>
+<ol id="kb-changes" class="kb-changes"></ol>
+<div class="toolbar kb-actions">
+<button id="kb-review" class="copy" type="button" disabled>Check and show the plan</button>
+<button id="kb-clear" class="copy" type="button" disabled>Clear the changes</button>
+</div>
+<p id="kb-act-status" role="status"></p>
+<ul id="kb-reasons" class="char-notes" hidden></ul>
+<pre id="kb-act-said" class="plan-lines" hidden></pre>
+<div id="kb-confirm-box" class="confirm-box" hidden>
+<div id="kb-plan-box" hidden>
+<h4 id="kb-plan-heading" tabindex="-1">Plan</h4>
+<pre id="kb-plan-lines" class="plan-lines" hidden></pre>
+</div>
+<p id="kb-confirm-note"></p>
+<button id="kb-confirm" type="button" hidden>Confirm</button>
+</div>
+</section>
+<section id="char-keys-panel" class="panel char-panel" aria-labelledby="char-keys-title">
+<h3 id="char-keys-title">Every key and what it does</h3>
+<div class="toolbar char-filters">
+<label>Find <input id="char-keys-filter" type="search" placeholder="key, command or what it does" autocomplete="off" spellcheck="false"></label>
+<label class="check"><input id="char-keys-disagree" type="checkbox"> Disagreements only</label>
+</div>
+<div id="char-keys" role="region" aria-label="Key bindings" tabindex="0"></div>
+</section>
+<details class="about"><summary>About this data</summary>
+<p class="intro">The keys and macros as the game last saved them, at logout or /reload, from the character's bindings and macro files and the lab-addon's record. A change is written only when you confirm its plan with the game closed; a snapshot is taken first, and <code>wowlab undo</code> puts the files back.</p>
 </details>
 </section>
 <section id="crew-view" role="tabpanel" aria-labelledby="tab-crew" hidden>
@@ -678,7 +751,7 @@
 </section>
 </div>
 <details class="about"><summary>About this data</summary>
-<p class="intro">Runs the commands of the <code>wowlab</code> you started, on this machine only. Reading never changes anything. Sixteen commands can change game files; each shows a plan and runs only when you confirm, after a snapshot. They are <code>snap restore</code>, <code>undo</code>, <code>profile apply</code>, <code>sv merge</code>, <code>macros fix</code>, <code>addon install</code>, <code>addon remove</code>, <code>crew forget</code>, <code>crew rate</code>, <code>crew note</code>, <code>crew send</code>, <code>addons disable</code>, <code>addons enable</code>, <code>cvar set</code>, <code>sv remove-orphans</code> and <code>binds coach --apply</code>, which this page does not offer (here <code>binds coach</code> only reads), and <code>wowlab undo</code> reverses each of them. Twelve of them refuse to run when something changed after the plan: <code>undo</code>, when a newer change has been journaled; <code>sv merge</code>, <code>macros fix</code>, <code>binds coach --apply</code>, <code>crew rate</code>, <code>crew note</code>, <code>crew send</code>, <code>addons disable</code>, <code>addons enable</code> and <code>cvar set</code>, when the file they change changed; <code>sv remove-orphans</code>, when the files it removes changed; and <code>crew forget</code>, when the crew book's file or the game's backup of it changed. The others apply what is there when you confirm, after the snapshot that <code>wowlab undo</code> restores from. The plan changes nothing; press Confirm under it to run the command for real. <code>snap gc</code> and <code>doctor</code> also ask first (<code>--yes</code>) and change only wowlab's own store. The commands that only read, or save only to wowlab's own data (snapshots, profiles, saved looks, the db2 cache, pages, extracted game files), run directly.</p>
+<p class="intro">Runs the commands of the <code>wowlab</code> you started, on this machine only. Reading never changes anything. Sixteen commands can change game files; each shows a plan and runs only when you confirm, after a snapshot. They are <code>snap restore</code>, <code>undo</code>, <code>profile apply</code>, <code>sv merge</code>, <code>macros fix</code>, <code>addon install</code>, <code>addon remove</code>, <code>crew forget</code>, <code>crew rate</code>, <code>crew note</code>, <code>crew send</code>, <code>addons disable</code>, <code>addons enable</code>, <code>cvar set</code>, <code>sv remove-orphans</code> and <code>binds coach</code> (with <code>--proposal</code>, the changes Keybinds sends; a proposal file, <code>--apply</code>, is applied only in a terminal), and <code>wowlab undo</code> reverses each of them. Twelve of them refuse to run when something changed after the plan: <code>undo</code>, when a newer change has been journaled; <code>sv merge</code>, <code>macros fix</code>, <code>binds coach</code>, <code>crew rate</code>, <code>crew note</code>, <code>crew send</code>, <code>addons disable</code>, <code>addons enable</code> and <code>cvar set</code>, when the file they change changed; <code>sv remove-orphans</code>, when the files it removes changed; and <code>crew forget</code>, when the crew book's file or the game's backup of it changed. The others apply what is there when you confirm, after the snapshot that <code>wowlab undo</code> restores from. The plan changes nothing; press Confirm under it to run the command for real. <code>snap gc</code> and <code>doctor</code> also ask first (<code>--yes</code>) and change only wowlab's own store. The commands that only read, or save only to wowlab's own data (snapshots, profiles, saved looks, the db2 cache, pages, extracted game files), run directly.</p>
 </details>
 </section>
 <section id="looks-view" role="tabpanel" aria-labelledby="tab-looks" hidden>

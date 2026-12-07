@@ -1363,9 +1363,12 @@
   };
 
   function charSay(text, isError) {
-    const node = byId("char-status");
-    announce(node, text, Boolean(isError));
-    node.classList.toggle("error", Boolean(isError));
+    // Keybinds shares the pick (M25-19): its status line says the same.
+    for (const id of ["char-status", "kb-status"]) {
+      const node = byId(id);
+      announce(node, text, Boolean(isError));
+      node.classList.toggle("error", Boolean(isError));
+    }
   }
 
   function charNote() {
@@ -1494,6 +1497,7 @@
     character.want = null;
     const first = wanted >= 0 ? wanted : character.entries.findIndex(readable);
     picker.disabled = first < 0;
+    kbFillPicker();
     // The Account tab asked for a character this list does not hold: no
     // other one is read in its place (`openCharacter` says why).
     if (asked && wanted < 0) return;
@@ -1567,6 +1571,7 @@
     const seq = ++character.seq;
     clearCharacter();
     character.entry = entry;
+    kbPicked(entry);
     byId("char-header").replaceChildren(charTitle(visible(entry.label)));
     charSay("Reading the gear, macros and history of " + visible(entry.label) + "…", false);
     // `--character` takes `<realm or digits folder>/<character folder>`.
@@ -1614,6 +1619,7 @@
     clearPurist();
     clearSim();
     clearAdvise();
+    clearKeybinds();
     clearSaved();
     clearTalents();
     clearProfiles();
@@ -4281,6 +4287,7 @@
     character.binds.rows = rows;
     character.binds.count = counted;
     filterKeys();
+    kbDraw();
   }
 
   // The rows the two filters keep: "Disagreements only" keeps the rows the
@@ -4435,6 +4442,7 @@
     character.macros.list = list;
     character.macros.count = counted;
     filterMacros();
+    byId("kb-macro-new").disabled = !character.params;
   }
 
   // "Findings only" keeps the macros the checker found something in.
@@ -4489,7 +4497,7 @@
       body.appendChild(one);
     });
     if (!lines.length) body.appendChild(charLine("no body lines", "char-none"));
-    card.append(body, placementBox(m.placement, keysIncomplete));
+    card.append(body, placementBox(m.placement, keysIncomplete), kbMacroButtons(m));
     const found = objects(m.findings);
     const judged = objects(m.cannot_judge);
     if (!found.length && !judged.length) {
@@ -4547,6 +4555,792 @@
   }
 
   byId("char-macros-findings").addEventListener("change", () => filterMacros());
+
+  // ─── Keybinds (M25-19, §16.5 F5) ───
+  // Keybinds is a view of its own: the picked character's keys drawn on a
+  // keyboard and the mouse, one layer at a time (no modifier, Shift, Ctrl,
+  // Alt), each key coloured by what `char binds` says is on it; the keys a
+  // drawing does not hold and the chords of more than one modifier are
+  // listed under it. A click picks a key to bind, unbind or swap; the macro
+  // panel edits, adds and removes macros with the 255-character count.
+  //
+  // Nothing is written by an edit. Each one is a line in Your changes; Check
+  // and show the plan writes the lines as one proposal (the TOML `char
+  // advise` names), checks it with `char proposal` as its TEXT argument, and
+  // then runs `binds coach --proposal TEXT` (`macros fix --proposal TEXT`
+  // when only macros change) as the confirm step's plan: Confirm is offered
+  // only when the server minted a token for that plan, and the confirmed
+  // run carries the plan's pin, which covers the proposal's own bytes. The
+  // page never names a file (`--apply` is refused by the server).
+  // 30,000 bytes keeps a proposal inside the server's 64 KiB body and a
+  // Windows command line, as the Ask an assistant drop target does.
+  const KB_MAX_BYTES = 30000;
+  const KB_LIMIT = 255; // characters in a macro's text (`macros check`)
+  const KB_LAYERS = [
+    { id: "none", mod: "" },
+    { id: "shift", mod: "SHIFT" },
+    { id: "ctrl", mod: "CTRL" },
+    { id: "alt", mod: "ALT" },
+  ];
+  // The drawing: groups of rows of [key name, what the cap says, width].
+  // A null is a gap. The names are the ones the game writes in its
+  // bindings file; a key it writes that is not drawn here is listed under
+  // the map, never dropped.
+  const KB_FKEYS = [["ESCAPE", "Esc"], null, ["F1"], ["F2"], ["F3"], ["F4"], null, ["F5"], ["F6"], ["F7"], ["F8"], null, ["F9"], ["F10"], ["F11"], ["F12"]];
+  const KB_MAIN = [
+    KB_FKEYS,
+    [["`"], ["1"], ["2"], ["3"], ["4"], ["5"], ["6"], ["7"], ["8"], ["9"], ["0"], ["-"], ["="], ["BACKSPACE", "Backspace", "w2"]],
+    [["TAB", "Tab", "w15"], ["Q"], ["W"], ["E"], ["R"], ["T"], ["Y"], ["U"], ["I"], ["O"], ["P"], ["["], ["]"], ["\\", "\\", "w15"]],
+    [["CAPSLOCK", "Caps", "w2"], ["A"], ["S"], ["D"], ["F"], ["G"], ["H"], ["J"], ["K"], ["L"], [";"], ["'"], ["ENTER", "Enter", "w2"]],
+    [["Z", "Z", "", "w25"], ["X"], ["C"], ["V"], ["B"], ["N"], ["M"], [","], ["."], ["/"]],
+    [["SPACE", "Space", "w6", "w4"]],
+  ];
+  const KB_NAV = [
+    [["PRINTSCREEN", "PrtSc"], ["SCROLLLOCK", "ScrLk"], ["PAUSE", "Pause"]],
+    [["INSERT", "Ins"], ["HOME", "Home"], ["PAGEUP", "PgUp"]],
+    [["DELETE", "Del"], ["END", "End"], ["PAGEDOWN", "PgDn"]],
+    [null, ["UP", "Up"], null],
+    [["LEFT", "Left"], ["DOWN", "Down"], ["RIGHT", "Right"]],
+  ];
+  const KB_PAD = [
+    [["NUMLOCK", "Num"], ["NUMPADDIVIDE", "/"], ["NUMPADMULTIPLY", "*"], ["NUMPADMINUS", "-"]],
+    [["NUMPAD7", "7"], ["NUMPAD8", "8"], ["NUMPAD9", "9"], ["NUMPADPLUS", "+"]],
+    [["NUMPAD4", "4"], ["NUMPAD5", "5"], ["NUMPAD6", "6"]],
+    [["NUMPAD1", "1"], ["NUMPAD2", "2"], ["NUMPAD3", "3"]],
+    [["NUMPAD0", "0", "w2"], ["NUMPADDECIMAL", "."]],
+  ];
+  const KB_MOUSE = [
+    [["BUTTON1", "Left button", "w2"], ["BUTTON3", "Middle button", "w2"], ["BUTTON2", "Right button", "w2"]],
+    [["MOUSEWHEELUP", "Wheel up", "w2"], ["MOUSEWHEELDOWN", "Wheel down", "w2"]],
+    [["BUTTON4", "Button 4", "w2"], ["BUTTON5", "Button 5", "w2"]],
+  ];
+  const KB_GROUPS = [
+    { title: "Keyboard", rows: KB_MAIN, cls: "kb-main" },
+    { title: "Arrows and editing keys", rows: KB_NAV, cls: "kb-nav" },
+    { title: "Number pad", rows: KB_PAD, cls: "kb-pad" },
+    { title: "Mouse", rows: KB_MOUSE, cls: "kb-mouse" },
+  ];
+  const KB_DRAWN = new Set();
+  for (const group of KB_GROUPS) {
+    for (const row of group.rows) for (const k of row) if (k) KB_DRAWN.add(k[0]);
+  }
+  // A key's kind picks its colour from this closed set; the words are said
+  // too, so the colour is never the only sign.
+  const KB_KIND_WORDS = {
+    spell: "spell", macro: "macro", item: "item", slot: "other action button",
+    game: "game command", addoncmd: "addon command", unbound: "cleared key", free: "nothing on it",
+  };
+  // The modifiers the game writes, in its order; an L or R form is its own.
+  const KB_MODS = ["ALT", "LALT", "RALT", "CTRL", "LCTRL", "RCTRL", "SHIFT", "LSHIFT", "RSHIFT", "META", "LMETA", "RMETA"];
+
+  const kb = {
+    layer: "none",
+    selected: null, // the full key name picked ("SHIFT-Q")
+    swapFrom: null, // the key a swap started from, until the other is picked
+    changes: [], // the edits, in order: {op, key, command} or {op, scope, id, name, body}
+    rows: new Map(), // key name -> its rows of `char binds`
+    commands: new Map(), // command -> the game's name for it, for the commands the record lists
+    inUse: null, // "account" or "character": the bindings file the game loads; null when unknown
+    editing: null, // the macro the editor holds
+    pending: null, // the plan shown: {command, params, token}
+    actSeq: 0, // bumped by every check, plan, confirm and clear
+  };
+
+  // A key's modifiers and the key under them: "CTRL-SHIFT-1" is
+  // {mods: "CTRL-SHIFT", base: "1"}; "CTRL--" is {mods: "CTRL", base: "-"}.
+  function kbSplit(key) {
+    const mods = [];
+    let rest = key;
+    for (;;) {
+      const at = rest.indexOf("-");
+      if (at <= 0 || at === rest.length - 1) break;
+      const mod = rest.slice(0, at);
+      if (!KB_MODS.includes(mod)) break;
+      mods.push(mod);
+      rest = rest.slice(at + 1);
+    }
+    return { mods: mods.join("-"), base: rest };
+  }
+
+  function kbLayerMod() {
+    const layer = KB_LAYERS.find((l) => l.id === kb.layer);
+    return layer ? layer.mod : "";
+  }
+
+  function kbFull(base) {
+    const mod = kbLayerMod();
+    return mod ? mod + "-" + base : base;
+  }
+
+  // The row a key is drawn from: the line of the bindings file the game
+  // loads for this character (`bindings_in_use`, from the record's binding
+  // set: what a write changes); else one the files and the record agree
+  // on; else the record's (the key as the game last had it, a default the
+  // file does not write). The other file's line is never taken for this
+  // character's. When the report cannot say which file is in use, the
+  // record's row is drawn and the page says so (`kbDrawInUse`).
+  function kbPrimary(key) {
+    const rows = kb.rows.get(key) || [];
+    const own = kb.inUse ? rows.find((r) => texts(r.sources).includes(kb.inUse + " file")) : null;
+    if (own) return own;
+    const agreed = rows.find((r) => r.disagrees !== true);
+    if (agreed && (!kb.inUse || texts(agreed.sources).every((s) => s === "record" || s === kb.inUse + " file"))) {
+      return agreed;
+    }
+    return rows.find((r) => texts(r.sources).includes("record")) || (kb.inUse ? null : rows[0] || null);
+  }
+
+  function kbKind(row) {
+    if (!row) return "free";
+    if (row.command === "NONE") return "unbound";
+    const type = row.holds && typeof row.holds === "object" && typeof row.holds.type === "string" ? row.holds.type : "";
+    if (type === "spell" || type === "macro" || type === "item") return type;
+    if (typeof row.slot === "number") return "slot";
+    if (row.client_command === false) return "addoncmd";
+    return "game";
+  }
+
+  // What a key does, short: the spell or item, else the game's name for the
+  // command without its category, else the command.
+  function kbWhat(row) {
+    if (!row) return "";
+    if (row.command === "NONE") return "cleared key";
+    const holds = row.holds && typeof row.holds === "object" ? row.holds : null;
+    if (holds && typeof holds.name === "string" && holds.name) return visible(holds.name);
+    if (holds && typeof holds.type === "string" && holds.type) {
+      return visible(holds.type) + (typeof holds.id === "number" ? " " + holds.id : "");
+    }
+    if (typeof row.command_label === "string" && row.command_label) return visible(row.command_label.replace(/ \([^()]*\)$/, ""));
+    return visible(String(row.command));
+  }
+
+  function kbCommandWords(command) {
+    const label = kb.commands.get(command);
+    return label ? visible(label) + " (" + visible(command) + ")" : visible(command);
+  }
+
+  function kbChangeOf(key) {
+    return kb.changes.find((c) => c.key === key) || null;
+  }
+
+  // The command a key would hold with the changes so far; null for none.
+  function kbEffective(key) {
+    const change = kbChangeOf(key);
+    if (change) return change.op === "bind" ? change.command : null;
+    const row = kbPrimary(key);
+    return row && row.command !== "NONE" ? row.command : null;
+  }
+
+  function kbChangeWords(c) {
+    if (c.op === "bind") return "Bind " + visible(c.key) + " to " + kbCommandWords(c.command);
+    if (c.op === "unbind") return "Unbind " + visible(c.key);
+    const which = (c.scope === "account" ? "account" : "character") + " macro “" + visible(c.name) + "”";
+    if (c.op === "macro set") return "Change the " + which;
+    if (c.op === "macro add") return "Add a new " + which;
+    return "Remove the " + which;
+  }
+
+  function clearKeybinds() {
+    kb.selected = null;
+    kb.swapFrom = null;
+    kb.changes = [];
+    kb.rows = new Map();
+    kb.commands = new Map();
+    kb.editing = null;
+    kb.actSeq += 1;
+    byId("kb-map").replaceChildren();
+    byId("kb-other").replaceChildren();
+    byId("kb-commands").replaceChildren();
+    kb.inUse = null;
+    kbDrawInUse(false);
+    byId("kb-macro-edit").hidden = true;
+    byId("kb-macro-new").disabled = true;
+    kbClearPlan();
+    kbActSay("", false);
+    kbDrawChanges();
+    kbDrawEdit();
+  }
+
+  // The Keybinds picker lists what the Character picker lists, and picking
+  // in either picks for both (one pick, `pickCharacter`).
+  function kbFillPicker() {
+    const from = byId("char-picker");
+    const picker = byId("kb-picker");
+    picker.replaceChildren();
+    for (const option of from.options) {
+      const copy = make("option", option.textContent);
+      copy.value = option.value;
+      copy.disabled = option.disabled;
+      if (option.title) copy.title = option.title;
+      picker.appendChild(copy);
+    }
+    picker.disabled = from.disabled;
+    const at = character.entry ? character.entries.indexOf(character.entry) : -1;
+    if (at >= 0) picker.value = String(at);
+  }
+
+  function kbPicked(entry) {
+    const at = character.entries.indexOf(entry);
+    if (at >= 0) byId("kb-picker").value = String(at);
+  }
+
+  byId("kb-picker").addEventListener("change", () => {
+    character.opening += 1;
+    const at = byId("kb-picker").value;
+    if (!/^[0-9]+$/.test(at)) return;
+    const entry = character.entries[Number(at)];
+    if (!readable(entry)) return;
+    byId("char-picker").value = at;
+    pickCharacter(entry);
+  });
+
+  // The map, the other keys and the command list, from the picked
+  // character's `char binds` report; called whenever it is drawn.
+  function kbDraw() {
+    const report = character.binds && character.binds.report;
+    kb.rows = new Map();
+    kb.commands = new Map();
+    const inUse = report ? report.bindings_in_use : null;
+    kb.inUse = inUse === "account" || inUse === "character" ? inUse : null;
+    kbDrawInUse(Boolean(report));
+    const list = byId("kb-commands");
+    list.replaceChildren();
+    if (report) {
+      for (const row of objects(report.keys)) {
+        if (typeof row.key !== "string" || !row.key || typeof row.command !== "string") continue;
+        if (!kb.rows.has(row.key)) kb.rows.set(row.key, []);
+        kb.rows.get(row.key).push(row);
+        // A bind may name only a command the lab-addon's record lists.
+        if (row.command !== "NONE" && texts(row.sources).includes("record") && !kb.commands.has(row.command)) {
+          kb.commands.set(row.command, typeof row.command_label === "string" ? row.command_label : "");
+        }
+      }
+      for (const command of [...kb.commands.keys()].sort()) {
+        const option = make("option", kb.commands.get(command) ? visible(kb.commands.get(command)) : visible(command));
+        option.value = command;
+        list.appendChild(option);
+      }
+    }
+    kbDrawMap();
+  }
+
+  // Which bindings file the keys come from, or that wowlab cannot tell; key
+  // edits are offered only when it can (`binds coach` refuses them else).
+  function kbDrawInUse(read) {
+    const node = byId("kb-in-use");
+    node.hidden = !read;
+    node.classList.toggle("error", read && !kb.inUse);
+    if (!read) node.textContent = "";
+    else if (kb.inUse === "character") node.textContent = "Keys as this character's own bindings file has them, the file the game loads for it.";
+    else if (kb.inUse === "account") node.textContent = "Keys as the account's bindings file has them, the file the game loads for this character.";
+    else {
+      node.textContent =
+        "wowlab cannot tell whether this character uses its own key bindings or the account's, so keys are shown as the lab-addon last recorded them and cannot be changed here. Log in once on the character with the current lab-addon installed, log out, and open Keybinds again.";
+    }
+  }
+
+  function kbDrawMap() {
+    const box = byId("kb-map");
+    const other = byId("kb-other");
+    for (const layer of KB_LAYERS) {
+      byId("kb-layer-" + layer.id).setAttribute("aria-pressed", layer.id === kb.layer ? "true" : "false");
+    }
+    if (!character.binds || !character.binds.report) {
+      box.replaceChildren();
+      other.replaceChildren();
+      return;
+    }
+    const groups = KB_GROUPS.map((group) => {
+      const part = make("div");
+      part.className = "kb-group " + group.cls;
+      part.appendChild(make("h4", group.title));
+      for (const row of group.rows) {
+        const line = make("div");
+        line.className = "kb-row";
+        for (const k of row) {
+          if (!k) {
+            const gap = make("span");
+            gap.className = "kb-gap";
+            line.appendChild(gap);
+            continue;
+          }
+          line.appendChild(kbKey(kbFull(k[0]), k[1] || k[0], k[2] || "", k[3] || ""));
+        }
+        part.appendChild(line);
+      }
+      return part;
+    });
+    box.replaceChildren(...groups);
+    // Keys of this layer the drawing does not hold, and every chord of more
+    // than one modifier (or an L, R or META one), from the report and the
+    // changes, so nothing bound is out of reach.
+    const mod = kbLayerMod();
+    const keys = new Set([...kb.rows.keys(), ...kb.changes.filter((c) => c.key).map((c) => c.key)]);
+    const here = [];
+    const chords = [];
+    for (const key of [...keys].sort()) {
+      const split = kbSplit(key);
+      if (!KB_LAYERS.some((l) => l.mod === split.mods)) chords.push(key);
+      else if (split.mods === mod && !KB_DRAWN.has(split.base)) here.push(key);
+    }
+    const parts = [];
+    for (const [title, keyList] of [["Other keys on this layer", here], ["Keys with more than one modifier", chords]]) {
+      if (!keyList.length) continue;
+      const items = make("ul");
+      items.className = "kb-other-list";
+      for (const key of keyList) {
+        const item = make("li");
+        item.appendChild(kbKey(key, key, "", ""));
+        items.appendChild(item);
+      }
+      parts.push(make("h4", title + ": " + keyList.length), items);
+    }
+    other.replaceChildren(...parts);
+  }
+
+  // One key's button: its cap and what is on it, coloured by its kind.
+  function kbKey(key, cap, width, place) {
+    const row = kbPrimary(key);
+    const kind = kbKind(row);
+    const change = kbChangeOf(key);
+    const button = make("button");
+    button.type = "button";
+    button.className = "kb-key kb-" + kind;
+    if (width) button.classList.add("kb-" + width);
+    if (place) button.classList.add("kb-at-" + place);
+    if (change) button.classList.add("kb-changed");
+    button.dataset.key = key;
+    const capText = make("span", visible(cap));
+    capText.className = "kb-cap";
+    let what = kbWhat(row);
+    if (change) what = change.op === "bind" ? "→ " + kbCommandWords(change.command) : "→ unbound";
+    const whatText = make("span", what);
+    whatText.className = "kb-what";
+    button.append(capText, whatText);
+    const words = row ? KB_KIND_WORDS[kind] + ", " + kbWhat(row) : KB_KIND_WORDS.free;
+    button.setAttribute("aria-label", visible(key) + ": " + words + (change ? "; your change: " + kbChangeWords(change) : ""));
+    button.setAttribute("aria-pressed", key === kb.selected ? "true" : "false");
+    if (row && typeof row.does === "string") button.title = visible(row.does);
+    button.addEventListener("click", () => kbPick(key));
+    return button;
+  }
+
+  for (const layer of KB_LAYERS) {
+    byId("kb-layer-" + layer.id).addEventListener("click", () => {
+      kb.layer = layer.id;
+      kbDrawMap();
+    });
+  }
+
+  function kbPick(key) {
+    if (kb.swapFrom !== null) {
+      const from = kb.swapFrom;
+      kb.swapFrom = null;
+      if (from !== key) {
+        kbSwap(from, key);
+        kb.selected = key;
+        kbChanged();
+        return;
+      }
+    }
+    kb.selected = key;
+    kbDrawMap();
+    kbDrawEdit();
+    byId("kb-edit-title").focus();
+  }
+
+  function kbDrawEdit() {
+    const box = byId("kb-edit");
+    const key = kb.selected;
+    box.hidden = key === null || !character.params;
+    const swap = byId("kb-swap");
+    swap.setAttribute("aria-pressed", kb.swapFrom !== null ? "true" : "false");
+    swap.textContent = kb.swapFrom !== null ? "Now pick the other key (or press again to stop)" : "Swap with another key";
+    if (key === null) return;
+    byId("kb-edit-title").textContent = visible(key);
+    const rows = kb.rows.get(key) || [];
+    let now = rows.length
+      ? "Now: " + rows.map((r) => kbWhat(r) + " (" + visible(String(r.command)) + ")").join("; ") + "."
+      : "Now: nothing on this key.";
+    const change = kbChangeOf(key);
+    if (change) now += " Your change: " + kbChangeWords(change) + ".";
+    byId("kb-edit-now").textContent = now;
+    byId("kb-unbind").disabled = kbEffective(key) === null || !kb.inUse;
+    byId("kb-bind").disabled = !kb.inUse;
+    byId("kb-swap").disabled = !kb.inUse;
+  }
+
+  // Adds a key's change, in place of any earlier one for that key; a change
+  // back to what the files say is no change.
+  function kbSetKey(key, command) {
+    kb.changes = kb.changes.filter((c) => c.key !== key);
+    const row = kbPrimary(key);
+    const was = row && row.command !== "NONE" ? row.command : null;
+    if (command === was) return;
+    kb.changes.push(command === null ? { op: "unbind", key: key } : { op: "bind", key: key, command: command });
+  }
+
+  function kbSwap(a, b) {
+    const onA = kbEffective(a);
+    const onB = kbEffective(b);
+    if (onA === onB) {
+      kbActSay(visible(a) + " and " + visible(b) + " already do the same: nothing to swap.", false);
+      return;
+    }
+    kbSetKey(a, onB);
+    kbSetKey(b, onA);
+  }
+
+  byId("kb-bind").addEventListener("click", () => {
+    const key = kb.selected;
+    const command = byId("kb-command").value.trim();
+    if (key === null) return;
+    if (!command) {
+      kbActSay("Type or pick a command to bind " + visible(key) + " to.", true);
+      return;
+    }
+    kbSetKey(key, command);
+    byId("kb-command").value = "";
+    kbChanged();
+  });
+  byId("kb-unbind").addEventListener("click", () => {
+    if (kb.selected === null) return;
+    kbSetKey(kb.selected, null);
+    kbChanged();
+  });
+  byId("kb-swap").addEventListener("click", () => {
+    if (kb.selected === null) return;
+    kb.swapFrom = kb.swapFrom === null ? kb.selected : null;
+    if (kb.swapFrom !== null) kbActSay("Pick the key to swap " + visible(kb.selected) + " with.", false);
+    kbDrawEdit();
+  });
+
+  // ─── Keybinds: the macro panel ───
+
+  function kbMacroChange(scope, id) {
+    return kb.changes.find((c) => c.op && c.op.startsWith("macro") && c.scope === scope && c.id === id) || null;
+  }
+
+  // Edit and Remove under a macro's card, and the change made to it.
+  function kbMacroButtons(m) {
+    const box = make("div");
+    box.className = "kb-macro-buttons";
+    if (!character.params || typeof m.id !== "string" || (m.scope !== "account" && m.scope !== "character")) return box;
+    const name = typeof m.name === "string" ? m.name : "";
+    const change = kbMacroChange(m.scope, m.id);
+    if (change) box.appendChild(charLine("Your change: " + kbChangeWords(change) + ".", "kb-macro-changed"));
+    const edit = make("button", "Edit");
+    edit.type = "button";
+    edit.className = "copy";
+    edit.addEventListener("click", () => {
+      const body = change && change.op === "macro set" ? change.body : texts(m.body_lines).join("\n");
+      kbMacroOpen({ op: "macro set", scope: m.scope, id: m.id, name: name, body: body, was: texts(m.body_lines).join("\n") });
+    });
+    const remove = make("button", "Remove");
+    remove.type = "button";
+    remove.className = "copy";
+    remove.disabled = Boolean(change && change.op === "macro remove");
+    remove.addEventListener("click", () => {
+      kb.changes = kb.changes.filter((c) => c !== kbMacroChange(m.scope, m.id));
+      kb.changes.push({ op: "macro remove", scope: m.scope, id: m.id, name: name });
+      kbChanged();
+    });
+    box.append(edit, remove);
+    return box;
+  }
+
+  function kbMacroOpen(editing) {
+    kb.editing = editing;
+    const adding = editing.op === "macro add";
+    byId("kb-macro-edit").hidden = false;
+    byId("kb-macro-edit-title").textContent = adding
+      ? "New macro"
+      : "Edit the " + (editing.scope === "account" ? "account" : "character") + " macro “" + visible(editing.name) + "”";
+    byId("kb-macro-scope-box").hidden = !adding;
+    byId("kb-macro-name-box").hidden = !adding;
+    if (adding) {
+      byId("kb-macro-scope").value = "character";
+      byId("kb-macro-name").value = "";
+    }
+    byId("kb-macro-body").value = editing.body;
+    kbCount();
+    byId("kb-macro-edit-title").focus();
+  }
+
+  // UTF-8 bytes, as `macros check` counts them besides the characters.
+  function kbBytes(text) {
+    let n = 0;
+    for (const ch of text) {
+      const c = ch.codePointAt(0);
+      n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    }
+    return n;
+  }
+
+  // The count under the text: characters as `macros check` counts them
+  // (code points of the lines joined by line feeds), and the bytes when
+  // they pass the limit and the characters do not.
+  function kbCount() {
+    const body = byId("kb-macro-body").value;
+    const chars = Array.from(body).length;
+    const bytes = kbBytes(body);
+    const node = byId("kb-macro-count");
+    let text = chars + " of " + KB_LIMIT + " characters";
+    if (chars > KB_LIMIT) text += ": " + (chars - KB_LIMIT) + " too many";
+    else if (bytes > KB_LIMIT) text += " (" + bytes + " bytes: too long if the game counts bytes, not yet confirmed)";
+    node.textContent = text;
+    node.classList.toggle("error", chars > KB_LIMIT);
+    const editing = kb.editing;
+    const named = !editing || editing.op !== "macro add" || byId("kb-macro-name").value.trim() !== "";
+    byId("kb-macro-save").disabled = chars > KB_LIMIT || !named;
+  }
+
+  byId("kb-macro-body").addEventListener("input", () => kbCount());
+  byId("kb-macro-name").addEventListener("input", () => kbCount());
+  byId("kb-macro-new").addEventListener("click", () => {
+    if (!character.params) return;
+    kbMacroOpen({ op: "macro add", scope: "character", id: null, name: "", body: "" });
+  });
+  byId("kb-macro-cancel").addEventListener("click", () => {
+    kb.editing = null;
+    byId("kb-macro-edit").hidden = true;
+  });
+  byId("kb-macro-save").addEventListener("click", () => {
+    const editing = kb.editing;
+    if (!editing) return;
+    const body = byId("kb-macro-body").value;
+    if (Array.from(body).length > KB_LIMIT) return;
+    if (editing.op === "macro add") {
+      const name = byId("kb-macro-name").value.trim();
+      if (!name) return;
+      const scope = byId("kb-macro-scope").value === "account" ? "account" : "character";
+      kb.changes.push({ op: "macro add", scope: scope, name: name, body: body });
+    } else {
+      kb.changes = kb.changes.filter((c) => c !== kbMacroChange(editing.scope, editing.id));
+      if (body !== editing.was) {
+        kb.changes.push({ op: "macro set", scope: editing.scope, id: editing.id, name: editing.name, body: body });
+      }
+    }
+    kb.editing = null;
+    byId("kb-macro-edit").hidden = true;
+    kbChanged();
+  });
+
+  // ─── Keybinds: your changes, the check, the plan and Confirm ───
+
+  function kbActSay(text, isError) {
+    const node = byId("kb-act-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  function kbClearPlan() {
+    kb.pending = null;
+    byId("kb-reasons").replaceChildren();
+    byId("kb-reasons").hidden = true;
+    byId("kb-act-said").textContent = "";
+    byId("kb-act-said").hidden = true;
+    byId("kb-confirm-box").hidden = true;
+    byId("kb-plan-box").hidden = true;
+    byId("kb-plan-lines").textContent = "";
+    byId("kb-plan-lines").hidden = true;
+    byId("kb-confirm-note").textContent = "";
+    const button = byId("kb-confirm");
+    button.hidden = true;
+    button.disabled = true;
+    button.textContent = "Confirm";
+  }
+
+  // Any edit: the plan shown is for other changes now, so it goes.
+  function kbChanged() {
+    kb.actSeq += 1;
+    kbClearPlan();
+    kbActSay("", false);
+    kbDrawChanges();
+    kbDrawMap();
+    kbDrawEdit();
+    if (character.macros && character.macros.list) filterMacros();
+  }
+
+  function kbDrawChanges() {
+    const list = byId("kb-changes");
+    list.replaceChildren();
+    kb.changes.forEach((change) => {
+      const item = make("li");
+      item.appendChild(make("span", kbChangeWords(change)));
+      const drop = make("button", "Remove");
+      drop.type = "button";
+      drop.className = "copy";
+      drop.setAttribute("aria-label", "Remove this change: " + kbChangeWords(change));
+      drop.addEventListener("click", () => {
+        kb.changes = kb.changes.filter((c) => c !== change);
+        kbChanged();
+      });
+      item.appendChild(drop);
+      list.appendChild(item);
+    });
+    const none = kb.changes.length === 0;
+    byId("kb-changes-none").hidden = !none;
+    byId("kb-review").disabled = none || !character.params;
+    byId("kb-clear").disabled = none;
+  }
+
+  byId("kb-clear").addEventListener("click", () => {
+    kb.changes = [];
+    kbChanged();
+  });
+
+  // A TOML basic string: the text exactly, with the escapes TOML reads back.
+  function kbToml(text) {
+    let out = '"';
+    for (const ch of String(text)) {
+      const c = ch.codePointAt(0);
+      if (ch === "\\") out += "\\\\";
+      else if (ch === '"') out += '\\"';
+      else if (ch === "\n") out += "\\n";
+      else if (ch === "\t") out += "\\t";
+      else if (c < 0x20 || c === 0x7f) out += "\\u" + c.toString(16).toUpperCase().padStart(4, "0");
+      else out += ch;
+    }
+    return out + '"';
+  }
+
+  // The changes as one proposal for the picked character: its folder name,
+  // then one [[change]] each, in the order they were made.
+  function kbProposal() {
+    const lines = ["character = " + kbToml(character.entry.label)];
+    const fields = {
+      bind: ["key", "command"],
+      unbind: ["key"],
+      "macro set": ["scope", "id", "body"],
+      "macro add": ["scope", "name", "body"],
+      "macro remove": ["scope", "id"],
+    };
+    for (const change of kb.changes) {
+      lines.push("", "[[change]]", "op = " + kbToml(change.op));
+      for (const field of fields[change.op]) lines.push(field + " = " + kbToml(change[field]));
+    }
+    return lines.join("\n") + "\n";
+  }
+
+  async function kbReview() {
+    const params = character.params;
+    if (!params || character.kept || !character.entry || !kb.changes.length) return;
+    const seq = character.seq;
+    const mine = ++kb.actSeq;
+    kbClearPlan();
+    const text = kbProposal();
+    if (kbBytes(text) > KB_MAX_BYTES) {
+      kbActSay("These changes are more than the page passes on at once (" + KB_MAX_BYTES + " bytes): make them in smaller batches.", true);
+      return;
+    }
+    kbActSay("Checking the changes against this character's keys, spells and macros…", false);
+    const checked = await runJson(["char", "proposal"], Object.assign({ text: text }, params), true);
+    if (seq !== character.seq || mine !== kb.actSeq) return;
+    const report = checked.data;
+    if (!report || typeof report !== "object" || typeof report.ok !== "boolean") {
+      kbActSay(checked.error ? shown(checked.error) : "wowlab char proposal printed something this page does not know.", true);
+      return;
+    }
+    if (!report.ok) {
+      const reasons = objects(report.reasons).filter((r) => typeof r.rule === "string" && typeof r.detail === "string");
+      kbActSay("The check refused these changes: " + pluralWord(reasons.length, " reason") + ". Nothing is planned.", true);
+      const list = byId("kb-reasons");
+      for (const r of reasons) {
+        const where = Number.isInteger(r.change) && kb.changes[r.change] ? kbChangeWords(kb.changes[r.change]) + ": " : "";
+        list.appendChild(make("li", where + visible(r.rule) + ": " + shown(r.detail)));
+      }
+      list.hidden = reasons.length === 0;
+      return;
+    }
+    // Macros alone are `macros fix`'s; anything with a key, `binds coach`'s.
+    const command = kb.changes.some((c) => c.key) ? ["binds", "coach"] : ["macros", "fix"];
+    const planParams = withFlavor(command, Object.assign({}, params, { proposal_text: text }));
+    kbActSay("Working out what would change…", false);
+    const reply = await postRun({ command: command, params: planParams });
+    if (seq !== character.seq || mine !== kb.actSeq) return;
+    if (reply.error) {
+      kbActSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    const outcome = result.outcome && typeof result.outcome.text === "string" ? result.outcome : null;
+    const offer = result.confirm && result.confirm.stage === "plan" ? result.confirm : null;
+    const token = offer && typeof offer.token === "string" && offer.token ? offer.token : null;
+    if (!token) {
+      let nothing = false;
+      try {
+        const plan = JSON.parse(result.stdout);
+        nothing = result.exit_code === 0 && Boolean(plan) && plan.ok === true && Array.isArray(plan.files) && plan.files.length === 0;
+      } catch (_) {
+        // no report: the command's own words say why
+      }
+      kbActSay(nothing ? "Nothing would change: the files already say this." : outcome ? outcome.text : "", !nothing);
+      const said = String(result.stderr || "").trim();
+      byId("kb-act-said").textContent = shown(said);
+      byId("kb-act-said").hidden = !said;
+      return;
+    }
+    kb.pending = { command: command, params: planParams, token: token };
+    kbActSay(outcome ? outcome.text : "", false);
+    const lines = Array.isArray(offer.plan_lines) ? offer.plan_lines.filter((l) => typeof l === "string") : [];
+    byId("kb-plan-lines").textContent = lines.map(shown).join("\n");
+    byId("kb-plan-lines").hidden = lines.length === 0;
+    byId("kb-plan-box").hidden = false;
+    byId("kb-confirm-box").hidden = false;
+    byId("kb-confirm-note").textContent = typeof offer.note === "string" ? shown(offer.note) : "";
+    const button = byId("kb-confirm");
+    if (typeof offer.label === "string" && offer.label) button.textContent = offer.label;
+    button.hidden = false;
+    button.disabled = false;
+    byId("kb-plan-heading").focus();
+  }
+
+  // The confirmed run of the plan shown: its command and parameters as the
+  // plan ran them, and the server's token; one click, one run. After a
+  // write the keys and macros are read again and the changes go.
+  async function kbConfirm() {
+    const plan = kb.pending;
+    if (plan === null) return;
+    kb.pending = null;
+    const seq = character.seq;
+    const mine = ++kb.actSeq;
+    const button = byId("kb-confirm");
+    button.disabled = true;
+    button.hidden = true;
+    kbActSay("Writing…", false);
+    const reply = await postRun({ command: plan.command, params: plan.params, confirm: plan.token });
+    // The store and the install may have changed: the backup line reads again.
+    backup.stale = true;
+    if (seq !== character.seq || mine !== kb.actSeq) return;
+    byId("kb-plan-box").hidden = true;
+    if (reply.error) {
+      kbActSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    const outcome = result.outcome && typeof result.outcome.text === "string" ? result.outcome : null;
+    const note = result.confirm && typeof result.confirm.note === "string" ? result.confirm.note : "";
+    const said = result.exit_code !== 0 ? String(result.stderr || "").trim() : "";
+    kbActSay(outcome ? outcome.text : "", Boolean(outcome && outcome.alert));
+    byId("kb-confirm-note").textContent = shown(note);
+    byId("kb-confirm-box").hidden = !note;
+    byId("kb-act-said").textContent = shown(said);
+    byId("kb-act-said").hidden = !said;
+    if (result.exit_code !== 0) return;
+    kb.changes = [];
+    kb.selected = null;
+    kbDrawChanges();
+    kbDrawEdit();
+    const entry = character.entry;
+    const params = character.params;
+    await loadKeys(entry, params, seq);
+    if (seq !== character.seq) return;
+    await loadMacros(entry, params, seq);
+  }
+
+  byId("kb-review").addEventListener("click", () => kbReview());
+  byId("kb-confirm").addEventListener("click", () => kbConfirm());
 
   // ─── the history panel (M17-03, §19 CW-2) ───
   // Laid out from `char history --json` for the character picked: one row
@@ -5946,8 +6740,8 @@
   // ─── tabs ───
   // The header's five sections (M18-03), each a group of views: Characters (the
   // table of every character and the character page), Backups, Addons,
-  // Keybinds (the character page's keys alone) and Advanced (Explorer, Gaps,
-  // Commands, Looks). A section with more than one view has its own row of
+  // Keybinds (its own view since M25-19: the keyboard map, the macros and
+  // the changes) and Advanced (Explorer, Gaps, Commands, Looks). A section with more than one view has its own row of
   // tabs. `showTab` shows one view and marks its section and its tab.
   const SECTIONS = {
     characters: ["account", "character", "crew", "lookup"],
@@ -5959,12 +6753,9 @@
   };
   // The views with a tab, in their order; the first is shown when the page opens.
   const TABS = ["account", "character", "crew", "lookup", "explorer", "gaps", "commands", "looks"];
-  // Every view's element. Keybinds shows the character page's own element
-  // with its keys and macros panels alone, so the picker and the keys are
-  // one; the character page shows the rest.
-  const VIEWS = ["account", "character", "crew", "lookup", "backups", "addons", "live", "explorer", "gaps", "commands", "looks"];
-  const CHARACTER_PANELS = ["char-page", "char-about"];
-  const KEYBIND_PANELS = ["char-keys-panel", "char-macros-panel"];
+  // Every view's element. Keybinds and the character page share the
+  // character picked (`pickCharacter`), each with its own picker.
+  const VIEWS = ["account", "character", "crew", "lookup", "backups", "addons", "live", "explorer", "gaps", "commands", "looks", "keybinds"];
   // The view each section showed last, so going back to it lands there.
   const sectionShown = { characters: "account", advanced: "explorer" };
 
@@ -5991,11 +6782,7 @@
       byId("tab-" + which).setAttribute("aria-selected", on ? "true" : "false");
     }
     const keys = name === "keybinds";
-    const element = keys ? "character" : name;
-    for (const which of VIEWS) byId(which + "-view").hidden = which !== element;
-    for (const panel of KEYBIND_PANELS) byId(panel).hidden = !keys;
-    for (const panel of CHARACTER_PANELS) byId(panel).hidden = keys;
-    byId("char-view-title").textContent = keys ? "Keybinds" : "Character";
+    for (const which of VIEWS) byId(which + "-view").hidden = which !== name;
     if (name === "account" || name === "backups" || name === "addons") {
       // A run from the Commands tab may have changed the store or the
       // install since the report was read (M17-04): read it again.
@@ -6014,6 +6801,7 @@
     if (name === "character") artPaint();
     if (name === "character" || keys) {
       const listed = loadCharacters();
+      if (keys) listed.then(() => kbFillPicker());
       if (keys && character.kept) {
         listed.then(() => {
           if (character.kept) leaveKept();

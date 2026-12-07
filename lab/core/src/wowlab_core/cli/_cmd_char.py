@@ -43,6 +43,7 @@ from wowlab_core import (
     wtfconfig,
 )
 from wowlab_core.cli._cmd_binds import (
+    _bindings_in_use,
     _bindings_note,
     _coach_record,
 )
@@ -2718,6 +2719,10 @@ class CharBindsReport(_Out):
     record_mtime_ns: int | None
     record_schema: int | None
     record_error: str | None  # why no WowLab.lua was read
+    # M25-19: the bindings file the game loads for this character, as the
+    # record's binding set names it (what `binds coach --apply` writes);
+    # None when the record cannot say, and nothing is guessed.
+    bindings_in_use: Literal["account", "character"] | None = None
     keys: list[keymap.KeyRow]
     unreached_slots: list[keymap.UnreachedSlot]
     commands_left_out: int | None  # counts in the record's bindings section; None without one
@@ -2817,6 +2822,7 @@ def _char_binds_run(
         record_mtime_ns=target.mtime_ns if target else None,
         record_schema=record.schema_ if record is not None else None,
         record_error=record_error,
+        bindings_in_use=_bindings_in_use(record),
         keys=found.keys,
         unreached_slots=found.unreached_slots,
         commands_left_out=found.commands_left_out,
