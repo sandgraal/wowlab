@@ -1095,8 +1095,10 @@ def test_a_dummy_command_appears_in_the_ui_with_no_ui_code(dummied: _Served) -> 
     # No UI code names either dummy: the page draws what the list holds.
     templates = resources.files(ui) / "templates"
     for template in templates.iterdir():
-        if template.name == "fonts":
-            continue  # the pinned font files and licences (M16-51), not UI code
+        if template.name in ("fonts", "vendor"):
+            # The pinned font files and licences (M16-51) and the vendored
+            # three.js (M25-16, ADR-0034): not UI code written here.
+            continue
         assert "parity-dummy" not in template.read_text(encoding="utf-8"), template.name
 
 

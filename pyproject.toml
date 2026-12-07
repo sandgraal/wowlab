@@ -92,6 +92,7 @@ python_version = "3.12"
 # and the release checks (M13-03; nothing is published past them), and the derived-fixture
 # tool for the install's archives (M15-03; it reads the install and writes a fixture), and
 # the font check (M16-51; it vouches for the third-party font files in the package),
+# the vendor check (M25-16; it vouches for the vendored three.js files in the package),
 # and the grader diff gate (M16-40; it holds graders of the load-bearing files to marker removal),
 # and the test-artifact cleaner (M13-81; it deletes directories),
 # and the frozen app's launcher and smoke test (M17-08; a release asset is built and checked with them).
@@ -104,6 +105,7 @@ files = [
   "scripts/release_check.py",
   "scripts/casc_facts.py",
   "scripts/check_fonts.py",
+  "scripts/check_vendor.py",
   "scripts/check_grader_diff.py",
   "scripts/clean_test_artifacts.py",
 ]

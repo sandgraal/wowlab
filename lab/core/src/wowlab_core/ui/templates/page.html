@@ -8,6 +8,7 @@
 <title>wowlab</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style><!--wowlab:style--></style>
+<script type="importmap"><!--wowlab:importmap--></script>
 </head>
 <body>
 <div class="art-ground" aria-hidden="true"><img alt="" decoding="async" fetchpriority="low"><img alt="" decoding="async" fetchpriority="low"></div>
@@ -258,6 +259,21 @@
 </p>
 <div id="char-twink"></div>
 <ul id="char-twink-notes" class="char-notes twink-notes"></ul>
+</section>
+<section id="char-talent-panel" class="panel char-panel" aria-labelledby="char-talent-title">
+<h3 id="char-talent-title">Talents</h3>
+<p class="talent-intro">The class talents as the character last saved them, on the game's talent tree, with the loadout string the game exported then. Pick a saved plan to lay it over the tree; pick a talent for what it is.</p>
+<div class="toolbar char-filters">
+<button id="char-talent-show" class="twink-show" type="button" disabled>Show the talents</button>
+<label>Plan over it <select id="char-talent-plan" disabled></select></label>
+<button id="char-talent-fetch" class="link-button" type="button" hidden>Download the talent tables</button>
+</div>
+<p id="char-talent-status" class="twink-status"></p>
+<div id="char-talent-loadout" class="talent-loadout" hidden></div>
+<div id="char-talent-tree" class="talent-tree"></div>
+<div id="char-talent-tip" class="talent-tip" hidden></div>
+<ul id="char-talent-nodes" class="talent-nodes"></ul>
+<ul id="char-talent-notes" class="char-notes"></ul>
 </section>
 </div>
 <section id="char-keys-panel" class="panel char-panel" aria-labelledby="char-keys-title" hidden>
