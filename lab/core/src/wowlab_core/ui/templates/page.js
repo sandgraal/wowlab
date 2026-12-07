@@ -6953,8 +6953,8 @@
     const install = make("button", "Install the wowlab addon");
     install.type = "button";
     install.className = "link-button";
-    install.title = "Opens the Commands tab, where you see what installing would change before anything does";
-    install.addEventListener("click", () => installAddon());
+    install.title = "Shows what installing would change before anything does";
+    install.addEventListener("click", () => installAddon(install));
     card.appendChild(install);
     return card;
   }
@@ -7209,21 +7209,14 @@
     }
   }
 
-  // Opens the Commands tab on `addon install` with the lab-addon named:
-  // the player asks for the plan there, and Confirm runs it, as for any
-  // change.
-  function installAddon() {
-    const button = Array.from(byId("commands").querySelectorAll("button"))
-      .find((b) => b.textContent === "addon install" && !b.disabled);
-    if (!button) {
+  // Opens the install dialog on the roster (M25-02), which plans and
+  // confirms `addon install` in place.
+  function installAddon(opener) {
+    if (!offeredCommands.some((c) => c && !c.excluded && samePath(c.path, ADDON_INSTALL))) {
       cardsSay("This page does not offer addon install: run wowlab addon install " + HOME_ADDON + " in a terminal.", true);
       return;
     }
-    button.click();
-    const field = inputs.find((entry) => entry.param.name === "name");
-    if (field) field.input.value = HOME_ADDON;
-    showTab("commands");
-    byId("run").focus();
+    openAddonDialog(opener);
   }
 
   // ─── the patch-day card on the Account tab (M17-05, §19 CW-4) ───
@@ -8376,6 +8369,348 @@
     }
     await loadTree();
   }
+
+  // ─── installing the wowlab addon from the roster (M25-02) ───
+  // The missing card's "Install the wowlab addon" opens this dialog. It
+  // reads the install's flavor folders from `install show --json`, asks
+  // which game only when there is more than one, and runs `addon install`'s
+  // plan (the server adds `--dry-run --json`) with the parameters the
+  // Commands tab sends: the addon's name, and the flavor only with several.
+  // Install is the confirm step: the plan's own command and parameters with
+  // the server's one-time token; the server, never the page, adds the
+  // answer yes. Undo runs `undo`'s plan and is offered Confirm only when
+  // that plan takes back the install this dialog made (the server pins it
+  // with `--expect`). Whether the game is running is the CLI's answer: its
+  // refusal (the error report's `kind`) gets one plain sentence.
+  // Every path and file name is shown as text.
+
+  const ADDON_INSTALL = ["addon", "install"];
+  const ADDON_UNDO = ["undo"];
+  const ADDON_RUNNING = "Close World of Warcraft first; wowlab never writes while it runs.";
+  const addonDialog = {
+    seq: 0, // the latest read or run; an earlier one draws nothing
+    flavors: [], // the flavor folders `install show` reported
+    pending: null, // the install plan Confirm would run: { params, token }
+    record: null, // the journal record of the install this dialog made
+    undoPending: null, // the undo plan Confirm would run: { token }
+    opener: null, // the button that opened the dialog, focused again on Close
+    busy: false, // a confirmed run (Install or Confirm undo) is in flight
+    flavor: null, // the game that run writes into, with several
+  };
+
+  function addonSay(text, isError) {
+    const node = byId("addon-dialog-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  function addonReport(result) {
+    try {
+      const value = JSON.parse(result.stdout);
+      return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // A run the CLI refused because the game is running: its refusal of that
+  // kind, with the words it uses when it saw the game. The same refusal when
+  // it could not tell (an unknown process, a failed check) keeps the CLI's
+  // own words, which say so.
+  const ADDON_RUNNING_SAID = "the game client is running; close it and try again";
+  function addonRunning(result) {
+    const report = errorReport(result) ? addonReport(result) : null;
+    return Boolean(report) && report.kind === "ClientRunningError" &&
+      typeof report.message === "string" && report.message.endsWith(ADDON_RUNNING_SAID);
+  }
+
+  // A run that did not do what was asked: the game running, else the
+  // command's own words. "Check again" plans again.
+  function addonFailed(result, fallback) {
+    byId("addon-dialog-again").hidden = false;
+    if (result.timed_out) {
+      addonSay("It stopped at its time limit before it finished.", true);
+    } else if (addonRunning(result)) {
+      addonSay(ADDON_RUNNING, true);
+    } else {
+      const text = String(result.stderr || "").trim();
+      addonSay(text ? shown(text) : fallback, true);
+    }
+  }
+
+  function clearAddonPlan() {
+    addonDialog.pending = null;
+    byId("addon-dialog-plan").hidden = true;
+    byId("addon-dialog-where").textContent = "";
+    byId("addon-dialog-files").replaceChildren();
+    const install = byId("addon-dialog-install");
+    install.hidden = true;
+    install.disabled = true;
+    byId("addon-dialog-again").hidden = true;
+  }
+
+  function resetAddonUndo(offered) {
+    addonDialog.undoPending = null;
+    const undo = byId("addon-dialog-undo");
+    undo.textContent = "Undo";
+    undo.hidden = !offered;
+    undo.disabled = !offered;
+  }
+
+  // The plan as the report gives it: the folder, each file and whether it
+  // is new, replaced or already the same, and whether a copy is there.
+  function drawAddonPlan(report) {
+    const files = (Array.isArray(report.files) ? report.files : []).filter((f) => typeof f === "string" && f);
+    const changes = objects(report.plan).filter((i) => typeof i.path === "string");
+    const unchanged = (Array.isArray(report.unchanged) ? report.unchanged : []).filter((f) => typeof f === "string");
+    const folder = files.length ? files[0].split("/").slice(0, -1).join("/") : "";
+    const base = typeof report.flavor_path === "string" ? report.flavor_path : "";
+    const where = folder ? base + sep + folder.split("/").join(sep) : base;
+    const there = changes.some((i) => i.before !== null) || unchanged.length > 0;
+    let text = (changes.length ? "Into " : "Already in ") + shown(where) + ".";
+    if (changes.length) text += there ? " A copy is already there: installing replaces it." : " Nothing is there yet.";
+    const left = objects(report.left).length;
+    if (left) text += " " + pluralWord(left, " other path") + " in that folder " + (left === 1 ? "is" : "are") + " left alone.";
+    byId("addon-dialog-where").textContent = text;
+    const list = byId("addon-dialog-files");
+    const name = (path) => shown(path.split("/").pop());
+    for (const file of files) {
+      const item = changes.find((i) => i.path === file);
+      const state = !item ? "unchanged" : item.before === null ? "new" : "replaced";
+      list.appendChild(make("li", name(file) + " (" + state + ")"));
+    }
+    for (const item of changes) {
+      if (item.after === null) list.appendChild(make("li", name(item.path) + " (deleted: not part of the addon)"));
+    }
+    byId("addon-dialog-plan").hidden = false;
+    return changes.length;
+  }
+
+  function addonParams() {
+    const params = { name: HOME_ADDON };
+    if (addonDialog.flavors.length > 1) params.flavor = byId("addon-dialog-flavor").value;
+    return params;
+  }
+
+  // The plan run; Install is offered only when the server minted a token
+  // and the plan changes something.
+  async function planAddon() {
+    const seq = ++addonDialog.seq;
+    clearAddonPlan();
+    addonSay("Working out what installing would change…", false);
+    const params = addonParams();
+    const reply = await postRun({ command: ADDON_INSTALL, params: params });
+    if (seq !== addonDialog.seq) return;
+    if (reply.error) {
+      addonSay(reply.error, true);
+      byId("addon-dialog-again").hidden = false;
+      return;
+    }
+    const result = reply.result;
+    const report = addonReport(result);
+    if (result.exit_code !== 0 || !report || report.dry_run !== true) {
+      addonFailed(result, "wowlab could not work out what installing would change.");
+      return;
+    }
+    const changes = drawAddonPlan(report);
+    const offer = result.confirm && result.confirm.stage === "plan" ? result.confirm : null;
+    const token = offer && typeof offer.token === "string" && offer.token ? offer.token : null;
+    if (!changes) {
+      addonSay("The wowlab addon is already installed here and up to date: nothing to do.", false);
+      return;
+    }
+    if (!token) {
+      addonSay("This page cannot install it: run wowlab addon install " + HOME_ADDON + " in a terminal.", true);
+      return;
+    }
+    addonDialog.pending = { params: params, token: token };
+    addonSay("", false);
+    const install = byId("addon-dialog-install");
+    install.hidden = false;
+    install.disabled = false;
+    byId("addon-dialog-plan-heading").focus();
+  }
+
+  // While a confirmed run is in flight, nothing else may start or hide its
+  // result: the game picker, Check again and Close are off, Escape and the
+  // card's button do nothing, and a changed picker goes back to the game
+  // the run writes into. The run's result is always drawn.
+  function addonBusy(on) {
+    addonDialog.busy = on;
+    byId("addon-dialog-flavor").disabled = on;
+    byId("addon-dialog-close").disabled = on;
+    byId("addon-dialog-again").disabled = on;
+  }
+
+  // The plan's own command and parameters, and the server's token; one
+  // click, one run.
+  async function confirmAddon() {
+    const plan = addonDialog.pending;
+    if (plan === null || addonDialog.busy) return;
+    addonDialog.pending = null;
+    ++addonDialog.seq;
+    addonDialog.flavor = typeof plan.params.flavor === "string" ? plan.params.flavor : null;
+    const install = byId("addon-dialog-install");
+    install.disabled = true;
+    install.hidden = true;
+    addonBusy(true);
+    addonSay("Installing…", false);
+    const reply = await postRun({ command: ADDON_INSTALL, params: plan.params, confirm: plan.token });
+    addonBusy(false);
+    if (reply.error) {
+      addonSay(reply.error, true);
+      byId("addon-dialog-again").hidden = false;
+      return;
+    }
+    const result = reply.result;
+    const report = addonReport(result);
+    if (result.exit_code !== 0 || !report || report.applied !== true) {
+      addonFailed(result, "The addon was not installed.");
+      return;
+    }
+    addonDialog.record = hubStr(report.transaction);
+    resetAddonUndo(addonDialog.record !== null);
+    addonSay("Installed. It loads the next time you start the game: log in and out once with each character.", false);
+    byId("addon-dialog-title").focus();
+  }
+
+  // Undo: `undo`'s plan first, offered Confirm only when it takes back this
+  // install; then the plan's token, which the server pins to that record.
+  async function undoAddon() {
+    if (addonDialog.busy) return;
+    if (addonDialog.undoPending !== null) {
+      await confirmAddonUndo();
+      return;
+    }
+    const record = addonDialog.record;
+    if (record === null) return;
+    const seq = ++addonDialog.seq;
+    byId("addon-dialog-undo").disabled = true;
+    addonSay("Working out what Undo would put back…", false);
+    const reply = await postRun({ command: ADDON_UNDO, params: {} });
+    if (seq !== addonDialog.seq) return;
+    byId("addon-dialog-undo").disabled = false;
+    if (reply.error) {
+      addonSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    const report = addonReport(result);
+    const offer = result.confirm && result.confirm.stage === "plan" ? result.confirm : null;
+    const token = offer && typeof offer.token === "string" && offer.token ? offer.token : null;
+    if (report && hubStr(report.undone) && report.undone !== record) {
+      addonSay("wowlab changed something else after this install, so Undo here would take that back instead. " +
+        "Undo on the Backups page shows what it would take back.", true);
+      return;
+    }
+    if (!token || !report || report.undone !== record) {
+      addonFailed(result, "Undo could not work out what it would put back.");
+      return;
+    }
+    addonDialog.undoPending = { token: token };
+    byId("addon-dialog-undo").textContent = "Confirm undo";
+    addonSay("Confirm undo puts the addon folder back as it was before this install.", false);
+  }
+
+  async function confirmAddonUndo() {
+    const plan = addonDialog.undoPending;
+    if (plan === null || addonDialog.busy) return;
+    addonDialog.undoPending = null;
+    ++addonDialog.seq;
+    const undo = byId("addon-dialog-undo");
+    undo.disabled = true;
+    addonBusy(true);
+    addonSay("Undoing…", false);
+    const reply = await postRun({ command: ADDON_UNDO, params: {}, confirm: plan.token });
+    addonBusy(false);
+    if (reply.error) {
+      resetAddonUndo(true);
+      addonSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    const report = addonReport(result);
+    if (result.exit_code !== 0 || !report || report.applied !== true) {
+      resetAddonUndo(true);
+      addonFailed(result, "Nothing was undone.");
+      return;
+    }
+    addonDialog.record = null;
+    resetAddonUndo(false);
+    clearAddonPlan();
+    addonSay("Undone: the addon folder is as it was before this install.", false);
+    byId("addon-dialog-title").focus();
+  }
+
+  // The dialog, opened from the missing card: the game folders first, then
+  // the plan for the one picked (the header's game when it has one).
+  async function openAddonDialog(opener) {
+    if (addonDialog.busy) {
+      byId("addon-dialog-title").focus();
+      return;
+    }
+    const seq = ++addonDialog.seq;
+    addonDialog.opener = opener || null;
+    addonDialog.flavors = [];
+    addonDialog.record = null;
+    clearAddonPlan();
+    resetAddonUndo(false);
+    byId("addon-dialog-flavor-box").hidden = true;
+    byId("addon-dialog").hidden = false;
+    byId("addon-dialog-title").focus();
+    addonSay("Looking for your game…", false);
+    const reply = await runJson(["install", "show"], {}, false, true);
+    if (seq !== addonDialog.seq) return;
+    const flavors = reply.data
+      ? objects(reply.data.flavors).map((f) => f.folder).filter((f) => typeof f === "string" && f !== "")
+      : [];
+    if (!flavors.length) {
+      addonSay(reply.error ? shown(reply.error) : "wowlab found no game folder to install into.", true);
+      byId("addon-dialog-again").hidden = false;
+      return;
+    }
+    addonDialog.flavors = flavors;
+    const select = byId("addon-dialog-flavor");
+    select.replaceChildren();
+    for (const folder of flavors) {
+      const option = make("option", gameName(folder));
+      option.value = folder;
+      select.appendChild(option);
+    }
+    select.value = flavors.includes(runFlavor.picked) ? runFlavor.picked : flavors[0];
+    byId("addon-dialog-flavor-box").hidden = flavors.length < 2;
+    await planAddon();
+  }
+
+  function closeAddonDialog() {
+    if (addonDialog.busy) return;
+    addonDialog.seq += 1;
+    clearAddonPlan();
+    resetAddonUndo(false);
+    addonDialog.record = null;
+    byId("addon-dialog").hidden = true;
+    addonSay("", false);
+    if (addonDialog.opener) addonDialog.opener.focus();
+  }
+
+  byId("addon-dialog-flavor").addEventListener("change", () => {
+    if (!addonDialog.busy) {
+      planAddon();
+    } else if (addonDialog.flavor !== null) {
+      byId("addon-dialog-flavor").value = addonDialog.flavor;
+    }
+  });
+  byId("addon-dialog-install").addEventListener("click", () => confirmAddon());
+  byId("addon-dialog-undo").addEventListener("click", () => undoAddon());
+  byId("addon-dialog-again").addEventListener("click", () => {
+    if (addonDialog.busy) return;
+    if (addonDialog.flavors.length) planAddon();
+    else openAddonDialog(addonDialog.opener);
+  });
+  byId("addon-dialog-close").addEventListener("click", () => closeAddonDialog());
+  byId("addon-dialog").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeAddonDialog();
+  });
 
   // ─── the result: a generic JSON tree (M13-26) ─────────────────────────────
   // One run's stdout, when it is one JSON document, drawn as a collapsible,
