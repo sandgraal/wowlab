@@ -1327,6 +1327,10 @@
   // twink run so a late reply draws nothing, and the candidate whose Wowhead
   // page the panel's one Wowhead link opens.
   const twink = { params: null, seq: 0, opened: null };
+  // The twink gaps on the paperdoll (M25-12): the last panel drawn, each
+  // paperdoll slot's row by slot number (drawGear fills it), the marks put
+  // on them, and the slot whose items the side panel shows.
+  const gaps = { panel: null, rows: new Map(), marks: [], open: null };
 
   const character = {
     asked: null, // the one `char list` run; asked again after a failure
@@ -1875,6 +1879,9 @@
     const rest = Array.from(bySlot.keys()).filter((n) => !placed.has(n)).sort((a, b) => a - b);
     const doll = make("div");
     doll.className = "doll";
+    // Each slot's row, for the twink gap marks (M25-12).
+    gaps.rows.clear();
+    gaps.marks = [];
     // The one open detail, closed when another opens.
     const open = { shut: null };
     GEAR_COLUMNS.forEach((numbers, at) => {
@@ -1884,13 +1891,16 @@
       for (const n of shown) {
         const row = bySlot.get(n);
         if (!row) continue;
-        list.appendChild(row.filled ? gearItem(row.slot, itemLinks, icons, open) : emptyItem(row.slot));
+        const item = row.filled ? gearItem(row.slot, itemLinks, icons, open) : emptyItem(row.slot);
+        gaps.rows.set(n, item);
+        list.appendChild(item);
       }
       if (list.children.length) doll.appendChild(list);
       // The figure: the banner's art, cropped to the middle.
       if (at === 0) doll.appendChild(artPage().figure);
     });
     body.appendChild(doll);
+    markGaps();
   }
 
   // The slot's label, with the quality in words so it does not rest on colour.
@@ -3582,6 +3592,7 @@
     hideLink("char-twink-planner", "Plan on ForeverTwinking");
     hideLink("char-twink-wowhead", "Open on Wowhead");
     twinkSay("", false);
+    gapsDrawn(null);
   }
 
   async function loadTwink() {
@@ -3604,6 +3615,7 @@
       const why = reply.error ? shown(reply.error) : "wowlab char twink printed something this page does not know.";
       twinkSay(why, true);
       charSay(why, true);
+      gapsDrawn(null);
       return;
     }
     drawTwink(panel);
@@ -3652,6 +3664,7 @@
       notes.appendChild(make("li", "No planner link: " + visible(panel.planner_absent)));
     }
     for (const note of texts(panel.notes)) notes.appendChild(make("li", shown(note)));
+    gapsDrawn(panel);
   }
 
   function twinkStats(stats) {
@@ -3766,6 +3779,208 @@
   byId("char-twink-show").addEventListener("click", () => loadTwink());
   byId("char-twink-bracket").addEventListener("change", () => loadTwink());
   byId("char-twink-weights").addEventListener("change", () => loadTwink());
+
+  // ─── the twink gaps on the paperdoll (M25-12) ───
+  // Show the gaps also marks the paperdoll from the same `char twink --json`
+  // run: each slot the report gives candidates is marked on its square by
+  // its `verdict`: the gap's size where a candidate scores more (`better`,
+  // the slot lit), "Top" where no candidate scores more under the weights
+  // picked (`best`), "?" where the worn item is not scored (`not_scored`). Each mark
+  // is a button that opens the side panel beside the gear: the slot's
+  // candidates as the report ranks them, each with its icon, name, item
+  // level, required level, score, and its score and stats against the worn
+  // item under the weights picked (`score_gain`, `stat_changes`), where it
+  // comes from and its Wowhead page; the bracket's planner link; and the
+  // slots whose worn item is already the best. Every number and word is the
+  // report's; this script compares nothing. Names and words are game text:
+  // textContent only. The links are page.html's static links, given an
+  // address only through `pointOutside` for their own site.
+  const GAP_LINK_COUNT = 20;
+  const gapLinks = [];
+  for (let at = 0; at < GAP_LINK_COUNT; at += 1) gapLinks.push(byId("char-gaps-wowhead-" + at));
+  const GAP_MARKS = {
+    better: { cls: "gap-lit", mark: "gap-mark gap-mark-better" },
+    best: { cls: "gap-best", mark: "gap-mark gap-mark-best" },
+    not_scored: { cls: "gap-unknown", mark: "gap-mark gap-mark-unknown" },
+  };
+
+  function gapNumber(value) {
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+  }
+
+  // A signed figure: "+4", "-2", "0".
+  function gapSigned(value) {
+    return value > 0 ? "+" + value : String(value);
+  }
+
+  // A new panel (or none): the marks follow it, and an open side panel shows
+  // the same slot in it, or closes when the slot has nothing to show there.
+  function gapsDrawn(panel) {
+    gaps.panel = panel && typeof panel === "object" && Array.isArray(panel.slots) ? panel : null;
+    markGaps();
+    const open = gaps.open;
+    if (open === null) return;
+    const slot = gapSlot(open);
+    if (slot && GAP_MARKS[slot.verdict]) drawGapSide(slot);
+    else closeGaps(false);
+  }
+
+  function gapSlot(number) {
+    if (!gaps.panel) return null;
+    return objects(gaps.panel.slots).find((s) => s.slot === number) || null;
+  }
+
+  // Marks every paperdoll row the panel gives a verdict; the old marks go.
+  function markGaps() {
+    for (const old of gaps.marks) {
+      old.mark.remove();
+      old.row.classList.remove("gap-lit", "gap-best", "gap-unknown");
+    }
+    gaps.marks = [];
+    if (!gaps.panel) return;
+    for (const slot of objects(gaps.panel.slots)) {
+      const kind = GAP_MARKS[slot.verdict];
+      const row = gaps.rows.get(slot.slot);
+      if (!kind || !row || !objects(slot.candidates).length) continue;
+      const gap = gapNumber(slot.gap);
+      let text = "?";
+      if (slot.verdict === "best") text = "Top";
+      else if (slot.verdict === "better" && gap !== null) text = "+" + gap;
+      const mark = make("button", text);
+      mark.type = "button";
+      mark.className = kind.mark;
+      mark.setAttribute("aria-expanded", gaps.open === slot.slot ? "true" : "false");
+      mark.setAttribute("aria-label", slotLabel(slot) + ": " + visible(String(slot.gap_words || "")) + ". Show the items for this slot");
+      mark.title = visible(String(slot.gap_words || ""));
+      const number = slot.slot;
+      mark.addEventListener("click", () => {
+        if (gaps.open === number) closeGaps(true);
+        else openGaps(number);
+      });
+      row.classList.add(kind.cls);
+      row.appendChild(mark);
+      gaps.marks.push({ row: row, mark: mark, slot: number });
+    }
+  }
+
+  function openGaps(number) {
+    const slot = gapSlot(number);
+    if (!slot) return;
+    gaps.open = number;
+    drawGapSide(slot);
+    byId("char-gaps-close").focus();
+  }
+
+  // Closes the side panel; `refocus` puts focus back on the slot's mark.
+  function closeGaps(refocus) {
+    const was = gaps.open;
+    gaps.open = null;
+    const side = byId("char-gaps");
+    side.hidden = true;
+    byId("char-gear-panel").classList.remove("gaps-open");
+    byId("char-gaps-list").replaceChildren();
+    for (const anchor of gapLinks) if (anchor) { hideOutside(anchor); anchor.textContent = ""; }
+    hideOutside(byId("char-gaps-planner"));
+    for (const m of gaps.marks) m.mark.setAttribute("aria-expanded", "false");
+    const back = gaps.marks.find((m) => m.slot === was);
+    if (refocus && back) back.mark.focus();
+  }
+
+  function drawGapSide(slot) {
+    const panel = gaps.panel;
+    const weights = typeof panel.weights_name === "string" && panel.weights_name ? visible(panel.weights_name) : "?";
+    byId("char-gaps-title").textContent = "Items for this slot: " + slotLabel(slot) + " · level " + (typeof panel.bracket === "number" ? panel.bracket : "?") + " bracket · " + weights + " weights";
+    const worn = slot.worn && typeof slot.worn === "object" ? slot.worn : null;
+    let wornText = "Empty";
+    if (worn) {
+      wornText = "Worn: " + visible(String(worn.name));
+      if (typeof worn.item_level === "number") wornText += " · item level " + worn.item_level;
+      wornText += typeof worn.score === "number" ? " · score " + twinkScore(worn.score) : " · not scored: " + visible(String(worn.unscored || ""));
+      if (worn.above_cap === true) wornText += " · above this bracket's level";
+    }
+    byId("char-gaps-worn").textContent = wornText;
+    byId("char-gaps-verdict").textContent = visible(String(slot.gap_words || ""));
+    const list = byId("char-gaps-list");
+    list.replaceChildren();
+    for (const anchor of gapLinks) if (anchor) { hideOutside(anchor); anchor.textContent = ""; }
+    let next = 0;
+    for (const c of objects(slot.candidates)) {
+      const anchor = next < gapLinks.length ? gapLinks[next] : null;
+      const linked = anchor !== null && pointOutside(anchor, c.wowhead, "wowhead");
+      if (linked) next += 1;
+      list.appendChild(gapCandidate(c, worn, linked ? anchor : null));
+    }
+    // The slots no candidate beats under these weights, from the same report.
+    const best = objects(panel.slots).filter((s) => s.verdict === "best" && s.worn && typeof s.worn === "object");
+    byId("char-gaps-best").textContent = best.length
+      ? "No candidate scores higher under these weights: " + best.map((s) => slotLabel(s) + " (" + visible(String(s.worn.name)) + ")").join(", ")
+      : "Every worn item has a candidate that scores higher under these weights, or is not scored.";
+    const planner = byId("char-gaps-planner");
+    if (pointOutside(planner, panel.planner, "forevertwinking")) {
+      planner.title = "Opens ForeverTwinking's planner for this class, race and bracket in a new tab; wowlab sends nothing";
+    }
+    for (const m of gaps.marks) m.mark.setAttribute("aria-expanded", m.slot === slot.slot ? "true" : "false");
+    byId("char-gear-panel").classList.add("gaps-open");
+    byId("char-gaps").hidden = false;
+  }
+
+  function gapCandidate(c, worn, anchor) {
+    const li = make("li");
+    li.className = "gaps-cand";
+    const suffix = c.suffix && typeof c.suffix === "object" && typeof c.suffix.name === "string" ? " " + visible(c.suffix.name) : "";
+    const name = anchor || make("span");
+    name.textContent = visible(String(c.name)) + suffix;
+    name.className = anchor ? "gaps-name gaps-wowhead" : "gaps-name";
+    if (anchor) name.title = "Opens the item's Wowhead page in a new tab; wowlab sends nothing";
+    li.appendChild(withPicture(c.icon, "icon", name));
+    const facts = [];
+    facts.push(typeof c.item_level === "number" ? "item level " + c.item_level : "item level not known");
+    // A required level of 1 asks nothing more than 0 does (the CLI's words).
+    facts.push(typeof c.required_level === "number" && c.required_level > 1 ? "requires level " + c.required_level : "no level required");
+    facts.push("score " + twinkScore(c.score));
+    // A random suffix: the one scored is its best; which one drops is chance.
+    if (suffix) {
+      const others = objects(c.other_suffixes).length;
+      const count = others === 1 ? " (1 other)" : others > 1 ? " (" + others + " others)" : "";
+      facts.push("with its best suffix; which suffix drops is chance" + count);
+    }
+    const gain = gapNumber(c.score_gain);
+    // What the gain is set against: nothing when the worn item needs a level
+    // above the bracket's (the report counts it as nothing), else the worn item.
+    let against = " in the empty slot";
+    if (worn && worn.above_cap === true) against = " (the worn item counts as nothing in this bracket)";
+    else if (worn) against = " against the worn item";
+    if (gain !== null) facts.push(gapSigned(gain) + against);
+    if (c.binds_on_pickup === true) facts.push("binds when picked up");
+    if (c.worn === true) facts.push("worn");
+    const line = make("p", facts.join(" · "));
+    line.className = "gaps-facts";
+    li.appendChild(line);
+    const stats = make("ul");
+    stats.className = "gaps-stats";
+    if (!Array.isArray(c.stat_changes)) {
+      stats.appendChild(make("li", "Not compared: the worn item is not scored"));
+    } else {
+      const changes = objects(c.stat_changes).filter((s) => typeof s.amount === "number" && typeof s.name === "string");
+      if (!changes.length) stats.appendChild(make("li", "The same scored stats as the worn item (weapon damage and armour are not compared)"));
+      for (const s of changes) {
+        const worth = gapNumber(s.worth);
+        const row = make("li", gapSigned(s.amount) + " " + visible(s.name).split("_").join(" ") + (worth !== null ? " (worth " + gapSigned(worth) + ")" : ""));
+        row.className = s.amount > 0 ? "gaps-up" : "gaps-down";
+        stats.appendChild(row);
+      }
+    }
+    li.appendChild(stats);
+    const from = make("p", "Where to get it: " + (typeof c.source === "string" && c.source ? visible(c.source) : "not known"));
+    from.className = "gaps-from";
+    li.appendChild(from);
+    return li;
+  }
+
+  byId("char-gaps-close").addEventListener("click", () => closeGaps(true));
+  byId("char-gaps").addEventListener("keydown", (ev) => {
+    if (ev && ev.key === "Escape") closeGaps(true);
+  });
 
   // ─── the Talents panel (M25-47) ───
   // Laid out from `wowlab talents char --json`, run only when the reader

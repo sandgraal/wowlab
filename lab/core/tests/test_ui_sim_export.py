@@ -138,7 +138,9 @@ def test_the_button_is_static_markup_and_its_one_link_names_no_origin() -> None:
     # M21-06 added See my look, M21-07 Open my talents, M21-05 the Crew
     # tab's and Spy's six, M22-17 Open in WoWSims in this panel, and
     # M23-12 Choose art's SteamGridDB link (test_ui_art_picker.py).
-    assert len(re.findall(r"<a\b", page)) == 41
+    # M25-12 added the twink gap side panel's planner link and twenty
+    # Wowhead links (test_ui_twink_gaps.py).
+    assert len(re.findall(r"<a\b", page)) == 41 + 21
     assert page.count('<a id="char-sim-open"') == 1
 
 

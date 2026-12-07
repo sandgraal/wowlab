@@ -202,6 +202,40 @@
 <section id="char-gear-panel" class="panel char-panel" aria-labelledby="char-gear-title">
 <h3 id="char-gear-title">Gear</h3>
 <div id="char-gear"></div>
+<aside id="char-gaps" class="gaps-side" aria-labelledby="char-gaps-title" hidden>
+<div class="gaps-head">
+<h4 id="char-gaps-title">Items for this slot</h4>
+<button id="char-gaps-close" class="link-button" type="button">Close</button>
+</div>
+<p id="char-gaps-worn" class="gaps-worn"></p>
+<p id="char-gaps-verdict" class="gaps-verdict"></p>
+<ol id="char-gaps-list" class="gaps-list"></ol>
+<p id="char-gaps-note" class="gaps-note">Crafted items are not covered; an item with no required level may still need a quest's level.</p>
+<p id="char-gaps-best" class="gaps-best"></p>
+<p class="gaps-links"><a id="char-gaps-planner" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>Plan this bracket on ForeverTwinking</a></p>
+<div id="char-gaps-links" hidden>
+<a id="char-gaps-wowhead-0" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-1" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-2" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-3" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-4" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-5" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-6" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-7" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-8" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-9" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-10" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-11" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-12" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-13" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-14" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-15" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-16" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-17" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-18" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+<a id="char-gaps-wowhead-19" class="gaps-name gaps-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
+</div>
+</aside>
 <details id="char-armory-diff" class="armory-diff" hidden><summary>Blizzard's armory <span id="char-armory-diff-line"></span></summary>
 <p class="armory-note">Compared by item id only; a different suffix or enchant of the same item is not counted.</p>
 <ul id="char-armory-diff-slots"></ul>
@@ -242,7 +276,7 @@
 </div>
 <section id="char-twink-panel" class="panel char-panel" aria-labelledby="char-twink-title">
 <h3 id="char-twink-title">Twink</h3>
-<p class="twink-intro">For a battleground level bracket: what each slot holds, the best items this character could wear there, and the gap. Click an item for its stats and its Wowhead page.</p>
+<p class="twink-intro">For a battleground level bracket: what each slot holds, the best items this character could wear there, and the gap. Click an item for its stats and its Wowhead page. Show the gaps also marks the gear above: a slot with a better item shows how much better, and its mark opens that slot's items beside the gear.</p>
 <div class="toolbar char-filters">
 <label>Bracket <select id="char-twink-bracket"></select></label>
 <label>Weights <select id="char-twink-weights"></select></label>
