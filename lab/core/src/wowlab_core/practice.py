@@ -96,7 +96,8 @@ A cast that fails while being cast (`SPELL_CAST_FAILED` after its start)
 is busy from its start to the failure. Each idle stretch names what the
 log shows inside it: failures and their reasons, debuffs put on you, your
 death, casts that took no time as read, and whether the cast before it
-has no row in the table (a channel or a wand whose time is not known).
+has no row in the table (a wand or auto-repeat shot whose time is not
+known); a channelled spell is counted for its global cooldown only.
 Neighbours and contents are found by bisection, so the strip costs
 n log n in the casts kept.
 
@@ -124,7 +125,9 @@ from __future__ import annotations
 
 import bisect
 import calendar
+import heapq
 import itertools
+import math
 import re
 import statistics
 from collections.abc import Iterable, Mapping
@@ -838,8 +841,9 @@ class TimelineCast(_Model):
     segment's start: when it succeeded (`at`), and the stretch it kept you
     busy, casting and then on the global cooldown (`start` to `end`, cut to
     the segment; equal for a cast with no global cooldown). `no_row`: the
-    spell has no row in the spell table, so the time it took (a channel, an
-    auto-repeat shot, a wand) is not known and counted as none."""
+    spell has no row in the spell table, so the time it took (an auto-repeat
+    shot, a wand) is not known and counted as none; a channelled spell is
+    counted for its global cooldown only."""
 
     spell_id: int
     spell_name: str
@@ -876,7 +880,8 @@ class IdleStretch(_Model):
     you died in it; `casts_inside`, casts of yours in it that took no time
     as read (no row in the table, or no global cooldown); `after_no_row`,
     the cast just before it has no row in the table, so how long it really
-    kept you busy (a channel, a wand) is not known."""
+    kept you busy (a wand or auto-repeat shot) is not known; a channelled
+    spell is counted for its global cooldown only."""
 
     start: float
     end: float
@@ -975,21 +980,63 @@ class _Casts:
         self.fails: list[tuple[float, float, int, str, str | None]] = []
         # The latest cast of each spell before the segment (C1).
         self.before: dict[int, float] = {}
+        # A failure of the spell being cast, held until what follows says
+        # whether it ended the cast (no success of it follows) or was the
+        # key pressed again mid-cast (its success follows): time, spell,
+        # name, reason, inside the segment.
+        self.held: tuple[float, int, str, str | None, bool] | None = None
 
     def start(self, spell: int, t: float) -> None:
+        self.settle()
         self.pending = (spell, t)
 
-    def failed(self, spell: int, name: str, t: float, reason: str | None, keep: bool) -> None:
-        """A failure line: a cast of `spell` being cast ends here, and counts
-        as busy from its start (D1); `keep` inside the segment."""
-        began = self._began(spell)
+    def _fail(
+        self, t: float, start: float, spell: int, name: str, reason: str | None, keep: bool
+    ) -> None:
         if not keep:
             return
-        start = began if began is not None and 0 < t - began <= _LONGEST_CAST else t
         if t > start:
             self.busy.append((start, t))
         if len(self.fails) < MAX_SEGMENT_CASTS:
             self.fails.append((t, start, spell, name, reason))
+
+    def failed(self, spell: int, name: str, t: float, reason: str | None, keep: bool) -> None:
+        """A failure line (D1). Of the spell being cast, it is held: when
+        no success of that cast follows, it ended the cast, busy from the
+        cast's start to here (`settle`); when one follows, it was the key
+        pressed again mid-cast and the cast runs on. Any other failure
+        took no time. `keep`: inside the segment."""
+        pending = self.pending
+        if pending is not None and pending[0] == spell and 0 < t - pending[1] <= _LONGEST_CAST:
+            if self.held is not None:  # an earlier press of it was a re-press
+                held_t, h_spell, h_name, h_reason, h_keep = self.held
+                self._fail(held_t, held_t, h_spell, h_name, h_reason, h_keep)
+            self.held = (t, spell, name, reason, keep)
+            return
+        self.settle()
+        self._fail(t, t, spell, name, reason, keep)
+
+    def settle(self) -> None:
+        """A held failure that no success of its cast followed ended the
+        cast: busy from the cast's start to the failure."""
+        if self.held is None:
+            return
+        t, spell, name, reason, keep = self.held
+        self.held = None
+        start = self.pending[1] if self.pending is not None and self.pending[0] == spell else t
+        if self.pending is not None and self.pending[0] == spell:
+            self.pending = None
+        self._fail(t, start, spell, name, reason, keep)
+
+    def _repressed(self, spell: int) -> None:
+        """A success of the cast a held failure belongs to: the failure was a
+        re-press, which took no time."""
+        if self.held is not None and self.held[1] == spell:
+            t, h_spell, name, reason, keep = self.held
+            self.held = None
+            self._fail(t, t, h_spell, name, reason, keep)
+        else:
+            self.settle()
 
     def _began(self, spell: int) -> float | None:
         if self.pending is None or self.pending[0] != spell:
@@ -1013,6 +1060,7 @@ class _Casts:
         return timing.gcd_ms / 1000
 
     def success(self, key: tuple[int, str], t: float) -> None:
+        self._repressed(key[0])
         began = self._began(key[0])
         if self.kept >= MAX_SEGMENT_CASTS:
             self.casts_left_out += 1
@@ -1031,6 +1079,7 @@ class _Casts:
         self.order.append((t, start, end, key[0], key[1], no_row))
 
     def seen_elsewhere(self, key: tuple[int, str]) -> None:
+        self._repressed(key[0])
         self._began(key[0])
         if key not in self.times and len(self.elsewhere) < MAX_SPELLS:
             self.elsewhere.setdefault(key, None)
@@ -1148,15 +1197,23 @@ def _idle(merged: list[tuple[float, float]], t0: float, t1: float) -> list[tuple
 
 class _Inside:
     """What the log shows in the segment besides casts, for the idle
-    stretches: debuffs put on you and your deaths, by time, in order."""
+    stretches: debuffs put on you, each from its applied line to its
+    removed line (`inf` while no removal is read), and your deaths."""
 
     def __init__(self) -> None:
-        self.debuffs: list[tuple[float, str]] = []
+        self.debuffs: list[list[float | str]] = []  # [applied, removed, name]
+        self.open: dict[int, int] = {}  # spell id -> index of its open debuff
         self.deaths: list[float] = []
 
-    def debuff(self, t: float, name: str) -> None:
+    def debuff(self, t: float, spell: int, name: str) -> None:
         if len(self.debuffs) < MAX_SEGMENT_CASTS:
-            self.debuffs.append((t, name))
+            self.open[spell] = len(self.debuffs)
+            self.debuffs.append([t, math.inf, name])
+
+    def debuff_off(self, t: float, spell: int) -> None:
+        at = self.open.pop(spell, None)
+        if at is not None:
+            self.debuffs[at][1] = t
 
     def died(self, t: float) -> None:
         if len(self.deaths) < MAX_SEGMENT_CASTS:
@@ -1203,8 +1260,15 @@ def _timeline(casts: _Casts, inside: _Inside, t0: float, t1: float) -> Timeline:
     for j in range(len(by_start) - 1, -1, -1):
         first_after[j] = min(by_start[j], first_after[j + 1])
     fail_times = [f[0] for f in fails]
-    debuff_list = sorted(inside.debuffs, key=lambda d: d[0])
+    # Debuffs by when they were applied; a sweep over the stretches, in
+    # order, keeps those applied before a stretch and not yet removed
+    # (a heap by removal), so each is named where it held you.
+    debuff_list = sorted(
+        ((float(d[0]), float(d[1]), str(d[2])) for d in inside.debuffs), key=lambda d: d[0]
+    )
     debuff_times = [d[0] for d in debuff_list]
+    still_on: list[tuple[float, int]] = []
+    swept = 0
     deaths = sorted(inside.deaths)
     idle: list[IdleStretch] = []
     short = 0.0
@@ -1220,9 +1284,20 @@ def _timeline(casts: _Casts, inside: _Inside, t0: float, t1: float) -> Timeline:
         inside_casts = sum(1 for k in range(lo, hi) if a + _EPSILON < at_times[k] < b - _EPSILON)
         f_lo, f_hi = _between(fail_times, a, b)
         reasons = [fails[k][4] or "no reason written" for k in range(f_lo, f_hi)]
+        # On you when the stretch began: applied before it, not removed
+        # before it (a stun that began during the busy run before it).
+        while swept < len(debuff_list) and debuff_list[swept][0] < a - _EPSILON:
+            heapq.heappush(still_on, (debuff_list[swept][1], swept))
+            swept += 1
+        while still_on and still_on[0][0] < a - _EPSILON:
+            heapq.heappop(still_on)
         d_lo, d_hi = _between(debuff_times, a, b)
-        debuffs = [debuff_list[k][1] for k in range(d_lo, d_hi)]
-        x_lo, x_hi = _between(deaths, a, b)
+        held = sorted(k for _, k in still_on)
+        debuffs = [debuff_list[k][2] for k in (*held, *range(d_lo, d_hi))]
+        # A death after the cast before the stretch succeeded counts too: it
+        # may fall in the busy run the cast's global cooldown made.
+        since = min(a, order[i][0]) if i >= 0 else a
+        x_lo, x_hi = _between(deaths, since, b)
         died = x_hi > x_lo
         idle.append(
             IdleStretch(
@@ -1364,6 +1439,7 @@ def summarize(
                 buffs_open = False
             else:
                 buffs.restart()
+                casts.settle()
                 casts.pending = None
                 patch = _patch(rec) or patch
             continue
@@ -1400,8 +1476,11 @@ def summarize(
             continue
         if aura_line:
             kind = f[_AURA_TYPE] if len(f) > _AURA_TYPE else None
-            if inside and on_me and kind == "DEBUFF" and rec.event == _AURA_APPLIED:
-                seen.debuff(t, spell[1])
+            if on_me and kind == "DEBUFF":
+                if inside and rec.event == _AURA_APPLIED:
+                    seen.debuff(t, spell[0], spell[1])
+                elif rec.event == _AURA_OFF:
+                    seen.debuff_off(t, spell[0])
             if on_me and kind == "BUFF":
                 state: _AuraLine = (
                     "removed"
@@ -1424,6 +1503,7 @@ def summarize(
                 if line < segment.first_line:
                     casts.before[spell[0]] = t
                 casts.seen_elsewhere(spell)
+    casts.settle()
     length = t1 - t0
     rate = max(length, 1.0)
     spells, cooldowns = _spell_uses(casts, t0, t1, rate)

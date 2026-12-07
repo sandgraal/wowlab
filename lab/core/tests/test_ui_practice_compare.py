@@ -277,7 +277,7 @@ def test_a_summary_draws_its_timeline(page: Any, tmp_path: Path) -> None:
     assert svg["busy"] == sum(1 for c in timeline["casts"] if c["end"] > c["start"])
     assert len(svg["idle"]) == len(timeline["idle"]) >= 1
     assert svg["svgs"] == ["true"]  # hidden from screen readers; the table is read
-    idle_rows = [r["cells"] for r in shown["summaryRows"] if r["table"] == "Where you sat idle"]
+    idle_rows = [r["cells"] for r in shown["summaryRows"] if r["table"] == "Idle stretches"]
     assert len(idle_rows) == len(timeline["idle"])
     first = timeline["idle"][0]
     assert [first["after"], first["before"] or ""] == idle_rows[0][3:5]
@@ -346,7 +346,7 @@ def test_two_segments_of_two_logs_compare_side_by_side(page: Any, tmp_path: Path
     ]
     assert comparing["compareCaptions"][:3] == ["Overall", "Casts a minute", "Buffs on you"]
     data = json.loads(compared)["comparison"]
-    compared_rows = [r for r in comparing["compareRows"] if r["table"] != "Where you sat idle"]
+    compared_rows = [r for r in comparing["compareRows"] if r["table"] != "Idle stretches"]
     marked = [r for r in compared_rows if r["marked"]]
     # Every marked number is drawn marked and says so; nothing else does.
     assert len(marked) == data["marked"] > 0
@@ -380,7 +380,7 @@ def test_two_segments_of_two_logs_compare_side_by_side(page: Any, tmp_path: Path
     assert len(comparing["compareSvg"]["svgs"]) == 2
     assert comparing["compareText"][0].endswith(
         "differences marked worth a look: a share that moved 5 points or more, a rate a tenth "
-        "of the base or more, a time a second or more. Counts are compared a minute or as a "
+        "of the base or more and at least 0.5, a time a second or more. Counts are compared a minute or as a "
         "share, so segments of different lengths compare."
     )
     # The two logs' versions (D6), in the command's own words.

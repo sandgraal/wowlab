@@ -618,3 +618,116 @@ def test_logs_of_other_versions_are_said_constructed() -> None:
     )
     assert "1.60.1.71037" in words
     assert cli._builds_words(pvp, beta, "1.60.1.71037", False) is None
+
+
+# ─── review round 2: what began in the busy run before a stretch ─────────────
+
+_FAILED_LINE = (
+    'SPELL_CAST_FAILED,Player-1-0000000A,"Me-Realm-",0x511,0x80000000,'
+    '0000000000000000,nil,0x80000000,0x80000000,{spell},"{name}",0x20,"{reason}"'
+)
+
+
+def _me_aura(t: float, event: str, spell: int, name: str, kind: str) -> str:
+    return _rec(
+        t,
+        f'{event},Creature-0-1-1-1-31146-0000000001,"Training Dummy",0xa28,0x80000000,'
+        f'Player-1-0000000A,"Me-Realm-",0x511,0x80000000,{spell},"{name}",0x1,{kind}',
+    )
+
+
+def _idle_of(text: str) -> tuple[practice.IdleStretch, ...]:
+    entries = _entries(text)
+    (segment,) = practice.find_segments(entries, gap=30.0).segments
+    s = practice.summarize(entries, segment, TIMINGS)
+    assert s.timeline is not None
+    return s.timeline.idle
+
+
+def test_a_stun_applied_in_the_busy_run_is_named_in_the_stretch_after_constructed() -> None:
+    """Corruption at 10 s keeps you busy to 11.5 s; a stun lands at 11 s and
+    lifts at 16 s; the next cast is at 20 s. The stun is named in the idle
+    stretch from 11.5 s, though it was applied before it began."""
+    idle = _idle_of(
+        "".join(
+            [
+                _rec(0.0, _HEADER),
+                _cast(10.0, 172, "Corruption"),
+                _me_aura(11.0, "SPELL_AURA_APPLIED", 1833, "Invented Stun", "DEBUFF"),
+                _me_aura(16.0, "SPELL_AURA_REMOVED", 1833, "Invented Stun", "DEBUFF"),
+                _cast(20.0, 172, "Corruption"),
+                # A second stretch the stun, removed at 16 s, is not named in.
+                _cast(30.0, 686, "Shadow Bolt"),
+            ]
+        )
+    )
+    first, second = idle
+    assert (first.start, first.debuffs, first.debuffs_count) == (1.5, ("Invented Stun",), 1)
+    assert second.debuffs == ()
+
+
+def test_a_debuff_removed_before_the_stretch_is_not_named_constructed() -> None:
+    idle = _idle_of(
+        "".join(
+            [
+                _rec(0.0, _HEADER),
+                _cast(10.0, 172, "Corruption"),
+                _me_aura(10.5, "SPELL_AURA_APPLIED", 1833, "Invented Stun", "DEBUFF"),
+                _me_aura(11.0, "SPELL_AURA_REMOVED", 1833, "Invented Stun", "DEBUFF"),
+                _cast(20.0, 172, "Corruption"),
+            ]
+        )
+    )
+    (stretch,) = idle
+    assert stretch.debuffs == ()
+
+
+def test_a_death_in_the_busy_run_is_named_in_the_stretch_after_constructed() -> None:
+    """Killed at 11 s, while Corruption's global cooldown (10 to 11.5 s) ran:
+    the idle stretch from 11.5 s says you died."""
+    idle = _idle_of(
+        "".join(
+            [
+                _rec(0.0, _HEADER),
+                _cast(10.0, 172, "Corruption"),
+                _rec(
+                    11.0,
+                    "UNIT_DIED,0000000000000000,nil,0x80000000,0x80000000,"
+                    'Player-1-0000000A,"Me-Realm-",0x511,0x80000000,0',
+                ),
+                _cast(20.0, 172, "Corruption"),
+            ]
+        )
+    )
+    (stretch,) = idle
+    assert (stretch.start, stretch.died) == (1.5, True)
+
+
+def test_a_key_pressed_again_mid_cast_does_not_end_the_cast_constructed() -> None:
+    """A 2.5 s Shadow Bolt from 10 s, the key pressed again at 11 s ("Another
+    action is in progress"), the bolt lands at 12.5 s: busy from 10 s, and
+    the re-press is a failure that took no time."""
+    entries = _entries(
+        "".join(
+            [
+                _rec(0.0, _HEADER),
+                _cast(10.0, 686, "Shadow Bolt", "SPELL_CAST_START"),
+                _rec(
+                    11.0,
+                    _FAILED_LINE.format(
+                        spell=686, name="Shadow Bolt", reason="Another action is in progress"
+                    ),
+                ),
+                _cast(12.5, 686, "Shadow Bolt"),
+                _cast(20.0, 172, "Corruption"),
+            ]
+        )
+    )
+    (segment,) = practice.find_segments(entries).segments
+    s = practice.summarize(entries, segment, TIMINGS)
+    assert s.timeline is not None
+    (bolt, _) = s.timeline.casts
+    assert (bolt.start, bolt.at, bolt.end) == (0.0, 2.5, 2.5)
+    assert [(f.start, f.at) for f in s.timeline.fails] == [(1.0, 1.0)]
+    (idle,) = s.timeline.idle
+    assert idle.start == 2.5

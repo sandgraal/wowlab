@@ -10815,7 +10815,7 @@
     key.className = "practice-key";
     box.appendChild(key);
     if (idle.length) {
-      box.appendChild(practiceTable("Where you sat idle",
+      box.appendChild(practiceTable("Idle stretches",
         ["At", "Idle", "Global cooldowns", "After", "Before", "What the log shows in it"],
         idle.map((i) => [practiceSeconds(i.start), practiceSeconds(i.seconds), grouped(i.gcds),
           typeof i.after === "string" ? i.after : "", typeof i.before === "string" ? i.before : "",
@@ -10959,7 +10959,8 @@
       "Segment " + o.segment.index + " of " + otherFile + " (base) → segment " + s.segment.index + " of " + file);
     const heads = ["", visible(baseHead), visible(head), "Change", ""];
     body.appendChild(make("p", pluralWord(c.marked || 0, " difference") + " marked worth a look: a share that moved " +
-      "5 points or more, a rate a tenth of the base or more, a time a second or more. Counts are compared " +
+      "5 points or more, a rate a tenth of the base or more and at least 0.5, a time a second or more. " +
+      "Counts are compared " +
       "a minute or as a share, so segments of different lengths compare."));
     if (typeof report.builds_words === "string") body.appendChild(make("p", visible(report.builds_words)));
     body.appendChild(practiceCompareTable("Overall", heads, [

@@ -273,10 +273,11 @@ _PRACTICE_COMPARE = (
 _PRACTICE_TIMELINE = (
     "Idle time is time off the global cooldown and not casting; a stretch counts in whole "
     "global cooldowns of 1.5 s, as wowlab reads no haste. A cast that failed while being cast "
-    "counts as busy from its start to its failure. A channel past its global cooldown, an "
-    "auto-repeat shot or wand, and any spell with no row in the spell table count as taking "
-    "no time, so their time shows as idle; an idle stretch says when the cast before it has no "
-    "row, and how many such casts fell inside it. Each stretch names what the log shows in "
+    "counts as busy from its start to its failure. A channelled spell counts for its global "
+    "cooldown only, so the rest of the channel shows as idle. Only a wand or auto-repeat "
+    "shot's logged cast counts; the time between shots shows as idle. A spell with no row in "
+    "the spell table counts as taking no time; an idle stretch says when the cast before it "
+    "has no row, and how many such casts fell inside it. Each stretch names what the log shows in "
     "it: casts that failed and why, debuffs put on you, and your death."
 )
 
