@@ -326,7 +326,9 @@ def test_a_file_changed_between_plan_and_confirm_is_refused_by_the_pin_construct
 # ─── no new endpoint ─────────────────────────────────────────────────────────
 
 # M22-05 adds the Live view's poll, `/api/live`; M23-09 the art route's
-# prefix, `/api/art/` (its full shape is a pattern, graded in test_ui_art.py).
+# prefix, `/api/art/` (its full shape is a pattern, graded in test_ui_art.py);
+# M25-04 the upload route, `/api/art/add` (ADR-0046); M25-05 the site
+# icons' prefix, `/site-icon/` (test_ui_site_icons.py).
 _ROUTES = {
     "/",
     "/favicon.svg",
@@ -336,6 +338,7 @@ _ROUTES = {
     "/api/live",
     "/api/art/",
     "/api/art/add",  # M25-04's upload route (#823)
+    "/site-icon/",
 }
 
 

@@ -103,9 +103,11 @@ def _only_api(out: dict[str, Any]) -> None:
 def test_the_link_is_static_markup_beside_the_dressing_room() -> None:
     page = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
     dress = page.index('<a id="char-dressing-link"')
+    # M25-05: a site button in the Tools group, Purist's glyph or icon.
     look = page.index(
-        '<a id="char-purist-link" class="dressing-link" target="_blank" '
-        'rel="noopener noreferrer" hidden>See my look</a>'
+        '<a id="char-purist-link" class="site-btn" target="_blank" '
+        'rel="noopener noreferrer" hidden><img id="icon-purist" class="site-icon" alt="" '
+        'hidden><span class="unseen">See my look</span></a>'
     )
     sim = page.index('<button id="char-sim-button"')
     assert dress < look < sim
@@ -142,8 +144,8 @@ def test_the_links_href_is_the_reports_url(server: Any, forever: Path, tmp_path:
     out = _drive(tmp_path / "node", scenario)
     view = out["steps"][-1]
     assert view["linkHidden"] is False and view["href"] == url
-    assert view["linkText"] == "See my look"
-    assert view["linkTitle"] == "Opens Purist in a new tab; wowlab sends nothing"
+    assert view["linkText"] == ""  # page.html's words, for a screen reader (M25-05)
+    assert view["linkTitle"] == "Purist: your look, in a new tab; wowlab sends nothing"
     assert view["note"] == ""
     _only_api(out)
 

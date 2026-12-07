@@ -1,0 +1,78 @@
+# The linked sites' own icons (ADR-0045, M25-05): one small file per site of
+# `link_sites.toml`'s [sites] that has one, shown only on the character
+# page's button for a link to that site, to name it. Data, not code: PNG or
+# ICO, at most 16 KiB, never SVG. `wowlab ui` serves each, read from this
+# folder only, at `/site-icon/<site>.<png|ico>` (no session key, no query,
+# no network call); `test_ui_site_icons.py` holds every file here to its
+# sha256 and fails on any other file in this folder.
+#
+# Provenance: each was fetched once, by hand, by the M25-05 agent on
+# 2026-12-06 (curl, a browser's user agent), from the address the site's
+# own home page names in its `<link rel="icon">` (`page` below), or the
+# site's `/favicon.ico` where the page refused the request. Nothing is
+# fetched at run time, from a test or from CI. The icons are their owners'
+# marks, not covered by the repository's licence: see NOTICE beside this
+# file. A site that objects has its icon removed.
+
+[icons.blizzard]
+file = "blizzard.png"
+type = "image/png"
+page = "https://worldofwarcraft.blizzard.com/en-us/"
+source = "https://assets-bwa.worldofwarcraft.blizzard.com/static/wow-icon-32x32.1a38d7c1c3d8df560d53f5c2ad5442c0401edf83.png"
+taken = "2026-12-06"
+sha256 = "161a3e6571ce6bbc6134ced4643a4b6281e97f8223dc7580a6197b33aeee51d5"
+note = "unchanged: 32 x 32 PNG, 1,873 bytes"
+
+[icons.raiderio]
+file = "raiderio.ico"
+type = "image/x-icon"
+page = "https://forever.raider.io/ (answered 403; the icon was read at /favicon.ico)"
+source = "https://forever.raiderio.com/favicon.ico (asked for as https://forever.raider.io/favicon.ico, which answered 301 to this address)"
+taken = "2026-12-06"
+source_sha256 = "00c3a3e382a563f32cd15e804a050ee052d661b2161f0a812b05bc8ea43c7ef3"
+sha256 = "821375cb9adc69c2011e1a509f56eef1ffbb66979527b432709f1f79c3c24307"
+note = "the site's ICO holds five images (16 to 64 px, 34,494 bytes, over 16 KiB); this file is its 32 x 32 image cut out byte for byte under a one-image ICO header, not re-encoded"
+
+[icons.wowhead]
+file = "wowhead.png"
+type = "image/png"
+page = "https://www.wowhead.com/forever"
+source = "https://wow.zamimg.com/images/logos/favicon-classicplus.png"
+taken = "2026-12-06"
+sha256 = "f1e217cebb9670de6d9da79d5344dbf893e4654255b17b1ec4d4de694acdf12f"
+note = "unchanged: 48 x 48 PNG, 3,946 bytes; the icon Wowhead's Forever pages name"
+
+[icons.wowsims]
+file = "wowsims.ico"
+type = "image/x-icon"
+page = "https://www.wowsims.com/forever/"
+source = "https://www.wowsims.com/forever/assets/favicon_io/favicon.ico"
+taken = "2026-12-06"
+sha256 = "4d90b529c71f11aefd6aacb316237bdfd08e3bf9697e84fc74ca3510933f7411"
+note = "unchanged: ICO of 16, 32 and 48 px, 15,406 bytes"
+
+[icons.wowforeverbuilds]
+file = "wowforeverbuilds.png"
+type = "image/png"
+page = "https://wowforeverbuilds.com/"
+source = "https://wowforeverbuilds.com/favicon-32x32.png"
+taken = "2026-12-06"
+sha256 = "a4009f9eba6bcd8939271ac5523920b76f28e733fbf02a4b7228c979a390e068"
+note = "unchanged: 32 x 32 PNG, 1,900 bytes"
+
+# Sites with no shipped icon: their button shows wowlab's own neutral glyph.
+
+[none.journey]
+why = "2026-12-06: https://wofwforever.com/ and its /favicon.ico both answered 403 to the request"
+
+[none.purist]
+why = "2026-12-06: https://purist.pages.dev/ names only /favicon.svg, and no SVG is shipped; /favicon.ico and /favicon.png answer its page"
+
+[none.forevertwinking]
+why = "not fetched: the site's terms bar automated agents (link_sites.toml)"
+
+[none.warcraftlogs]
+why = "not fetched: the character page's buttons do not link to it"
+
+[none.steamgriddb]
+why = "not fetched: the character page's buttons do not link to it"

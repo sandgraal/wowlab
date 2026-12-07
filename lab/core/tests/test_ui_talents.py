@@ -138,9 +138,11 @@ def _link(url: str, site: str = "wowforeverbuilds") -> dict[str, Any]:
 
 def test_the_link_is_static_markup_with_no_href() -> None:
     page = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    # M25-05: a site button in the Tools group.
     assert (
-        '<a id="char-talents-link" class="dressing-link" target="_blank" '
-        'rel="noopener noreferrer" hidden>Open my talents</a>'
+        '<a id="char-talents-link" class="site-btn" target="_blank" '
+        'rel="noopener noreferrer" hidden><img id="icon-wowforeverbuilds" class="site-icon" '
+        'alt="" hidden><span class="unseen">Open my talents</span></a>'
     ) in page
     assert '<button id="char-talents-fetch" class="link-button" type="button" hidden>' in page
     script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
@@ -225,10 +227,10 @@ def test_the_links_href_is_the_reports_address_constructed(
     view = _views(out)[-1]
     assert view["hidden"] is False and view["linkHidden"] is False
     assert view["href"] == ADDRESS
-    assert view["linkText"] == "Open my talents"
+    assert view["linkText"] == ""  # page.html's words, for a screen reader (M25-05)
     assert view["linkTitle"] == (
-        "Opens WoW Forever Builds in a new tab: the talents of the spec active when the "
-        "character last saved; wowlab sends nothing"
+        "WoW Forever Builds: the talents of the spec active when the character last saved, "
+        "in a new tab; wowlab sends nothing"
     )
     assert view["why"] == "" and view["buttonHidden"] is True
     _only_api(out)

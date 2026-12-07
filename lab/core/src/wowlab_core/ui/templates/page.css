@@ -579,20 +579,40 @@ span.gear-name { cursor: auto; }
   .char-band .art-mark { width: 56px; height: 56px; font-size: 22px; }
   .char-name { font-size: 24px; line-height: 30px; }
 }
-/* the dressing-room link under the gear: a link drawn as a secondary
-   button, its note, or the item ids to copy when there is no link */
+/* the dressing room under the gear: See it dressed's note, or the item
+   ids to copy when there is no link; the link itself is a site button */
 .char-dressing { margin-top: var(--space-3); max-width: 60rem; }
 .dressing-link { min-height: 44px; padding: 0 var(--space-4); }
-/* the outbound mark after the link's words, with no text of its own for a screen reader */
+/* the outbound mark after a text link's words, with no text of its own for a screen reader */
 .dressing-link::after { content: "\2197" / ""; margin-left: var(--space-2); }
-.char-dress { flex-basis: 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .dressing-short { color: var(--muted); font-size: 13px; }
 .dressing-short:empty { display: none; }
 .dressing-note { margin: var(--space-2) 0 0; max-width: 60rem; overflow-wrap: anywhere; }
 .dressing-ids { font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; }
 .dressing-items .copy { margin-left: var(--space-3); }
-/* Copy for WoWSims: a secondary button beside the dressing-room link, then
-   the export as text to copy, what it leaves out, and a short note */
+/* the site buttons (M25-05): one row, Profiles then Tools, each a square
+   with the site's own icon or, for a site with none, a neutral ring; a
+   group with no button shown is hidden. The tooltip is the button's
+   title on hover, and the same words under it on keyboard focus. */
+.site-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+.site-group { display: flex; align-items: center; gap: var(--space-2); }
+.site-group:not(:has(.site-btn:not([hidden]))) { display: none; }
+.site-btn { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; cursor: pointer; background: transparent; border: 1px solid var(--line-strong); border-radius: var(--radius-row); }
+.site-btn:hover { background: var(--hover); }
+.site-btn:disabled { cursor: progress; background: var(--bar); }
+.site-icon { width: 20px; height: 20px; }
+.site-btn:not(:has(img:not([hidden])))::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--muted); border-radius: 50%; }
+.site-btn:focus-visible::after {
+  content: attr(title) / ""; position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 2;
+  width: max-content; max-width: 20rem; padding: var(--space-1) var(--space-2); font-size: 13px; line-height: 1.4;
+  text-align: left; white-space: normal; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-row); pointer-events: none;
+}
+.site-btn:not([title])::after, .site-btn[title=""]::after { content: none; }
+.char-sim { flex-basis: 100%; max-width: 60rem; }
+/* Ask an assistant (M25-20): the drop target for the proposal, then its verdict */
+/* Ask an assistant: a secondary text button under the site buttons, then
+   its packet to copy and the drop for the proposal file */
 .sim-button {
   display: inline-flex; align-items: center; cursor: pointer; min-height: 44px; padding: 0 var(--space-4);
   border-radius: var(--radius-row); font-size: 14px; font-weight: 500;
@@ -600,8 +620,6 @@ span.gear-name { cursor: auto; }
 }
 .sim-button:hover:enabled { background: var(--hover); }
 .sim-button:disabled { cursor: progress; color: var(--faint); background: var(--bar); border-color: var(--line); }
-.char-sim { flex-basis: 100%; max-width: 60rem; }
-/* Ask an assistant (M25-20): the drop target for the proposal, then its verdict */
 .advise-drop { margin: var(--space-2) 0 0; padding: var(--space-3); border: 1px dashed var(--line-strong); border-radius: var(--radius-row); }
 .advise-drop p, .advise-result p { margin: 0; }
 .advise-pick { display: block; margin: var(--space-2) 0 0; font-size: 14px; color: var(--muted); }
@@ -611,13 +629,13 @@ span.gear-name { cursor: auto; }
 .char-talents { flex-basis: 100%; max-width: 60rem; margin: var(--space-2) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .talents-why { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .talents-why:empty { display: none; }
-/* the character's profile and guild links (M21-04) */
+/* the guild line in the banner, and why a profile link is not drawn (M21-04) */
 .char-profiles { flex-basis: 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .profiles-title, .profiles-why { color: var(--muted); }
 .profiles-why { font-size: 13px; overflow-wrap: anywhere; }
 .profiles-why:empty { display: none; }
 /* the addresses the player saved (M21-03) */
-.char-saved { flex-basis: 100%; max-width: 60rem; }
+.char-saved[open] { flex-basis: 100%; max-width: 60rem; }
 .char-saved-links { margin: var(--space-2) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .saved-link { display: inline-flex; align-items: center; gap: var(--space-2); }
 .saved-text { overflow-wrap: anywhere; }

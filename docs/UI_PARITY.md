@@ -88,9 +88,9 @@ it), *refused* (with the reason), or *not offered*.
 | `char model` | `--character`, `--account`, `--out` (refused: from the UI the model goes only to its default place in wowlab's data folder), `--no-held`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: it makes a 3D model file for a model viewer; no panel draws a model |
 | `char advise` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: the packet to copy |
 | `char proposal` | `TEXT`, `--file` (refused: from the UI a proposal is dropped into the page, not read from a file), `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: drop or choose a proposal file |
-| `char link set` | `ADDRESS`, `--character`, `--site`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Saved addresses: save, forget |
+| `char link set` | `ADDRESS`, `--character`, `--site`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Edit links (saved addresses): save, forget |
 | `char link list` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the Character tab shows the character's saved addresses, from char gear; addresses kept for a character folder that is gone are listed only here |
-| `char link forget` | `--character`, `--site`, `--kind`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Saved addresses: save, forget |
+| `char link forget` | `--character`, `--site`, `--kind`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Edit links (saved addresses): save, forget |
 | `casc stat` | `--fdid`, `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `casc cat` | `--fdid`, `--out` (refused: from the UI a file goes only to its default place in wowlab's data folder), `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `crew list` | `--rated`, `--noted`, `--search`, `--faced`, `--allied`, `--map`, `--since`, `--world`, `--nemeses`, `--rivals`, `--spy`, `--seen-since`, `--class`, `--min-level`, `--max-level`, `--min-met`, `--limit`, `--offset`, `--sort`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Everyone in the crew book (the table); Characters > Crew > Enemies and Friends cards; Characters > Crew > Previous page, Next page, Seen once; Characters > Crew > Last seen, class and level filters |
@@ -162,7 +162,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Choose art: Unpin for this character, Unpin for its side | `art-unpin-me` | `art unpin` |
 | Characters > Character | Choose art: Art level | `art-level` | `art level` |
 | Characters > Character | A character kept only in a backup | `char-kept` | `char kept` |
-| Characters > Character | Saved addresses: save, forget | `char-saved-address` | `char link set`, `char link forget` |
+| Characters > Character | Edit links (saved addresses): save, forget | `char-saved-address` | `char link set`, `char link forget` |
 | Characters > Character | Copy for WoWSims, Open in WoWSims | `char-sim-button` | `char sim-export` |
 | Characters > Character | Ask an assistant: the packet to copy | `char-advise-button` | `char advise` |
 | Characters > Character | Ask an assistant: drop or choose a proposal file | `char-advise-drop` | `char proposal` |
