@@ -882,6 +882,33 @@ span.gear-name { cursor: auto; }
 .share-result { max-width: 100%; overflow-x: auto; }
 .share-result td { overflow-wrap: anywhere; }
 .share-facts { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-4); }
+/* the addons table (M25-21): a row per addon folder, its status as chips,
+   its actions; the panel under it holds a fix's plan and Confirm */
+.addons-panel, .addons-act { padding: 20px var(--space-5); }
+.addons-panel h3, .addons-act h3 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 18px; line-height: 24px; font-weight: 600; }
+.addons-panel h4 { margin: var(--space-2) 0 var(--space-1); font-weight: 600; }
+.addons-panel .hub-table { padding: 0; }
+.addons-table th[scope="row"] { font-weight: 500; }
+.addons-table th[scope="row"] small { display: block; color: var(--muted); font-weight: 400; }
+.addons-all { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.addons-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.addon-chip {
+  display: inline-block; margin: 0 var(--space-1) var(--space-1) 0; padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; line-height: 20px; white-space: nowrap;
+}
+.addon-chip-ok { color: var(--ok); border-color: var(--ok); }
+.addon-chip-late { color: var(--order); background: var(--order-bg); border-color: var(--order-border); }
+.addon-chip-needs, .addon-chip-error { color: var(--ruin); background: var(--ruin-bg); border-color: var(--ruin-border); }
+.addon-chip-unchecked { color: var(--stone); background: var(--stone-bg); border-color: var(--stone-border); }
+.addon-chip-other { color: var(--astral); background: var(--astral-bg); border-color: var(--astral-border); }
+.patch-day-fix { margin-left: var(--space-2); }
+.patch-day-fix-line { margin: var(--space-1) 0 var(--space-2) var(--space-3); }
+.addons-act-words { color: var(--muted); }
+.addons-act-pick { display: block; margin: 0 0 var(--space-2); }
+.addons-act-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-2); }
+#addons-act-status, #addons-table-status { margin: var(--space-2) 0 0; color: var(--muted); overflow-wrap: anywhere; }
+#addons-act-status:empty, #addons-table-status:empty { display: none; }
+#addons-act-status.error, #addons-table-status.error { color: var(--ruin); }
 #sources-status { margin: var(--space-2) 0 0; color: var(--muted); overflow-wrap: anywhere; }
 #sources-status:empty { display: none; }
 #sources-status.error { color: var(--ruin); }

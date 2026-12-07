@@ -76,3 +76,9 @@ why = "not fetched: the character page's buttons do not link to it"
 
 [none.steamgriddb]
 why = "not fetched: the character page's buttons do not link to it"
+
+[none.curseforge]
+why = "not fetched: the character page's buttons do not link to it; the Addons page links to an addon's page there as text"
+
+[none.wago]
+why = "not fetched: the character page's buttons do not link to it; the Addons page links to an addon's page there as text"

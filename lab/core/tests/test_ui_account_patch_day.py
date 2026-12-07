@@ -55,8 +55,10 @@ function patchDayView() {
     what: li.all().filter((e) => has(e, "patch-day-what")).map((e) => e.textContent),
     items: li.all().filter((e) => has(e, "patch-day-item")).map((e) => {
       const b = e.children.find((c) => c.tagName === "button");
+      // M25-21: a line's fix button is not part of what it says.
+      const said = e.children.filter((c) => !has(c, "patch-day-fix")).map((c) => c.textContent).join("");
       return { name: b ? b.textContent : null, cls: b ? b.className : null, title: b ? b.title : null,
-        text: e.textContent };
+        text: said, fixes: e.all().filter((c) => has(c, "addons-do")).map((c) => c.textContent) };
     }),
     clear: li.all().filter((e) => has(e, "patch-day-clear")).map((e) => e.textContent),
     notes: li.all().filter((e) => has(e, "patch-day-note")).map((e) => e.textContent),
@@ -158,7 +160,9 @@ def test_the_page_holds_the_card_in_the_addons_section(server: Any) -> None:
         r'aria-labelledby="patch-day-heading">',
         view,
     )
-    assert '<h3 id="patch-day-heading">Patch day</h3>' in view
+    # M25-21: the card is the Issues list under the addons table.
+    assert '<h3 id="patch-day-heading">Issues</h3>' in view
+    assert view.index('id="addons-table-panel"') < view.index('id="patch-day"')
     assert '<p id="patch-day-status" role="status"></p>' in view
     assert '<h2 class="page-title">Addons</h2>' in view
     assert view.index('id="patch-day"') < view.index('<details class="about">')

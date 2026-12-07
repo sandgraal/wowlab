@@ -27,23 +27,23 @@ it), *refused* (with the reason), or *not offered*.
 | `ui` | none | Command line only: the UI itself |
 | `install show` | `--root`, `--json` (always given) | Characters > All characters > Install the wowlab addon (a dialog on the roster: plan, Install, Undo); Advanced > Explorer > Preview |
 | `filemap gaps` | `--root`, `--json` (always given) | Advanced > Gaps > Gaps |
-| `sv list` | `--account`, `--character`, `--orphans`, `--unreadable`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Patch day |
+| `sv list` | `--account`, `--character`, `--orphans`, `--unreadable`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Issues; Addons > Your addons: Back up, Back up all addons |
 | `sv dump` | `FILE`, `--path`, `--install-only` (always given), `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `sv merge` | `FILE`, `--into`, `--from`, `--base`, `--key`, `--replace`, `--take`, `--force-loader-check`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: an expert's change between two addon data files, by key path; the form shows its plan before Confirm |
-| `sv remove-orphans` | `--addon`, `--expect` (the plan and Confirm), `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: removes saved data no installed addon declares; the Addons page's button comes in a later change, until then the form shows its plan before Confirm |
+| `sv remove-orphans` | `--addon`, `--expect` (the plan and Confirm), `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Issues: Remove, Remove all of them (saved data no addon declares), Confirm |
 | `cvar list` | `--scope`, `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `cvar get` | `NAME`, `--scope`, `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Commands form only: one setting by name; the Explorer's Preview of a config file lists every setting in it |
-| `cvar set` | `NAME`, `VALUE`, `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: the game's "Load out of date AddOns" box; the Addons page's button comes in a later change, until then the form shows its plan before Confirm |
+| `cvar set` | `NAME`, `VALUE`, `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Issues: Load out of date addons, Confirm |
 | `binds list` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `binds coach` | `--account`, `--character`, `--log`, `--apply` (refused: from the UI a proposal file is not read), `--yes` (the plan and Confirm), `--expect` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the key-binding coach has no panel yet |
 | `macros list` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `macros check` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the macro checks have no panel yet |
 | `macros fix` | `--expect` (the plan and Confirm), `--apply` (refused: from the UI a proposal file is not read), `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: a change to the game folder with no panel yet; the form shows its plan before Confirm |
 | `addons list` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Where they came from; Advanced > Explorer > Preview |
-| `addons check` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Patch day; Advanced > Explorer > Preview |
-| `addons disable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: turns an addon off for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm |
-| `addons enable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: turns an addon on for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm |
-| `addons updates` | `FOLDERS`, `--all`, `--repo`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Addons table's Check for updates button comes with that table; until then the form asks GitHub about the addons named |
+| `addons check` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Issues; Advanced > Explorer > Preview |
+| `addons disable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: On or off… (a row's, or an issue's), the character, Show the plan, Confirm |
+| `addons enable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: On or off… (a row's, or an issue's), the character, Show the plan, Confirm |
+| `addons updates` | `FOLDERS`, `--all`, `--repo`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Addons table's update buttons come with installing updates in a later change; until then the form asks GitHub about the addons named |
 | `addons key set` | `SOURCE`, `--json` | Command line only: an addon site's key is typed in a terminal, not into a page |
 | `addons key remove` | `SOURCE`, `--json` | Command line only: removing an addon site's key is offered on the command line only |
 | `addon install` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Install the wowlab addon (a dialog on the roster: plan, Install, Undo) |
@@ -64,11 +64,11 @@ it), *refused* (with the reason), or *not offered*.
 | `snap restore` | `SNAPSHOT_ID`, `--paths`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--into-flavor`, `--into-root`, `--map-account`, `--json` (always given) | Characters > All characters > Restore (backup card, opens its form); Backups > Restore this backup… (opens its form) |
 | `log tail` | `--follow` (refused: a run must end), `--lines`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `log practice` | `--file`, `--segment`, `--gap`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Practice > Practice log |
-| `profile save` | `NAME`, `--preset`, `--subtree`, `--root`, `--flavor`, `--json` (always given) | Commands form only: profiles have no panel yet; a change goes through the form's plan and Confirm |
-| `profile list` | `--json` (always given) | Commands form only: profiles have no panel yet; a change goes through the form's plan and Confirm |
-| `profile show` | `NAME`, `--json` (always given) | Commands form only: profiles have no panel yet; a change goes through the form's plan and Confirm |
-| `profile delete` | `NAME`, `--json` (always given) | Commands form only: profiles have no panel yet; a change goes through the form's plan and Confirm |
-| `profile apply` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--into-flavor`, `--map-account`, `--json` (always given) | Commands form only: profiles have no panel yet; a change goes through the form's plan and Confirm |
+| `profile save` | `NAME`, `--preset`, `--subtree`, `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: Back up, Back up all addons |
+| `profile list` | `--json` (always given) | Addons > Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm |
+| `profile show` | `NAME`, `--json` (always given) | Addons > Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm |
+| `profile delete` | `NAME`, `--json` (always given) | Commands form only: the Addons table keeps and restores addon backups as profiles; deleting a profile has no panel yet |
+| `profile apply` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--into-flavor`, `--map-account`, `--json` (always given) | Addons > Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm |
 | `looks races` | `--build`, `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `looks options` | `RACE`, `--sex`, `--class`, `--build`, `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `looks save` | `NAME`, `--race`, `--sex`, `--choice`, `--class`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the saved-looks tools have no panel yet; Advanced > Looks shows the looks page |
@@ -195,7 +195,12 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Backups | Take a backup now | `backup-now` | `snap create`, `snap diff` |
 | Backups | Restore this backup… (opens its form) | `backup-restore` | `snap restore` |
 | Backups | Undo the last change… (opens its form) | `backup-undo` | `undo` |
-| Addons | Patch day | `patch-day` | `addons check`, `sv list` |
+| Addons | Issues | `patch-day` | `addons check`, `sv list` |
+| Addons | Your addons: On or off… (a row's, or an issue's), the character, Show the plan, Confirm | `addons-act-plan` | `addons disable`, `addons enable` |
+| Addons | Issues: Remove, Remove all of them (saved data no addon declares), Confirm | `Remove all of them` | `sv remove-orphans` |
+| Addons | Issues: Load out of date addons, Confirm | `Load out of date addons` | `cvar set` |
+| Addons | Your addons: Back up, Back up all addons | `Back up all addons` | `sv list`, `profile save` |
+| Addons | Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm | `Restore all addons…` | `profile list`, `profile show`, `profile apply` |
 | Addons | Where they came from | `sources` | `addons list` |
 | Addons | Share strings: What is this? | `share-show` | `share show` |
 | Addons | Share strings: Compare with another string | `share-diff` | `share diff` |

@@ -84,6 +84,9 @@ class AddonsReport(_Out):
     # recorded it (M22-16, M22-25): WowUp's and the CurseForge app's records
     # of this game folder, in that order.
     sources: addonsource.AddonSources
+    # What each folder holds on disk, one per addon in the same order
+    # (M25-21): its files, their bytes and the newest file time.
+    sizes: list[layout.AddonSize]
 
 
 _SOURCES_FOLDERS = (
@@ -265,7 +268,12 @@ def addons_list(
     addons = list(lay.addons())
     files = addonsource.read_managers()
     sources = addonsource.match_sources(addons, files, lay.flavor_path)
-    report = AddonsReport(flavor_folder=chosen.folder, addons=addons, sources=sources)
+    report = AddonsReport(
+        flavor_folder=chosen.folder,
+        addons=addons,
+        sources=sources,
+        sizes=list(lay.addon_sizes(addons)) if json_out else [],
+    )
     if json_out:
         _emit(report)
         return

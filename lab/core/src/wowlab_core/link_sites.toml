@@ -98,6 +98,23 @@ origin = "https://forevertwinking.com"
 name = "SteamGridDB"
 origin = "https://www.steamgriddb.com"
 
+# CurseForge and Wago: an addon's own page, as the addon app that installed
+# it recorded it (M25-21). The Addons page links a missing dependency to the
+# page of the addon that needs it: the address is the record's
+# (`addons list`'s `external_url`: the CurseForge app's `webSiteURL`, WowUp's
+# `externalUrl`), never built, and drawn only when its origin is exactly
+# one of these. Seen in the recorded app files: the CurseForge app's
+# `https://www.curseforge.com/wow/addons/<slug>` and WowUp's
+# `https://addons.wago.io/addons/<slug>` (fixtures curseforge/macos and
+# wowup/macos).
+[sites.curseforge]
+name = "CurseForge"
+origin = "https://www.curseforge.com"
+
+[sites.wago]
+name = "Wago"
+origin = "https://addons.wago.io"
+
 # Blizzard's armory pages, by region: the locale part of the address. A
 # region not listed (cn) has no armory link. The locale is only the page's
 # language, not part of the character's identity: `en-gb/forever/us/…`

@@ -94,6 +94,7 @@ from wowlab_core.verdict import gate_refuses_stat
 __all__ = [
     "Account",
     "Addon",
+    "AddonSize",
     "AddonToc",
     "AddonsScan",
     "Area",
@@ -342,6 +343,20 @@ class Addon(_Model):
     # suffix is **[verify]**).
     selected_toc: FsText | None
     selection: Literal["single", "depends_on_game_type", "no_toc"]
+
+
+class AddonSize(_Model):
+    """What one addon folder holds on disk (M25-21): its regular files, their
+    bytes and the newest file time, from a bounded walk that never follows a
+    link. `complete` is False when the walk met a link, a reparse point or
+    an entry it could not read, or stopped at its bound: the numbers are
+    then those of what it saw."""
+
+    folder: FsText  # the addon folder's name, as `Addon.name`
+    files: int
+    bytes: int
+    changed_ns: int | None  # the newest regular file's modification time; None with no file
+    complete: bool
 
 
 class Override(_Model):
@@ -1268,6 +1283,37 @@ class Layout:
     def addons(self) -> tuple[Addon, ...]:
         """Every folder under `Interface/AddOns/`, with every TOC parsed."""
         return tuple(self._scan_addons(_Report()))
+
+    def addon_sizes(self, addons: Iterable[Addon]) -> tuple[AddonSize, ...]:
+        """Each of `addons`' folders, walked (M25-21): its regular files, their
+        bytes and the newest file time. Reads directory listings and `lstat`
+        only; links are counted as an incomplete walk, never followed. Each
+        folder is walked within this layout's bounds on its own."""
+        out: list[AddonSize] = []
+        for addon in addons:
+            rel = tuple(addon.path.split("/"))
+            report = _Report()
+            files = size = 0
+            newest: int | None = None
+            for e in self._walk(rel, report):
+                if e.is_dir or self._os_metadata(e, report):
+                    continue
+                files += 1
+                size += e.size
+                newest = e.mtime_ns if newest is None else max(newest, e.mtime_ns)
+            complete = not (
+                report.truncated or report.symlinks or report.reparse_points or report.errors
+            )
+            out.append(
+                AddonSize(
+                    folder=addon.name,
+                    files=files,
+                    bytes=size,
+                    changed_ns=newest,
+                    complete=complete and not report.not_regular,
+                )
+            )
+        return tuple(out)
 
     def addons_scan(self) -> AddonsScan:
         """`addons()`, with what the scan could not see (M25-41)."""
