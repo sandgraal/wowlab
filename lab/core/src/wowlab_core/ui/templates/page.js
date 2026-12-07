@@ -5413,6 +5413,7 @@
       loadHub();
     }
     if (name === "addons") alone(sourcesSay, () => loadSources());
+    if (name === "addons") alone(crashesSay, () => loadCrashes());
     if (name === "gaps") loadGaps();
     if (name === "crew") loadCrew();
     if (name === "lookup") byId("lookup-query").focus();
@@ -8812,6 +8813,140 @@
     if (param.help) box.appendChild(make("small", param.help));
     inputs.push({ param: param, input: input, box: box });
     return box;
+  }
+
+  // ─── crash reports (M25-42) ───
+  // Per flavor the hub's report lists, the `crashes` of `addons crashes
+  // --json`: each report the game left in Errors/, newest first, with the
+  // time in its name, what stopped the game and its process number. The
+  // reports read so far name no addon, so nothing here ties a crash to an
+  // addon. Read the first time the Addons view is shown, after where each
+  // addon came from, one run at a time. Nothing here edits anything.
+
+  const crashes = {
+    asked: null, // the reads, once; asked again after the hub failed
+    flavors: [], // per flavor folder, what `addons crashes` said
+  };
+
+  const CRASH_STATES = {
+    too_large: "too large to read",
+    not_text: "not text wowlab can read",
+    link: "a link, which wowlab does not follow",
+    not_a_file: "not a file",
+    unreadable: "could not be read",
+  };
+
+  function crashesSay(text, isError) {
+    const node = byId("crashes-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  function loadCrashes() {
+    if (!crashes.asked) {
+      crashes.asked = (async () => {
+        await loadHub();
+        if (!hub.report) {
+          crashes.asked = null;
+          return;
+        }
+        await (sources.asked || Promise.resolve()).then(undefined, () => undefined);
+        const folders = [...new Set(hub.report.flavors || [])];
+        if (!folders.length) {
+          crashesSay("wowlab found no flavor folder to read.", false);
+          return;
+        }
+        crashesSay("Reading the game's crash reports…", false);
+        const read = [];
+        for (const folder of folders) {
+          const reply = await runJson(["addons", "crashes"], { flavor: folder }, false, true);
+          read.push(crashesRead(folder, reply));
+        }
+        crashes.flavors = read;
+        crashesSay("", false);
+        drawCrashes();
+      })();
+    }
+    return crashes.asked;
+  }
+
+  function crashesRead(folder, reply) {
+    const data = reply.data && typeof reply.data === "object" ? reply.data.crashes : null;
+    if (!data || typeof data !== "object" || !Array.isArray(data.reports)) {
+      return {
+        flavor: folder,
+        error: reply.error ? shown(reply.error) : "wowlab addons crashes printed something this page does not know.",
+        state: "", detail: "", reports: [], leftOut: 0,
+      };
+    }
+    return {
+      flavor: folder,
+      error: "",
+      state: hubStr(data.folder_state) || "",
+      detail: hubStr(data.folder_detail) || "",
+      reports: objects(data.reports).filter((r) => typeof r.file === "string"),
+      leftOut: hubNum(data.left_out) || 0,
+    };
+  }
+
+  function crashesLine(box, className, text) {
+    const line = make("p", text);
+    line.className = className;
+    box.appendChild(line);
+  }
+
+  // One report: when, what stopped the game, the process; its file name below.
+  function crashItem(report) {
+    const item = make("li");
+    item.className = "crashes-item";
+    const when = hubStr(report.time) ? report.time.replace("T", " ") : "no date in its name";
+    item.appendChild(make("strong", when));
+    const text = report.text && typeof report.text === "object" ? report.text : null;
+    let what;
+    if (text) {
+      const pid = hubNum(text.process_id) !== null ? text.process_id : hubNum(report.name_process_id);
+      what = (hubStr(text.exception) ? visible(text.exception) : "no Exception line") +
+        (pid === null ? "" : ", process " + pid);
+    } else {
+      what = CRASH_STATES[report.state] || "not read";
+      if (hubStr(report.detail)) what += " (" + visible(report.detail) + ")";
+    }
+    item.appendChild(make("span", " " + what));
+    crashesLine(item, "crashes-file", visible(report.file));
+    return item;
+  }
+
+  function crashesBlock(read, several) {
+    const item = make("li");
+    if (several) item.appendChild(make("h4", visible(read.flavor)));
+    if (read.error) {
+      crashesLine(item, "crashes-error", read.error);
+      return item;
+    }
+    if (read.state === "missing") {
+      crashesLine(item, "crashes-clear", "No crash reports: the game has written none here.");
+      return item;
+    }
+    if (read.state !== "read") {
+      crashesLine(item, "crashes-error", "wowlab could not read the Errors folder" +
+        (read.detail ? ": " + visible(read.detail) : "") + ".");
+      return item;
+    }
+    if (!read.reports.length) {
+      crashesLine(item, "crashes-clear", "No crash reports.");
+      return item;
+    }
+    const list = make("ul");
+    list.className = "crashes-list";
+    list.replaceChildren(...read.reports.map(crashItem));
+    item.appendChild(list);
+    if (read.leftOut) crashesLine(item, "crashes-clear", "and " + grouped(read.leftOut) + " older, not read");
+    return item;
+  }
+
+  function drawCrashes() {
+    const several = crashes.flavors.length > 1;
+    byId("crashes-lines").replaceChildren(...crashes.flavors.map((r) => crashesBlock(r, several)));
   }
 
   // ─── where each addon came from (M22-16) ───

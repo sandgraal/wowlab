@@ -446,6 +446,8 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["addons", "list"],
         ["addons", "check"],
         ["addons", "check", "--notes"],
+        ["addons", "crashes"],
+        ["addons", "crashes", "--notes"],
         ["log", "tail"],
         ["log", "practice"],
         ["log", "practice", "--segment", "1", "--notes"],

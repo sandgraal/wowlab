@@ -552,6 +552,11 @@
 <ul id="sources-lines" class="sources-lines"></ul>
 <p id="sources-status" role="status"></p>
 </div>
+<div id="crashes" class="panel crashes" role="region" aria-labelledby="crashes-heading">
+<h3 id="crashes-heading">Crashes</h3>
+<ul id="crashes-lines" class="crashes-lines"></ul>
+<p id="crashes-status" role="status"></p>
+</div>
 <div id="share" class="panel share" role="region" aria-labelledby="share-heading">
 <h3 id="share-heading">Share strings</h3>
 <p class="share-intro">Paste an addon's export string, such as an ElvUI profile, a GSE sequence, a GRIP-EMS CVar profile or an EllesmereUI profile, to see what it is and what it holds, compare it with another, or keep a dated copy.</p>
@@ -571,6 +576,7 @@
 </div>
 <details class="about"><summary>About this data</summary>
 <p class="patch-day-intro">Addons the game may skip, and saved data no installed addon declares, as wowlab reads them from your files. Reads only. Pick a line to see its file in the Explorer. Where they came from is what the WowUp app and the CurseForge app recorded when they installed each addon into this game folder, read with <code>wowlab addons list</code>: the site, the version, an update the app knew of when it last checked, and whether its record still matches the folders here. Each app keeps one list for every game folder it manages; a record of another game folder is never counted as this folder's. A folder both apps list is shown as such. The apps' own files are read, never changed, and nothing is fetched. An addon in neither list was installed by hand or by an app wowlab does not read.</p>
+<p class="crashes-intro">Crashes lists the reports the game wrote into the Errors folder of each game version's folder when it crashed or was stopped while it hung, read with <code>wowlab addons crashes</code>: the time in the report's name (your computer's local time), what stopped the game, and the game's process number. The reports seen so far name no addon, so a crash is not tied to an addon here. A report names the folder the game runs from, which can hold your computer's login name; take care where you share one. The reports are read, never changed.</p>
 </details>
 </section>
 <section id="live-view" role="tabpanel" aria-labelledby="sec-live" hidden>

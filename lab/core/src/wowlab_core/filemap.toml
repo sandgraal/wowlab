@@ -821,12 +821,12 @@ id = "errors"
 section = "flavor"
 base = "flavor"
 doc_path = "`Errors/`"
-what = "Crash reports from the game. A report names your character, account, BattleTag and guild members, so take care where you share one"
-notes = "On Forever (macOS, 2026-09-28) the client writes `<date>_<time>_Error_<pid>.txt` here. Never capture one into the repository; the capture tool skips this folder"
+what = "Crash reports from the game, one file each time it crashes or is stopped while it hangs. A report names the folder the game runs from, which can hold your computer's login name, so take care where you share one"
+notes = "Named `<YYYY-MM-DD>_<HH.MM.SS>_Crash_<pid>.txt` (Forever on macOS, seen 2026-11-20; corrected 2026-12-07 from the `_Error_` noted on 2026-09-28). The two real reports captured are hang reports and name no character, account, BattleTag, guild or addon, only the client's path, the exception and the process and thread ids (docs/LAB_FORMATS.md §19). What a report of another kind holds is **[verify]**. The capture tool takes one only when `--crash` names it, and rewrites the home folder on its `App:` line"
 written_by = "The game"
 edit = "no"
-tier = "—"
-module = "none"
+tier = "A (read)"
+module = "`crashreport`"
 match = ["Errors/", "Errors/**"]
 
 [[entry]]
