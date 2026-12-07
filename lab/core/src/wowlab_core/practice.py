@@ -1013,7 +1013,8 @@ class _Casts:
                 self._fail(held_t, held_t, h_spell, h_name, h_reason, h_keep)
             self.held = (t, spell, name, reason, keep)
             return
-        self.settle()
+        # Another key pressed mid-cast took no time and ends nothing: a held
+        # failure waits on for a start, a header, a success or the end.
         self._fail(t, t, spell, name, reason, keep)
 
     def settle(self) -> None:
@@ -1201,19 +1202,32 @@ class _Inside:
     removed line (`inf` while no removal is read), and your deaths."""
 
     def __init__(self) -> None:
-        self.debuffs: list[list[float | str]] = []  # [applied, removed, name]
-        self.open: dict[int, int] = {}  # spell id -> index of its open debuff
+        self.applied: list[float] = []
+        self.removed: list[float] = []
+        self.names: list[str] = []
+        # (source GUID, spell id) -> index of its open debuff: the same
+        # debuff from two units is two debuffs, each closed by its own
+        # removed line (round 3).
+        self.open: dict[tuple[str, int], int] = {}
         self.deaths: list[float] = []
 
-    def debuff(self, t: float, spell: int, name: str) -> None:
-        if len(self.debuffs) < MAX_SEGMENT_CASTS:
-            self.open[spell] = len(self.debuffs)
-            self.debuffs.append([t, math.inf, name])
+    def debuff(self, t: float, spell: int, name: str, source: str = "") -> None:
+        key = (source.upper(), spell)
+        earlier = self.open.get(key)
+        if earlier is not None:  # applied again with no removal read: the first ended here
+            self.removed[earlier] = t
+        if len(self.names) < MAX_SEGMENT_CASTS:
+            self.open[key] = len(self.names)
+            self.applied.append(t)
+            self.removed.append(math.inf)
+            self.names.append(name)
+        else:
+            self.open.pop(key, None)
 
-    def debuff_off(self, t: float, spell: int) -> None:
-        at = self.open.pop(spell, None)
+    def debuff_off(self, t: float, spell: int, source: str = "") -> None:
+        at = self.open.pop((source.upper(), spell), None)
         if at is not None:
-            self.debuffs[at][1] = t
+            self.removed[at] = t
 
     def died(self, t: float) -> None:
         if len(self.deaths) < MAX_SEGMENT_CASTS:
@@ -1260,14 +1274,20 @@ def _timeline(casts: _Casts, inside: _Inside, t0: float, t1: float) -> Timeline:
     for j in range(len(by_start) - 1, -1, -1):
         first_after[j] = min(by_start[j], first_after[j + 1])
     fail_times = [f[0] for f in fails]
-    # Debuffs by when they were applied; a sweep over the stretches, in
-    # order, keeps those applied before a stretch and not yet removed
-    # (a heap by removal), so each is named where it held you.
-    debuff_list = sorted(
-        ((float(d[0]), float(d[1]), str(d[2])) for d in inside.debuffs), key=lambda d: d[0]
-    )
-    debuff_times = [d[0] for d in debuff_list]
-    still_on: list[tuple[float, int]] = []
+    # Debuffs by when they were applied. A sweep over the stretches, in
+    # order, keeps the ones on you, updated as it goes (round 3): each is
+    # added once when its application is passed and dropped once when its
+    # removal is, a count kept alongside; a heap of their places in
+    # application order gives the first names, its removed entries dropped
+    # lazily. Each stretch reads at most `MAX_IDLE_NOTES` of them.
+    by_applied = sorted(range(len(inside.names)), key=lambda k: inside.applied[k])
+    debuff_times = [inside.applied[k] for k in by_applied]
+    debuff_names = [inside.names[k] for k in by_applied]
+    debuff_off = [inside.removed[k] for k in by_applied]
+    on_now: list[int] = []  # places (in `by_applied` order) maybe on
+    ending: list[tuple[float, int]] = []  # (removed, place) of those on
+    gone = [False] * len(by_applied)
+    on_count = 0
     swept = 0
     deaths = sorted(inside.deaths)
     idle: list[IdleStretch] = []
@@ -1286,14 +1306,26 @@ def _timeline(casts: _Casts, inside: _Inside, t0: float, t1: float) -> Timeline:
         reasons = [fails[k][4] or "no reason written" for k in range(f_lo, f_hi)]
         # On you when the stretch began: applied before it, not removed
         # before it (a stun that began during the busy run before it).
-        while swept < len(debuff_list) and debuff_list[swept][0] < a - _EPSILON:
-            heapq.heappush(still_on, (debuff_list[swept][1], swept))
+        while swept < len(by_applied) and debuff_times[swept] < a - _EPSILON:
+            heapq.heappush(on_now, swept)
+            heapq.heappush(ending, (debuff_off[swept], swept))
+            on_count += 1
             swept += 1
-        while still_on and still_on[0][0] < a - _EPSILON:
-            heapq.heappop(still_on)
+        while ending and ending[0][0] < a - _EPSILON:
+            _, place = heapq.heappop(ending)
+            gone[place] = True
+            on_count -= 1
+        first: list[int] = []
+        while on_now and len(first) < MAX_IDLE_NOTES:
+            place = heapq.heappop(on_now)
+            if not gone[place]:
+                first.append(place)
+        for place in first:
+            heapq.heappush(on_now, place)
         d_lo, d_hi = _between(debuff_times, a, b)
-        held = sorted(k for _, k in still_on)
-        debuffs = [debuff_list[k][2] for k in (*held, *range(d_lo, d_hi))]
+        news = range(d_lo, min(d_hi, d_lo + MAX_IDLE_NOTES))
+        debuffs = [debuff_names[k] for k in (*first, *news)]
+        debuff_count = on_count + (d_hi - d_lo)
         # A death after the cast before the stretch succeeded counts too: it
         # may fall in the busy run the cast's global cooldown made.
         since = min(a, order[i][0]) if i >= 0 else a
@@ -1310,7 +1342,7 @@ def _timeline(casts: _Casts, inside: _Inside, t0: float, t1: float) -> Timeline:
                 failed=tuple(dict.fromkeys(reasons))[:MAX_IDLE_NOTES],
                 failed_count=len(reasons),
                 debuffs=tuple(dict.fromkeys(debuffs))[:MAX_IDLE_NOTES],
-                debuffs_count=len(debuffs),
+                debuffs_count=debuff_count,
                 died=died,
                 casts_inside=inside_casts,
                 after_no_row=order[i][5] if i >= 0 else False,
@@ -1477,10 +1509,11 @@ def summarize(
         if aura_line:
             kind = f[_AURA_TYPE] if len(f) > _AURA_TYPE else None
             if on_me and kind == "DEBUFF":
+                from_unit = source if isinstance(source, str) else ""
                 if inside and rec.event == _AURA_APPLIED:
-                    seen.debuff(t, spell[0], spell[1])
+                    seen.debuff(t, spell[0], spell[1], from_unit)
                 elif rec.event == _AURA_OFF:
-                    seen.debuff_off(t, spell[0])
+                    seen.debuff_off(t, spell[0], from_unit)
             if on_me and kind == "BUFF":
                 state: _AuraLine = (
                     "removed"
