@@ -97,6 +97,7 @@ __all__ = [
     "TABLES",
     "ClassGear",
     "Planner",
+    "SlotVerdict",
     "SourceKind",
     "TwinkCandidate",
     "TwinkConfig",
@@ -107,6 +108,7 @@ __all__ = [
     "TwinkSlot",
     "TwinkSource",
     "TwinkStat",
+    "TwinkStatChange",
     "TwinkSuffix",
     "TwinkTables",
     "TwinkWorn",
@@ -670,6 +672,17 @@ class TwinkStat(_Model):
     amount: int
 
 
+class TwinkStatChange(_Model):
+    """One stat of a candidate against the worn item (M25-12): `amount` the
+    candidate's less the worn item's (the whole candidate when the slot is
+    empty), `worth` that amount times the stat's weight in the set used."""
+
+    stat: int
+    name: str  # as `TwinkStat.name`
+    amount: int  # signed: below 0, the worn item has more
+    worth: float
+
+
 class TwinkSuffix(_Model):
     id: int  # the bonus list id
     name: str | None  # "of the Owl", from ItemNameDescription
@@ -723,6 +736,11 @@ class TwinkCandidate(_Model):
     # The true number of places of each kind (`TwinkSource.kind`); `sources`
     # keeps at most `lookup.LIST_LIMIT` of each.
     source_counts: dict[str, int] = {}
+    # Against the worn item, with the same weights (M25-12): the score it
+    # adds (its whole score when the slot is empty) and each stat that
+    # differs; both None when the worn item is not scored.
+    score_gain: float | None = None
+    stat_changes: list[TwinkStatChange] | None = None
 
 
 class TwinkWorn(_Model):
@@ -740,6 +758,15 @@ class TwinkWorn(_Model):
     source: str | None = None  # as `TwinkCandidate.source`
     sources: list[TwinkSource] = []  # as `TwinkCandidate.sources`
     source_counts: dict[str, int] = {}  # as `TwinkCandidate.source_counts`
+    item_level: int | None = None  # ItemSparse.ItemLevel; None: not in the tables (M25-12)
+
+
+# What a slot's gap comes to (M25-12): `better` a candidate scores more
+# than the worn item (or the slot is empty and has one), `best` the worn
+# item scores as much as the best candidate or more, `not_scored` the worn
+# item is not scored so the gap is not known, `no_candidates` nothing in
+# the game tables fits the slot.
+SlotVerdict = Literal["better", "best", "not_scored", "no_candidates"]
 
 
 class TwinkSlot(_Model):
@@ -749,6 +776,7 @@ class TwinkSlot(_Model):
     candidates: list[TwinkCandidate]
     gap: float | None  # the best candidate's score less the worn item's
     gap_words: str
+    verdict: SlotVerdict = "no_candidates"  # what `gap` comes to (M25-12)
 
 
 class TwinkPanel(_Model):
@@ -1056,7 +1084,48 @@ def _worn(
         above_cap=item.required_level > bracket,
         wowhead=link,
         stats_from=_stats_from(item),
+        item_level=item.item_level,
     )
+
+
+def _verdict(best: TwinkCandidate | None, gap: float | None) -> SlotVerdict:
+    if best is None:
+        return "no_candidates"
+    if gap is None:
+        return "not_scored"
+    return "better" if gap > 0 else "best"
+
+
+def _changes(
+    amounts: Mapping[int, int],
+    worn: TwinkWorn | None,
+    config: TwinkConfig,
+    weights: Mapping[int, float],
+) -> list[TwinkStatChange] | None:
+    """Each stat of a candidate's `amounts` less the worn item's, in stat
+    order, with its weighted worth; None when the worn item is not scored."""
+    if worn is not None and worn.score is None:
+        return None
+    base = {s.stat: s.amount for s in worn.stats} if worn is not None else {}
+    out: list[TwinkStatChange] = []
+    for stat in sorted(set(amounts) | set(base)):
+        amount = amounts.get(stat, 0) - base.get(stat, 0)
+        if amount:
+            out.append(
+                TwinkStatChange(
+                    stat=stat,
+                    name=config.stats.get(stat, f"stat {stat}"),
+                    amount=amount,
+                    worth=round(amount * weights.get(stat, 0.0), 2),
+                )
+            )
+    return out
+
+
+def _gain(score: float, worn: TwinkWorn | None) -> float | None:
+    if worn is None:
+        return score
+    return None if worn.score is None else round(score - worn.score, 2)
 
 
 def _gap_words(best: TwinkCandidate | None, worn: TwinkWorn | None, gap: float | None) -> str:
@@ -1195,6 +1264,8 @@ def build_panel(
                 and worn.item_id == o.item.id
                 and (worn.suffix.id if worn.suffix else None)
                 == (o.suffix.id if o.suffix else None),
+                score_gain=_gain(o.score, worn),
+                stat_changes=_changes(o.amounts, worn, config, weights),
             )
             for o in ranked
         ]
@@ -1213,6 +1284,7 @@ def build_panel(
                 candidates=candidates,
                 gap=gap,
                 gap_words=_gap_words(best, worn, gap),
+                verdict=_verdict(best, gap),
             )
         )
     planner, planner_absent = planner_link(config, class_file, race_id, bracket, version=version)
