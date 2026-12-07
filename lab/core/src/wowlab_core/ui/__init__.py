@@ -41,9 +41,9 @@ A refusal answers 403 `{"error": "host" | "origin" | "token"}`. Every
 response, refusals and errors included, carries the same
 Content-Security-Policy, which allows the server itself, the page's own
 inline script and style by hash, its import map and the six vendored
-three.js files by hash (ADR-0034, below), and `data:` fonts named by the page's own
-hashed code (`font-src data:`, ADR-0035), pictures from exactly two hosts,
-Wowhead's icon CDN and Blizzard's render host (`img-src` only, ADR-0040
+three.js files by hash (ADR-0034, below), and `data:` fonts named by the
+page's own hashed code (`font-src data:`, ADR-0035), pictures from exactly
+two hosts, Wowhead's icon CDN and Blizzard's render host (`img-src` only, ADR-0040
 (1), M22-10: the player's browser fetches them, the server never does),
 and nothing else, and no CORS header. The page shell is template text in this package (`templates/`),
 assembled into one document: a `<script src>` would be a request without the
@@ -591,10 +591,9 @@ def _looks_sources() -> tuple[str, str]:
 # `PROVENANCE.toml`, held by `test_ui_viewer.py`): the release's `build/`
 # files at the top, its `examples/jsm/` files under `addons/` (the repository
 # ignores every `build/` folder), so their relative imports still resolve.
-# The server serves these
-# six files, and nothing else of that folder, each at `/vendor/three/` plus
-# its path there, with no session key: a module import cannot send
-# `X-Wowlab-Session`, and they hold nothing of the player's. The page's
+# The server serves these six files, and nothing else of that folder, each at
+# `/vendor/three/` plus its path there, with no session key: a module import
+# cannot send `X-Wowlab-Session`, and they hold nothing of the player's. The page's
 # import map maps the bare `three` to the module build and `three/addons/`
 # to the add-ons, which import `three` by that name and each other by
 # relative path, and gives each file's SHA-256 as its integrity; the CSP's
@@ -2338,7 +2337,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         session key in it). With `icon` (`GET` and `HEAD` of the tab icon),
         no query at all passes, and nothing else does without the key. With
         `art` (`GET` and `HEAD` of an art image's, a site icon's or a
-        three.js file's path), the key is never asked for: the route answers any query with 400 itself."""
+        three.js file's path), the key is never asked for: the route answers
+        any query with 400 itself."""
         hosts = self.headers.get_all("Host") or []
         if len(hosts) != 1 or hosts[0] not in self.server.hosts:
             return "host"
