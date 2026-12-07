@@ -60,9 +60,11 @@ function homeView() {
     who: text(c, "card-class"),
     level: text(c, "card-level"),
     ilvl: text(c, "card-ilvl-value"),
+    // A profession is a chip since M25-07: its icon box, name and skill/cap.
     profs: c.all().filter((e) => has(e, "card-prof")).map((p) => ({
-      head: p.children[0].textContent,
-      fill: (inside(p, "bar-fill") || { className: null }).className })),
+      head: p.textContent,
+      pics: p.all().filter((e) => has(e, "pic")).length,
+      bars: p.all().filter((e) => has(e, "bar-fill") || has(e, "bar-track")).length })),
     foot: (inside(c, "card-foot") || { children: [{ textContent: null }] }).children[0].textContent,
     gain: text(c, "card-gain"),
     note: text(c, "card-note"),
@@ -229,11 +231,11 @@ def test_a_card_per_character_then_the_missing_card_constructed(
     # and the race's id.
     assert re.fullmatch(r"Warlock · race \d+", warlock["who"]), warlock["who"]
     assert re.fullmatch(r"\d+\.\d", warlock["ilvl"])
-    # Top professions, at most four, as bars in five-percent steps.
+    # Top professions, at most four, as chips with no bar (M25-07).
     assert 1 <= len(warlock["profs"]) <= 4
     for prof in warlock["profs"]:
         assert re.fullmatch(r"Skill line \d+\d+/\d+", prof["head"]), prof
-        assert re.fullmatch(r"bar-fill fill-(\d|1\d|20)", prof["fill"]), prof
+        assert prof["pics"] == 1 and prof["bars"] == 0, prof
     # Last played, as people say it, and the game, since the cards span two.
     assert re.fullmatch(r"Last played [A-Z][a-z]{2} \d{1,2} · WoW Forever", warlock["foot"]), (
         warlock
@@ -702,8 +704,8 @@ def test_the_page_names_every_class_colour_it_draws() -> None:
         assert f"--class-{name}: {colour};" in css, name
         for part in ("card-stripe", "card-level", "card-class"):
             assert f".cls-{name} .{part} {{" in css, (name, part)
-    for step in range(21):
-        assert f".fill-{step} {{ width: {step * 5}%; }}" in css
+    # M25-07: professions are chips, so no bar widths are left.
+    assert ".fill-" not in css and ".bar-fill" not in css
 
 
 # ─── review round 1 on #566 ──────────────────────────────────────────────────

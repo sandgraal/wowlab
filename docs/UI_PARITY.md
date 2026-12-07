@@ -104,11 +104,11 @@ it), *refused* (with the reason), or *not offered*.
 | `live recap` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Live > Latest match, last save |
 | `spy list` | `--search`, `--kos`, `--enemies`, `--character`, `--sort`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Seen by Spy |
 | `spy show` | `NAME`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Seen by Spy |
-| `blizzard status` | `--json` (always given) | Commands form only: the Blizzard profile panels say whether a client is kept, and how to add one, from blizzard show |
+| `blizzard status` | `--json` (always given) | Commands form only: the crew player's Blizzard profile panel and the character page's Where this comes from say whether a client is kept, and how to add one, from blizzard show |
 | `blizzard login` | `--client-id`, `--json` | Command line only: the API client's secret is typed in a terminal, not into a page |
 | `blizzard logout` | `--json` | Command line only: removing the API client is offered on the command line only |
-| `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
-| `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
+| `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Fetch from Blizzard (the saved profile: portrait, gear differences); Characters > Crew > Blizzard profile |
+| `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Fetch from Blizzard (the saved profile: portrait, gear differences); Characters > Crew > Blizzard profile |
 | `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Art on each card (class, race and spec icons); Characters > Character > Banner: its art, its mark (crest or class icon) and the background |
 | `art icons` | `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Enemies or Friends list: class and race icons |
 | `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--choices`, `--page`, `--json` (always given) | Characters > Character > Banner: its art, its mark (crest or class icon) and the background; Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
@@ -163,7 +163,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Open my talents: download the talent tables | `char-talents-fetch` | `db2 fetch`, `char gear` |
 | Characters > Character | Twink | `char-twink-panel` | `char twink` |
 | Characters > Character | History | `char-history-panel` | `char history` |
-| Characters > Character | Blizzard profile | `bnet-char-panel` | `blizzard show`, `blizzard fetch` |
+| Characters > Character | Fetch from Blizzard (the saved profile: portrait, gear differences) | `bnet-char-fetch` | `blizzard show`, `blizzard fetch` |
 | Keybinds | Keys | `char-keys-panel` | `char binds` |
 | Keybinds | Macros | `char-macros-panel` | `char macros` |
 | Characters > Crew | Everyone in the crew book (the table) | `crew-table` | `crew list` |

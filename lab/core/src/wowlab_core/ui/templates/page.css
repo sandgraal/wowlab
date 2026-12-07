@@ -548,16 +548,23 @@ span.gear-name { cursor: auto; }
 .change { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-3); padding-left: var(--space-3); border-left: 2px solid var(--line-strong); }
 .change-when { color: var(--faint); font-size: 13px; line-height: 22px; white-space: nowrap; }
 .change-what { margin: 0; overflow-wrap: anywhere; }
-.char-profs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: var(--space-3) var(--space-5); font-size: 14px; }
-.char-bar { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); gap: var(--space-2); }
-.bar-key { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); background: var(--bar); border: 1px solid var(--line); border-radius: var(--radius-row); }
-.bar-cap {
-  flex: none; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
-  font-family: var(--font-display); font-weight: 700; color: var(--accent); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+/* professions as chips (M25-07): icon, name, skill/cap; a chip wraps
+   to the next line rather than widen the page */
+.char-profs, .card-profs { display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: 14px; }
+.card-profs { font-size: 13px; }
+.prof-chip {
+  display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; min-width: 0;
+  padding: 2px var(--space-2) 2px 2px; background: var(--bar); border: 1px solid var(--line); border-radius: 999px;
 }
-.bar-does { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
-.bar-key-empty .bar-does { color: var(--faint); }
-.char-bar-more { margin: var(--space-3) 0 0; color: var(--muted); font-size: 14px; }
+.prof-chip .pic { width: 20px; height: 20px; border-radius: 50%; }
+.prof-name { min-width: 0; overflow-wrap: anywhere; }
+/* the armory's gear against the files' (M25-07): one line, opened to the slots */
+.armory-diff { margin: var(--space-3) 0 0; font-size: 14px; color: var(--muted); }
+.armory-diff ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); }
+.armory-diff li { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.armory-note { margin: var(--space-1) 0 0; font-size: 13px; }
+.armory-source { margin: var(--space-1) 0 0 var(--space-5); overflow-wrap: anywhere; }
+.char-bnet .bnet-status { margin: 0; }
 .char-about h3 { margin: var(--space-4) 0 var(--space-2); font-family: var(--font-display); font-size: 16px; line-height: 22px; font-weight: 600; color: var(--text); }
 .char-about h4 { margin: var(--space-3) 0 var(--space-1); font-size: 15px; font-weight: 600; color: var(--text); }
 .char-about .char-facts { color: var(--text); }
@@ -950,13 +957,7 @@ span.gear-name { cursor: auto; }
 .card-ilvl { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
 .card-ilvl-value { font-family: var(--font-display); font-weight: 600; font-size: 20px; line-height: 26px; }
 .card-ilvl-word { color: var(--muted); font-size: 12px; }
-.card-profs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; font-size: 13px; }
-.card-prof-head { display: flex; justify-content: space-between; gap: var(--space-2); }
-.card-prof-head span:first-child { overflow-wrap: anywhere; min-width: 0; }
 .card-prof-rank { color: var(--muted); }
-/* a bar holds no text: it is drawn as borders, never a ground */
-.bar-track { height: 0; border-top: 5px solid var(--line); border-radius: 3px; }
-.bar-fill { height: 0; margin-top: -5px; border-top: 5px solid var(--prof); border-radius: 3px; }
 .card-foot {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-3);
   padding-top: var(--space-3); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px;
@@ -992,8 +993,7 @@ span.gear-name { cursor: auto; }
   align-self: flex-start; min-height: 44px; padding: 0; cursor: pointer; font-weight: 500;
   color: var(--link); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px;
 }
-/* a character card in its class colour, and a profession bar's width in
-   five-percent steps (the page sets no style of its own) */
+/* a character card in its class colour (the page sets no style of its own) */
 .cls-warrior .card-stripe { border-top-color: var(--class-warrior); }
 .cls-warrior .card-level { color: var(--class-warrior); background: var(--class-warrior-tile); border-color: var(--class-warrior); }
 .cls-warrior .card-class { color: var(--class-warrior); }
@@ -1033,27 +1033,6 @@ span.gear-name { cursor: auto; }
 .cls-evoker .card-stripe { border-top-color: var(--class-evoker); }
 .cls-evoker .card-level { color: var(--class-evoker-text); background: var(--class-evoker-tile); border-color: var(--class-evoker); }
 .cls-evoker .card-class { color: var(--class-evoker-text); }
-.fill-0 { width: 0%; }
-.fill-1 { width: 5%; }
-.fill-2 { width: 10%; }
-.fill-3 { width: 15%; }
-.fill-4 { width: 20%; }
-.fill-5 { width: 25%; }
-.fill-6 { width: 30%; }
-.fill-7 { width: 35%; }
-.fill-8 { width: 40%; }
-.fill-9 { width: 45%; }
-.fill-10 { width: 50%; }
-.fill-11 { width: 55%; }
-.fill-12 { width: 60%; }
-.fill-13 { width: 65%; }
-.fill-14 { width: 70%; }
-.fill-15 { width: 75%; }
-.fill-16 { width: 80%; }
-.fill-17 { width: 85%; }
-.fill-18 { width: 90%; }
-.fill-19 { width: 95%; }
-.fill-20 { width: 100%; }
 
 /* ─── art (COMPANION.md, Art): a fixed layer of two stacked pictures,
    crossfaded; text never sits on a picture, so no rule here sets a text

@@ -135,6 +135,9 @@
 <a id="char-profile-raiderio" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden>Raider.IO</a>
 <span id="char-profiles-why" class="profiles-why"></span>
 </p>
+<p id="char-bnet" class="char-profiles char-bnet" hidden><button id="bnet-char-fetch" class="link-button" type="button">Fetch from Blizzard</button>
+<span id="bnet-char-status" class="bnet-status"></span>
+</p>
 <p id="char-guild" class="char-profiles" hidden><span class="profiles-title">Guild:</span>
 <a id="char-guild-link" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden></a><span id="char-guild-text" class="profiles-why"></span>
 </p>
@@ -182,6 +185,10 @@
 <section id="char-gear-panel" class="panel char-panel" aria-labelledby="char-gear-title">
 <h3 id="char-gear-title">Gear</h3>
 <div id="char-gear"></div>
+<details id="char-armory-diff" class="armory-diff" hidden><summary>Blizzard's armory <span id="char-armory-diff-line"></span></summary>
+<p class="armory-note">Compared by item id only; a different suffix or enchant of the same item is not counted.</p>
+<ul id="char-armory-diff-slots"></ul>
+</details>
 <div id="char-gear-links" hidden>
 <a id="char-gear-wowhead-0" class="gear-name gear-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
 <a id="char-gear-wowhead-1" class="gear-name gear-wowhead" target="_blank" rel="noopener noreferrer" hidden></a>
@@ -219,11 +226,6 @@
 <h3 id="char-profs-title">Professions</h3>
 <div id="char-profs"></div>
 </section>
-<section id="char-bar-panel" class="panel char-panel" aria-labelledby="char-bar-title">
-<h3 id="char-bar-title">Action bar</h3>
-<div id="char-bar"></div>
-<p class="char-bar-more">Every key is under Keybinds.</p>
-</section>
 </div>
 <section id="char-twink-panel" class="panel char-panel" aria-labelledby="char-twink-title">
 <h3 id="char-twink-title">Twink</h3>
@@ -240,18 +242,6 @@
 </p>
 <div id="char-twink"></div>
 <ul id="char-twink-notes" class="char-notes twink-notes"></ul>
-</section>
-<section id="bnet-char-panel" class="panel char-panel" aria-labelledby="bnet-char-title">
-<h3 id="bnet-char-title">Blizzard profile</h3>
-<p class="bnet-intro">Item level, gear, guild and portrait as Blizzard's armory shows them, each with the time it was fetched. Nothing is asked of Blizzard until you press Fetch.</p>
-<div class="toolbar bnet-tools">
-<button id="bnet-char-show" type="button" disabled>Show the saved profile</button>
-<button id="bnet-char-fetch" type="button" hidden>Fetch from Blizzard</button>
-</div>
-<p id="bnet-char-status" class="bnet-status"></p>
-<div id="bnet-char-portrait" class="bnet-portrait" hidden></div>
-<ul id="bnet-char-lines" class="bnet-lines"></ul>
-<ul id="bnet-char-gear" class="bnet-gear"></ul>
 </section>
 </div>
 <section id="char-keys-panel" class="panel char-panel" aria-labelledby="char-keys-title" hidden>
@@ -272,10 +262,11 @@
 <p class="char-read-only">Read only in this version: this panel changes no macro. Changing macros from here is planned for a later wave.</p>
 </section>
 </div>
-<details class="about"><summary>About this data</summary>
-<p class="intro">One character as the lab-addon last saved it: the file it wrote at logout or <code>/reload</code>, never the session in progress, beside the key bindings and macros the client last wrote, and its earlier saves that your backups hold. This page reads with <code>wowlab char list</code>, <code>wowlab char gear</code>, <code>wowlab char binds</code>, <code>wowlab char macros</code> and <code>wowlab char history</code>, or, for a character kept only in a backup, <code>wowlab char kept</code>, and, when you click <strong>Copy for WoWSims</strong>, <code>wowlab char sim-export</code>, and, when you ask the Twink panel, <code>wowlab char twink</code>, and, when you click <strong>Download the talent tables</strong>, <code>wowlab db2 fetch</code>. The one change it makes is to <strong>Your links</strong>: adding or forgetting one runs <code>wowlab char link set</code> or <code>wowlab char link forget</code>, which show their plan first and, on Confirm, write only wowlab's own <code>links.json</code> in its data folder, never the game folder. Nothing else runs. The professions are the ones <code>wowlab char list --summary</code> read for All characters. An item's name is the bracketed text of its item link as the game saved it, and nothing is fetched, except that the Twink panel's first run for a game version downloads that version's item tables and item icon tables from wago.tools once, and so does <strong>Download the talent tables</strong> for its talent tables. The item icons on the gear and Twink rows are loaded by your browser from Wowhead's icon site (wow.zamimg.com): each request names the icon, the game's own name for it, so that site can tell which item you are looking at; wowlab itself sends nothing to it, and without a network the rows show empty boxes. <strong>See it dressed</strong> opens an outside dressing room in your own browser, and only when you click it; this page makes no request to it. <strong>Copy for WoWSims</strong> shows the character as the text WoWSims' Addon Import reads, to copy and paste there yourself; wowlab sends nothing to WoWSims. The same way as See it dressed, only when you click: the <strong>Profiles</strong> row opens the character's page on Blizzard's armory and the Journey Companion's lookup, and the ForeverTwinking page you saved; the guild's name opens its armory page; each item's name in the gear list opens its Wowhead page (its <strong>Details</strong> button opens the rest); and the Twink panel's links and Your links open Wowhead, ForeverTwinking and Warcraft Logs. <strong>Open my talents</strong> opens WoW Forever Builds' talent calculator with the talents of the spec active when the character last saved, the same way; placing each talent needs three game tables for the game version. <strong>See my look</strong> opens the character on Purist, an outfit builder, the same way: its address holds the character's name, race, body type, class, barber-shop choices and equipped item ids, after a <code>#</code>, so your browser does not send them to Purist; its page reads them there. A link that cannot be made says why.</p>
+<details class="about"><summary>Where this comes from</summary>
+<p class="intro">As the game last saved it, at logout or /reload; not a session in progress.</p>
 <div id="char-about" class="char-about">
 <div id="char-sources"></div>
+<p id="char-armory-source" class="roster-source armory-source" hidden>Blizzard's armory, <span id="char-armory-source-text"></span> It shows the character as the server last published it, usually after a logout, and may lag.</p>
 <div id="char-dressing" class="char-dressing" hidden>
 <h3>See it dressed</h3>
 <p id="char-dressing-note" class="dressing-note"></p>

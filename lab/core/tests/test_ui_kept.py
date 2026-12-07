@@ -53,7 +53,8 @@ _STEPS = r"""
         const view = ids["character-view"];
         out.steps.push({ char: charView(), picker: ids["char-picker"].value,
           characterHidden: view.hidden, kept: ids["char-kept"].textContent, keptHidden: ids["char-kept"].hidden,
-          barHidden: ids["char-bar-panel"].hidden, progress: ids["char-progress"].textContent,
+          // M25-07: the page has no action bar to hide.
+          barGone: !ids["char-bar-panel"], progress: ids["char-progress"].textContent,
           buttons: ["char-header", "char-gear", "char-progress", "char-changes", "char-profs", "char-sources",
             "char-history"].flatMap((id) => ids[id].all().filter((e) => e.tagName === "button").map((b) => b.textContent)),
           newRequests: requests.slice(before) });
@@ -203,8 +204,8 @@ def test_a_kept_card_opens_a_read_only_page_from_the_backup_constructed(
     assert char["hero"]["tile"] == "15"
     assert char["rows"], "the backup's gear is drawn"
     assert char["errors"] == []
-    # No action bar (its keys are not read), and no button that writes.
-    assert step["barHidden"] is True
+    # No action bar (M25-07: none on any page), no armory read, and no button that writes.
+    assert step["barGone"] is True
     for text in step["buttons"]:
         for word in ("Restore", "Back up", "Install", "Apply", "Confirm", "Delete", "Remove"):
             assert word not in text, text

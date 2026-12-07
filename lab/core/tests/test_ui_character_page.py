@@ -2,8 +2,9 @@
 the header (level tile in the class colour, name, "Race Class · game", item
 level, professions, last played, See it dressed, back to All characters),
 the gear as the character sheet lays it out, the Progress card and What
-changed from the saves, the professions as bars, the action bar's keys 1 to
-0, and every caveat under About this data.
+changed from the saves, the professions as chips (M25-07: icon, name,
+skill/cap; no bars), no action bar (M25-07: `char binds` runs only for
+Keybinds), and Where this comes from.
 
 Driven under Node with the harness of `test_ui_home.py` (itself
 `test_ui_account.py`'s, `test_ui_character.py`'s and `test_ui_explorer.py`'s:
@@ -48,12 +49,14 @@ _STEPS = r"""
         out.steps.push({ char: charView(),
           // The stand-in DOM keeps page.html's elements as separate roots:
           // the header's three parts are read by their own ids.
-          main: ["char-header", "char-dressing-link", "char-dressing-short", "char-gear", "char-progress", "char-changes", "char-profs", "char-bar"].map((id) =>
+          main: ["char-header", "char-dressing-link", "char-dressing-short", "char-gear", "char-progress", "char-changes", "char-profs"].map((id) =>
             visibleText(ids[id])),
           panels: { page: shown("char-page"), about: shown("char-about"), keys: shown("char-keys-panel"),
             macros: shown("char-macros-panel") },
           title: ids["char-view-title"].textContent,
           dressingNote: ids["char-dressing-note"].textContent,
+          // Every run the page asked for so far (M25-07: `char binds` only for Keybinds).
+          asked: requests.filter((r) => r.body).map((r) => r.body.command.join(" ")),
           shown: Object.keys(ids).filter((id) => id.endsWith("-view") && !ids[id].hidden) });
 """
 
@@ -180,14 +183,40 @@ def test_names_not_cached_show_the_id_as_the_cards_do_constructed(
 ) -> None:
     scenario = _scenario(server, [])
     row = _row(scenario)
-    page = _page(_drive(tmp_path / "node", scenario))
+    out = _drive(tmp_path / "node", scenario)
+    page = _page(out)
     profs = page["char"]["profs"]
-    # Every profession, not the card's four, with its bar in 5% steps.
+    # Every profession, not the card's four, as a chip: an icon box (empty
+    # with no icon tables cached), the name and skill/cap, and no bar (M25-07).
     assert len(profs) == len(row["professions"])
     for drawn, p in zip(profs, row["professions"], strict=True):
+        assert p["icon"] is None
         assert drawn["text"] == f"Skill line {p['skill_line']}{p['rank']}/{p['max_rank']}"
-        step = round(min(1, max(0, p["rank"] / p["max_rank"])) * 20)
-        assert drawn["fill"] == f"bar-fill fill-{step}"
+        assert drawn["bars"] == 0 and drawn["pics"] == 1
+    assert not [i for i in out["images"] if "/icons/" in i]
+
+
+def test_a_profession_chip_shows_its_icon_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Constructed: the card row's professions given the icon addresses
+    `char list --summary` reads from cached tables (graded on recorded
+    tables in `test_cli_char_summary.py`); the chip draws each through the
+    page's picture check, and an address on another host draws nothing."""
+    scenario = _scenario(server, [])
+    summary = home_tab._summary(scenario)
+    icons = "https://wow.zamimg.com/images/wow/icons/medium/"
+    given = [icons + "trade_herbalism.jpg", "https://example.invalid/x.jpg"]
+    for row in summary["rows"]:
+        if row["label"] == WARLOCK.split("/")[1]:
+            for p, icon in zip(row["professions"], given * len(row["professions"]), strict=False):
+                p["icon"] = icon
+    home_tab._edit_summary(scenario, summary)
+    out = _drive(tmp_path / "node", scenario)
+    page = _page(out)
+    assert all(d["pics"] == 1 and d["bars"] == 0 for d in page["char"]["profs"])
+    assert icons + "trade_herbalism.jpg" in out["images"]
+    assert not [i for i in out["images"] if "example.invalid" in i]
 
 
 # ─── the gear ────────────────────────────────────────────────────────────────
@@ -234,54 +263,42 @@ def test_full_gear_has_no_empty_slot_constructed(server: Any, both: Path, tmp_pa
     assert "Empty" not in page["main"][3]
 
 
-# ─── the action bar ──────────────────────────────────────────────────────────
+# ─── no action bar (M25-07) ──────────────────────────────────────────────────
 
 
-def _words(row: dict[str, Any] | None) -> str:
-    """What the page says a key's slot holds, in the player's words."""
-    if row is None:
-        return "Not bound"
-    if row["slot"] is None:
-        return "Another command"
-    holds = row["holds"]
-    if holds is None:
-        return "Empty"
-    if holds["type"] == "spell":
-        if not holds["name"]:
-            return "A spell"
-        return holds["name"] + (f" ({holds['subtext']})" if holds["subtext"] else "")
-    return {
-        "macro": "A macro",
-        "item": "An item",
-        "flyout": "A spell flyout",
-        "equipmentset": "An equipment set",
-    }.get(holds["type"], "Something")
-
-
-def test_the_action_bar_says_what_keys_1_to_0_cast(server: Any, both: Path, tmp_path: Path) -> None:
-    scenario = _scenario(server, [])
-    binds = _report(scenario, BINDS)
-    page = _page(_drive(tmp_path / "node", scenario))
-    keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
-    expected = []
-    for key in keys:
-        rows = [r for r in binds["keys"] if r["key"] == key]
-        row = next((r for r in rows if r["slot"] is not None), rows[0] if rows else None)
-        expected.append([key, _words(row)])
-    assert page["char"]["bar"] == expected
-    assert any(w not in ("Empty", "Not bound") for _, w in expected), "the capture casts something"
-
-
-def test_without_an_action_bar_record_the_bar_says_so_constructed(
+def test_the_page_has_no_action_bar_and_runs_no_char_binds(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
     scenario = _scenario(server, [])
-    binds = _report(scenario, BINDS)
-    binds["cannot_place"] = "no action-bar record"
-    _edit(scenario, BINDS, binds)
     page = _page(_drive(tmp_path / "node", scenario))
-    assert page["char"]["bar"] == []
-    assert page["char"]["barText"] == "The action bars were not recorded for this character."
+    assert "char binds" not in page["asked"]
+    assert {"char gear", "char macros", "char history", "blizzard show"} <= set(page["asked"])
+    body = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    assert "char-bar" not in body and "Action bar" not in body
+    script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
+    assert "drawActionBar" not in script and "char-bar" not in script
+
+
+def test_keybinds_asks_for_the_keys_once_when_it_opens(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(
+        server,
+        [
+            {"home_click": "sec-keybinds"},
+            {"page": True},
+            {"home_click": "sec-keybinds"},
+            {"page": True},
+        ],
+    )
+    out = _drive(tmp_path / "node", scenario)
+    assert "char binds" not in out["steps"][1]["asked"]
+    # Keybinds, opened on the finished pick, reads the keys once, with the
+    # pick's own parameters; opened again, it reads nothing more.
+    assert out["steps"][3]["asked"].count("char binds") == 1
+    assert out["steps"][5]["asked"].count("char binds") == 1
+    [binds] = [r for r in out["requests"] if r["body"] and r["body"]["command"] == BINDS]
+    assert binds["body"]["params"] == PARAMS
 
 
 # ─── the main view and About this data ───────────────────────────────────────
@@ -329,12 +346,11 @@ def test_the_main_view_holds_no_path_folder_id_or_caveat(
     # detail; none is shown before it.
     for slot in gear["slots"]:
         assert slot["raw_link"] not in main
-    # What the old header said moved under About this data: nothing deleted.
-    facts = dict(
-        zip(page["char"]["headerFacts"][::2], page["char"]["headerFacts"][1::2], strict=True)
-    )
-    assert facts["File"] == gear["file"] and facts["Character folder"] == gear["character"]
-    assert facts["Written"].endswith("(the file's modification time)")
+    # Where this comes from (M25-07): the file's path from the game folder
+    # and when the game wrote it; the record's notes after it.
+    first = page["char"]["sources"][0]
+    assert f"{FOREVER}/{gear['file']}" in first
+    assert first.endswith("(last logout or /reload)")
     assert page["char"]["notes"] == gear["notes"]
     assert page["panels"] == {"page": True, "about": True, "keys": False, "macros": False}
 

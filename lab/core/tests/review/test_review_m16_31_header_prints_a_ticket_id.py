@@ -39,6 +39,11 @@ TICKET_ID = re.compile(r"\bM\d{2}-\d{2}T?\b")
 def test_the_header_prints_no_ticket_id(server: Any, timed: Path, tmp_path: Path) -> None:
     scenario = character._scenario(server, [{"char_tab": True}], [character.NEWER])
     view = character._drive(tmp_path / "node", scenario)["steps"][0]
-    facts = dict(zip(view["headerFacts"][::2], view["headerFacts"][1::2], strict=True))
+    # Since M25-07 the header's facts are the banner (`header`), and what the
+    # save leaves out, with its reasons, is a line of Where this comes from
+    # (`sources`, then the record's `notes`).
+    texts = [view["header"], *view["sources"], *view["notes"]]
+    assert any("Not in this save" in t for t in view["sources"]), view["sources"]
+    facts = {f"text {n}": t for n, t in enumerate(texts)}
     shown = {k: v for k, v in facts.items() if TICKET_ID.search(v)}
     assert shown == {}, f"the header prints a ticket id to the player: {shown}"
