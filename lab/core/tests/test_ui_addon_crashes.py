@@ -137,7 +137,9 @@ def test_cross_capture_reports_are_listed_newest_first_per_flavor(
     assert shown["crashes"]["status"] == "" and shown["crashes"]["statusRole"] == "status"
     blocks = _blocks(shown["crashes"])
     assert list(blocks) == [BETA, FOREVER]
-    assert blocks[BETA]["clear"] == ["No crash reports: the game has written none here."]
+    assert blocks[BETA]["clear"] == [
+        "No Errors folder. A crash may not always leave a report here."
+    ]
     forever = blocks[FOREVER]
     assert forever["errors"] == []
     assert [re.sub(r"\s+", " ", i) for i in forever["items"]] == [
@@ -175,6 +177,22 @@ def test_a_failed_run_is_said_in_its_block_constructed(
     assert blocks[FOREVER]["errors"] == ["wowlab: something went wrong"]
     assert blocks[FOREVER]["items"] == []
     assert blocks[BETA]["errors"] == []
+
+
+def test_other_lines_are_counted_as_not_read_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    _reports(both)
+    scenario = _scenario(server, [{"crashes_open": True}])
+    run = _crash_run(scenario, FOREVER)
+    report = json.loads(run["stdout"])
+    report["crashes"]["reports"][0]["text"]["unclassified"] = 2
+    report["crashes"]["reports"][1]["text"]["tail_lines"] = 1
+    run["stdout"] = json.dumps(report)
+    out = _drive(tmp_path / "node", scenario)
+    first, second = _blocks(out["steps"][0]["crashes"])[FOREVER]["items"]
+    assert "process 43169, 2 other lines not read" in first
+    assert "process 25640, 1 other line not read" in second
 
 
 def test_hostile_report_text_is_shown_not_applied_constructed(

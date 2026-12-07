@@ -446,6 +446,7 @@ CONTROLS: tuple[Control, ...] = (
             "macros list",
             "addons list",
             "addons check",
+            "addons crashes",
             "log tail",
         ),
         explorer=True,

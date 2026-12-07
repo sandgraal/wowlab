@@ -1433,7 +1433,7 @@ ThreadID: <n>
 | Line | Kind | Read as |
 |---|---|---|
 | `App: <text>` | `app` | the text after `App: ` as written; the home folder in it holds the computer's login name |
-| `Exception: <text>` | `exception` | as written; both captures are `SIGTERM [HANG]: Terminated`, the client stopped while it hung |
+| `Exception: <text>` | `exception` | as written; both captures are `SIGTERM [HANG]: Terminated`: the client tagged it `[HANG]`; what sent the SIGTERM is not in the file **[verify]** |
 | `ProcessID: <digits>` | `process_id` | a whole number; anything else keeps the line and reads no number |
 | `ThreadID: <digits>` | `thread_id` | as `ProcessID` |
 | `<Exception.IssueType> <text>` | `issue_type` | as written |
@@ -1443,8 +1443,15 @@ ThreadID: <n>
 
 The first line of a kind gives its field; a repeated one is kept as a line
 of that kind. A CRLF ending, a missing final break and a leading byte order
-mark are kept (`serialize(parse(x)) == x`, L4). Bytes that are not UTF-8,
-and a report over 4 MiB, are listed with why and not parsed.
+mark are kept (`serialize(parse(x)) == x`, L4). Past 10,000 lines the rest
+of the text is kept whole and unsplit (`tail`), still byte for byte. Bytes
+that are not UTF-8, and a report over 4 MiB, are listed with why and not
+parsed; past 32 MiB read from one folder, the older reports are listed and
+not read. Other files in the folder are listed by name, not read.
+
+**Is one always written?** Whether every real crash writes a file here,
+and whether macOS keeps its own report (for example under
+`~/Library/Logs/DiagnosticReports/`), is **[verify]**.
 
 **Not seen yet.** Both captures are hang reports. They name no addon, no
 loaded module, no character, account, BattleTag or guild, and no build. A

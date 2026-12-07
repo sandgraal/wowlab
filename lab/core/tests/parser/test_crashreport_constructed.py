@@ -54,7 +54,7 @@ def test_constructed_round_trips_byte_for_byte(data: bytes) -> None:
 @pytest.mark.parser
 def test_constructed_crlf_keeps_the_ending_out_of_the_text() -> None:
     text = crashreport.parse(CASES["crlf"])
-    assert text.exception == "SIGTERM [HANG]: Terminated"
+    assert text.fields.exception == "SIGTERM [HANG]: Terminated"
     assert {line.end for line in text.lines} == {"\r\n"}
 
 
@@ -63,13 +63,13 @@ def test_constructed_unknown_lines_are_kept_and_counted() -> None:
     text = crashreport.parse(CASES["unknown-lines"])
     others = [line.text for line in text.lines if line.kind == "other"]
     assert others == ["Module: Foo.dylib", "  frame 1", "<Other.Key> v"]
-    assert text.unclassified == 3
+    assert text.fields.unclassified == 3
 
 
 @pytest.mark.parser
 def test_constructed_first_of_a_repeated_key_is_the_field() -> None:
     text = crashreport.parse(CASES["repeated-key"])
-    assert text.exception == "first"
+    assert text.fields.exception == "first"
     assert [line.kind for line in text.lines] == ["exception", "exception"]
 
 
@@ -77,14 +77,14 @@ def test_constructed_first_of_a_repeated_key_is_the_field() -> None:
 @pytest.mark.parametrize("case", ["bad-ids", "huge-ids"], ids=lambda c: f"constructed-{c}")
 def test_constructed_ids_that_are_not_whole_numbers_are_none(case: str) -> None:
     text = crashreport.parse(CASES[case])
-    assert text.process_id is None and text.thread_id is None
+    assert text.fields.process_id is None and text.fields.thread_id is None
     assert text.lines[0].kind == "process_id"  # the line is still classified and kept
 
 
 @pytest.mark.parser
 def test_constructed_bom_is_a_flag_not_text() -> None:
     text = crashreport.parse(CASES["bom"])
-    assert text.bom and text.app == "/Volumes/Labdisk/WoW/x.app"
+    assert text.fields.bom and text.fields.app == "/Volumes/Labdisk/WoW/x.app"
 
 
 @pytest.mark.parser
@@ -206,7 +206,8 @@ def test_constructed_read_changes_nothing(tmp_path: Path) -> None:
 def test_constructed_long_report_parses_in_one_pass() -> None:
     data = b"Module: x\n" * 200_000
     text = crashreport.parse(data)
-    assert text.unclassified == 200_000
+    assert text.fields.unclassified == crashreport.MAX_LINES
+    assert text.fields.tail_lines == 200_000 - crashreport.MAX_LINES
     assert crashreport.serialize(text) == data
 
 
@@ -215,3 +216,51 @@ def test_read_report_refuses_a_name_of_another_shape(tmp_path: Path) -> None:
     path.write_bytes(b"")
     with pytest.raises(ValueError):
         crashreport.read_report(path)
+
+
+@pytest.mark.parser
+@pytest.mark.parametrize(
+    ("data", "tail_lines"),
+    [
+        pytest.param(b"x\n" * 25, 15, id="constructed-tail-lf"),
+        pytest.param(b"x\r\n" * 25 + b"end", 16, id="constructed-tail-crlf-no-break"),
+        pytest.param(b"\xef\xbb\xbf" + b"\n" * 30, 20, id="constructed-tail-bom-breaks"),
+    ],
+)
+def test_constructed_past_the_line_bound_the_rest_is_one_tail(data: bytes, tail_lines: int) -> None:
+    text = crashreport.parse(data, max_lines=10)
+    assert len(text.lines) == 10 and text.fields.lines == 10
+    assert text.tail and text.fields.tail_lines == tail_lines
+    assert crashreport.serialize(text) == data
+
+
+@pytest.mark.parser
+def test_constructed_a_report_of_only_line_breaks_keeps_few_objects() -> None:
+    data = b"\n" * crashreport.MAX_REPORT_BYTES
+    text = crashreport.parse(data)
+    assert len(text.lines) == crashreport.MAX_LINES
+    assert text.fields.tail_lines == crashreport.MAX_REPORT_BYTES - crashreport.MAX_LINES
+    assert crashreport.serialize(text) == data
+
+
+@pytest.mark.parser
+def test_constructed_folder_byte_bound_lists_the_rest_unread(tmp_path: Path) -> None:
+    errors = _folder(tmp_path)
+    for i in range(5):
+        (errors / f"2026-11-20_11.17.{i:02d}_Crash_{i}.txt").write_bytes(SHAPE)
+    found = crashreport.read_folder(errors.parent, max_bytes=len(SHAPE) * 2 + 1)
+    assert [r.state for r in found.reports] == ["read", "read", "not_read", "not_read", "not_read"]
+    assert found.not_read == 3
+    assert [r.name_process_id for r in found.reports] == [4, 3, 2, 1, 0]
+
+
+@pytest.mark.parser
+def test_constructed_a_report_over_the_report_bound_stays_too_large_under_a_budget(
+    tmp_path: Path,
+) -> None:
+    errors = _folder(tmp_path)
+    (errors / NAME).write_bytes(SHAPE * 3)
+    found = crashreport.read_folder(errors.parent, limit=len(SHAPE), max_bytes=len(SHAPE) // 2)
+    [report] = found.reports
+    assert report.state == "too_large" and report.detail == f"larger than {len(SHAPE)} bytes"
+    assert found.not_read == 0

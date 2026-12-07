@@ -65,6 +65,27 @@ def test_cross_capture_json_lists_the_real_reports(flavor: Path) -> None:
     first = crashes.reports[0]
     assert first.text is not None and first.text.exception == "SIGTERM [HANG]: Terminated"
     assert report.notes
+    assert all(r.body is None for r in crashes.reports)  # lines only with --lines
+
+
+def test_cross_capture_lines_gives_every_line(flavor: Path) -> None:
+    _with_reports(flavor)
+    report = cli.AddonsCrashesReport.model_validate_json(
+        run("addons", "crashes", "--lines", "--json").stdout
+    )
+    body = report.crashes.reports[0].body
+    assert body is not None and len(body.lines) == 8 and body.tail == ""
+    out = run("addons", "crashes", "--lines").stdout
+    assert "    <Exception.IssueType> Exception" in out
+
+
+def test_constructed_unknown_lines_are_counted_as_not_read(flavor: Path) -> None:
+    errors = flavor / "Errors"
+    errors.mkdir()
+    (errors / "2026-11-20_11.17.07_Crash_1.txt").write_bytes(
+        b"Exception: x\nModule: a\nModule: b\n"
+    )
+    assert "2 other lines not read" in run("addons", "crashes").stdout
 
 
 def test_cross_capture_text_has_one_line_per_report(flavor: Path) -> None:

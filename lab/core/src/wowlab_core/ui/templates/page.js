@@ -9207,6 +9207,7 @@
 
   const CRASH_STATES = {
     too_large: "too large to read",
+    not_read: "not read",
     not_text: "not text wowlab can read",
     link: "a link, which wowlab does not follow",
     not_a_file: "not a file",
@@ -9253,7 +9254,7 @@
       return {
         flavor: folder,
         error: reply.error ? shown(reply.error) : "wowlab addons crashes printed something this page does not know.",
-        state: "", detail: "", reports: [], leftOut: 0,
+        state: "", detail: "", reports: [], leftOut: 0, notRead: 0,
       };
     }
     return {
@@ -9263,6 +9264,7 @@
       detail: hubStr(data.folder_detail) || "",
       reports: objects(data.reports).filter((r) => typeof r.file === "string"),
       leftOut: hubNum(data.left_out) || 0,
+      notRead: hubNum(data.not_read) || 0,
     };
   }
 
@@ -9282,8 +9284,10 @@
     let what;
     if (text) {
       const pid = hubNum(text.process_id) !== null ? text.process_id : hubNum(report.name_process_id);
+      const other = (hubNum(text.unclassified) || 0) + (hubNum(text.tail_lines) || 0);
       what = (hubStr(text.exception) ? visible(text.exception) : "no Exception line") +
-        (pid === null ? "" : ", process " + pid);
+        (pid === null ? "" : ", process " + pid) +
+        (other ? ", " + grouped(other) + " other line" + (other === 1 ? "" : "s") + " not read" : "");
     } else {
       what = CRASH_STATES[report.state] || "not read";
       if (hubStr(report.detail)) what += " (" + visible(report.detail) + ")";
@@ -9301,7 +9305,7 @@
       return item;
     }
     if (read.state === "missing") {
-      crashesLine(item, "crashes-clear", "No crash reports: the game has written none here.");
+      crashesLine(item, "crashes-clear", "No Errors folder. A crash may not always leave a report here.");
       return item;
     }
     if (read.state !== "read") {
@@ -9310,13 +9314,14 @@
       return item;
     }
     if (!read.reports.length) {
-      crashesLine(item, "crashes-clear", "No crash reports.");
+      crashesLine(item, "crashes-clear", "No reports in Errors/. A crash may not always leave one here.");
       return item;
     }
     const list = make("ul");
     list.className = "crashes-list";
     list.replaceChildren(...read.reports.map(crashItem));
     item.appendChild(list);
+    if (read.notRead) crashesLine(item, "crashes-clear", grouped(read.notRead) + " not read: wowlab's limit on what it reads from this folder was reached");
     if (read.leftOut) crashesLine(item, "crashes-clear", "and " + grouped(read.leftOut) + " older, not read");
     return item;
   }

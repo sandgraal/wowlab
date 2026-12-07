@@ -52,7 +52,10 @@ install and scrubs identity from it per `docs/LAB_PLAN.md` §8:
   captured only when `--crash NAME` names it; this machine's home folder on
   its `App:` line becomes `/Volumes/Labdisk`, as `--file` writes it, and a
   home folder anywhere else in it refuses the file, as does any other
-  identifier below; a compressed, NUL-holding or non-UTF-8 report is refused;
+  identifier below; a compressed, NUL-holding or non-UTF-8 report is refused,
+  and so is one holding any line outside the shapes the real reports hold
+  (CRASH_LINE_RE), this machine's login or computer name, a `~name` or a
+  percent-encoded home path (crash_problems);
 - in `.build.info`, two country tokens of the `Tags` cell lose their letters:
   the geoip country (`geoip-<CC>?`, where the client was when it last
   updated) becomes `ZZ` and the account country (`acct-<CCC>?`) `ZZZ`; the
@@ -128,8 +131,11 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import contextlib
+import getpass
 import hashlib
 import importlib.util
+import platform
 import re
 import secrets
 import stat
@@ -491,6 +497,22 @@ CRASH_REWRITTEN = frozenset({"home-path"})
 # OUTSIDE_HOME, as `--file` does): `App: <path to the client>`. A home folder
 # anywhere else in a report, this machine's or another, still refuses it.
 CRASH_APP_LINE_RE = re.compile(rb"^App: ([^\r\n]*)", re.MULTILINE)
+# The only line shapes a crash report may hold to be captured (M25-42
+# security review): the ones the two real reports hold. Any other line, a
+# `User:` or `Computer:` line or a module list among them, refuses the
+# report, whatever it says: no pattern here could vouch for it.
+CRASH_LINE_RE = re.compile(
+    rb"(?:App: [^\r\n]*|Exception: [^\r\n]*|ProcessID: [0-9]+|ThreadID: [0-9]+"
+    rb"|<Exception\.IssueType> [^\r\n]*|=+|-+|)\r?"
+)
+CRASH_SHAPE_LABEL = "crash-report line of a shape not proven safe to publish"
+# A second layer over what the shape lets through, on the scrubbed bytes:
+# this machine's login and computer names as whole words, a `~name` home
+# reference, and a percent-encoded home path. Counts only.
+CRASH_LOGIN_LABEL = "this computer's login name in a crash report"
+CRASH_HOST_LABEL = "this computer's name in a crash report"
+CRASH_TILDE_LABEL = "a ~name home reference in a crash report"
+_CRASH_TILDE_RE = re.compile(rb"~[A-Za-z0-9_]")
 CONFIG_NAMES = frozenset({"config.wtf", "config-cache.wtf"})
 # Blizzard's exported interface code is not a fixture (fixtures/README.md).
 EXPORTED_ADDON_PREFIX = "blizzard_"
@@ -2137,6 +2159,59 @@ def _crash_content_refusals(data: bytes) -> list[str]:
     return problems
 
 
+def _machine_logins() -> list[str]:
+    """This machine's login names: the home folder's name and the user name."""
+    names = {Path.home().name}
+    with contextlib.suppress(KeyError, OSError):
+        names.add(getpass.getuser())
+    return sorted(n for n in names if len(n) >= 2)
+
+
+def _machine_hosts() -> list[str]:
+    """This computer's names: as `platform.node()` gives it, and its first label."""
+    node = platform.node()
+    names = {node, node.split(".", 1)[0]}
+    return sorted(n for n in names if len(n) >= 2)
+
+
+def _whole_word(value: str) -> re.Pattern[bytes]:
+    return re.compile(
+        rb"(?<![A-Za-z0-9])" + re.escape(value.encode("utf-8")) + rb"(?![A-Za-z0-9])",
+        re.IGNORECASE,
+    )
+
+
+def crash_problems(
+    original: bytes,
+    scrubbed: bytes,
+    logins: Sequence[str] | None = None,
+    hosts: Sequence[str] | None = None,
+) -> list[str]:
+    """Why a crash report is refused beyond the shared detectors: a line of
+    an unproven shape (in the original), and this machine's login or
+    computer name, a `~name` or a percent-encoded home path (in the
+    scrubbed bytes). Counts only: an offset would point at the name."""
+    problems: list[str] = []
+    pieces = original.split(b"\n")
+    if pieces and pieces[-1] == b"":
+        pieces.pop()
+    odd = sum(1 for piece in pieces if not CRASH_LINE_RE.fullmatch(piece))
+    if odd:
+        problems.append(f"{CRASH_SHAPE_LABEL} x{odd}")
+    for values, label in (
+        (_machine_logins() if logins is None else logins, CRASH_LOGIN_LABEL),
+        (_machine_hosts() if hosts is None else hosts, CRASH_HOST_LABEL),
+    ):
+        found = sum(len(_whole_word(v).findall(scrubbed)) for v in values if v)
+        if found:
+            problems.append(f"{label} x{found}")
+    if tilde := len(_CRASH_TILDE_RE.findall(scrubbed)):
+        problems.append(f"{CRASH_TILDE_LABEL} x{tilde}")
+    if percent := len(PERCENT_HOME_RE.findall(scrubbed)):
+        problems.append(f"{PERCENT_HOME_LABEL} x{percent}")
+    return problems
+
+
 def crash_home_edits(
     data: bytes, home: str | None = None
 ) -> tuple[tuple[int, int, bytes, str], ...]:
@@ -3634,6 +3709,8 @@ def process(
     if countries is not None:
         # Counts only: an offset would point at the country.
         kept_whole.extend(f"{label} x{count}" for label, count in countries.unplaced)
+    if kind == "crash-report":
+        kept_whole.extend(crash_problems(original, result.data))
     if name == MACROS_NAME and (unreplaced := honorbound_unreplaced(result.data)):
         # Count only: an offset would point at the hash.
         kept_whole.append(f"{HONORBOUND_UNREPLACED_LABEL} x{unreplaced}")

@@ -30,6 +30,9 @@ from test_lab_capture import (
 )
 
 NAME = "2026-11-20_11.17.07_Crash_25640.txt"
+LOGIN = "labtester"  # an invented login name
+HOST = "Labtesters-Mac"  # an invented computer name
+REAL = Path(__file__).resolve().parents[2] / "lab/core/tests/fixtures/macos-71309/forever/Errors"
 OUT_PATH = f"macos/_retail_/Errors/{NAME}"
 
 
@@ -98,24 +101,59 @@ def test_constructed_error_marker_is_taken_too(install: Path, tmp_path: Path) ->
     assert lab_capture.kind_of(name.casefold()) == "crash-report"
 
 
+@pytest.fixture(autouse=True)
+def machine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This machine's login and computer names, as the tool would read them."""
+    monkeypatch.setattr(lab_capture, "_machine_logins", lambda: [LOGIN, Path.home().name])
+    monkeypatch.setattr(lab_capture, "_machine_hosts", lambda: [HOST])
+
+
 @pytest.mark.parametrize(
-    "extra",
+    ("app", "extra"),
     [
-        pytest.param("Module: /Users/someoneelse/Library/x.dylib", id="constructed-second-login"),
-        pytest.param(f"Module: {Path.home()}/Library/x.dylib", id="constructed-own-home-elsewhere"),
-        pytest.param(f"Contact: {EMAIL}", id="constructed-email"),
-        pytest.param(f"Player: {BATTLETAG}", id="constructed-battletag"),
-        pytest.param(f"Account: {ACCOUNT_NAME}", id="constructed-account-name"),
-        pytest.param(f"Guid: {OWN_GUID}", id="constructed-own-guid"),
+        pytest.param(
+            home_app(), "Module: /Users/someoneelse/x.dylib", id="constructed-second-login"
+        ),
+        pytest.param(
+            home_app(), f"Module: {Path.home()}/x.dylib", id="constructed-own-home-elsewhere"
+        ),
+        pytest.param(home_app(), f"User: {LOGIN}", id="constructed-user-line"),
+        pytest.param(home_app(), f"Computer: {HOST}", id="constructed-computer-line"),
+        pytest.param(f"/Applications/{EMAIL}/x.app", "", id="constructed-email-on-app"),
+        pytest.param(f"/Applications/{BATTLETAG}/x.app", "", id="constructed-battletag-on-app"),
+        pytest.param(f"/Applications/{ACCOUNT_NAME}/x.app", "", id="constructed-account-on-app"),
+        pytest.param(f"/Applications/{OWN_GUID}/x.app", "", id="constructed-own-guid-on-app"),
+        pytest.param(f"~{LOGIN}/Games/x.app", "", id="constructed-tilde-login"),
+        pytest.param(f"/x%2FUsers%2F{LOGIN}/x.app", "", id="constructed-percent-home"),
+        pytest.param(
+            f"/private/var/folders/ab/{LOGIN}/T/x.app", "", id="constructed-var-folders-login"
+        ),
+        pytest.param(f"/opt/{LOGIN}/x.app", "", id="constructed-login-outside-home"),
+        pytest.param(f"/Volumes/{HOST}/x.app", "", id="constructed-computer-name"),
     ],
 )
 def test_constructed_crash_report_with_an_identifier_is_refused(
-    extra: str, install: Path, tmp_path: Path
+    app: str, extra: str, install: Path, tmp_path: Path
 ) -> None:
-    _put(install, report(home_app(), extra=extra))
+    _put(install, report(app, extra=extra))
     out = tmp_path / "incoming"
     assert capture(install, out, "--flavor", "_retail_", "--crash", NAME) != 0
     assert OUT_PATH not in outputs(out)
+
+
+def test_crash_problems_names_each_layer_constructed() -> None:
+    shaped = report("/Volumes/Labdisk/x.app")
+    assert lab_capture.crash_problems(shaped, shaped, [LOGIN], [HOST]) == []
+    odd = report("/Volumes/Labdisk/x.app", extra=f"User: {LOGIN}")
+    labels = lab_capture.crash_problems(odd, odd, [LOGIN], [HOST])
+    assert labels == [f"{lab_capture.CRASH_SHAPE_LABEL} x1", f"{lab_capture.CRASH_LOGIN_LABEL} x1"]
+    assert LOGIN not in " ".join(labels)
+
+
+def test_real_reports_hold_only_proven_shapes() -> None:
+    for path in sorted(REAL.glob("*.txt")):
+        data = path.read_bytes()
+        assert lab_capture.crash_problems(data, data, [], []) == [], path.name
 
 
 def test_constructed_second_login_on_the_app_line_is_refused(install: Path, tmp_path: Path) -> None:

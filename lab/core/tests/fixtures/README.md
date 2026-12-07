@@ -352,12 +352,15 @@ the client:
   `macos-71037/`'s. Guild, character and realm names, macro text and
   binding commands are kept (owner, 2026-11-20 and 2026-11-23).
   The M25-42 capture of 2026-12-07 (install at build 71309) is the first
-  run of that build, so it has its own `macos-71309/` root: the two crash
-  reports the client had left in
-  `_forever_/Errors/`, both written on 2026-11-20 (file times 11:17 and
-  11:50, as their names say). A report names no build, and the build
-  config of the build that wrote them is no longer in `Data/config/`, so
-  `client_version` is the install's build at capture, not the writer's.
+  run of that build to commit install files, kept in the `macos-71309/`
+  root beside M25-22's derived file: the two crash reports the client had
+  left in `_forever_/Errors/`, both written on 2026-11-20 (file times 11:17
+  and 11:50, as their names say). A report names no build, and the build
+  config of the build that wrote them is no longer in `Data/config/`. The
+  `macos-71037/` capture of 2026-11-23 shows the install was still at
+  1.60.1.71037 three days later, so the reports were written by 1.60.1.71037
+  or earlier; the exact build is unknown. `client_version` is the install's
+  build at capture, not the writer's.
   One run of the tool on the real install, read-only:
   `scripts/lab_capture.py --root <install> --out <scratch> --flavor _forever_ --kind _forever_=forever --crash 2026-11-20_11.17.07_Crash_25640.txt --crash 2026-11-20_11.50.20_Crash_43169.txt --platform macos`.
   The two reports, the run's `.build.info` and `forever/.flavor.info` are
@@ -613,5 +616,5 @@ the client:
 | `wago/ManifestInterfaceData.1.60.1.70058.subset.csv` | wago-csv-subset | n/a (listed under wow_classic_beta) | 1.60.1.70058 | n/a (http) | implementer M25-07 | owner | none | ID-filtered subset (`docs/LAB_PLAN.md` §14.6) of GET https://wago.tools/db2/ManifestInterfaceData/csv?build=1.60.1.70058 on 2026-12-06 (21:53 UTC) through `GameData.table` into a scratch cache (Content-Disposition filename checked; a hand-run recording fetch, never from a test); 200 text/csv. Full download, not committed: 8780967 bytes, sha256 001021d152e29c2d5248420647bb4c9036696bd7a82e3068dd59d5a415bb8d92, 134289 rows, 3 columns (`ID`, a FileDataID; `FilePath`; `FileName`), LF, no BOM. Cut by `scripts/wago_subset.py` on column `ID`: `--values-from` `SkillLine.1.60.1.70058.subset.csv` column `SpellIconFileID`, `--except 0`; 5 values. Kept: the header and 5 of 134289 lines, 259 bytes, sha256 2fd81ac7b0b83f5190fd0dff46e652307de2567dafc0a40b87bdd691b63ab66d, every one under `Interface\ICONS\`. Values with no line: 0. Read by `pictures` (a profession's icon file name, M25-07) |
 | `macos-71309/.build.info` | build-info | (install root) | 1.60.1.71309 | macos | implementer M25-42 | owner | geoip-country-replaced: 2; acct-country-replaced: 2 | LF; 689 bytes; product `wowf`, version 1.60.1.71309; the M25-42 capture run of 2026-12-07 (see Rules) |
 | `macos-71309/forever/.flavor.info` | flavor-info | _forever_ | 1.60.1.71309 | macos | implementer M25-42 | owner | none | LF; product `wowf`; the M25-42 capture run of 2026-12-07 |
-| `macos-71309/forever/Errors/2026-11-20_11.17.07_Crash_25640.txt` | crash-report | _forever_ | 1.60.1.71309 | macos | implementer M25-42 | owner | home-path-rewritten: 1 | crash report; requested with --crash; LF; 338 bytes; a `SIGTERM [HANG]` report (the client was stopped while hung): `App`, `Exception`, `ProcessID`, `ThreadID` and `<Exception.IssueType>`, two rule lines and an empty line; no addon list, no module, no character; written 2026-11-20 by an earlier build than `client_version` (see the note above) |
-| `macos-71309/forever/Errors/2026-11-20_11.50.20_Crash_43169.txt` | crash-report | _forever_ | 1.60.1.71309 | macos | implementer M25-42 | owner | home-path-rewritten: 1 | crash report; requested with --crash; LF; 338 bytes; the same shape as the 11:17 report, another process id; written 2026-11-20 by an earlier build than `client_version` |
+| `macos-71309/forever/Errors/2026-11-20_11.17.07_Crash_25640.txt` | crash-report | _forever_ | 1.60.1.71309 | macos | implementer M25-42 | owner | home-path-rewritten: 1 | crash report; requested with --crash; LF; 338 bytes; a `SIGTERM [HANG]` report (the game stopped while it marked itself as hung): `App`, `Exception`, `ProcessID`, `ThreadID` and `<Exception.IssueType>`, two rule lines and an empty line; no addon list, no module, no character; written 2026-11-20 by 1.60.1.71037 or earlier, exact build unknown (see the note above) |
+| `macos-71309/forever/Errors/2026-11-20_11.50.20_Crash_43169.txt` | crash-report | _forever_ | 1.60.1.71309 | macos | implementer M25-42 | owner | home-path-rewritten: 1 | crash report; requested with --crash; LF; 338 bytes; the same shape as the 11:17 report, another process id; written 2026-11-20 by 1.60.1.71037 or earlier, exact build unknown |
