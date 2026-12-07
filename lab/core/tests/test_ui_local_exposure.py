@@ -628,7 +628,15 @@ def test_in_a_browser_the_link_a_reload_and_a_second_tab_work(tmp_path: Path, pl
     assert out["cookies"] == 0
     assert out["requests"][0] == f"GET /?boot={planted.boot} nokey"
     assert out["requests"][1] == "GET /api/commands key"
-    assert all(r.endswith(" key") for r in out["requests"][1:]), out["requests"]
+    # M25-05 (ADR-0045 (2)): the site buttons' icons are `<img>` loads, which
+    # cannot send the key; the route serves them without it. Only that exact
+    # shape may go without the key; every other request after the shell
+    # carries it.
+    site_icon = re.compile(r"GET /site-icon/[a-z]{1,32}\.(?:png|ico) nokey")
+    icons = [r for r in out["requests"][1:] if site_icon.fullmatch(r)]
+    rest = [r for r in out["requests"][1:] if not site_icon.fullmatch(r)]
+    assert icons, out["requests"]
+    assert all(r.endswith(" key") for r in rest), out["requests"]
     assert not any("token" in r for r in out["requests"])
     assert out["reload"] == 200 and out["reloadButtons"] == 2
     assert out["tab"] == 200 and out["tabButtons"] == 2
