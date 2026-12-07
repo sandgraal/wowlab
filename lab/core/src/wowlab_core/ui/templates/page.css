@@ -1141,6 +1141,90 @@ span.gear-name { cursor: auto; }
   .art-ground img { transition: none; }
 }
 
+/* ─── Keybinds (M25-19): the keyboard map, the macros and your changes ───
+   A key's ground and words come from its kind (spell, macro, item, other
+   action button, game command, addon command, cleared, nothing), one of a
+   closed set of classes the script picks; the words are in its label too. */
+.kb-panels { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
+.kb-map-panel { flex: 3 1 40rem; }
+.kb-side { flex: 1 1 18rem; }
+.kb-layers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-3); }
+.kb-layers-word { margin-right: var(--space-2); font-size: 14px; font-weight: 500; }
+.kb-layer {
+  min-height: 44px; padding: var(--space-2) var(--space-4); cursor: pointer; font-weight: 500;
+  color: var(--muted); background: none; border: none; border-bottom: 2px solid transparent;
+}
+.kb-layer[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.kb-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); list-style: none; margin: 0 0 var(--space-3); padding: 0; font-size: 14px; }
+.kb-legend li { display: inline-flex; align-items: center; gap: var(--space-2); }
+.kb-swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--line-strong); border-radius: 3px; }
+.kb-map { display: flex; flex-wrap: wrap; gap: var(--space-4); overflow-x: auto; padding-bottom: var(--space-2); }
+.kb-group h4 { margin: 0 0 var(--space-1); font-size: 13px; line-height: 18px; font-weight: 500; }
+.kb-row { display: flex; gap: 4px; margin-bottom: 4px; }
+.kb-gap { display: inline-block; flex: none; width: 20px; }
+.kb-key {
+  display: inline-flex; flex: none; flex-direction: column; justify-content: space-between; box-sizing: border-box;
+  width: 60px; min-height: 52px; padding: 3px 5px; cursor: pointer; text-align: left;
+  font-size: 11px; line-height: 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+}
+.kb-w15 { width: 92px; }
+.kb-w2 { width: 124px; }
+.kb-w6 { width: 380px; }
+.kb-at-w25 { margin-left: 96px; }
+.kb-at-w4 { margin-left: 256px; }
+.kb-cap { font-family: var(--font-mono); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.kb-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
+.kb-spell { color: var(--astral); background: var(--astral-bg); border-color: var(--astral-border); }
+.kb-macro { color: var(--void); background: var(--void-bg); border-color: var(--void-border); }
+.kb-item { color: var(--blight); background: var(--blight-bg); border-color: var(--blight-border); }
+.kb-slot { color: var(--stone); background: var(--stone-bg); border-color: var(--stone-border); }
+.kb-game { color: var(--text); background: var(--surface); border-color: var(--line-strong); }
+.kb-addoncmd { color: var(--order); background: var(--order-bg); border-color: var(--order-border); }
+.kb-unbound { color: var(--ruin); background: var(--ruin-bg); border-color: var(--ruin-border); }
+.kb-free { color: var(--muted); background: var(--bar); border-style: dashed; }
+.kb-key[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.kb-changed { box-shadow: inset 0 -3px 0 var(--accent); }
+.kb-other h4 { margin: var(--space-3) 0 var(--space-1); font-size: 14px; line-height: 20px; font-weight: 600; }
+.kb-other-list { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.kb-other-list .kb-key { width: auto; min-width: 60px; }
+.kb-edit { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.kb-edit h4, .kb-macro-edit h4 { margin: 0 0 var(--space-1); font-family: var(--font-mono); font-size: 15px; line-height: 22px; }
+.kb-edit-now { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.kb-edit-row { padding: 0; }
+.kb-macro-edit { display: flex; flex-direction: column; gap: var(--space-2); margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-row); }
+.kb-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 14px; font-weight: 500; }
+.kb-field[hidden] { display: none; }
+.kb-field input, .kb-field select, .kb-field textarea {
+  box-sizing: border-box; width: 100%; min-height: 36px; padding: var(--space-1) var(--space-2);
+  color: var(--text); background: var(--bar); border: 1px solid var(--control); border-radius: var(--radius-sm);
+  font-family: var(--font-text); font-size: 14px; line-height: 20px;
+}
+.kb-field textarea { font-family: var(--font-mono); resize: vertical; }
+.kb-count { margin: 0; font-size: 13px; }
+.kb-in-use { margin: 0 0 var(--space-3); font-size: 14px; overflow-wrap: anywhere; }
+.kb-count.error, #kb-status.error, #kb-act-status.error, .kb-in-use.error { color: var(--ruin); }
+.kb-macro-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.kb-changes { margin: 0 0 var(--space-3); padding-left: var(--space-5); }
+.kb-changes li { margin-bottom: var(--space-1); overflow-wrap: anywhere; }
+.kb-changes li .copy { margin-left: var(--space-2); }
+.kb-changes-none { margin: 0 0 var(--space-3); }
+.kb-actions { padding: 0; }
+/* At a narrow window the map is a list: one key a line, its cap and what
+   is on it side by side, every key at the same left edge. */
+@media (max-width: 40rem) {
+  .kb-map { display: block; overflow-x: visible; }
+  .kb-group, .kb-row { display: block; }
+  .kb-gap { display: none; }
+  .kb-key, .kb-other-list .kb-key {
+    display: flex; flex-direction: row; align-items: center; gap: var(--space-2);
+    width: 100%; min-height: 44px; margin: 0 0 4px;
+  }
+  .kb-at-w25, .kb-at-w4 { margin-left: 0; }
+  .kb-cap { flex: none; min-width: 4rem; }
+  .kb-what { white-space: normal; overflow-wrap: anywhere; }
+  .kb-other-list { display: block; }
+}
+
 /* Narrow windows and 400% zoom: the header and the nav wrap, the Commands
    list stacks above its form, the gutters narrow, and nothing is wider
    than the window. */
@@ -1167,4 +1251,6 @@ wowlab-model .model-note { margin: 0; padding: var(--space-4); color: var(--mute
    so a selection draws a system-colour outline instead. */
 @media (forced-colors: active) {
   .row.selected, #commands button[aria-pressed="true"], .tab[aria-selected="true"], .sec[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .kb-key[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 1px; }
+  .kb-layer[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }

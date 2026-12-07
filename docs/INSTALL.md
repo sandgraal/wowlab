@@ -412,14 +412,24 @@ What to look for:
   `log tail --follow`, `looks page --out` and `snap export`. The commands that change game
   files are `snap restore`, `undo`, `profile apply`, `sv merge`,
   `macros fix`, `addon install`, `addon remove`, `crew forget`, `crew rate`,
-  `crew note`, `crew send`, `addons disable`, `addons enable`, `cvar set` and
-  `sv remove-orphans`: each shows its plan first, takes a
-  snapshot before it writes, and `wowlab undo` reverses it. There `binds coach`
-  only reads; `binds coach --apply` runs in a terminal.
+  `crew note`, `crew send`, `addons disable`, `addons enable`, `cvar set`,
+  `sv remove-orphans` and `binds coach`: each shows its plan first, takes a
+  snapshot before it writes, and `wowlab undo` reverses it. From the page,
+  `binds coach` and `macros fix` take a proposal as text (`--proposal`); a
+  proposal file (`--apply`) is applied only in a terminal.
 - **Character.** One character as the lab-addon last saved it, at logout
-  or `/reload`: gear, key bindings and macros, the same answers
-  `wowlab char gear`, `wowlab char binds` and `wowlab char macros` give.
-  It only reads.
+  or `/reload`: its gear, the same answer `wowlab char gear` gives. Its key
+  bindings and macros are in the Keybinds view below. It only reads.
+- **Keybinds.** A character's keys on a drawn keyboard and mouse, one
+  modifier at a time (none, Shift, Ctrl, Alt), coloured by what is on
+  each, and its macros. Click a key to bind, unbind or swap it, or edit,
+  add or remove a macro (with its 255-character count): each change goes
+  into a list, and Check and show the plan checks the list against the
+  character and shows what would be written. Nothing changes until you
+  press Confirm with the game closed, and `wowlab undo` puts it back.
+  The keys and macros are the answers `wowlab char binds` and
+  `wowlab char macros` give, keys as the bindings file the game loads for
+  that character has them.
 - **Looks.** The page `wowlab looks page` writes into wowlab's own data
   folder: the races, body types, classes and customization options of the
   build's tables, and your saved looks checked against that build. It

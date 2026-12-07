@@ -1088,6 +1088,7 @@ def test_each_tab_panel_starts_at_h2_and_skips_no_level() -> None:
         "backups-view",
         "addons-view",
         "live-view",  # M22-05
+        "keybinds-view",  # M25-19
         "explorer-view",
         "gaps-view",
         "commands-view",
@@ -1156,6 +1157,15 @@ async function main() {
   }
   const out = [];
   const banner = [];
+  const kbList = [];
+  // M25-19: the Keybinds map at a narrow window is a list: every key one
+  // under the other, at one left edge and one width.
+  const kbShape = (page) => page.evaluate(() => {
+    const keys = Array.from(document.querySelectorAll("#kb-map .kb-key"), (k) => k.getBoundingClientRect());
+    return { keys: keys.length, lefts: [...new Set(keys.map((r) => Math.round(r.left)))].length,
+      widths: [...new Set(keys.map((r) => Math.round(r.width)))].length,
+      stacked: keys.every((r, i) => i === 0 || r.top >= keys[i - 1].bottom - 0.5) };
+  });
   try {
     for (const scheme of ["dark", "light"]) {
       const context = await browser.newContext({ viewport: { width: 320, height: 800 }, colorScheme: scheme });
@@ -1231,7 +1241,13 @@ async function main() {
       }
       await page.click("#sec-keybinds");
       await page.waitForFunction(() => document.querySelector("#char-keys").children.length > 0, null, { timeout: 60000 });
+      await page.waitForSelector("#kb-map .kb-key", { timeout: 60000 });
       out.push(await measure(page, scheme + " keybinds"));
+      kbList.push(await kbShape(page));
+      // A key picked: its edit row under the list; a macro's editor open.
+      await page.locator("#kb-map .kb-key").first().click();
+      await page.click("#kb-macro-new");
+      out.push(await measure(page, scheme + " keybinds edit"));
 
       await page.click("#sec-advanced");
       await page.click("#tab-looks");
@@ -1260,10 +1276,19 @@ async function main() {
     await page.locator("#commands button:enabled").first().click();
     out.push(await measure(page, "horde commands"));
     await context.close();
+    // M25-19: at a wide window the same map is a keyboard, keys side by side.
+    const wideContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "dark" });
+    const wide = await wideContext.newPage();
+    await wide.goto(urls.dark);
+    await wide.waitForSelector("#char-cards .char-card", { timeout: 60000 });
+    await wide.click("#sec-keybinds");
+    await wide.waitForSelector("#kb-map .kb-key", { timeout: 60000 });
+    kbList.push(await kbShape(wide));
+    await wideContext.close();
   } finally {
     await browser.close();
   }
-  console.log(JSON.stringify({ states: out, banner: banner }));
+  console.log(JSON.stringify({ states: out, banner: banner, kbList: kbList }));
 }
 
 main().catch((error) => {
@@ -1334,8 +1359,9 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
     states = out["states"]
     # Nine states per scheme since M18-03 (backups, addons and keybinds
     # added), two under a faction since M23-10, and Choose art open in each
-    # scheme since M23-12, and the install dialog open in each since M25-02.
-    assert len(states) == 24
+    # scheme since M23-12, and the install dialog open in each since M25-02,
+    # and Keybinds with a key picked and a macro's editor open since M25-19.
+    assert len(states) == 26
     assert [s["state"] for s in states if s["state"].endswith(" choose art")] == [
         "dark choose art",
         "light choose art",
@@ -1359,6 +1385,16 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
         # one column, one under the other, and no figure.
         assert b["dollRows"] == 19 and b["dollLefts"] == 1 and b["dollStacked"] is True, b
         assert b["figureShown"] is False, b
+    # M25-19: the keyboard map is a list at 320 px in either scheme (every
+    # key at one left edge and one width, one under the other), and a
+    # keyboard at 1280 px (keys side by side).
+    *narrow, wide_map = out["kbList"]
+    assert len(narrow) == 2, out["kbList"]
+    for shape in narrow:
+        assert shape["keys"] > 100 and shape["lefts"] == 1 and shape["widths"] == 1, shape
+        assert shape["stacked"] is True, shape
+    assert wide_map["keys"] == narrow[0]["keys"] and wide_map["lefts"] > 10, wide_map
+    assert wide_map["stacked"] is False, wide_map
 
 
 def test_constructed_a_container_ground_does_not_hang_on_another_rule() -> None:
