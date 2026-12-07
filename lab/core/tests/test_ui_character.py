@@ -90,13 +90,19 @@ READS = {
     # game folder (test_cli_char_advise.py, the L1 sweep). It runs no confirm
     # step and takes no --yes, which the check below still holds it to.
     ("char", "advise"),
+    # M25-07: the saved armory profile, read after a pick (no request to
+    # the armory).
+    ("blizzard", "show"),
 }
 # M21-03: the saved-links panel's buttons run the plan of `char link set`
 # or `char link forget` (a dry run); a confirmed run needs the server's token.
 PLANS = {("char", "link", "set"), ("char", "link", "forget")}
 # The picker asks for no record (M13-72): `char list --json --brief`.
 LIST_PARAMS = {"brief": True}
-PICK_READS = (["char", "gear"], ["char", "binds"], ["char", "macros"], ["char", "history"])
+# M25-07: a pick on the Character tab no longer runs `char binds` (it has no
+# action bar); Keybinds asks for it. After these, the saved armory profile.
+PICK_READS = (["char", "gear"], ["char", "macros"], ["char", "history"])
+ARMORY = ["blizzard", "show"]
 
 
 # ─── the harness: the first stage's, with this tab's steps ───────────────────
@@ -127,14 +133,17 @@ function charView() {
       look: ids["char-banner"].className,
       stats: hero.all().filter((e) => has(e, "char-stat")).map((e) => [textOf(e, "char-stat-word"), textOf(e, "char-stat-value")]) },
     // What the old header held, under About this data since M18-05.
-    headerFacts: sources.all().filter((e) => e.tagName === "dt" || e.tagName === "dd").map((e) => e.textContent),
-    headerTitles: sources.all().filter((e) => e.tagName === "dd").map((e) => e.title),
-    notes: sources.all().filter((e) => e.tagName === "li").map((e) => e.textContent),
+    // Where this comes from (M25-07): its source lines, then the record's notes.
+    sources: sources.all().filter((e) => has(e, "roster-source")).map((e) => e.textContent),
+    notes: sources.all().filter((e) => e.tagName === "li" && !has(e, "roster-source")).map((e) => e.textContent),
+    // The armory's gear line under the gear (M25-07).
+    armoryDiff: { hidden: ids["char-armory-diff"].hidden, line: ids["char-armory-diff-line"].textContent,
+      slots: ids["char-armory-diff-slots"].children.map((e) => e.textContent) },
+    bnetRow: { hidden: ids["char-bnet"].hidden, status: ids["bnet-char-status"].textContent },
     profs: ids["char-profs"].all().filter((e) => has(e, "card-prof")).map((e) => ({ text: e.textContent,
-      fill: (firstOf(e, "bar-fill") || { className: null }).className })),
+      bars: e.all().filter((x) => has(x, "bar-fill") || has(x, "bar-track")).length,
+      pics: e.all().filter((x) => has(x, "pic")).length })),
     profsText: ids["char-profs"].textContent,
-    bar: ids["char-bar"].all().filter((e) => has(e, "bar-key")).map((e) => [textOf(e, "bar-cap"), textOf(e, "bar-does")]),
-    barText: ids["char-bar"].textContent,
     columns: gearBox.all().filter((e) => has(e, "gear-col")).map((ul) => ul.children.map((li) => textOf(li, "gear-slot"))),
     gearText: gearBox.textContent,
     errors: gearBox.all().filter((e) => has(e, "char-error")).map((e) => e.textContent),
@@ -176,6 +185,11 @@ _STEPS = r"""
       } else if (step.char_tab !== undefined) {
         const before = requests.length;
         ids["tab-character"].fire("click"); await tick();
+        out.steps.push(Object.assign(charView(), { newRequests: requests.slice(before) }));
+      } else if (step.keys_tab !== undefined) {
+        // Keybinds (M25-07: the only view that runs `char binds`).
+        const before = requests.length;
+        ids["sec-keybinds"].fire("click"); await tick();
         out.steps.push(Object.assign(charView(), { newRequests: requests.slice(before) }));
       } else if (step.pick !== undefined) {
         const before = requests.length;
@@ -272,9 +286,17 @@ def _gear_params(character: str) -> dict[str, Any]:
     return {"character": character, "account": ACCOUNT, "flavor": FLAVOR}
 
 
+def _armory_params(character: str) -> dict[str, Any]:
+    """What the page sends `blizzard show` for a row of `char list` (M25-07):
+    the character folder's name and the flavor."""
+    return {"flavor": FLAVOR, "name": character.split("/", 1)[1]}
+
+
 def _pick_requests(character: str) -> list[dict[str, Any]]:
-    """The four runs one pick asks for, in the order the page sends them."""
-    return [{"command": c, "params": _gear_params(character)} for c in PICK_READS]
+    """The runs one pick on the Character tab asks for, in the order the page
+    sends them: the three reads, then the saved armory profile (M25-07)."""
+    reads = [{"command": c, "params": _gear_params(character)} for c in PICK_READS]
+    return [*reads, {"command": ARMORY, "params": _armory_params(character)}]
 
 
 def _scenario(
@@ -467,7 +489,7 @@ def test_the_gear_rows_match_char_gear_for_the_picked_one(
     assert [r["body"] for r in out["steps"][1]["newRequests"]] == _pick_requests(OLDER)
 
 
-def test_the_header_carries_spec_averages_and_the_notes(
+def test_where_this_comes_from_names_the_file_what_is_missing_and_the_notes(
     server: Any, timed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     scenario = _scenario(server, [{"char_tab": True}], [NEWER])
@@ -484,23 +506,22 @@ def test_the_header_carries_spec_averages_and_the_notes(
     out = _drive(tmp_path / "node", scenario)
     view = out["steps"][0]
     report = _report(scenario, NEWER)
-    facts = dict(zip(view["headerFacts"][::2], view["headerFacts"][1::2], strict=True))
-    assert facts["Character folder"] == report["character"] == NEWER
-    # A schema-1 record and no cached game tables: the level from its talent
-    # block, the spec by its id, and no class or race (M16-31; the named
-    # header is graded in `test_ui_character_header.py`).
-    assert facts["Spec"] == f"spec id {report['spec']['id']}"
-    assert facts["Level"] == str(report["level"]) == "13"
-    # No ticket id and no doubled bracket: the reason in player words, once.
-    assert facts["Class"] == (
-        "not recorded: this record predates the identity section; log in and out on this "
-        "character with a current lab-addon (wowlab addon install lab updates it)"
+    # M25-07: one line for the file, its path from the game folder and when
+    # the game wrote it; nothing the banner already says.
+    first = view["sources"][0]
+    assert first.startswith("Labchard-Labrealmg, path from your game folder: ")
+    assert f"{FLAVOR}/{report['file']}" in first
+    assert f"written {_local(NEWER_NS)} (last logout or /reload)" in first
+    # A schema-1 record and no cached game tables: no class or race, each
+    # reason in player words, said once (M16-31), on one line.
+    assert view["sources"][1] == (
+        "Not in this save: class: not recorded: this record predates the identity section; "
+        "log in and out on this character with a current lab-addon (wowlab addon install lab "
+        "updates it); race: as for class"
     )
-    assert facts["Race"] == "not recorded: as for Class"
-    assert facts["Average item level, equipped"] == f"{report['average']['equipped']:.1f}"
-    assert facts["Average item level, overall"] == f"{report['average']['overall']:.1f}"
-    assert facts["File"] == report["file"]
-    assert facts["Written"] == f"{_local(NEWER_NS)} (the file's modification time)"
+    assert not any(
+        line.startswith("Level") or "Average item level" in line for line in view["sources"]
+    )
     # The two notes `char show` prints about what the file is, and the rest.
     for note in cli._CHAR_NOTES:
         assert note in view["notes"]
@@ -542,18 +563,22 @@ def test_the_detail_row_carries_the_raw_link_and_copies_it(
     assert all(r["expanded"] in ("false", None) for r in closed["rows"])
 
 
-def test_the_tab_runs_only_the_four_char_reads(server: Any, timed: Path, tmp_path: Path) -> None:
+def test_the_tab_runs_only_its_reads(server: Any, timed: Path, tmp_path: Path) -> None:
     steps = [{"char_tab": True}, {"pick": 1}, {"pick": 0}, {"char_activate": True}]
     scenario = _scenario(server, steps, [NEWER, OLDER])
     out = _drive(tmp_path / "node", scenario)
     asked = _tab_requests(out, 0)
     assert asked, "the tab ran something"
+    # M25-07: the Character tab has no action bar, so it never runs `char binds`.
+    assert not [b for b in asked if b["command"] == ["char", "binds"]]
     for body in asked:
         if tuple(body["command"]) in PLANS:
             assert "confirm" not in body, body
             continue
         assert tuple(body["command"]) in READS, body
-        if body["command"] != ["char", "list"]:
+        if body["command"] == ARMORY:
+            assert body["params"] in (_armory_params(NEWER), _armory_params(OLDER)), body
+        elif body["command"] != ["char", "list"]:
             assert body["params"] in (_gear_params(NEWER), _gear_params(OLDER)), body
         else:
             assert body["params"] in (LIST_PARAMS, {"summary": True}), body

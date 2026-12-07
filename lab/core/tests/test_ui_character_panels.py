@@ -38,15 +38,14 @@ from test_ui_character import (
     ACCOUNT,
     NEWER,
     OLDER,
-    PICK_READS,
     PLANS,
     READS,
+    _armory_params,
     _gear_params,
     _local,
-    _pick_requests,
     _tab_requests,
 )
-from test_ui_explorer import FLAVOR, IMG, LSEP, RLO, _node, _page, _run
+from test_ui_explorer import FLAVOR, IMG, LSEP, RLO, _node, _page, _run, _stdout
 from typer.testing import CliRunner
 
 from wowlab_core import cli, keymap, ui
@@ -65,6 +64,10 @@ SCHEMA_3 = (
 PICKED = "1/Labcharb-Labrealmd"  # holds the captured character macros-cache.txt
 PICKED_NS = 1_770_000_000_000_000_000  # later than the two captured lab files
 CHAR_DIR = f"WTF/Account/{ACCOUNT}/{PICKED}"
+BINDS = ["char", "binds"]
+ARMORY = gear_tab.ARMORY
+# A pick's reads while Keybinds is shown (M25-07), in the order sent.
+KEY_READS = (["char", "gear"], BINDS, ["char", "macros"], ["char", "history"])
 
 
 # ─── the harness: the gear tab's, with this ticket's steps ───────────────────
@@ -228,7 +231,23 @@ def _scenario(
     `busy`."""
     scenario = gear_tab._scenario(server, steps, gear_for, listed=listed)
     scenario["max_runs"] = ui.MAX_CONCURRENT_RUNS
+    # M25-07: `char binds` runs only for Keybinds, where these panels are.
+    for character in gear_for:
+        params = _gear_params(character)
+        stdout = _stdout(server, BINDS, params)
+        scenario["runs"].append({"command": BINDS, "params": params, "stdout": stdout})
     return scenario
+
+
+def _keys_reads(character: str) -> list[dict[str, Any]]:
+    """The four reads a pick asks for while Keybinds is shown, in order."""
+    return [{"command": c, "params": _gear_params(character)} for c in KEY_READS]
+
+
+def _keys_pick_requests(character: str) -> list[dict[str, Any]]:
+    """Those four, then the saved armory profile (M25-07)."""
+    armory = {"command": ARMORY, "params": _armory_params(character)}
+    return [*_keys_reads(character), armory]
 
 
 def _record(root: Path, *, absent_bindings: bool = False, two_slots: bool = False) -> None:
@@ -330,11 +349,11 @@ def _facts(flat: list[str]) -> dict[str, str]:
 def test_the_keys_panel_draws_the_rows_of_char_binds_cross_capture(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
-    scenario = _scenario(server, [{"char_tab": True}, {"panels": True}], [PICKED])
+    scenario = _scenario(server, [{"keys_tab": True}, {"panels": True}], [PICKED])
     out = _drive(tmp_path / "node", scenario)
     first = out["steps"][0]
     # The picked one is the latest-written, and its three reads are asked for.
-    assert [r["body"] for r in first["newRequests"]][1:] == _pick_requests(PICKED)
+    assert [r["body"] for r in first["newRequests"]][1:] == _keys_pick_requests(PICKED)
     view = out["steps"][1]
     report = _run_report(scenario, "binds", PICKED)
     assert len(report["keys"]) == 131 and report["cannot_place"] is None
@@ -404,7 +423,7 @@ def test_the_text_filter_narrows_as_the_model_says_cross_capture(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
     steps = [
-        {"char_tab": True},
+        {"keys_tab": True},
         {"keys_find": "shadow bolt"},
         {"keys_find": "  MULTIACTIONBAR1 "},
         {"keys_find": "account file"},
@@ -434,7 +453,7 @@ def test_the_text_filter_narrows_as_the_model_says_cross_capture(
 def test_disagreements_only_keeps_none_on_the_capture_cross_capture(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
-    scenario = _scenario(server, [{"char_tab": True}, {"disagree": True}], [PICKED])
+    scenario = _scenario(server, [{"keys_tab": True}, {"disagree": True}], [PICKED])
     out = _drive(tmp_path / "node", scenario)
     report = _run_report(scenario, "binds", PICKED)
     assert not any(k["disagrees"] for k in report["keys"])
@@ -453,7 +472,7 @@ def test_disagreements_only_keeps_the_rows_the_model_marks_constructed(
         b"bind 1 MULTIACTIONBAR5BUTTON1\r\n"
     )
     steps = [
-        {"char_tab": True},
+        {"keys_tab": True},
         {"disagree": True},
         {"keys_find": "bar5"},
         {"disagree": False},
@@ -497,10 +516,10 @@ def test_a_schema_1_record_shows_the_file_rows_and_why_not_more(
     """The captured schema-1 record (M11-03): the file rows alone, why they
     cannot be placed or compared, and no unreached list."""
     scenario = _scenario(
-        server, [{"char_tab": True}, {"pick": 1}, {"panels": True}], [PICKED, NEWER]
+        server, [{"keys_tab": True}, {"pick": 1}, {"panels": True}], [PICKED, NEWER]
     )
     out = _drive(tmp_path / "node", scenario)
-    assert [r["body"] for r in out["steps"][1]["newRequests"]] == _pick_requests(NEWER)
+    assert [r["body"] for r in out["steps"][1]["newRequests"]] == _keys_pick_requests(NEWER)
     view = out["steps"][2]
     report = _run_report(scenario, "binds", NEWER)
     assert [r["own"] for r in view["keyRows"]] == [_key_cells(k) for k in report["keys"]]
@@ -524,7 +543,7 @@ def test_a_schema_1_record_shows_the_file_rows_and_why_not_more(
 def test_the_macros_panel_draws_the_captured_macro_cross_capture(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
-    scenario = _scenario(server, [{"char_tab": True}, {"panels": True}], [PICKED])
+    scenario = _scenario(server, [{"keys_tab": True}, {"panels": True}], [PICKED])
     out = _drive(tmp_path / "node", scenario)
     view = out["steps"][1]
     report = _run_report(scenario, "macros", PICKED)
@@ -609,7 +628,7 @@ def test_placement_and_the_findings_filter_constructed(
     (picked / FLAVOR / CHAR_DIR / "bindings-cache.wtf").write_bytes(
         b"bind CTRL-4 MULTIACTIONBAR1BUTTON4\r\nbind CTRL-5 MULTIACTIONBAR1BUTTON5\r\n"
     )
-    steps = [{"char_tab": True}, {"panels": True}, {"findings": True}, {"findings": False}]
+    steps = [{"keys_tab": True}, {"panels": True}, {"findings": True}, {"findings": False}]
     scenario = _scenario(server, steps, [PICKED])
     out = _drive(tmp_path / "node", scenario)
     report = _run_report(scenario, "macros", PICKED)
@@ -687,7 +706,7 @@ def test_a_slot_no_key_reaches_names_why_keys_may_be_missing_constructed(
     why a key may be missing, and a slot no key reaches says so with it."""
     _twenty_nine(picked)
     _record(picked, absent_bindings=True)
-    scenario = _scenario(server, [{"char_tab": True}, {"panels": True}], [PICKED])
+    scenario = _scenario(server, [{"keys_tab": True}, {"panels": True}], [PICKED])
     out = _drive(tmp_path / "node", scenario)
     report = _run_report(scenario, "macros", PICKED)
     why = report["keys_incomplete"]
@@ -704,7 +723,7 @@ def test_findings_only_with_no_finding_says_so_constructed(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
     _put_macros(picked, _macro(1, "Lab one", "/say lab test"))
-    scenario = _scenario(server, [{"char_tab": True}, {"findings": True}], [PICKED])
+    scenario = _scenario(server, [{"keys_tab": True}, {"findings": True}], [PICKED])
     out = _drive(tmp_path / "node", scenario)
     view = out["steps"][1]
     assert view["macros"] == [] and view["macrosCount"] == "Showing 0 of 1 macro."
@@ -724,7 +743,7 @@ def test_a_body_line_a_finding_is_about_is_marked_constructed(
         ),
         _macro(2, "Lab marks", "/say lab clean"),
     )
-    scenario = _scenario(server, [{"char_tab": True}, {"panels": True}], [PICKED])
+    scenario = _scenario(server, [{"keys_tab": True}, {"panels": True}], [PICKED])
     out = _drive(tmp_path / "node", scenario)
     report = _run_report(scenario, "macros", PICKED)
     first, second = report["macros"]
@@ -761,7 +780,7 @@ def test_a_hostile_macro_body_renders_as_text_constructed(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
     _put_macros(picked, _macro(1, IMG, *HOSTILE_BODY), _macro(2, "</script>", "|c"))
-    scenario = _scenario(server, [{"char_tab": True}, {"panels": True}], [PICKED])
+    scenario = _scenario(server, [{"keys_tab": True}, {"panels": True}], [PICKED])
     out = _drive(tmp_path / "node", scenario)
     report = _run_report(scenario, "macros", PICKED)
     assert report["macros"][0]["body_lines"] == HOSTILE_BODY  # the CLI kept them as written
@@ -778,7 +797,7 @@ def test_a_hostile_macro_body_renders_as_text_constructed(
 def test_hostile_key_and_spell_text_renders_as_text_constructed(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
-    scenario = _scenario(server, [{"char_tab": True}, {"panels": True}], [PICKED])
+    scenario = _scenario(server, [{"keys_tab": True}, {"panels": True}], [PICKED])
     binds = _run_report(scenario, "binds", PICKED)
     row = binds["keys"][0]
     row["key"] = "<i>K</i>"
@@ -823,7 +842,7 @@ def test_a_late_reply_from_an_earlier_pick_draws_nothing_cross_capture(
     nothing more. A pick runs its three reads one at a time, so two quick
     picks never hold more than two of the server's run slots, and none is
     refused `busy` (the stand-in fetch refuses past `MAX_CONCURRENT_RUNS`)."""
-    steps = [{"char_tab": True}, {"picks": [1, 0]}]
+    steps = [{"keys_tab": True}, {"picks": [1, 0]}]
     scenario = _scenario(server, steps, [PICKED, NEWER])
     scenario["slow"] = [
         {"command": command, "params": _gear_params(NEWER), "ms": 500}
@@ -833,8 +852,8 @@ def test_a_late_reply_from_an_earlier_pick_draws_nothing_cross_capture(
     view = out["steps"][1]
     # After the tab's own first pick (PICKED, the latest-written), the pick
     # left behind asked for its gear only, and the next for its three reads.
-    started = [b for b in view["flight"]["started"] if b["command"] in PICK_READS]
-    assert started == (_pick_requests(PICKED) + _pick_requests(NEWER)[:1] + _pick_requests(PICKED))
+    started = [b for b in view["flight"]["started"] if b["command"] in KEY_READS]
+    assert started == (_keys_reads(PICKED) + _keys_reads(NEWER)[:1] + _keys_reads(PICKED))
     assert view["flight"]["busy"] == [] and view["flight"]["max"] <= 2
     assert view["keysErrors"] == [] and view["macrosErrors"] == []
     binds = _run_report(scenario, "binds", PICKED)
@@ -853,7 +872,7 @@ def test_three_quick_picks_stay_inside_the_servers_run_slots_cross_capture(
 ) -> None:
     """Three picks in a row, the first two slow: one run each in flight at
     most, none refused `busy`, and the last pick's three reads all drawn."""
-    steps = [{"char_tab": True}, {"picks": [1, 2, 0]}]
+    steps = [{"keys_tab": True}, {"picks": [1, 2, 0]}]
     scenario = _scenario(server, steps, [PICKED, NEWER, OLDER])
     scenario["slow"] = [
         {"command": command, "params": _gear_params(who), "ms": 500}
@@ -864,14 +883,14 @@ def test_three_quick_picks_stay_inside_the_servers_run_slots_cross_capture(
     view = out["steps"][1]
     assert view["flight"]["busy"] == [] and view["flight"]["max"] <= 3
     assert ui.MAX_CONCURRENT_RUNS >= 3
-    started = [b for b in view["flight"]["started"] if b["command"] in PICK_READS]
+    started = [b for b in view["flight"]["started"] if b["command"] in KEY_READS]
     assert (
         started
         == (
-            _pick_requests(PICKED)  # the tab's own first pick
-            + _pick_requests(NEWER)[:1]
-            + _pick_requests(OLDER)[:1]
-            + _pick_requests(PICKED)
+            _keys_reads(PICKED)  # the tab's own first pick
+            + _keys_reads(NEWER)[:1]
+            + _keys_reads(OLDER)[:1]
+            + _keys_reads(PICKED)
         )
     )
     binds = _run_report(scenario, "binds", PICKED)
@@ -886,13 +905,13 @@ def test_a_busy_refusal_is_shown_in_its_panel_constructed(
     one slot and that slot held by a slow run of the pick left behind: each
     run of the new pick is refused `busy`, and each panel says so in the
     server's word. Nothing retries: picking again asks again."""
-    steps = [{"char_tab": True}, {"picks": [1, 0]}]
+    steps = [{"keys_tab": True}, {"picks": [1, 0]}]
     scenario = _scenario(server, steps, [PICKED, NEWER])
     scenario["max_runs"] = 1
     scenario["slow"] = [{"command": ["char", "gear"], "params": _gear_params(NEWER), "ms": 500}]
     out = _drive(tmp_path / "node", scenario)
     view = out["steps"][1]
-    assert view["flight"]["busy"] == _pick_requests(PICKED)
+    assert view["flight"]["busy"] == _keys_pick_requests(PICKED)
     assert (
         view["gearErrors"]
         == view["keysErrors"]
@@ -908,7 +927,7 @@ def test_a_busy_refusal_is_shown_in_its_panel_constructed(
 def test_a_refused_or_failed_panel_shows_the_cli_text_constructed(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
-    scenario = _scenario(server, [{"char_tab": True}, {"panels": True}], [PICKED])
+    scenario = _scenario(server, [{"keys_tab": True}, {"panels": True}], [PICKED])
     params = _gear_params(PICKED)
     scenario["runs"] = [r for r in scenario["runs"] if r["command"][1] in ("list", "gear")]
     scenario["held"] += [
@@ -946,7 +965,7 @@ def test_a_char_binds_failure_on_a_real_run_is_the_cli_text_constructed(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
     """A real failed run: the character folder disappears after the list."""
-    scenario = _scenario(server, [{"char_tab": True}, {"panels": True}], [])
+    scenario = _scenario(server, [{"keys_tab": True}, {"panels": True}], [])
     shutil.rmtree(picked / FLAVOR / CHAR_DIR)
     params = _gear_params(PICKED)
     for command in ("binds", "macros"):
@@ -970,7 +989,7 @@ def test_the_panels_request_only_read_commands_cross_capture(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
     steps = [
-        {"char_tab": True},
+        {"keys_tab": True},
         {"keys_find": "q"},
         {"disagree": True},
         {"findings": True},
@@ -989,6 +1008,8 @@ def test_the_panels_request_only_read_commands_cross_capture(
                 k: v for k, v in body["params"].items() if k in ("character", "account", "flavor")
             }
             assert mine in (_gear_params(PICKED), _gear_params(NEWER)), body
+        elif body["command"] == gear_tab.ARMORY:
+            assert body["params"] in (_armory_params(PICKED), _armory_params(NEWER)), body
         elif body["command"] != ["char", "list"]:
             assert body["params"] in (_gear_params(PICKED), _gear_params(NEWER)), body
     for request in out["requests"]:
@@ -1042,7 +1063,8 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # wowlab's game-table cache, never the game folder (test_ui_talents.py).
     # Since M22-11, the Blizzard profile panel's two buttons, which run
     # `blizzard show` and `blizzard fetch` and change nothing in the game
-    # folder (test_ui_bnet.py). Since M23-12, Choose art, its pin and unpin
+    # folder (test_ui_bnet.py); since M25-07 only Fetch, beside the profile
+    # links (the save is read with the pick). Since M23-12, Choose art, its pin and unpin
     # buttons and its level and slot pickers, which run `art choices`,
     # `art fill`, `art pin`, `art unpin` and `art level`, changing only
     # wowlab's art folder (test_ui_art_picker.py); since M23-17 its More,
@@ -1059,7 +1081,6 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "art-unpin-me", "button"),
         ("button", "art-unpin-side", "button"),
         ("button", "bnet-char-fetch", "button"),
-        ("button", "bnet-char-show", "button"),
         ("button", "char-advise-button", "button"),
         ("button", "char-back", "button"),
         ("button", "char-saved-confirm", "button"),
@@ -1089,20 +1110,18 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         notes = re.findall(r'<p class="char-read-only">([^<]*)</p>\n</section>$', body.group(0))
         assert len(notes) == 1, panel
         assert notes[0].startswith("Read only in this version") and "later wave" in notes[0]
-    # The intro names the four commands.
-    intro = re.search(r'<p class="intro">(.*?)</p>', section, re.S)
+    # M25-07: the disclosure is Where this comes from, as the roster's: one
+    # sentence and the page's source list, naming no command.
+    intro = re.search(
+        r'<summary>Where this comes from</summary>\n<p class="intro">(.*?)</p>', section, re.S
+    )
     assert intro is not None
-    # M21-03: and the two that change wowlab's own links.json, said as such.
-    assert "never the game folder" in intro.group(1)
-    for command in (
-        "char list",
-        "char gear",
-        "char binds",
-        "char macros",
-        "char link set",
-        "char link forget",
-    ):
-        assert f"<code>wowlab {command}</code>" in intro.group(1), command
+    assert (
+        intro.group(1)
+        == "As the game last saved it, at logout or /reload; not a session in progress."
+    )
+    about = section[section.index("<summary>Where this comes from</summary>") :]
+    assert "<code>wowlab" not in about
 
 
 def test_the_live_region_is_the_status_line_only(server: Any) -> None:

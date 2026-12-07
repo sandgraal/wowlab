@@ -240,7 +240,9 @@ def test_the_picker_adds_no_sink_and_never_runs_clear_or_key() -> None:
     assert "runJson(command, params, false, true)" in section
     # Every call names its command as a literal; only the definition does not.
     assert re.findall(r'artChange\((?!\["art", ")\w*', section) == ["artChange(command"]
-    assert named == {"show", "fill", "choices", "pin", "unpin", "level"}, named
+    # M25-08: the Crew tab's lists read `art icons` (graded in
+    # test_ui_crew_sides.py); it only reads, and fills wowlab's art store.
+    assert named == {"show", "fill", "choices", "pin", "unpin", "level", "icons"}, named
     assert '"clear"' not in section and '"key"' not in section and "pins:" not in section
 
 

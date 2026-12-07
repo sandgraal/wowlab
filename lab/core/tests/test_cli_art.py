@@ -580,3 +580,62 @@ def test_show_all_says_a_record_it_could_not_read_constructed(
     broken = cli.ArtCharacter.model_validate(row).model_copy(update={"error": "bad record"})
     _cmd_art._say_art_line(broken, NO_HINT)
     assert capsys.readouterr().out == f"{MAGE} (Horde): not read: bad record\n"
+
+
+# ─── icons (M25-08) ──────────────────────────────────────────────────────────
+
+
+def test_icons_names_every_class_and_says_why_none_was_read(
+    tables: str, install70450: Path, data_dir: Path
+) -> None:
+    """The capture has no game store: every class (from the recorded class
+    table) and race is listed, none with a picture, each saying why; nothing
+    in the install changes and only wowlab's own folder is used."""
+    before = sorted(p.relative_to(install70450) for p in install70450.rglob("*"))
+    report = _json("icons", "--flavor", FLAVOR)
+    assert report["reason"] is None and report["flavor_folder"] == FLAVOR
+    names = [c["name"] for c in report["classes"]]
+    assert "Mage" in names and "Warlock" in names and len(names) == len(set(names))
+    assert all(c["image"] is None and c["reason"] for c in report["classes"])
+    assert "game folder" in report["classes"][0]["reason"]
+    assert all(r["sex"] in ("male", "female") and r["image"] is None for r in report["races"])
+    assert sorted(p.relative_to(install70450) for p in install70450.rglob("*")) == before
+    out = _run("icons", "--flavor", FLAVOR).stdout
+    assert out.startswith("0 of ") and "Mage: " in out
+
+
+def test_icons_at_level_off_reads_nothing(tables: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    _json("level", "off")
+    monkeypatch.setattr(_cmd_art, "_art_reader", lambda *a: pytest.fail("read at level off"))
+    report = _json("icons", "--flavor", FLAVOR)
+    assert report["level"] == "off" and report["classes"] == [] and report["races"] == []
+    assert report["reason"] == "art is off (wowlab art level install or full turns it on)"
+    assert _run("icons", "--flavor", FLAVOR).stdout.startswith("No icons: art is off")
+
+
+def test_icons_reads_the_install_into_the_store_once_constructed(
+    tables: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A constructed game store (test_artinstall's) through the command:
+    each picture is stored once and the report names it by hash and kind."""
+    import test_artinstall as constructed
+
+    files = constructed.FakeFiles({100: constructed.DXT1, 500: constructed.ATLAS})
+
+    def reader(where: Any, store: artstore.ArtStore) -> Any:
+        made = constructed._reader(tmp_path, files, tables=constructed._named_tables())
+        made.store = store
+        return made
+
+    monkeypatch.setattr(_cmd_art, "_art_reader", reader)
+    report = _json("icons", "--flavor", FLAVOR)
+    warrior = report["classes"][0]
+    assert (warrior["key"], warrior["name"]) == ("WARRIOR", "Warrior")
+    image = warrior["image"]
+    assert image["kind"] == "png" and len(image["sha256"]) == 64
+    assert _store().read_image(image["sha256"]) is not None
+    reads = len(files.reads)
+    again = _json("icons", "--flavor", FLAVOR)
+    assert again["classes"][0]["image"] == image and len(files.reads) == reads
+    human = [(r["sex"], bool(r["image"])) for r in again["races"] if r["name"] == "Human"]
+    assert human == [("male", True), ("female", True)]

@@ -526,12 +526,16 @@ class CharSummaryProfession(_Out):
     """One profession as the record holds it: its skill line, the name of
     that line in the `SkillLine` table cached for the installed version
     (None when none is cached or it has no such row), and the skill and its
-    current cap."""
+    current cap. `icon` is the line's icon address on Wowhead's icon CDN,
+    from `SkillLine.SpellIconFileID` and `ManifestInterfaceData` cached for
+    that version (`pictures.skill_line_icons`, M25-07); None when either
+    table is not cached or the line has no icon."""
 
     skill_line: int | None
     name: str | None
     rank: int | None
     max_rank: int | None
+    icon: str | None = None
 
 
 class CharSummaryRow(_Out):
@@ -730,6 +734,18 @@ def _skill_names(version: str | None, lines: set[int]) -> dict[int, str]:
     return found
 
 
+def _skill_icons(version: str | None, lines: set[int]) -> dict[int, str]:
+    """Each skill line's icon address from the tables cached for `version`
+    (M25-07); empty when they are not cached. Never fetches, never raises."""
+    if version is None or not lines:
+        return {}
+    try:
+        found = pictures.skill_line_icons(lines, version)
+    except (ValueError, OSError, gamedata.GameDataError):
+        return {}
+    return found or {}
+
+
 def _char_name_fields(realm_folder: str, folder: str) -> dict[str, object]:
     """A report's name fields for a character folder (M21-02): the first
     and second name, the folder form and the in-game form."""
@@ -871,12 +887,14 @@ def _record_values(record: labaddon.CharDB, version: str | None) -> dict[str, ob
     if isinstance(held, labaddon.Professions):
         lines = {p.skill_line for p in held.list_ if p.skill_line is not None}
         named = _skill_names(version, lines)
+        icons = _skill_icons(version, lines)
         out["professions"] = [
             CharSummaryProfession(
                 skill_line=p.skill_line,
                 name=named.get(p.skill_line) if p.skill_line is not None else None,
                 rank=p.rank,
                 max_rank=p.max_rank,
+                icon=icons.get(p.skill_line) if p.skill_line is not None else None,
             )
             for p in held.list_
         ]

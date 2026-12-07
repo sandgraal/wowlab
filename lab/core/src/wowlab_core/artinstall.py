@@ -86,6 +86,8 @@ __all__ = [
     "FactionArt",
     "Files",
     "Filled",
+    "Icon",
+    "Icons",
     "InstallFiller",
     "InstallSlot",
     "PassedOver",
@@ -99,6 +101,7 @@ __all__ = [
     "candidates",
     "character_of",
     "crop_rgba",
+    "every_icon",
     "load_config",
     "opaque_box",
     "range_for_version",
@@ -810,26 +813,36 @@ class StoredInstallArt:
 
     def find(self, slot: _art.ArtSlot, facts: _art.CharacterFacts) -> str | None:
         wanted = _install_slot(slot)
-        if wanted is None or self.reader.version is None:
+        if wanted is None:
             return None
-        try:
-            found = self.reader.candidates(wanted, character_of(facts))
-        except _UNREADABLE:
-            return None
-        for cand in found:
-            if cand.missing is not None or cand.file_id is None:
-                continue
-            key = InstallKey(
-                product=self.reader.product,
-                version=self.reader.version,
-                file_id=cand.file_id,
-                crop=cand.crop,
-                trim=cand.trim,
-            )
-            held = self.reader.store.install_entry(key)
-            if held is not None:
-                return held.sha256
+        held = _held(self.reader, wanted, character_of(facts))
+        return held.sha256 if held is not None else None
+
+
+def _held(reader: ArtInstall, slot: InstallSlot, character: Character) -> ImageEntry | None:
+    """The image the store already holds for the slot's first candidate it
+    holds, found through the tables alone; None when it holds none or a
+    table cannot be read. Opens no install file."""
+    if reader.version is None:
         return None
+    try:
+        found = reader.candidates(slot, character)
+    except _UNREADABLE:
+        return None
+    for cand in found:
+        if cand.missing is not None or cand.file_id is None:
+            continue
+        key = InstallKey(
+            product=reader.product,
+            version=reader.version,
+            file_id=cand.file_id,
+            crop=cand.crop,
+            trim=cand.trim,
+        )
+        held = reader.store.install_entry(key)
+        if held is not None:
+            return held
+    return None
 
 
 class InstallFiller:
@@ -869,3 +882,107 @@ class InstallFiller:
         return _art.FillOutcome(
             source="install", slot=slot, state="filled", added=[filled.image.sha256]
         )
+
+
+# ─── every class's and race's icon (M25-08) ─────────────────────────────────
+
+
+class Icon(_Model):
+    """One class's or race's icon from the install: the table row's ``id``,
+    its ``key`` (the class's ``ChrClasses.Filename``, the race's
+    ``ChrRaces.ClientFileString``), its ``name`` as the table gives it
+    (``Name_lang``; None when the cell is empty), the ``sex`` of a race
+    icon, and the stored ``image``, or ``reason``: why there is none."""
+
+    id: int
+    key: str
+    name: str | None = None
+    sex: Sex | None = None
+    image: ImageEntry | None = None
+    reason: str | None = None
+
+
+class Icons(_Model):
+    """Every class's icon and every playable race's (each race once per
+    name, a male and a female icon each) that ``art_install.toml`` covers
+    for the build;
+    ``reason`` says why there are none at all."""
+
+    classes: list[Icon] = []
+    races: list[Icon] = []
+    reason: str | None = None
+
+
+def every_icon(reader: ArtInstall, *, fill: bool = True) -> Icons:
+    """The class and race icons of the reader's build, for players who are
+    not your characters (the Crew tab). With ``fill``, each one the store
+    does not hold is read from the install into the store, as ``fill``
+    does; without, only what the store holds is given. A game store that
+    will not open stops the reading: the rest are what the store holds."""
+    if reader.version is None:
+        return Icons(
+            reason="the client's version is not known (no .build.info entry for this flavor)"
+        )
+    entry = reader.range
+    if entry is None:
+        return Icons(reason=f"art_install.toml has no entry for version {reader.version}")
+    try:
+        class_rows = list(reader.tables.rows("ChrClasses"))
+        race_rows = list(reader.tables.rows("ChrRaces"))
+    except TableMissingError as exc:
+        return Icons(reason=str(exc))
+    except _UNREADABLE as exc:
+        return Icons(reason=f"the game tables could not be read ({exc})")
+    reading = [fill]
+
+    def one(slot: InstallSlot, character: Character, base: Icon) -> Icon:
+        why: str | None = None
+        if reading[0]:
+            try:
+                filled = reader.fill(slot, character)
+            except TableMissingError as exc:
+                return base.model_copy(update={"reason": str(exc)})
+            except _UNREADABLE as exc:
+                reading[0] = False
+                why = f"your game folder's files could not be read ({exc})"
+            else:
+                if filled.image is not None:
+                    return base.model_copy(update={"image": filled.image})
+                why = filled.reason or "no install art"
+                if filled.passed_over:
+                    why += f" ({filled.passed_over[-1].reason})"
+                return base.model_copy(update={"reason": why})
+        held = _held(reader, slot, character)
+        if held is not None:
+            return base.model_copy(update={"image": held})
+        return base.model_copy(update={"reason": why or "not in wowlab's art folder yet"})
+
+    def named(row: Mapping[str, str]) -> str | None:
+        return (row.get("Name_lang") or "").strip() or None
+
+    classes: list[Icon] = []
+    for row in class_rows:
+        class_id = _int(row.get("ID"))
+        if class_id is None or class_id <= 0:
+            continue
+        base = Icon(id=class_id, key=(row.get("Filename") or "").strip(), name=named(row))
+        classes.append(one("class_icon", Character(class_id=class_id), base))
+    races: list[Icon] = []
+    seen: set[tuple[str, str | None]] = set()
+    for row in race_rows:
+        race_id = _int(row.get("ID"))
+        client = (row.get("ClientFileString") or "").strip()
+        if race_id is None or client not in entry.race_icon or (client, named(row)) in seen:
+            continue
+        # A row no player can pick (`PlayableRaceBit` -1: race 23's Gilnean,
+        # 75 and 76's Visage) would add a name no player has; a table
+        # without the column keeps every row.
+        bit = _int(row.get("PlayableRaceBit")) if "PlayableRaceBit" in row else None
+        if bit is not None and bit < 0:
+            continue
+        seen.add((client, named(row)))
+        sexes: tuple[Sex, ...] = ("male", "female")
+        for sex in sexes:
+            base = Icon(id=race_id, key=client, name=named(row), sex=sex)
+            races.append(one("race_icon", Character(race_id=race_id, sex=sex), base))
+    return Icons(classes=classes, races=races)

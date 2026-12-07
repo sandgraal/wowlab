@@ -6327,6 +6327,52 @@ old the data is, the time the page read the report, and one line per file a
 card was read from, its path from the game folder (flavor folder, then
 `file`) with a Copy button and its modification time.
 
+*Amended 2026-12-06 (M25-07), the character page.* A profession is a chip
+(icon, name, `133/150`) on the page and on the cards; the bars are gone.
+`char list --summary --json` gives each profession an `icon`: its address
+on the icon host, from `SkillLine.SpellIconFileID` named by
+`ManifestInterfaceData`, both cached for the flavor's version
+(`pictures.skill_line_icons`; None when either is not cached; nothing is
+fetched). The Action bar section is gone and a Character tab pick no longer
+runs `char binds`; Keybinds runs it when it is shown, once per pick. The
+Blizzard profile section is gone: after the pick's other reads the page runs
+`blizzard show` (what earlier fetches saved; no request to the armory). Its
+portrait fills the banner's mark (M25-03). When its gear differs from the
+files', one line under the gear says how many slots ("Blizzard's armory
+shows 2 slots different from your last save", with the fetch time) and
+opens to the slots. The comparison is by item id only; a different suffix
+or enchant of the same item is not counted, and the page says so. Items
+both sides hold are taken out first, whatever their slot, so a swap counts
+nothing; what is left is paired by slot, the armory's slot type (else its
+slot name) against the report's slot name as the same letters and digits,
+then within a slot family (digits dropped, main and off hand one family),
+so two rings swapped and one changed is one slot. A one-sided row says "not
+on the armory" or "not in your last save", and "nothing" only when that
+slot is really empty on that side. That pairing rests on the armory's slot
+types (`FINGER_1`, `MAIN_HAND`, `BODY` for the shirt) matching the shipped
+`gear_slots.toml` names **[verify]**; a player who renames a slot in their
+own copy of that table breaks it, and the slots then list one-sided. When
+the gear was fetched before the character file was last written, the line
+adds "from a fetch made before your last save". When the record names no
+guild, the guild line shows the armory's, as text with no link. The times
+of each part, or the setup words when no API client is kept, are a line of
+Where this comes from, which adds that the armory shows the character as
+the server last published it, usually after a logout, and may lag
+**[verify]**. "Fetch from Blizzard" is a button in a row of
+its own after the profile links, shown only when an API client is kept, and
+runs `blizzard fetch` on its click. **About this data** became **Where this
+comes from**, as on the roster: the character file's path from the game
+folder with a Copy button and its modification time, one line naming what
+the save leaves out with the record's reasons, the armory line, then the
+record's notes, See it dressed's notes and every save. What the page no
+longer shows: the long intro (which commands the page runs and what each
+link sends; INSTALL.md's disclosure table keeps the network facts), the
+spec name, the overall average item level, the class, race and spec ids and
+the exact item level behind the rounded one, the armory's summary (level,
+race, class, spec, faction, ruleset, its two item levels), the guild's
+member count (its name stays, as above), the portrait's address as text, and the armory's full gear
+list (only the slots that differ are listed).
+
 *Amended 2026-11-13 (M17-04), CW-3 as built.* A *backup* is a snapshot of
 one flavor of this install in wowlab's store that is not a saved profile
 and was not added by `snap import`: one the player took, the first run's,

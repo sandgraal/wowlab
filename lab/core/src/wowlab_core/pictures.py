@@ -11,7 +11,7 @@ CSP names exactly these two in `img-src` (`ORIGINS`):
   0, the default icon of the item's appearance
   (`ItemModifiedAppearance` → `ItemAppearance.DefaultIconFileDataID`); for
   a spell: `SpellMisc.SpellIconFileDataID` (difficulty 0 preferred, else
-  the lowest). The file id becomes a name through `ManifestInterfaceData`,
+  the lowest); for a profession: `SkillLine.SpellIconFileID` (M25-07). The file id becomes a name through `ManifestInterfaceData`,
   the game's table of interface files: `FilePath` `Interface\\ICONS\\` (in
   any case) and `FileName` such as `INV_Sword_04.blp`, whose icon is
   `inv_sword_04` (docs/DATA_SOURCES.md, 2026-11-29). `ItemDisplayInfo` has
@@ -52,6 +52,7 @@ __all__ = [
     "ORIGINS",
     "PORTRAIT_KEYS",
     "PORTRAIT_ORIGIN",
+    "SKILL_LINE_ICON_TABLES",
     "SPELL_ICON_TABLES",
     "HasAsset",
     "icon_name",
@@ -59,6 +60,7 @@ __all__ = [
     "item_icons",
     "portrait_of",
     "portrait_url",
+    "skill_line_icons",
     "spell_icons",
 ]
 
@@ -78,6 +80,9 @@ ITEM_ICON_TABLES: tuple[str, ...] = (
 
 SPELL_ICON_TABLES: tuple[str, ...] = ("SpellMisc", "ManifestInterfaceData")
 """The tables a spell's icon is read from."""
+
+SKILL_LINE_ICON_TABLES: tuple[str, ...] = ("SkillLine", "ManifestInterfaceData")
+"""The tables a profession's (skill line's) icon is read from."""
 
 PORTRAIT_KEYS: tuple[str, ...] = ("avatar", "inset", "main-raw")
 """The picture of a character a row shows, in order of choice: the small
@@ -289,3 +294,25 @@ def spell_icons(
     if names is None:
         return None
     return {s: names[f] for s, (_, f) in sorted(chosen.items()) if f in names}
+
+
+def skill_line_icons(
+    skill_lines: Iterable[int], build: str, *, cache_dir: Path | None = None
+) -> dict[int, str] | None:
+    """Each skill line of `skill_lines` (a profession) that has an icon, as
+    its address, from the tables cached for exactly `build`
+    (`SkillLine.SpellIconFileID`); None when either table is not cached."""
+    wanted = _wanted(skill_lines)
+    if gamedata.missing_tables(SKILL_LINE_ICON_TABLES, build, cache_dir=cache_dir):
+        return None
+    files: dict[int, int] = {}
+    rows = _rows("SkillLine", build, cache_dir)
+    for row in rows if rows is not None else ():
+        line = _id(row.get("ID"))
+        file = _id(row.get("SpellIconFileID"))
+        if line is not None and line in wanted and file is not None:
+            files[line] = file
+    names = _names(set(files.values()), build, cache_dir)
+    if names is None:
+        return None
+    return {line: names[file] for line, file in sorted(files.items()) if file in names}
