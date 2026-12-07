@@ -49,7 +49,7 @@ _STEPS = r"""
         out.steps.push({ char: charView(),
           // The stand-in DOM keeps page.html's elements as separate roots:
           // the header's three parts are read by their own ids.
-          main: ["char-header", "char-dressing-link", "char-dressing-short", "char-gear", "char-progress", "char-changes", "char-profs"].map((id) =>
+          main: ["char-header", "char-dressing-link", "char-dressing-short", "char-gear", "char-timeline", "char-profs"].map((id) =>
             visibleText(ids[id])),
           panels: { page: shown("char-page"), about: shown("char-about"), keys: shown("char-keys-panel"),
             macros: shown("char-macros-panel") },

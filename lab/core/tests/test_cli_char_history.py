@@ -39,7 +39,7 @@ import platformdirs
 import pytest
 from typer.testing import CliRunner
 
-from wowlab_core import charhistory, cli, install, snapshot
+from wowlab_core import charhistory, cli, install, labaddon, snapshot
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 FLAVOR = "_classic_beta_"  # the provenance rows' flavor folder; tests may name it (L6)
@@ -705,3 +705,102 @@ def test_constructed_bonus_and_item_level_name_both(
     out = _run().stdout
     assert "a different instance (bonus ids); before: " in out
     assert "; item level 15 to 16 (the client's figure)" in out
+
+
+# ─── M25-13: professions, talents, each save's text and item icons ───────────
+
+
+def _professions(rec: tuple[str, str]) -> dict[int, tuple[int | None, int | None]]:
+    record = labaddon.parse_char(_record(*rec))
+    held = record.professions
+    assert isinstance(held, labaddon.Professions)
+    return {p.skill_line: (p.rank, p.max_rank) for p in held.list_ if p.skill_line is not None}
+
+
+def test_profession_and_talent_changes_between_two_real_saves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R1 then R3: four professions whose skill rose, and another class
+    talent export string. The text names each; the oldest row compares
+    nothing."""
+    root = _install(tmp_path, monkeypatch)
+    _put(root, _record(*R1), T1)
+    _snap(root, 1)
+    _put(root, _record(*R3), T2)
+    first, row = _json()["rows"]
+    assert first["profession_changes"] == [] and first["talents_changed"] is None
+    assert first["professions_not_compared"] == "the first record"
+    assert first["talents_not_compared"] == "the first record"
+    before, after = _professions(R1), _professions(R3)
+    assert before and set(before) == set(after)
+    assert row["professions_not_compared"] is None
+    assert [
+        (p["skill_line"], p["before"], p["after"], p["max_before"], p["max_after"])
+        for p in row["profession_changes"]
+    ] == [
+        (line, before[line][0], after[line][0], before[line][1], after[line][1])
+        for line in sorted(before)
+        if before[line][0] != after[line][0]
+    ]
+    assert len(row["profession_changes"]) == 4
+    assert row["talents_changed"] is True and row["talents_not_compared"] is None
+    out = _run().stdout
+    for p in row["profession_changes"]:
+        assert (
+            f"  profession: skill line {p['skill_line']}: {p['before']} of {p['max_before']} "
+            f"to {p['after']} of {p['max_after']}"
+        ) in out
+    assert "  talents: the class talents changed" in out
+
+
+def test_a_save_with_professions_switched_off_is_not_compared(history: dict[str, Any]) -> None:
+    """R2 records its professions as absent: neither its row nor the next
+    compares them, and each says why. R1 and R2 hold the same talent export
+    string; R3 another."""
+    rows = _json()["rows"]
+    absent = rows[1]["professions_not_compared"]
+    assert absent is not None and absent.startswith("professions were recorded as absent (")
+    assert rows[2]["professions_not_compared"] == f"the record before: {absent}"
+    assert [r["talents_changed"] for r in rows[:3]] == [None, False, True]
+    assert f"  professions not compared: {absent}" in _run().stdout
+
+
+def test_constructed_a_name_alone_changes_no_profession_or_talent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1, then R1 with one link's name changed (display text
+    only): no profession or talent change, and the no-change line stays."""
+    renamed = re.sub(rb"\|h\[[^\]]*\]\|h", b"|h[Renamed]|h", _lf(R1), count=1)
+    assert renamed != _lf(R1)
+    root = _install(tmp_path, monkeypatch)
+    _put(root, _lf(R1), T1)
+    _snap(root, 1)
+    _put(root, renamed, T2)
+    row = _json()["rows"][1]
+    assert row["profession_changes"] == [] and row["professions_not_compared"] is None
+    assert row["talents_changed"] is False
+    assert "  no gear or currency changes" in _run().stdout
+
+
+def test_texts_are_the_text_output_of_each_save(history: dict[str, Any]) -> None:
+    """`texts` holds, per row in order, the head line and the lines under it
+    as the text output prints them (the UI's diff view shows these)."""
+    data = _json()
+    out = _run().stdout.splitlines()
+    assert [t["saved_at_ns"] for t in data["texts"]] == [r["saved_at_ns"] for r in data["rows"]]
+    for text in data["texts"]:
+        at = out.index(text["head"])
+        under = []
+        for line in out[at + 1 :]:
+            if not line.startswith("  "):
+                break
+            under.append(line[2:])
+        assert text["lines"] == under and under
+
+
+def test_item_icons_are_absent_without_the_tables(history: dict[str, Any]) -> None:
+    """No icon tables are cached here: no icons, and the reason says how to
+    get them."""
+    data = _json()
+    assert data["item_icons"] == []
+    assert data["icons_absent"] is not None and "db2 fetch" in data["icons_absent"]

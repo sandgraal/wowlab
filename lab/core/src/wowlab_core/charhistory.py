@@ -7,7 +7,8 @@ snapshot in the store, through the store's objects (never the install), plus
 the live file when the caller gives it, and returns one row per distinct
 record, oldest first: its save time, level, average item level (equipped),
 spec, and what changed from the row before it (the gear slots, by the item
-name in the link and its item level, and the currencies).
+name in the link and its item level, the currencies, the professions' skill
+and, since M25-13, whether the class talents changed).
 
 What makes two copies one record is the save time: the file's modification
 time, which the manifest entry records (the addon writes no time of its
@@ -47,6 +48,7 @@ __all__ = [
     "GearChange",
     "HistoryItem",
     "HistoryRow",
+    "ProfessionChange",
     "UnreadableCopy",
     "collect",
 ]
@@ -118,6 +120,22 @@ class CurrencyChange(_Model):
     after: int | None
 
 
+class ProfessionChange(_Model):
+    """One profession (by its skill line) whose skill differs from the row
+    before (M25-13). `before` and `after` are the skill (`rank`) each record
+    holds, None when that record does not list the profession or lists it
+    without a skill; `max_before` and `max_after` are the cap each record
+    holds beside it. `name` is the skill line's name from the game tables
+    the caller reads, None when they do not name it."""
+
+    skill_line: int
+    name: str | None
+    before: int | None
+    after: int | None
+    max_before: int | None
+    max_after: int | None
+
+
 class HistoryRow(_Model):
     """One distinct record: a save of the character, as one or more copies
     hold it.
@@ -132,7 +150,16 @@ class HistoryRow(_Model):
     changes is empty because no comparison was possible (None when the two
     records were compared). `currency_panel_changed` says how the currency
     panel the addon read through differed from the row before (its filter
-    or its collapsed headers), which can change what is listed."""
+    or its collapsed headers), which can change what is listed.
+
+    Since M25-13: `profession_changes` lists each profession whose skill
+    differs from the row before, with `professions_not_compared` saying why
+    no comparison was possible; `talents_changed` is whether the class
+    talents differ from the row before (the talent export string when both
+    records hold one, else the purchased nodes of the active class config),
+    None when they could not be compared, with `talents_not_compared`
+    saying why. The fields have defaults so a reader built before them
+    still constructs a row."""
 
     saved_at_ns: int
     snapshots: list[str]
@@ -152,6 +179,10 @@ class HistoryRow(_Model):
     currency_changes: list[CurrencyChange]
     currencies_not_compared: str | None
     currency_panel_changed: str | None
+    profession_changes: list[ProfessionChange] = []
+    professions_not_compared: str | None = None
+    talents_changed: bool | None = None
+    talents_not_compared: str | None = None
 
 
 class UnreadableCopy(_Model):
@@ -248,9 +279,95 @@ class _Read:
             self.no_currencies = f"currencies are {labaddon.NOT_IN_FILE}"
         else:
             self.no_currencies = f"currencies were recorded as absent ({cur.absent})"
+        self.professions: dict[int, tuple[int | None, int | None]] | None = None
+        self.no_professions: str | None = None
+        held = record.professions
+        if isinstance(held, labaddon.Professions):
+            self.professions = {
+                p.skill_line: (p.rank, p.max_rank) for p in held.list_ if p.skill_line is not None
+            }
+        elif held is None:
+            self.no_professions = f"professions are {labaddon.NOT_IN_FILE}"
+        else:
+            self.no_professions = f"professions were recorded as absent ({held.absent})"
+        self.talent_export, self.talent_nodes, self.no_talents = _talents_of(record)
         self.spec = gear.spec_of(record)
         sex = labaddon.identity_of(record).sex
         self.spec_name = spec_name(self.spec.id, sex) if self.spec.id is not None else None
+
+
+# A purchased node of the active class config: (tree id, node id) to its
+# ranks purchased and its chosen entry.
+_Nodes = dict[tuple[int, int], tuple[int | None, int | None]]
+
+
+def _talents_of(record: labaddon.CharDB) -> tuple[str | None, _Nodes | None, str | None]:
+    """The class talents' export string (None when the record holds none or
+    an empty one), the active class config's purchased nodes (None when the
+    config is not held), and why neither is held (None when one is)."""
+    talents = record.talents
+    if talents is None:
+        return None, None, f"talents are {labaddon.NOT_IN_FILE}"
+    section = talents.class_
+    if section is None:
+        return None, None, "the class talents are not in the file"
+    if not isinstance(section, labaddon.ClassTalents):
+        return None, None, f"the class talents were recorded as absent ({section.absent})"
+    export = section.export or None
+    nodes: _Nodes | None = None
+    config = section.config
+    if isinstance(config, labaddon.TraitConfig):
+        nodes = {
+            (tree.id, node.id): (node.ranks_purchased, node.active_entry)
+            for tree in config.trees
+            for node in tree.nodes
+            if node.ranks_purchased
+        }
+    if export is None and nodes is None:
+        why = config.absent if not isinstance(config, labaddon.TraitConfig) else "none"
+        return None, None, f"the class talent config was recorded as absent ({why})"
+    return export, nodes, None
+
+
+def _talent_change(before: _Read, after: _Read) -> tuple[bool | None, str | None]:
+    """Whether the class talents differ, compared by export string when both
+    records hold one, else by purchased nodes; None and why when neither
+    pair is held."""
+    if after.no_talents is not None:
+        return None, after.no_talents
+    if before.no_talents is not None:
+        return None, f"the record before: {before.no_talents}"
+    if before.talent_export is not None and after.talent_export is not None:
+        return before.talent_export != after.talent_export, None
+    if before.talent_nodes is not None and after.talent_nodes is not None:
+        return before.talent_nodes != after.talent_nodes, None
+    return None, "the two records hold the class talents in different forms"
+
+
+def _profession_changes(
+    before: _Read, after: _Read, skill_name: Callable[[int], str | None]
+) -> tuple[list[ProfessionChange], str | None]:
+    if after.professions is None:
+        return [], after.no_professions
+    if before.professions is None:
+        return [], f"the record before: {before.no_professions}"
+    out: list[ProfessionChange] = []
+    for line in sorted(set(before.professions) | set(after.professions)):
+        rank_a, max_a = before.professions.get(line, (None, None))
+        rank_b, max_b = after.professions.get(line, (None, None))
+        if rank_a == rank_b and (line in before.professions) == (line in after.professions):
+            continue
+        out.append(
+            ProfessionChange(
+                skill_line=line,
+                name=skill_name(line),
+                before=rank_a,
+                after=rank_b,
+                max_before=max_a,
+                max_after=max_b,
+            )
+        )
+    return out, None
 
 
 def _item(s: gear.GearSlot) -> HistoryItem:
@@ -414,6 +531,7 @@ def collect(
     spec_name: Callable[[int, int | None], str | None] = _no_spec_name,
     currency_name: Callable[[int], str | None] = _no_name,
     only: Callable[[snapshot.Manifest], bool] | None = None,
+    skill_name: Callable[[int], str | None] = _no_name,
 ) -> CharHistory:
     """The history of the file at `path` (relative to the install root, as a
     manifest names it: `<flavor folder>/WTF/Account/...`) in every
@@ -421,8 +539,8 @@ def collect(
     modification time and a callable that reads its bytes (called only when
     no snapshot holds a copy with that save time). `table` names the gear
     slots (the shipped default when None). `spec_name` is given the spec id
-    and the record's body type (`Enum.UnitSex`, None when not recorded).
-    `only`, when given, keeps the snapshots it answers True for (the
+    and the record's body type (`Enum.UnitSex`, None when not recorded);
+    `skill_name` a profession's skill line id. `only`, when given, keeps the snapshots it answers True for (the
     others are not searched or counted). Never raises for a copy it
     cannot read; it lists it."""
     slot_table = table if table is not None else gear.shipped_slot_table()
@@ -488,10 +606,16 @@ def collect(
             gear_why: str | None = NOT_COMPARED_FIRST
             cur_changes: list[CurrencyChange] = []
             cur_why: str | None = NOT_COMPARED_FIRST
+            prof_changes: list[ProfessionChange] = []
+            prof_why: str | None = NOT_COMPARED_FIRST
+            talents_changed: bool | None = None
+            talents_why: str | None = NOT_COMPARED_FIRST
         else:
             gear_changes, gear_why = _gear_changes(before, now, slot_table)
             cur_changes, cur_why = _currency_changes(before, now, currency_name)
             panel = _panel_change(before, now)
+            prof_changes, prof_why = _profession_changes(before, now, skill_name)
+            talents_changed, talents_why = _talent_change(before, now)
         record = now.record
         level = dressing.level_of(record)
         ilvl, ilvl_absent = _average_words(now)
@@ -516,6 +640,10 @@ def collect(
                 currency_changes=cur_changes,
                 currencies_not_compared=cur_why,
                 currency_panel_changed=panel,
+                profession_changes=prof_changes,
+                professions_not_compared=prof_why,
+                talents_changed=talents_changed,
+                talents_not_compared=talents_why,
             )
         )
         before, before_ns = now, when
