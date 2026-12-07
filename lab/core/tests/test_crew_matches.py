@@ -609,6 +609,10 @@ def test_list_since_takes_the_later_of_group_and_match_constructed(make: Any) ->
     env = make(_record_book())
     day = time.strftime("%Y-%m-%d", time.localtime(T1))
     got = set(_keys(env.json("crew", "list", "--since", day)))
+    # M25-52 (g), owner 2026-12-07: `--since` now means `--seen-since`, last
+    # seen anywhere; this book has no open-world fight and no Spy sighting,
+    # so a group or a match is still what counts here (the wider meaning:
+    # test_crew_since_is_seen_since_m25_52.py).
     # KEY_A grouped at T1; KEY_C's latest match is at T2, after T1.
     assert got == {KEY_A, KEY_C}
     bad = env.run("crew", "list", "--since", "yesterday")

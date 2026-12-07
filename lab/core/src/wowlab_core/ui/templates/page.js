@@ -7978,8 +7978,7 @@
     if (pvp === "spy") params.spied = true; // `--spy`, by the command's parameter name
     const map = byId("crew-map").value;
     if (map.trim() !== "") params.map_text = map;
-    const since = byId("crew-since").value;
-    if (since) params.since = since;
+    // One date filter (M25-52 (g), owner 2026-12-07): last seen anywhere.
     const seen = byId("crew-seen-since").value;
     if (seen) params.seen_since = seen;
     const klass = byId("crew-class").value;
@@ -8039,7 +8038,7 @@
       crewPage(0, crew.everyone);
     }, 300);
   });
-  for (const id of ["rated", "sort", "since", "seen-since", "class", "min-level", "max-level"]) {
+  for (const id of ["rated", "sort", "seen-since", "class", "min-level", "max-level"]) {
     byId("crew-" + id).addEventListener("change", () => crewPage(0, crew.everyone));
   }
   byId("crew-pvp").addEventListener("change", () => {
