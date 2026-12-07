@@ -44,7 +44,7 @@ _CRASHES_SHARE = (
 )
 _CRASHES_NOTES = [_CRASHES_WHAT, _CRASHES_ADDONS, _CRASHES_SHARE]
 
-_STATE_WORDS = {
+_CRASH_STATE_WORDS = {
     "too_large": "too large to read",
     "not_text": "not text wowlab can read",
     "link": "a link, which wowlab does not follow",
@@ -53,15 +53,15 @@ _STATE_WORDS = {
 }
 
 
-def _when(report: crashreport.CrashReport) -> str:
+def _crash_when(report: crashreport.CrashReport) -> str:
     return report.time.replace("T", " ") if report.time else "no date in its name"
 
 
-def _line(report: crashreport.CrashReport) -> str:
-    bits = [_when(report)]
+def _crash_line(report: crashreport.CrashReport) -> str:
+    bits = [_crash_when(report)]
     text = report.text
     if text is None:
-        bits.append(_STATE_WORDS.get(report.state, report.state))
+        bits.append(_CRASH_STATE_WORDS.get(report.state, report.state))
         if report.detail:
             bits.append(f"({report.detail})")
     else:
@@ -107,7 +107,7 @@ def addons_crashes(
     else:
         _say(f"{_plural(len(crashes.reports) + crashes.left_out, 'crash report')} in Errors/:")
         for report in crashes.reports:
-            _say("  " + _line(report))
+            _say("  " + _crash_line(report))
         if crashes.left_out:
             _say(f"  and {_plural(crashes.left_out, 'older report')} not read")
     _say_notes(_CRASHES_NOTES, notes_out, caveat)
