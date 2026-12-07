@@ -55,8 +55,8 @@ ROWS: tuple[str, ...] = (
     "asking: wowlab, its version and its project page.",
     "`wowlab blizzard fetch`, and the Blizzard profile panel's Fetch button, ask Blizzard's "
     "own API for one character's public profile, gear, guild and portrait address, only when "
-    "you run it or press it; the Crew tab's Fetch portraits button asks once for each player "
-    "on the page it shows, and only then. Each asks only with the API client you created at "
+    "you run it or press it; the Crew tab's Fetch portraits button looks up each player on the "
+    "page it shows (a few requests each), and only then. Each asks only with the API client you created at "
     "develop.battle.net "
     "and gave to `wowlab blizzard login`: the request names your region, the game and the "
     "character's names; the client ID and secret go only to Blizzard's sign-in address; "

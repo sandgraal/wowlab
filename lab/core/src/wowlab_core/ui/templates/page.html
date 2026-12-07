@@ -316,7 +316,7 @@
 </div>
 <p id="crew-rule" class="crew-words" hidden></p>
 <p id="crew-status" role="status"></p>
-<p id="crew-pages" class="crew-words" hidden><button id="crew-prev" type="button">Previous page</button> <button id="crew-next" type="button">Next page</button> <button id="crew-seen-once" type="button" hidden></button> <button id="crew-portraits" type="button">Fetch portraits for this page</button> <span id="crew-portraits-note" class="names-note">This asks Blizzard, with your own API client, for each player on this page: one request each, naming your region and their names.</span></p>
+<p id="crew-pages" class="crew-words" hidden><button id="crew-prev" type="button">Previous page</button> <button id="crew-next" type="button">Next page</button> <button id="crew-seen-once" type="button" hidden></button> <button id="crew-portraits" type="button">Fetch portraits for this page</button> <span id="crew-portraits-note" class="names-note">This asks Blizzard, with your own API client, for each player on this page: one profile lookup each (a few requests to Blizzard's API), naming your region and their names.</span></p>
 <div id="crew-home" class="crew-home" hidden>
 <section id="crew-enemies" class="panel crew-card" aria-labelledby="crew-enemies-title">
 <h3 id="crew-enemies-title">Enemies</h3>
@@ -341,6 +341,7 @@
 <button id="crew-side-back" type="button">Return to Enemies and Friends</button>
 <ul id="crew-side-rows" class="crew-rows"></ul>
 </section>
+<p id="crew-once-note" class="crew-words" hidden></p>
 <details id="crew-everyone" class="crew-everyone">
 <summary>Everyone in the crew book</summary>
 <div id="crew-table" class="panel hub-table" role="region" aria-label="Crew" tabindex="0"></div>

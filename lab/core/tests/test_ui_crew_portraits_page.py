@@ -40,11 +40,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "parser"))
 
 from _crew_build import FLAVOR, KEY_A, KEY_B, KEY_C, T0, T1, book, many_keys, player
 
-FILLER = many_keys(121)[:120]  # 97 of them on the first page, 23 on the second
-ONCE = many_keys(121)[120]
+FILLER = many_keys(122)[:120]  # 97 of them on the first page, 23 on the second
+ONCE = many_keys(122)[120:]  # two met once
+# What `blizzard fetch` prints and exits with for a character Blizzard has no
+# profile of: a report, exit 1 (as the real command does).
+NOT_FOUND = {
+    "code": 1,
+    "stdout": json.dumps({"configured": True, "fetched": True, "profile": None}),
+    "stderr": "",
+}
+# The client refused: no report at all.
+REFUSED = {"code": 1, "stdout": "", "stderr": "wowlab: invented: Blizzard refused the client\n"}
 SETUP = "No Blizzard API client is kept: invented setup words."
 
 _JS = r"""
+const m2509View = crewView;
+crewView = () => Object.assign(m2509View(), { onceNote: ids["crew-once-note"].hidden ? null : ids["crew-once-note"].textContent });
 const m2509 = JSON.parse(fs.readFileSync(scenario.m2509, "utf-8"));
 const m2509Fetch = ctx.fetch;
 ctx.fetch = async (url, opts) => {
@@ -56,7 +67,7 @@ ctx.fetch = async (url, opts) => {
   try {
     let r = { code: 0, stdout: m2509.status, stderr: "" };
     if (key === "blizzard fetch") {
-      r = m2509.fetch[body.params.name] || { code: 1, stdout: "", stderr: "wowlab: invented: no such character\n" };
+      r = m2509.fetch[body.params.name] || m2509.missing;
       for (const f of r.files || []) {
         fs.mkdirSync(f.dir, { recursive: true });
         fs.writeFileSync(f.path, Buffer.from(f.b64, "base64"));
@@ -88,8 +99,8 @@ def _book() -> bytes:
         KEY_C: player(met=5, last=T1 + 10),
     }
     players.update({k: player(met=2, last=T0) for k in FILLER})
-    # One met once: left out of the list, and the cards say so.
-    players[ONCE] = player(met=1, last=T0)
+    # Two met once: left out of the list, said once under the cards.
+    players.update({k: player(met=1, last=T0) for k in ONCE})
     return book(players)
 
 
@@ -167,11 +178,9 @@ def test_one_fetch_per_player_on_the_page_and_only_on_the_click_constructed(
     }
     answers = {
         "status": json.dumps({"configured": True, "credentials_path": "<HOME>/x", "setup": None}),
-        # KEY_B: refused by Blizzard; KEY_C (and every filler): no profile.
-        "fetch": {
-            KEY_A: found,
-            KEY_B: {"code": 1, "stdout": "", "stderr": "wowlab: invented: Blizzard refused\n"},
-        },
+        # KEY_A: found; everyone else: no profile (a report, so the run goes on).
+        "fetch": {KEY_A: found},
+        "missing": NOT_FOUND,
     }
     steps: list[dict[str, Any]] = [
         {"side_open": "crew-friends-open"},
@@ -180,8 +189,11 @@ def test_one_fetch_per_player_on_the_page_and_only_on_the_click_constructed(
         {"crew_click": "crew-portraits"},
     ]
     landing, opened, nxt, back, fetched = _drive(crew, tmp_path, steps, answers, monkeypatch)
-    # The cards count one page, and leave out the one seen once.
-    assert landing["friends"]["count"] == "100 friends, on this page, leaving out 1 seen once"
+    # The cards count one page; those seen once are said once, for the book.
+    assert landing["friends"]["count"] == "100 friends, on this page"
+    assert "seen once" not in landing["enemies"]["count"]
+    assert landing["onceNote"] == "2 people seen once are not counted."
+    assert opened["onceNote"] == landing["onceNote"]
     # Nothing is asked of Blizzard before the click.
     for view in (landing, opened, nxt, back):
         assert _blizzard(view) == []
@@ -202,8 +214,8 @@ def test_one_fetch_per_player_on_the_page_and_only_on_the_click_constructed(
         for b in asked[1:]
     )
     assert not set(names) & {r["key"] for r in nxt["side"]["rows"]}
-    # Then the list is read again: KEY_A's saved portrait shows; the refused
-    # and the missing rows are as they were.
+    # Then the list is read again: KEY_A's saved portrait shows; the rows
+    # with no profile are as they were.
     lists = [b for b in sides._bodies(fetched) if b["command"] == ["crew", "list"]]
     assert len(lists) == 1
     before, after = _side(back), _side(fetched)
@@ -221,6 +233,7 @@ def test_without_an_api_client_nothing_is_fetched_constructed(
     answers = {
         "status": json.dumps({"configured": False, "credentials_path": "<HOME>/x", "setup": SETUP}),
         "fetch": {},
+        "missing": NOT_FOUND,
     }
     _landing, opened, clicked, again = _drive(
         crew,
@@ -247,6 +260,7 @@ def test_a_double_click_starts_one_run_constructed(
     answers = {
         "status": json.dumps({"configured": True, "credentials_path": "<HOME>/x", "setup": None}),
         "fetch": {},
+        "missing": NOT_FOUND,
     }
     _landing, opened, clicked = _drive(
         crew,
@@ -260,3 +274,32 @@ def test_a_double_click_starts_one_run_constructed(
     assert [b["command"] for b in asked].count(["blizzard", "status"]) == 1
     names = [b["params"]["name"] for b in asked if b["command"] == ["blizzard", "fetch"]]
     assert sorted(names) == sorted(page) and len(names) == len(set(names)) == 100
+
+
+def test_a_refusal_stops_the_run_and_a_missing_profile_does_not_constructed(
+    crew_at: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    crew = crew_at(_book())
+    answers = {
+        "status": json.dumps({"configured": True, "credentials_path": "<HOME>/x", "setup": None}),
+        # KEY_A and KEY_B: no profile, and the run goes on; KEY_C: the client
+        # is refused, and nothing more is asked.
+        "fetch": {KEY_C: REFUSED},
+        "missing": NOT_FOUND,
+    }
+    _landing, opened, fetched = _drive(
+        crew,
+        tmp_path,
+        [{"side_open": "crew-friends-open"}, {"crew_click": "crew-portraits"}],
+        answers,
+        monkeypatch,
+    )
+    names = [
+        b["params"]["name"] for b in _blizzard(fetched) if b["command"] == ["blizzard", "fetch"]
+    ]
+    assert names == [KEY_A, KEY_B, KEY_C]
+    assert fetched["status"] == (
+        "Asked the armory for 3 players on this page; 0 answered. "
+        "Stopped there: wowlab: invented: Blizzard refused the client"
+    )
+    assert _side(fetched) == _side(opened)

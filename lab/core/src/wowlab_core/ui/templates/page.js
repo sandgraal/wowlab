@@ -5818,6 +5818,7 @@
       const flavor = hubStr(report.flavor_folder) ? { flavor: report.flavor_folder } : {};
       let got = 0;
       let asked = 0;
+      let stopped = null;
       for (const key of keys) {
         // Another page, filter or flavor: the rest of this page is not asked for.
         if (crew.report !== report) break;
@@ -5825,10 +5826,18 @@
         const reply = await runJson(["blizzard", "fetch"], Object.assign({ name: key }, flavor), true);
         asked += 1;
         if (!reply.error) got += 1;
+        // No report at all: the client was refused, Blizzard asked to slow
+        // down, or it could not be reached. The rest is not asked for. A
+        // report with no profile (no such character) goes on to the next.
+        if (!reply.data || typeof reply.data !== "object") {
+          stopped = reply.error ? shown(reply.error) : "wowlab blizzard fetch ended without a report.";
+          break;
+        }
       }
       if (crew.report !== report) return;
       await loadCrew();
-      crewSay("Asked the armory for " + pluralWord(asked, " player") + " on this page; " + got + " answered.", false);
+      const said = "Asked the armory for " + pluralWord(asked, " player") + " on this page; " + got + " answered.";
+      crewSay(stopped === null ? said : said + " Stopped there: " + stopped, stopped !== null);
     } finally {
       button.disabled = false;
     }
@@ -6575,8 +6584,13 @@
     const sides = {};
     byId("crew-home").hidden = !on || crew.side !== null;
     const narrowed = (on && Object.keys(crewFilters()).some((k) => k !== "sort") ? ", as filtered above" : "") +
-      (on && hubNum(report.matched) > players.length ? ", on this page" : "") +
-      (on && hubNum(report.below_min_met) > 0 ? ", leaving out " + grouped(report.below_min_met) + " seen once" : "");
+      (on && hubNum(report.matched) > players.length ? ", on this page" : "");
+    // Those seen once are left out of both sides; said once, under the cards
+    // or the list, for the whole book.
+    const once = on ? hubNum(report.below_min_met) || 0 : 0;
+    const onceNote = byId("crew-once-note");
+    onceNote.textContent = once === 1 ? "1 person seen once is not counted." : grouped(once) + " people seen once are not counted.";
+    onceNote.hidden = once === 0;
     for (const side of Object.keys(CREW_SIDES)) {
       const list = (sides[side] = players.filter((p) => crewSidesOf(p)[side]));
       const words = CREW_SIDES[side];
