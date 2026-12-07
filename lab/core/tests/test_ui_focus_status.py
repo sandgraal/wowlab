@@ -214,9 +214,11 @@ def test_the_tree_promises_no_tree_keyboard() -> None:
     for word in ('"treeitem"', '"group"', "aria-level", "aria-selected"):
         assert word not in script.replace('"aria-selected", on ? "true"', ""), word
     # The roles the script sets: a status line's (status or alert), and the
-    # labelled region the history table scrolls in (M17-03).
+    # labelled region the history table scrolls in (M17-03), and an empty
+    # gear square on the paperdoll (M25-06), an `img` so its label ("Head,
+    # empty") is read; none of them promises a tree's keyboard.
     roles = re.findall(r'setAttribute\("role", ([^)]*)\)', script)
-    assert roles == ['isAlert ? "alert" : "status"', '"region"'], roles
+    assert roles == ['isAlert ? "alert" : "status"', '"img"', '"region"'], roles
     for cls in ('"row"', '"twisty"', '"twisty-gap"', '"note"'):
         assert cls in script, cls
     assert 'folder ? "name folder" : "name"' in script

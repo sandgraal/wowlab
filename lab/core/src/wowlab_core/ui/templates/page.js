@@ -1810,14 +1810,20 @@
     return ids.length ? ids.map(String).join(", ") : "none";
   }
 
-  // The gear as the character sheet lays it out: two columns, then the
-  // weapons, by the client's slot numbers. A slot the report gives that is
-  // in none of them goes after the weapons, so nothing is left out.
+  // The gear on a paperdoll, as the character sheet lays it out (M25-06):
+  // the left and right columns around the figure, the weapons below, by the
+  // client's slot numbers, so the tab order is the sheet's. A slot the
+  // report gives that is in none of them goes after the weapons, so nothing
+  // is left out. Each slot is a square: the item's icon framed in its
+  // quality's colour, the item level in a corner, a tip on hover or focus,
+  // the details on a click; an empty slot is its outline. Below 40rem the
+  // style sheet stacks it into a list, each tip beside its square.
   const GEAR_COLUMNS = [
     [1, 2, 3, 15, 5, 4, 19, 9],
     [10, 6, 7, 8, 11, 12, 13, 14],
     [16, 17, 18],
   ];
+  const DOLL_COLUMNS = ["gear-col doll-left", "gear-col doll-right", "gear-col gear-weapons"];
 
   function drawGear(report) {
     const body = byId("char-gear");
@@ -1831,20 +1837,24 @@
     }
     const placed = new Set(GEAR_COLUMNS.flat());
     const rest = Array.from(bySlot.keys()).filter((n) => !placed.has(n)).sort((a, b) => a - b);
-    const grid = make("div");
-    grid.className = "gear-grid";
+    const doll = make("div");
+    doll.className = "doll";
+    // The one open detail, closed when another opens.
+    const open = { shut: null };
     GEAR_COLUMNS.forEach((numbers, at) => {
       const list = make("ul");
-      list.className = at === GEAR_COLUMNS.length - 1 ? "gear-col gear-weapons" : "gear-col";
+      list.className = DOLL_COLUMNS[at];
       const shown = at === GEAR_COLUMNS.length - 1 ? numbers.concat(rest) : numbers;
       for (const n of shown) {
         const row = bySlot.get(n);
         if (!row) continue;
-        list.appendChild(row.filled ? gearItem(row.slot, itemLinks, icons) : emptyItem(row.slot));
+        list.appendChild(row.filled ? gearItem(row.slot, itemLinks, icons, open) : emptyItem(row.slot));
       }
-      if (list.children.length) grid.appendChild(list);
+      if (list.children.length) doll.appendChild(list);
+      // The figure: the banner's art, cropped to the middle.
+      if (at === 0) doll.appendChild(artPage().figure);
     });
-    body.appendChild(grid);
+    body.appendChild(doll);
   }
 
   // The slot's label, with the quality in words so it does not rest on colour.
@@ -1855,59 +1865,100 @@
     return line;
   }
 
+  // A slot's square, holding its picture's box (empty for an empty slot).
+  function gearTile(tag, value) {
+    const tile = make(tag);
+    tile.className = tag === "button" ? "gear-more gear-tile" : "gear-tile gear-tile-empty";
+    tile.appendChild(picture(value, "icon"));
+    return tile;
+  }
+
+  // What a slot's tip says; in the list, beside its square.
+  function gearTip(lines) {
+    const tip = make("div");
+    tip.className = "gear-tip";
+    tip.append(...lines);
+    return tip;
+  }
+
   function emptyItem(slot) {
     const li = make("li");
     li.className = "gear-row gear-row-empty";
-    const main = make("div");
-    main.className = "gear-main";
-    const words = make("div");
-    words.className = "gear-words";
     const empty = make("span", "Empty");
     empty.className = "gear-empty";
-    words.append(gearSlotLine(slot), empty);
-    main.appendChild(withPicture(null, "icon", words));
-    li.appendChild(main);
+    // A stop for the keyboard in the sheet's order, named for a screen
+    // reader; focus shows its tip.
+    const tile = gearTile("span", null);
+    tile.tabIndex = 0;
+    tile.setAttribute("role", "img");
+    tile.setAttribute("aria-label", slotLabel(slot) + ", empty");
+    li.append(tile, gearTip([gearSlotLine(slot), empty]));
+    tipKeys(li, null);
     return li;
   }
 
-  // A filled slot, and its detail, drawn hidden and shown by a click on its
-  // Details button. The item's name is its Wowhead link when there is one
-  // (M21-04), else plain text; `itemLinks` is drawGear's `gearLinkPool`.
-  function gearItem(slot, itemLinks, icons) {
+  // Escape on a row: `close` its open detail (true when it did), else hide
+  // the tip until the pointer or focus leaves the row.
+  function tipKeys(li, close) {
+    li.addEventListener("keydown", (ev) => {
+      if (!ev || ev.key !== "Escape") return;
+      if (!close || !close()) li.classList.add("tip-off");
+    });
+    for (const ev of ["mouseleave", "focusout"]) li.addEventListener(ev, () => li.classList.remove("tip-off"));
+  }
+
+  // A filled slot: its square is the button that opens its detail, drawn
+  // hidden; the detail leads with the item's name, its Wowhead link when
+  // there is one (M21-04), else plain text (`itemLinks` is drawGear's
+  // `gearLinkPool`). Escape closes the detail, else hides the tip.
+  function gearItem(slot, itemLinks, icons, open) {
     const li = make("li");
     li.className = "gear-row";
-    const main = make("div");
-    main.className = "gear-main";
-    const words = make("div");
-    words.className = "gear-words";
     const shownName = visible(String(slot.name));
+    const colour = colourClass(slot.colour);
+    const tile = gearTile("button", icons.get(slot.slot));
+    tile.type = "button";
+    if (colour) tile.classList.add("item-name", colour);
+    tile.setAttribute("aria-expanded", "false");
+    const level = typeof slot.item_level === "number" ? ", item level " + slot.item_level : "";
+    tile.setAttribute("aria-label", slotLabel(slot) + ": " + shownName + level + ", details");
+    const lines = [gearSlotLine(slot), make("span", shownName)];
+    lines[1].className = colour ? "item-name " + colour : "item-name";
+    if (typeof slot.item_level === "number") {
+      const level = make("span");
+      level.className = "gear-level";
+      level.append(unseen("item level "), make("span", String(slot.item_level)));
+      tile.appendChild(level);
+      lines.push(make("span", "Item level " + slot.item_level));
+    }
+    lines.push(make("span", typeof slot.enchant_id === "number" ? "Enchant id " + slot.enchant_id : "No enchant"));
+    if (idList(slot.gem_ids) !== "none") lines.push(make("span", "Gem ids " + idList(slot.gem_ids)));
     const linked = itemLinks.take(slot);
     const name = linked.anchor || make("span");
     name.textContent = shownName;
     name.className = linked.anchor ? "gear-name gear-wowhead" : "gear-name";
-    const colour = colourClass(slot.colour);
     if (colour) name.classList.add(colour);
     name.title = typeof slot.quality === "string" && slot.quality ? visible(slot.quality) : "";
-    words.append(gearSlotLine(slot), name);
-    main.appendChild(withPicture(icons.get(slot.slot), "icon", words));
-    const level = make("span");
-    level.className = "gear-level";
-    if (typeof slot.item_level === "number") {
-      level.append(unseen("item level "), make("span", String(slot.item_level)));
-    }
-    main.appendChild(level);
-    const more = make("button", "Details");
-    more.type = "button";
-    more.className = "gear-more";
-    more.setAttribute("aria-expanded", "false");
-    more.setAttribute("aria-label", "Details of " + shownName);
-    main.appendChild(more);
-    const detail = gearDetail(slot, linked.why);
-    more.addEventListener("click", () => {
-      detail.hidden = !detail.hidden;
-      more.setAttribute("aria-expanded", detail.hidden ? "false" : "true");
+    const detail = gearDetail(slot, linked.why, name);
+    const set = (shown) => {
+      detail.hidden = !shown;
+      tile.setAttribute("aria-expanded", shown ? "true" : "false");
+      if (!shown && open.shut === close) open.shut = null;
+    };
+    const close = () => set(false);
+    tile.addEventListener("click", () => {
+      const opening = detail.hidden;
+      if (open.shut) open.shut();
+      set(opening);
+      if (opening) open.shut = close;
     });
-    li.append(main, detail);
+    tipKeys(li, () => {
+      if (detail.hidden) return false;
+      close();
+      tile.focus();
+      return true;
+    });
+    li.append(tile, gearTip(lines), detail);
     return li;
   }
 
@@ -1952,10 +2003,11 @@
     };
   }
 
-  function gearDetail(slot, noLink) {
+  function gearDetail(slot, noLink, name) {
     const box = make("div");
     box.className = "gear-detail";
     box.hidden = true;
+    box.appendChild(name);
     const list = make("dl");
     charFact(list, "Item level", numberWords(slot.item_level));
     charFact(list, "Item id", typeof slot.item_id === "number" ? String(slot.item_id) : "not in the link");
@@ -2237,7 +2289,7 @@
     filled: new Set(), // characters `art fill` ran for this page session
     filling: false, // one fill at a time; artPaint after it looks again
     cards: [], // [row, class box, race box, spec box] of every card drawn
-    boxes: null, // the banner's two boxes: `hero` (the art) and `mark`
+    boxes: null, // the banner's `hero` (the art) and `mark`, and the paperdoll's `figure`
     portrait: null, // the picked character's saved portrait address, or null
     pics: new WeakMap(), // a box: its picture and that picture's address
     ground: "", // the background's address, "" for the gradient
@@ -2432,7 +2484,9 @@
     const has = (s) => artAddress(slots.get(s)) !== null;
     const ready = (names) => names.find((s) => has(s) && slots.get(s).source === "pin") ||
       names.find(has) || names[names.length - 1];
-    artInto(boxes.hero, slots.get(ready(["hero", "background"])));
+    const hero = slots.get(ready(["hero", "background"]));
+    artInto(boxes.hero, hero);
+    artInto(boxes.figure, hero);
     const mark = ready(ART_MARK);
     artMark(boxes.mark, slots.get(mark), mark);
     const w = artWho();
@@ -2443,8 +2497,9 @@
 
   // The character page's banner (M25-03): the hero art, else the
   // background, full width, and one framed mark on the band by the name.
+  // The paperdoll's figure (M25-06) shows the same art, cropped.
   function artPage() {
-    if (!art.boxes) art.boxes = { hero: byId("char-art"), mark: byId("char-mark") };
+    if (!art.boxes) art.boxes = { hero: byId("char-art"), mark: byId("char-mark"), figure: artBox("art-hero doll-figure") };
     return art.boxes;
   }
 
