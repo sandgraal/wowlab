@@ -6277,7 +6277,7 @@
     li.className = "crew-row";
     const pics = make("span");
     pics.className = "crew-pics";
-    // The portrait a saved Blizzard profile holds, else the class icon.
+    // The portrait a saved character profile holds, else the class icon.
     const portrait = typeof p.portrait === "string" ? picture(p.portrait, "portrait") : null;
     pics.append(...[portrait, crewIcon("class", who.token, who.klass),
       crewIcon("race", who.race, who.race ? visible(who.race) : null)].filter(Boolean));
