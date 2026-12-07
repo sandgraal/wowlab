@@ -9884,12 +9884,18 @@
   function patchDayRead(folder, check, orphans, unreadable) {
     const read = {
       flavor: folder, addons: null, interface: null, checkError: "", files: null, filesError: "",
-      unread: null, unreadError: "",
+      unread: null, unreadError: "", lists: [],
     };
     const report = check.data && typeof check.data === "object" ? check.data.check : null;
     if (report && typeof report === "object" && Array.isArray(report.addons)) {
       read.addons = objects(report.addons).filter((a) => typeof a.name === "string" && typeof a.path === "string");
       read.interface = hubNum(report.client_interface);
+      // The AddOns.txt files read, for the table's On or off (M25-21).
+      read.lists = objects(report.addons_txt).filter((l) => typeof l.account === "string" &&
+        typeof l.realm_folder === "string" && typeof l.character_folder === "string");
+      // The account's numbered-realm `<First>-<Second>` folders, by first name.
+      read.firstNames = objects(report.first_names).filter((f) => typeof f.account === "string" &&
+        typeof f.first_name === "string");
     } else {
       read.checkError = check.error ? shown(check.error) : "wowlab addons check printed something this page does not know.";
     }
@@ -9929,6 +9935,7 @@
     const folders = objects(report.flavors).map((f) => f.folder).filter((f) => typeof f === "string" && f !== "");
     patchDay.flavors = [];
     drawPatchDay();
+    drawAddonsTable();
     if (!folders.length) {
       patchDaySay("wowlab found no flavor folder to check.", false);
       return;
@@ -9945,6 +9952,7 @@
     patchDay.flavors = read;
     patchDaySay("", false);
     drawPatchDay();
+    alone(addonsTableSay, () => drawAddonsTable());
     drawHomeStatus();
   }
 
@@ -10154,10 +10162,16 @@
     if (late.length) {
       const unsure = card.unconfirmed ? "" : " (not yet confirmed)";
       card.unconfirmed = true;
-      patchDayList(item, "Made for another game version", late.map((a) => patchDayMade(read, a)),
+      patchDayList(item, "Made for another game version",
+        late.map((a) => addonFix(patchDayMade(read, a), addonStateButton(read, a))),
         'The game skips these unless "Load out of date AddOns" is ticked in its AddOns list' + unsure + ".");
+      item.appendChild(addonFixLine(addonButton("Load out of date addons",
+        "Set the game's 'Load out of date AddOns' setting (not yet confirmed for this game)",
+        (b) => openOutOfDate(b, read.flavor))));
     }
-    patchDayList(item, "Needs an addon that will not load", needy.map((a) => patchDayNeeds(read, a)));
+    patchDayList(item, "Needs an addon that will not load", needy.map((a) => addonFix(patchDayNeeds(read, a),
+      addonButton("Where to get it", "What " + visible(a.name) + " needs, and where to look for it",
+        (b) => openAddonPage(b, read.flavor, a.name, texts(a.missing_dependencies), texts(a.unloadable_dependencies))))));
     patchDayList(item, "Could not be checked",
       unchecked.map((a) => patchDayUnchecked(read, a)).filter((line) => line !== null));
     const partial = addons.filter((a) => patchDayCounted(a).some((t) => t.partial === true));
@@ -10167,8 +10181,19 @@
       const lines = unread.map((f) => patchDayUnread(read, f, card));
       patchDayList(item, "Saved data wowlab could not read", lines, patchDayUnreadNote(unread, card));
     }
-    patchDayList(item, "Saved data no installed addon declares", files.map((f) => patchDayOrphan(read, f)),
-      PATCH_DAY_REINSTALL);
+    const removable = new Set();
+    patchDayList(item, "Saved data no installed addon declares", files.map((f) => {
+      const line = patchDayOrphan(read, f);
+      const name = typeof f.addon === "string" && f.addon !== "" ? f.addon : null;
+      if (name === null || removable.has(patchDayFold(name))) return line;
+      removable.add(patchDayFold(name));
+      return addonFix(line, addonButton("Remove", "Remove every file of " + visible(name) + "'s saved data listed here",
+        (b) => openOrphans(b, read.flavor, name)));
+    }), PATCH_DAY_REINSTALL);
+    if (files.length) {
+      item.appendChild(addonFixLine(addonButton("Remove all of them", "Remove every file listed here",
+        (b) => openOrphans(b, read.flavor, null))));
+    }
     return item;
   }
 
@@ -10463,6 +10488,816 @@
     return box;
   }
 
+  // ─── the addons table (M25-21) ───
+  // Per flavor the hub's report lists, one table of every addon folder:
+  // its name, version, where it came from, its status, its size, when a
+  // file in it last changed, and what can be done with it. The rows are
+  // `addons check`'s (the patch-day reads); the source and the size are
+  // `addons list`'s (the sources reads), drawn when that read is in. Every
+  // judgement is the commands'; the page sorts them into chips.
+  //
+  // Each fix is a command with a plan: the panel below the table runs the
+  // plan run (the server, never the page, adds the answer to its question), shows
+  // the server's plan lines and Confirm, and Confirm runs the plan's own
+  // command and parameters with the server's one-time token. Turning an
+  // addon off or on for a character (`addons disable|enable`), removing
+  // saved data no addon declares (`sv remove-orphans`) and the game's
+  // "Load out of date AddOns" box (`cvar set checkAddonVersion`) write into
+  // the game folder through wowlab's one writer, after a snapshot, and `wowlab
+  // undo` reverses each. A backup is a profile (`profile save`, which writes
+  // only into wowlab's own store); a restore is `profile apply`, through
+  // the same plan and Confirm. Installing a missing dependency is not done
+  // here yet: the panel links to the page of the addon that needs it, when
+  // an addon app recorded one on a site the page may link to.
+
+  const ADDONS_DISABLE = ["addons", "disable"];
+  const ADDONS_ENABLE = ["addons", "enable"];
+  const ADDONS_ORPHANS = ["sv", "remove-orphans"];
+  const ADDONS_CVAR = ["cvar", "set"];
+  const ADDONS_SV_LIST = ["sv", "list"];
+  const ADDONS_SAVE = ["profile", "save"];
+  const ADDONS_PROFILES = ["profile", "list"];
+  const ADDONS_PROFILE = ["profile", "show"];
+  const ADDONS_APPLY = ["profile", "apply"];
+  // The game's "Load out of date AddOns" box: 0 is ticked.
+  const ADDONS_OUT_OF_DATE = { name: "checkAddonVersion", value: "0" };
+  // A backup's profile name: `addon-<folder>-<time>` for one addon,
+  // `addons-<time>` for all of them (profile names: a letter or digit, then
+  // letters, digits, `.`, `_`, `-`; 64 at most).
+  const ADDONS_ONE = "addon-";
+  const ADDONS_ALL = "addons-";
+  const ADDONS_PRESET = "addons";
+  // At most this many of one addon's backups are looked into for Restore.
+  const ADDONS_RESTORE_MAX = 10;
+  // The sites an addon app's record may name as an addon's page, with the
+  // name the page says (`link_sites.toml`'s sites of those origins).
+  const ADDON_PAGE_SITES = [["curseforge", "CurseForge"], ["wago", "Wago"]];
+  const ADDONS_SAID = "wowlab printed something this page does not know.";
+
+  // Further status chips, beside the ones below: each a function of the
+  // flavor's read and one addon of `addons check`, giving null or
+  // { kind, text, title }. None yet; a later check of each addon's files
+  // adds its chip here, and the row draws it with the others.
+  const ADDON_EXTRA_CHIPS = [];
+
+  const addonsAct = {
+    seq: 0, // the latest plan or read; an earlier one draws nothing
+    kind: null, // what the panel is for: "state", "orphans", "cvar", "restore", "backup", "page"
+    flavor: null,
+    addon: null, // the addon folder's name, when it is one addon's
+    choices: [], // what the pick offers: { label, command, params }
+    pending: null, // the plan Confirm would run: { command, params, token }
+    busy: false, // a confirmed run or a backup is in flight
+    opener: null, // the button that opened the panel, focused again on Close
+  };
+
+  function addonsTableSay(text, isError) {
+    const node = byId("addons-table-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  function addonsActSay(text, isError) {
+    const node = byId("addons-act-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  // A TOC title without the game's colour escapes, as `addons list` shows it.
+  const addonTitle = (text) => String(text).replace(/\|c[0-9A-Fa-f]{8}|\|r/g, "");
+
+  // The version its TOC gives: a counted TOC's first, else any TOC's.
+  function addonVersion(addon) {
+    for (const toc of [...patchDayCounted(addon), ...objects(addon.tocs)]) {
+      if (hubStr(toc.version)) return toc.version;
+    }
+    return null;
+  }
+
+  // Its title, when a TOC gives one that is not the folder's name.
+  function addonTitleOf(addon) {
+    for (const toc of [...patchDayCounted(addon), ...objects(addon.tocs)]) {
+      if (hubStr(toc.title)) {
+        const title = addonTitle(toc.title).trim();
+        return title && title !== addon.name ? title : null;
+      }
+    }
+    return null;
+  }
+
+  // Sizes as a file browser writes them, from bytes, by thousands.
+  function addonSize(bytes) {
+    if (bytes < 1000) return pluralWord(bytes, " byte");
+    const units = ["KB", "MB", "GB", "TB"];
+    let value = bytes / 1000;
+    let at = 0;
+    while (value >= 1000 && at < units.length - 1) {
+      value /= 1000;
+      at += 1;
+    }
+    return (value < 10 ? value.toFixed(1) : String(Math.round(value))) + " " + units[at];
+  }
+
+  // The chips of one addon: what `addons check` found, in the order a
+  // player fixes them; OK when it found nothing.
+  function addonChips(read, addon) {
+    const chips = [];
+    const counted = patchDayCounted(addon);
+    // Error is only a folder the game does not load; a TOC wowlab could not
+    // read is one it cannot check, as the Issues card says.
+    if (addon.selection === "no_toc") {
+      chips.push({ kind: "error", text: "Error", title: "It has no TOC file named after its folder, so the game does not load it" });
+    } else if (counted.some((t) => t.interface_status === "unread")) {
+      chips.push({ kind: "unchecked", text: "Can't be checked", title: "wowlab could not read its TOC file" });
+    }
+    const missing = texts(addon.missing_dependencies);
+    const unloadable = texts(addon.unloadable_dependencies);
+    if (missing.length || unloadable.length) {
+      chips.push({ kind: "needs", text: "Missing dependency",
+        title: "Needs " + [...missing, ...unloadable].map(visible).join(", ") + ", which will not load" });
+    }
+    if (patchDayLate(addon)) {
+      chips.push({ kind: "late", text: "Made for another version",
+        title: addon.no_toc_for_client === true ? "None of its TOC files lists this game's interface"
+          : "Its TOC file lists another interface than this game's" });
+    }
+    if (!chips.length && !patchDayCurrent(addon)) {
+      chips.push({ kind: "unchecked", text: "Can't be checked",
+        title: read.interface === null ? "wowlab cannot work out this game's interface version"
+          : "Its TOC file gives no interface wowlab could compare" });
+    }
+    for (const more of ADDON_EXTRA_CHIPS) {
+      const chip = more(read, addon);
+      if (chip && typeof chip.text === "string" && chip.text) chips.push(chip);
+    }
+    if (!chips.length) {
+      chips.push({ kind: "ok", text: "OK",
+        title: "Its TOC matches this game's interface, and every addon it requires is installed" });
+    }
+    return chips;
+  }
+
+  function addonChip(chip) {
+    const node = make("span", chip.text);
+    node.className = "addon-chip addon-chip-" + (/^[a-z]+$/.test(String(chip.kind)) ? chip.kind : "other");
+    if (typeof chip.title === "string") node.title = chip.title;
+    return node;
+  }
+
+  // The `addons list` read of a flavor, once it is in.
+  function addonsSourcesOf(flavor) {
+    return sources.flavors.find((s) => s.flavor === flavor && !s.error) || null;
+  }
+
+  // The records an addon app keeps of a folder here.
+  function addonRecords(listed, name) {
+    if (!listed) return [];
+    const folder = listed.folders.find((f) => f.folder === name);
+    if (!folder) return [];
+    return objects(folder.claims).map((c) =>
+      listed.records.find((r) => r.manager === c.manager && r.record_id === c.record_id)).filter(Boolean);
+  }
+
+  // Where it came from, in words: the site and the app, wowlab's own, or
+  // neither list.
+  function addonSource(listed, name) {
+    if (!listed) return "";
+    const folder = listed.folders.find((f) => f.folder === name);
+    if (!folder) return "";
+    if (folder.lab_addon === true) return "wowlab";
+    const records = addonRecords(listed, name);
+    if (records.length) {
+      return [...new Set(records.map((r) => {
+        const app = sourcesApp(r);
+        const site = r.provider_known !== false && hubStr(r.provider) ? visible(r.provider) : null;
+        return site && site !== app ? site + " (" + app + ")" : app;
+      }))].join(", ");
+    }
+    return folder.unclaimed === true ? "By hand or another app" : "";
+  }
+
+  function addonSizeOf(listed, name) {
+    if (!listed) return null;
+    return listed.sizes.find((s) => s.folder === name) || null;
+  }
+
+  // The characters whose AddOns.txt wowlab read, with this addon's state there.
+  function addonCharacters(read, addon) {
+    const lists = (read.lists || []).filter((l) => !hubStr(l.error));
+    return lists.map((l) => {
+      const state = objects(addon.characters).find((c) => c.account === l.account &&
+        c.realm_folder === l.realm_folder && c.character_folder === l.character_folder);
+      const first = String(l.character_folder).split("-")[0];
+      // A `<Realm>/<First>` folder beside a `<First>-<Second>` one of the
+      // same account: the first-name folder, which characters of that
+      // first name may share.
+      const shared = !String(l.character_folder).includes("-") && (read.firstNames || []).some((o) =>
+        o.account === l.account && o.first_name === first);
+      return { account: l.account, character: l.realm_folder + "/" + l.character_folder, first: first, shared: shared,
+        state: !state ? "unlisted" : state.enabled === false ? "off" : state.enabled === true ? "on" : "unknown",
+        word: state && typeof state.state === "string" ? state.state : "" };
+    });
+  }
+
+  function addonButton(text, title, act) {
+    const button = make("button", text);
+    button.type = "button";
+    button.className = "addons-do";
+    if (title) button.title = title;
+    button.disabled = addonsAct.busy;
+    button.addEventListener("click", () => act(button));
+    return button;
+  }
+
+  // A fix's button after an issue's line, or on a line of its own under
+  // the issue's list.
+  function addonFix(line, button) {
+    const box = make("span");
+    box.className = "patch-day-fix";
+    box.appendChild(button);
+    line.appendChild(box);
+    return line;
+  }
+
+  function addonFixLine(button) {
+    const line = make("p");
+    line.className = "patch-day-fix-line";
+    line.appendChild(button);
+    return line;
+  }
+
+  // On or off for one character; off when no AddOns.txt was read.
+  function addonStateButton(read, addon) {
+    const who = addonCharacters(read, addon);
+    const state = addonButton("On or off…", who.length
+      ? "Turn " + visible(addon.name) + " off or on for one character"
+      : "No character of this game has an AddOns.txt wowlab could read yet", (b) => openAddonState(b, read, addon));
+    if (!who.length) {
+      state.disabled = true;
+      state.classList.add("addons-never");
+    }
+    return state;
+  }
+
+  // What a row can do: turn it off or on for a character, back it up and
+  // restore it. The lab-addon is never in a profile, so it has no backup.
+  function addonActions(read, addon, lab) {
+    const box = make("span");
+    box.className = "addons-actions";
+    box.appendChild(addonStateButton(read, addon));
+    if (!lab) {
+      box.appendChild(addonButton("Save a copy", "Keep a copy of " + visible(addon.name) +
+        " and its saved settings in wowlab's own store", (b) => backUpAddon(b, read.flavor, addon)));
+      box.appendChild(addonButton("Restore…", "Put back a copy of " + visible(addon.name) +
+        " you kept", (b) => openRestore(b, read.flavor, addon)));
+    }
+    return box;
+  }
+
+  const ADDONS_COLUMNS = ["Name", "Version", "Source", "Status", "Size", "Last changed", "Actions"];
+
+  function addonRow(read, listed, addon) {
+    const tr = make("tr");
+    tr.className = "addons-row";
+    const name = make("th");
+    name.scope = "row";
+    const open = make("button", visible(addon.name));
+    open.type = "button";
+    open.className = "patch-day-open addons-name";
+    open.title = "Show " + visible(read.flavor + "/" + addon.path) + " in the Explorer";
+    open.addEventListener("click", () => patchDayOpen(read.flavor + "/" + addon.path));
+    name.appendChild(open);
+    const title = addonTitleOf(addon);
+    if (title) name.appendChild(make("small", visible(title)));
+    tr.appendChild(name);
+    const version = addonVersion(addon);
+    tr.appendChild(make("td", version === null ? "" : visible(version)));
+    tr.appendChild(make("td", addonSource(listed, addon.name)));
+    const status = make("td");
+    status.className = "addons-status";
+    status.append(...addonChips(read, addon).map(addonChip));
+    tr.appendChild(status);
+    const size = addonSizeOf(listed, addon.name);
+    const sizeCell = make("td", size && hubNum(size.bytes) !== null ? addonSize(size.bytes) + (size.complete === false ? " or more" : "")
+      : size ? "not read" : "");
+    if (size && hubNum(size.bytes) === null) sizeCell.title = "wowlab stopped at its limit of entries before this folder";
+    if (size && hubNum(size.bytes) !== null) {
+      sizeCell.title = pluralWord(size.bytes, " byte") + " in " + pluralWord(hubNum(size.files) || 0, " file") +
+        (size.complete === false ? "; wowlab could not look at all of it" : "");
+    }
+    tr.appendChild(sizeCell);
+    const changed = size && hubNum(size.changed_ns) !== null ? localTime(size.changed_ns) : "";
+    const when = make("td", changed.split(" ")[0]);
+    if (changed) when.title = "Newest file time on disk: " + changed;
+    tr.appendChild(when);
+    const lab = Boolean(listed) && listed.folders.some((f) => f.folder === addon.name && f.lab_addon === true);
+    const actions = make("td");
+    actions.appendChild(addonActions(read, addon, lab || patchDayFold(addon.name) === "wowlab"));
+    tr.appendChild(actions);
+    return tr;
+  }
+
+  function addonsBlock(read, several) {
+    const item = make("div");
+    item.className = "addons-block";
+    if (several) item.appendChild(make("h4", visible(read.flavor)));
+    if (read.addons === null) {
+      const said = make("p", read.checkError || "wowlab could not check the addons.");
+      said.className = "patch-day-error";
+      item.appendChild(said);
+      return item;
+    }
+    const listed = addonsSourcesOf(read.flavor);
+    const all = make("p");
+    all.className = "addons-all";
+    all.appendChild(addonButton("Save a copy of all addons", "Keep a copy of every addon and its saved settings in wowlab's own store",
+      (b) => backUpAll(b, read.flavor)));
+    all.appendChild(addonButton("Restore all addons…", "Put back a copy of every addon you kept",
+      (b) => openRestore(b, read.flavor, null)));
+    item.appendChild(all);
+    if (!read.addons.length) {
+      item.appendChild(make("p", "No addons are installed."));
+      return item;
+    }
+    const scroll = make("div");
+    scroll.className = "addons-scroll";
+    const table = make("table");
+    table.className = "char-table addons-table";
+    const caption = make("caption", "Addons in " + visible(read.flavor));
+    caption.className = "unseen";
+    table.appendChild(caption);
+    const head = make("thead");
+    const tr = make("tr");
+    for (const label of ADDONS_COLUMNS) {
+      const th = make("th", label);
+      th.scope = "col";
+      if (label === "Last changed") th.title = "The newest file time on disk";
+      tr.appendChild(th);
+    }
+    head.appendChild(tr);
+    table.appendChild(head);
+    const body = make("tbody");
+    for (const addon of read.addons) body.appendChild(addonRow(read, listed, addon));
+    table.appendChild(body);
+    scroll.appendChild(table);
+    item.appendChild(scroll);
+    return item;
+  }
+
+  // Every flavor read; drawn again when the sources read comes in.
+  function drawAddonsTable() {
+    const several = patchDay.flavors.length > 1;
+    byId("addons-tables").replaceChildren(...patchDay.flavors.map((r) => addonsBlock(r, several)));
+  }
+
+  // The panel under the table: one fix, backup or restore at a time.
+
+  function clearAddonsPlan() {
+    addonsAct.pending = null;
+    byId("addons-act-confirm-box").hidden = true;
+    byId("addons-act-plan-lines").textContent = "";
+    byId("addons-act-plan-lines").hidden = true;
+    byId("addons-act-note").textContent = "";
+    const confirm = byId("addons-act-confirm");
+    confirm.hidden = true;
+    confirm.disabled = true;
+    confirm.textContent = "Confirm";
+    const said = byId("addons-act-said");
+    said.textContent = "";
+    said.hidden = true;
+  }
+
+  // The panel, opened for one thing: its heading and words, and a pick
+  // when there is a choice to make.
+  function openAddonsAct(opener, kind, flavor, addon, heading, words) {
+    if (addonsAct.busy) return false;
+    ++addonsAct.seq;
+    addonsAct.kind = kind;
+    addonsAct.flavor = flavor;
+    addonsAct.addon = addon;
+    addonsAct.choices = [];
+    addonsAct.opener = opener || null;
+    clearAddonsPlan();
+    addonsActSay("", false);
+    byId("addons-act").hidden = false;
+    byId("addons-act-heading").textContent = heading;
+    byId("addons-act-words").textContent = words;
+    byId("addons-act-pick-box").hidden = true;
+    byId("addons-act-pick").replaceChildren();
+    byId("addons-act-plan").hidden = true;
+    byId("addons-act-link-box").hidden = true;
+    byId("addons-act-link").hidden = true;
+    byId("addons-act-link").textContent = "";
+    byId("addons-act-heading").focus();
+    return true;
+  }
+
+  function offerAddonsChoices(label, choices) {
+    addonsAct.choices = choices;
+    const pick = byId("addons-act-pick");
+    const nodes = [];
+    let group = null;
+    choices.forEach((c, at) => {
+      const option = make("option", c.label);
+      option.value = String(at);
+      if (typeof c.group !== "string") {
+        nodes.push(option);
+        return;
+      }
+      if (group === null || group.label !== visible(c.group)) {
+        group = make("optgroup");
+        group.label = visible(c.group);
+        nodes.push(group);
+      }
+      group.appendChild(option);
+    });
+    pick.replaceChildren(...nodes);
+    byId("addons-act-pick-label").textContent = label;
+    byId("addons-act-pick-box").hidden = choices.length === 0;
+    byId("addons-act-plan").hidden = choices.length === 0;
+  }
+
+  function closeAddonsAct() {
+    if (addonsAct.busy) return;
+    ++addonsAct.seq;
+    addonsAct.pending = null;
+    byId("addons-act").hidden = true;
+    const opener = addonsAct.opener;
+    addonsAct.opener = null;
+    if (opener && typeof opener.focus === "function") opener.focus();
+  }
+
+  // The plan run of one change; Confirm is offered only when the server
+  // minted a token for it, with the server's plan lines, note and label.
+  async function planAddons(command, params) {
+    const seq = ++addonsAct.seq;
+    clearAddonsPlan();
+    addonsActSay("Working out what would change…", false);
+    const reply = await postRun({ command: command, params: params });
+    if (seq !== addonsAct.seq) return;
+    if (reply.error) {
+      addonsActSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    const outcome = result.outcome && typeof result.outcome.text === "string" ? result.outcome : null;
+    const offer = result.confirm && result.confirm.stage === "plan" ? result.confirm : null;
+    const token = offer && typeof offer.token === "string" && offer.token ? offer.token : null;
+    if (!token) {
+      let nothing = false;
+      try {
+        const report = JSON.parse(result.stdout);
+        nothing = result.exit_code === 0 && Boolean(report) && report.written === false;
+      } catch (_) {
+        // no report: the command's own words say why
+      }
+      if (addonRunning(result)) addonsActSay(ADDON_RUNNING, true);
+      else addonsActSay(nothing ? "Nothing would change: it is already so." : outcome ? outcome.text : "", !nothing);
+      const text = String(result.stderr || "").trim();
+      const said = byId("addons-act-said");
+      said.textContent = nothing ? "" : shown(text);
+      said.hidden = nothing || !text;
+      return;
+    }
+    const lines = Array.isArray(offer.plan_lines) ? offer.plan_lines.filter((l) => typeof l === "string") : [];
+    let report = null;
+    try {
+      report = JSON.parse(result.stdout);
+    } catch (_) {
+      // no report: the plan lines and the note say what it does
+    }
+    if (addonsPlanEmpty(report)) {
+      // The plan's own report holds nothing to change: no Confirm.
+      addonsActSay("Nothing would change.", false);
+      return;
+    }
+    if (addonsAct.kind === "orphans" && lines.some((l) => /\.lua\.bak\b/.test(l))) {
+      byId("addons-act-words").textContent += " The game's backup copies (.lua.bak) listed here are removed too.";
+    }
+    addonsAct.pending = { command: command, params: params, token: token };
+    addonsActSay(outcome ? outcome.text : "", false);
+    const planLines = byId("addons-act-plan-lines");
+    // The server leaves the lines out of a plan too long for its output
+    // limit, and still sends the token and the note: say so, with the
+    // command, and keep Confirm.
+    planLines.textContent = lines.length ? lines.map(shown).join("\n")
+      : "The plan is too long to show here. To read it whole first, run this in a terminal: " +
+        addonsCommandText(command, params) + " (it shows the plan and asks before it changes anything).";
+    planLines.hidden = false;
+    byId("addons-act-confirm-box").hidden = false;
+    byId("addons-act-note").textContent = typeof offer.note === "string" ? shown(offer.note) : "";
+    const confirm = byId("addons-act-confirm");
+    if (typeof offer.label === "string" && offer.label) confirm.textContent = offer.label;
+    confirm.hidden = false;
+    confirm.disabled = false;
+    byId("addons-act-plan-heading").focus();
+  }
+
+  // A value as a terminal takes it: bare when it is plain, else in single
+  // quotes, an embedded `'` written as `'\''` (realm folders hold spaces;
+  // inside double quotes an interactive shell would still expand `!`).
+  function addonsQuote(value) {
+    const text = String(value);
+    if (/^[A-Za-z0-9_.,:\/=+@%][A-Za-z0-9_.,:\/=+@%#-]*$/.test(text)) return text;
+    return "'" + text.split("'").join("'\\''") + "'";
+  }
+
+  // The whole command a plan ran, as the player would type it: the command
+  // words, its arguments in the order the command declares them, then every
+  // option in the order the page gave it, by the option text the server
+  // sent. Shown as text, never run.
+  function addonsCommandText(command, params) {
+    const offered = offeredCommands.find((c) => c && samePath(c.path, command));
+    const declared = offered && Array.isArray(offered.params) ? offered.params : [];
+    const words = ["wowlab", ...command];
+    for (const p of declared) {
+      if (p && p.kind === "argument" && params[p.name] !== undefined) {
+        for (const v of [].concat(params[p.name])) words.push(addonsQuote(v));
+      }
+    }
+    for (const name of Object.keys(params)) {
+      const p = declared.find((d) => d && d.name === name);
+      if (p && p.kind === "argument") continue;
+      const label = p && typeof p.label === "string" && p.label ? p.label : "--" + name.replace(/_/g, "-");
+      const value = params[name];
+      if (value === true) words.push(label);
+      else if (value === false || value === null || value === undefined) continue;
+      else for (const v of [].concat(value)) words.push(label, addonsQuote(v));
+    }
+    return visible(words.join(" "));
+  }
+
+  // Whether a plan's report holds nothing to change: its writes and
+  // deletes (`plan`), its line changes (`changes`) or its files (`files`)
+  // are there and every one of them is empty. A report with none of them
+  // is not taken as empty.
+  function addonsPlanEmpty(report) {
+    if (!report || typeof report !== "object" || Array.isArray(report)) return false;
+    const lists = ["plan", "changes", "files"].filter((key) => Array.isArray(report[key]));
+    return lists.length > 0 && lists.every((key) => report[key].length === 0);
+  }
+
+  // The confirmed run of the plan shown: its command and parameters as the
+  // plan ran them, and the server's token; one click, one run. The addons
+  // are read again after it, whatever it did.
+  async function confirmAddons() {
+    const plan = addonsAct.pending;
+    if (plan === null || addonsAct.busy) return;
+    addonsAct.pending = null;
+    const seq = ++addonsAct.seq;
+    const confirm = byId("addons-act-confirm");
+    confirm.disabled = true;
+    confirm.hidden = true;
+    addonsBusy(true);
+    addonsActSay("Writing…", false);
+    const reply = await postRun({ command: plan.command, params: plan.params, confirm: plan.token });
+    addonsBusy(false);
+    // The store and the install may have changed: the backup line reads again.
+    backup.stale = true;
+    if (seq !== addonsAct.seq) return;
+    if (reply.error) {
+      addonsActSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    const outcome = result.outcome && typeof result.outcome.text === "string" ? result.outcome : null;
+    const note = result.confirm && typeof result.confirm.note === "string" ? result.confirm.note : "";
+    if (addonRunning(result)) addonsActSay(ADDON_RUNNING, true);
+    else addonsActSay(outcome ? outcome.text : "", Boolean(outcome && outcome.alert));
+    byId("addons-act-note").textContent = shown(note);
+    byId("addons-act-confirm-box").hidden = !note;
+    byId("addons-act-plan-lines").hidden = true;
+    const text = result.exit_code !== 0 ? String(result.stderr || "").trim() : "";
+    const said = byId("addons-act-said");
+    said.textContent = shown(text);
+    said.hidden = !text;
+    byId("addons-act-status").focus();
+    if (result.exit_code === 0) readAddonsAgain();
+  }
+
+  // While a confirmed run or a backup is in flight, nothing else starts:
+  // the table's buttons and the panel's wait for it.
+  function addonsBusy(on) {
+    addonsAct.busy = on;
+    byId("addons-act-plan").disabled = on;
+    byId("addons-act-close").disabled = on;
+    byId("addons-act-pick").disabled = on;
+    for (const box of ["addons-tables", "patch-day-lines"]) {
+      for (const button of byId(box).querySelectorAll(".addons-do")) {
+        button.disabled = on || button.classList.contains("addons-never");
+      }
+    }
+  }
+
+  // After a change: the hub's report, the checks and the sources again.
+  function readAddonsAgain() {
+    hub.asked = null;
+    sources.asked = null;
+    if (tabShown === "addons") showTab("addons");
+  }
+
+  function addonsPlanPicked() {
+    const choice = addonsAct.choices[Number(byId("addons-act-pick").value)];
+    if (choice && !addonsAct.busy) planAddons(choice.command, choice.params);
+  }
+
+  // The fixes, each opening the panel.
+
+  // On or off for one character: the characters whose AddOns.txt wowlab
+  // read, grouped by first name, each with the change it would make: off
+  // when the file says on, on when it says off, and both when it does not
+  // list the addon (it is then at the game's default) or says something else.
+  function openAddonState(opener, read, addon) {
+    const who = addonCharacters(read, addon);
+    if (!openAddonsAct(opener, "state", read.flavor, addon.name, "Turn " + visible(addon.name) + " off or on",
+      "For one character. The game must be closed. Some characters have two AddOns.txt files; wowlab changes " +
+      "only the one you pick, and which one the game reads is not yet confirmed.")) return;
+    const choices = [];
+    const firsts = [...new Set(who.map((c) => c.first))].sort();
+    for (const first of firsts) {
+      for (const c of who.filter((w) => w.first === first)) {
+        const name = visible(c.character) + (c.shared ? " (first-name folder; may be shared by characters of this first name)" : "");
+        const why = c.state === "unlisted" ? " (not listed: at the game's default)"
+          : c.state === "unknown" ? " (the file says '" + visible(c.word) + "')" : "";
+        const params = { addon: addon.name, character: c.character, account: c.account, flavor: read.flavor };
+        if (c.state !== "off") choices.push({ group: first, label: "Turn off for " + name + why, command: ADDONS_DISABLE, params: params });
+        if (c.state !== "on") choices.push({ group: first, label: "Turn on for " + name + why, command: ADDONS_ENABLE, params: params });
+      }
+    }
+    offerAddonsChoices("Character", choices);
+  }
+
+  // Saved data no installed addon declares: one addon's, or all of them.
+  function openOrphans(opener, flavor, addon) {
+    const heading = addon === null ? "Remove saved data no addon declares" : "Remove " + visible(addon) + "'s saved data";
+    if (!openAddonsAct(opener, "orphans", flavor, addon, heading,
+      "If an addon of this name declares this saved data again (installed again, or a version that saves it), " +
+      "it reads it again; removing it loses those settings.")) return;
+    const params = { flavor: flavor };
+    if (addon !== null) params.addon = addon;
+    planAddons(ADDONS_ORPHANS, params);
+  }
+
+  // The game's "Load out of date AddOns" box, ticked.
+  function openOutOfDate(opener, flavor) {
+    if (!openAddonsAct(opener, "cvar", flavor, null, "Load out of date addons",
+      "Sets checkAddonVersion to 0 in Config.wtf. In the retail game this is the AddOns list's 'Load out of date " +
+      "AddOns' box; that this game uses the same setting is not yet confirmed. It loads addons whose TOC lists an " +
+      "older interface; an addon loaded this way may still fail.")) return;
+    planAddons(ADDONS_CVAR, Object.assign({ flavor: flavor }, ADDONS_OUT_OF_DATE));
+  }
+
+  // A missing dependency: the page of the addon that needs it, when an
+  // addon app recorded one on a site the page links to.
+  function openAddonPage(opener, flavor, addon, missing, unloadable) {
+    const needs = [...missing, ...unloadable];
+    const words = [];
+    if (missing.length) {
+      words.push(visible(addon) + " needs " + missing.map(visible).join(", ") + ", which " +
+        (missing.length === 1 ? "is" : "are") + " not installed. wowlab cannot install it yet.");
+    }
+    for (const name of unloadable) {
+      words.push(visible(name) + " is installed but has no TOC this game loads; reinstall a version made for this game.");
+    }
+    if (!openAddonsAct(opener, "page", flavor, addon, "What " + visible(addon) + " needs", words.join(" "))) return;
+    const listed = addonsSourcesOf(flavor);
+    for (const record of addonRecords(listed, addon)) {
+      for (const [site, siteName] of ADDON_PAGE_SITES) {
+        const checked = outsideAddress(record.external_url, site);
+        if (checked === null) continue;
+        const link = byId("addons-act-link");
+        pointLink(link, checked);
+        link.textContent = "Open " + visible(addon) + "'s page on " + siteName;
+        link.title = visible(addon) + "'s page on " + siteName + ", which may say what it needs";
+        link.hidden = false;
+        byId("addons-act-link-box").hidden = false;
+        return;
+      }
+    }
+    addonsActSay(listed === null
+      ? "wowlab has not read where your addons came from yet, so it has no page to link to."
+      : "wowlab knows no page for " + visible(addon) + ": no addon app it reads recorded one. " +
+        "Look for " + needs.map(visible).join(", ") + " where you get your addons.", false);
+  }
+
+  // The time a backup's name carries, local: YYYYMMDD-HHMMSS.
+  function addonsStamp() {
+    const now = new Date();
+    const two = (n) => String(n).padStart(2, "0");
+    return now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + "-" +
+      two(now.getHours()) + two(now.getMinutes()) + two(now.getSeconds());
+  }
+
+  // A folder name as a profile name may hold it.
+  const addonsSlug = (name) => String(name).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 40);
+
+  async function runBackup(flavor, params, what) {
+    addonsBusy(true);
+    try {
+      const made = await runJson(ADDONS_SAVE, Object.assign({ flavor: flavor }, params), false, true);
+      const report = made.data;
+      const profile = report && typeof report === "object" && report.profile && typeof report.profile === "object"
+        ? report.profile : null;
+      if (!profile || !hubStr(profile.name)) {
+        addonsActSay(made.error ? shown(made.error) : ADDONS_SAID, true);
+        return;
+      }
+      const files = hubNum(profile.files);
+      addonsActSay("Kept " + what + " as " + visible(profile.name) +
+        (files === null ? "" : ", " + pluralWord(files, " file")) + ", in wowlab's own store. Restore puts it back.", false);
+    } finally {
+      addonsBusy(false);
+    }
+  }
+
+  // One addon: its folder and every saved-data file `sv list` finds for it
+  // (account-wide and per character; never the game's backup copies).
+  async function backUpAddon(opener, flavor, addon) {
+    if (!openAddonsAct(opener, "backup", flavor, addon.name, "Save a copy of " + visible(addon.name),
+      "Keeps its folder and the saved-data files wowlab lists for it, account-wide and per character, in wowlab's " +
+      "own store. Whether it is on or off for each character is kept only by Save a copy of all addons. " +
+      "Nothing in your game folder changes.")) return;
+    const seq = addonsAct.seq;
+    addonsActSay("Finding its saved settings…", false);
+    const listed = await runJson(ADDONS_SV_LIST, { flavor: flavor }, false, true);
+    if (seq !== addonsAct.seq) return;
+    const files = listed.data && Array.isArray(listed.data.files) ? objects(listed.data.files) : null;
+    if (files === null) {
+      addonsActSay(listed.error ? shown(listed.error) : ADDONS_SAID, true);
+      return;
+    }
+    const subtree = [addon.path, ...files.filter((f) => f.blizzard !== true && f.backup !== true &&
+      typeof f.addon === "string" && patchDayFold(f.addon) === patchDayFold(addon.name) &&
+      typeof f.path === "string" && f.path !== "").map((f) => f.path)];
+    addonsActSay("Backing up " + visible(addon.name) + "…", false);
+    await runBackup(flavor, { name: ADDONS_ONE + addonsSlug(addon.name) + "-" + addonsStamp(), subtree: subtree },
+      visible(addon.name));
+  }
+
+  async function backUpAll(opener, flavor) {
+    if (!openAddonsAct(opener, "backup", flavor, null, "Save a copy of all addons",
+      "Keeps every addon, which ones are on for each character, and their saved settings in wowlab's own store. " +
+      "Nothing in your game folder changes.")) return;
+    addonsActSay("Backing up every addon…", false);
+    await runBackup(flavor, { name: ADDONS_ALL + addonsStamp(), preset: [ADDONS_PRESET] }, "every addon");
+  }
+
+  // Restore: the backups of this addon (or of all of them) kept from this
+  // game folder, newest first, to pick from; then `profile apply`'s plan.
+  async function openRestore(opener, flavor, addon) {
+    const one = addon !== null;
+    const heading = one ? "Restore " + visible(addon.name) : "Restore all addons";
+    if (!openAddonsAct(opener, "restore", flavor, one ? addon.name : null, heading,
+      (one ? "Puts its folder and its saved settings back as they were in the backup, "
+        : "Puts every addon and its saved settings back as they were in the backup, ") +
+      "and removes files added there since. The game must be closed.")) return;
+    const seq = addonsAct.seq;
+    addonsActSay("Reading your backups…", false);
+    const listed = await runJson(ADDONS_PROFILES, {}, false, true);
+    if (seq !== addonsAct.seq) return;
+    const all = listed.data && Array.isArray(listed.data.profiles) ? objects(listed.data.profiles) : null;
+    if (all === null) {
+      addonsActSay(listed.error ? shown(listed.error) : ADDONS_SAID, true);
+      return;
+    }
+    // One addon's: exactly `addon-<its slug>-<YYYYMMDD>-<HHMMSS>`, so another
+    // folder whose name starts the same is never among them.
+    const stem = one ? ADDONS_ONE + addonsSlug(addon.name) + "-" : "";
+    const exact = (name) => name.length === stem.length + 15 && name.startsWith(stem) &&
+      /^\d{8}-\d{6}$/.test(name.slice(stem.length));
+    let kept = all.filter((p) => typeof p.name === "string" && p.flavor_folder === flavor &&
+      (one ? exact(p.name) : texts(p.presets).includes(ADDONS_PRESET)))
+      .sort((a, b) => (String(b.created_at) < String(a.created_at) ? -1 : String(b.created_at) > String(a.created_at) ? 1 : 0));
+    if (one) {
+      // The name may be another folder's of the same spelling: the backup
+      // must hold this folder.
+      const want = (flavor + "/" + addon.path).toLowerCase();
+      const held = [];
+      for (const p of kept.slice(0, ADDONS_RESTORE_MAX)) {
+        const shownProfile = await runJson(ADDONS_PROFILE, { name: p.name }, false, true);
+        if (seq !== addonsAct.seq) return;
+        const subtrees = shownProfile.data ? texts(shownProfile.data.subtrees) : [];
+        if (subtrees.some((s) => s.toLowerCase() === want)) held.push(p);
+      }
+      kept = held;
+    }
+    if (!kept.length) {
+      addonsActSay(one ? "You have no backup of " + visible(addon.name) + " from this game folder: Save a copy keeps one."
+        : "You have no backup of all addons from this game folder: Save a copy of all addons keeps one.", false);
+      return;
+    }
+    addonsActSay("", false);
+    offerAddonsChoices("Backup", kept.map((p) => ({
+      label: visible(p.name) + (hubStr(p.created_at) ? ", taken " + (backupAgeWords(p.created_at) || visible(p.created_at)) : ""),
+      command: ADDONS_APPLY,
+      params: { name: p.name },
+    })));
+  }
+
+  byId("addons-act-plan").addEventListener("click", addonsPlanPicked);
+  byId("addons-act-confirm").addEventListener("click", () => confirmAddons());
+  byId("addons-act-close").addEventListener("click", closeAddonsAct);
+
   // ─── crash reports (M25-42) ───
   // Per flavor the hub's report lists, the `crashes` of `addons crashes
   // --json`: each report the game left in Errors/, newest first, with the
@@ -10674,6 +11509,8 @@
       records: objects(data.records).filter((r) => typeof r.record_id === "string"),
       folders: objects(data.folders).filter((f) => typeof f.folder === "string"),
       judgedBy: texts(data.judged_by),
+      // What each folder holds on disk, for the addons table (M25-21).
+      sizes: objects(reply.data.sizes).filter((s) => typeof s.folder === "string"),
     };
   }
 
@@ -10874,6 +11711,7 @@
   function drawSources() {
     const several = sources.flavors.length > 1;
     byId("sources-lines").replaceChildren(...sources.flavors.map((r) => sourcesBlock(r, several)));
+    alone(addonsTableSay, () => drawAddonsTable());
   }
 
   // ─── the confirm step (M14-02) ───

@@ -272,7 +272,8 @@ def test_with_no_wowup_list_nothing_is_said_about_sources(forever: Path, home: P
     assert [f.unclaimed for f in sources.folders] == [None, None, None]
     out = ok("addons", "list")
     assert "WowUp" not in out and "manager" not in out and "notes" not in out
-    assert len(out.splitlines()) == 3
+    # Each folder's line, and under it what it holds on disk (M25-21).
+    assert len(out.splitlines()) == 6
 
 
 def test_an_unreadable_list_is_said_once_constructed(forever: Path, home: Path) -> None:

@@ -673,8 +673,28 @@
 </section>
 <section id="addons-view" role="tabpanel" aria-labelledby="sec-addons" hidden>
 <h2 class="page-title">Addons</h2>
+<div id="addons-table-panel" class="panel addons-panel" role="region" aria-labelledby="addons-table-heading">
+<h3 id="addons-table-heading">Your addons</h3>
+<div id="addons-tables" class="addons-tables"></div>
+<p id="addons-table-status" role="status"></p>
+</div>
+<div id="addons-act" class="panel addons-act" role="region" aria-labelledby="addons-act-heading" hidden>
+<h3 id="addons-act-heading" tabindex="-1"></h3>
+<p id="addons-act-words" class="addons-act-words"></p>
+<label id="addons-act-pick-box" class="addons-act-pick" hidden><span id="addons-act-pick-label"></span> <select id="addons-act-pick"></select></label>
+<p class="addons-act-buttons"><button id="addons-act-plan" type="button" hidden>Show the plan</button> <button id="addons-act-close" type="button">Close</button></p>
+<p id="addons-act-link-box" class="addons-act-link" hidden><a id="addons-act-link" class="dressing-link" target="_blank" rel="noopener noreferrer" hidden></a></p>
+<p id="addons-act-status" role="status"></p>
+<div id="addons-act-confirm-box" class="confirm-box" hidden>
+<h4 id="addons-act-plan-heading" tabindex="-1">Plan</h4>
+<pre id="addons-act-plan-lines" class="plan-lines" hidden></pre>
+<p id="addons-act-note" role="status"></p>
+<button id="addons-act-confirm" type="button" hidden>Confirm</button>
+</div>
+<pre id="addons-act-said" class="plan-lines" hidden></pre>
+</div>
 <div id="patch-day" class="panel patch-day" role="region" aria-labelledby="patch-day-heading">
-<h3 id="patch-day-heading">Patch day</h3>
+<h3 id="patch-day-heading">Issues</h3>
 <ul id="patch-day-lines" class="patch-day-lines"></ul>
 <p id="patch-day-status" role="status"></p>
 </div>
@@ -706,7 +726,7 @@
 <p class="share-note">Read as data: nothing in a string is run, a sealed GSE sequence is never decrypted, and nothing in your game folder or any addon's settings changes. A kept copy goes to wowlab's own data folder.</p>
 </div>
 <details class="about"><summary>About this data</summary>
-<p class="patch-day-intro">Addons the game may skip, and saved data no installed addon declares, as wowlab reads them from your files. Reads only. Pick a line to see its file in the Explorer. Where they came from is what the WowUp app and the CurseForge app recorded when they installed each addon into this game folder, read with <code>wowlab addons list</code>: the site, the version, an update the app knew of when it last checked, and whether its record still matches the folders here. Each app keeps one list for every game folder it manages; a record of another game folder is never counted as this folder's. A folder both apps list is shown as such. The apps' own files are read, never changed, and nothing is fetched. An addon in neither list was installed by hand or by an app wowlab does not read. Crashes lists the reports the game wrote into the Errors folder of each game version's folder when it stopped abnormally, read with <code>wowlab addons crashes</code>: the time in the report's name (your computer's local time), what stopped the game, and the game's process number. A crash may not always leave a report there. The reports seen so far are of the game stopped while it marked itself as hung, and name no addon, so a crash is not tied to an addon here. A report names the folder the game runs from, which can hold your computer's login name; take care where you share one. The reports are read, never changed.</p>
+<p class="patch-day-intro">Your addons lists every folder in your AddOns folder, read with <code>wowlab addons check</code> and <code>wowlab addons list</code>: its version as its TOC file gives it, where it came from, its status, how much its files hold and the newest file time on disk. Issues lists the addons the game may skip, and saved data no installed addon declares. Pick a name to see its file in the Explorer. Every fix shows its plan first and changes nothing until you press Confirm: On or off runs <code>wowlab addons disable</code> or <code>wowlab addons enable</code> for one character, Remove runs <code>wowlab sv remove-orphans</code>, and Load out of date addons runs <code>wowlab cvar set checkAddonVersion 0</code> (not yet confirmed for this game). The game must be closed, a snapshot is taken first, and <code>wowlab undo</code> puts back what was there. Save a copy keeps a copy of an addon and its saved settings, or of every addon, as a profile in wowlab's own store with <code>wowlab profile save</code>; nothing in your game folder changes. Restore puts a copy back with <code>wowlab profile apply</code>, through the same plan and Confirm, and removes files added there since. For an addon that needs one that is not installed, Where to get it links to the page of the addon that needs it, when the CurseForge app or WowUp recorded one; the page opens in your browser only when you click it. Where they came from is what the WowUp app and the CurseForge app recorded when they installed each addon into this game folder, read with <code>wowlab addons list</code>: the site, the version, an update the app knew of when it last checked, and whether its record still matches the folders here. Each app keeps one list for every game folder it manages; a record of another game folder is never counted as this folder's. A folder both apps list is shown as such. The apps' own files are read, never changed, and nothing is fetched. An addon in neither list was installed by hand or by an app wowlab does not read. Crashes lists the reports the game wrote into the Errors folder of each game version's folder when it stopped abnormally, read with <code>wowlab addons crashes</code>: the time in the report's name (your computer's local time), what stopped the game, and the game's process number. A crash may not always leave a report there. The reports seen so far are of the game stopped while it marked itself as hung, and name no addon, so a crash is not tied to an addon here. A report names the folder the game runs from, which can hold your computer's login name; take care where you share one. The reports are read, never changed.</p>
 </details>
 </section>
 <section id="live-view" role="tabpanel" aria-labelledby="sec-live" hidden>

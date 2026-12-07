@@ -1,0 +1,1056 @@
+"""The Addons page as a table, with fixes in place (M25-21).
+
+Per flavor, one table of every addon folder: name, version, source, status
+chips (OK, made for another version, missing dependency, can't be checked,
+error), size, last changed and per-row actions; under it, the issues with a
+button each. Every fix is a command with a plan: the page posts the plan run
+(never an answer yes), shows the server's plan lines and Confirm, and
+Confirm posts the plan's own command and parameters with the server's
+token. Backups are profiles.
+
+The page is driven under Node with the harness of
+`test_ui_account_patch_day.py` (the Account tab's, over `test_ui_explorer`'s
+stand-in DOM), fed what the real CLI printed through the real server: the
+two captures side by side (`constructed`, L8, as that module says). The plan
+replies of `addons disable`, `addons enable`, `sv remove-orphans` and `cvar
+set` are the real server's, run with the parameters the page builds, so the
+server's own confirm step answers them. Constructed, as labelled: report
+fields edited before the page reads them (a status the captures do not hold,
+an app's record of an addon, a hostile address), the confirmed replies, and
+the profile replies, whose names carry the time. Nothing reads or writes a
+real install, and no confirmed run reaches the CLI.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import test_ui_account as hub_tab
+import test_ui_account_patch_day as card
+from test_ui_explorer import _run, _send
+
+from wowlab_core import ui
+
+both = card.both
+home = card.home
+server = card.server
+no_env_flavor = card.no_env_flavor
+
+BETA = card.BETA
+FOREVER = card.FOREVER
+CHECK = card.CHECK
+SV_LIST = card.SV_LIST
+LIST = ["addons", "list"]
+DISABLE = ["addons", "disable"]
+ENABLE = ["addons", "enable"]
+ORPHANS = ["sv", "remove-orphans"]
+CVAR = ["cvar", "set"]
+SAVE = ["profile", "save"]
+PROFILES = ["profile", "list"]
+PROFILE = ["profile", "show"]
+APPLY = ["profile", "apply"]
+ACCOUNT = "90000001#6"
+CHARACTER = "Labrealmb Partb Partc Partd/Labchard"
+WAGO_PAGE = "https://addons.wago.io/addons/deadly-boss-mods-dbm"
+_SCRIPT = Path(ui.__file__).resolve().parent / "templates" / "page.js"
+
+_VIEW = r"""
+ctx.URL = URL; // as test_ui_dressing.py gives it: a link's address is parsed
+// Replies the scenario holds for one run (M25-21): matched on the command,
+// its parameters (or only the command, with `any_params`) and the confirm
+// token it carries, if any.
+const addonStandIn = ctx.fetch;
+ctx.fetch = async (url, opts) => {
+  const body = opts && opts.body ? JSON.parse(opts.body) : null;
+  if (body && String(url).startsWith("/api/run")) {
+    for (const r of scenario.addon_replies || []) {
+      if (canon(r.command) !== canon(body.command)) continue;
+      if (!r.any_params && canon(r.params) !== canon(body.params || {})) continue;
+      if ((r.confirm || null) !== (body.confirm || null)) continue;
+      requests.push({ url: String(url), body: body });
+      return answer(r.reply);
+    }
+  }
+  return addonStandIn(url, opts);
+};
+function addonsView() {
+  const blocks = ids["addons-tables"].children.map((b) => ({
+    flavor: (b.children.find((e) => e.tagName === "h4") || { textContent: null }).textContent,
+    all: b.all().filter((e) => e.tagName === "button" && has(e, "addons-do") && !e.all().length &&
+      !b.all().some((t) => t.tagName === "tr" && t.all().includes(e))).map((e) => e.textContent),
+    text: b.textContent,
+    head: b.all().filter((e) => e.tagName === "th" && e.scope === "col").map((e) => e.textContent),
+    rows: b.all().filter((e) => e.tagName === "tr" && has(e, "addons-row")).map((tr) => ({
+      name: tr.children[0].children[0].textContent,
+      cells: tr.children.slice(1, 6).map((c) => c.textContent),
+      titles: tr.children.slice(1, 6).map((c) => c.title),
+      chips: tr.all().filter((e) => has(e, "addon-chip")).map((e) => [e.className, e.textContent]),
+      actions: tr.all().filter((e) => e.tagName === "button" && has(e, "addons-do"))
+        .map((e) => [e.textContent, e.disabled]),
+    })),
+  }));
+  const fixes = ids["patch-day-lines"].all().filter((e) => e.tagName === "button" && has(e, "addons-do"))
+    .map((e) => e.textContent);
+  const t = (id) => ids[id].textContent;
+  return {
+    blocks: blocks,
+    fixes: fixes,
+    status: t("addons-table-status"),
+    act: {
+      hidden: ids["addons-act"].hidden,
+      heading: t("addons-act-heading"),
+      words: t("addons-act-words"),
+      pickHidden: ids["addons-act-pick-box"].hidden,
+      pickLabel: t("addons-act-pick-label"),
+      pick: ids["addons-act-pick"].all().filter((o) => o.tagName === "option").map((o) => o.textContent),
+      groups: ids["addons-act-pick"].children.filter((o) => o.tagName === "optgroup").map((o) => o.label),
+      planHidden: ids["addons-act-plan"].hidden,
+      linkHidden: ids["addons-act-link-box"].hidden,
+      link: ids["addons-act-link"].href || null,
+      linkText: t("addons-act-link"),
+      status: t("addons-act-status"),
+      statusRole: ids["addons-act-status"].getAttribute("role"),
+      confirmBoxHidden: ids["addons-act-confirm-box"].hidden,
+      confirmHidden: ids["addons-act-confirm"].hidden,
+      confirm: t("addons-act-confirm"),
+      planLines: t("addons-act-plan-lines"),
+      note: t("addons-act-note"),
+      said: t("addons-act-said"),
+    },
+  };
+}
+async function addonsSettle() {
+  for (let i = 0; i < 40; i++) await tick();
+}
+"""
+
+_STEPS = r"""
+      } else if (step.addons_open !== undefined) {
+        const before = requests.length;
+        ids["sec-addons"].fire("click"); await addonsSettle();
+        out.steps.push({ addons: addonsView(), newRequests: requests.slice(before) });
+      } else if (step.addons_do !== undefined) {
+        const where = step.row === undefined ? [...ids["patch-day-lines"].all(), ...ids["addons-tables"].all()]
+          : ids["addons-tables"].all().filter((e) => e.tagName === "tr" && has(e, "addons-row") &&
+              e.children[0].children[0].textContent === step.row).flatMap((tr) => tr.all());
+        const buttons = where.filter((e) => e.tagName === "button" && has(e, "addons-do") && e.textContent === step.addons_do);
+        const button = buttons[step.nth || 0];
+        if (!button) { out.steps.push({ missing: step.addons_do }); continue; }
+        const before = requests.length;
+        button.fire("click"); await addonsSettle();
+        out.steps.push({ addons: addonsView(), newRequests: requests.slice(before) });
+      } else if (step.addons_plan !== undefined) {
+        ids["addons-act-pick"].value = String(step.addons_plan);
+        const before = requests.length;
+        ids["addons-act-plan"].fire("click"); await addonsSettle();
+        out.steps.push({ addons: addonsView(), newRequests: requests.slice(before) });
+      } else if (step.addons_confirm !== undefined) {
+        const before = requests.length;
+        ids["addons-act-confirm"].fire("click"); await addonsSettle();
+        out.steps.push({ addons: addonsView(), newRequests: requests.slice(before) });
+"""
+
+
+def _harness() -> str:
+    text = card._harness()
+    assert text.count(hub_tab._ANCHOR) == 1 and text.count(hub_tab._VIEW_ANCHOR) == 1
+    text = text.replace(hub_tab._VIEW_ANCHOR, _VIEW + hub_tab._VIEW_ANCHOR, 1)
+    return text.replace(hub_tab._ANCHOR, _STEPS.lstrip("\n") + hub_tab._ANCHOR, 1)
+
+
+def _drive(folder: Path, scenario: dict[str, Any]) -> dict[str, Any]:
+    original = hub_tab._harness
+    hub_tab._harness = _harness
+    try:
+        return hub_tab._drive(folder, scenario)
+    finally:
+        hub_tab._harness = original
+
+
+def _scenario(server: Any, steps: list[dict[str, Any]]) -> dict[str, Any]:
+    """The patch-day card's runs, and `addons list` of each flavor, as the
+    real CLI printed them through the real server."""
+    scenario = card._scenario(server, [{"addons_open": True}, *steps])
+    for flavor in (BETA, FOREVER):
+        run = hub_tab._run_of(server, LIST, {"flavor": flavor})
+        assert run["exit_code"] == 0, run["stderr"]
+        scenario["runs"].append(run)
+    scenario["addon_replies"] = []
+    return scenario
+
+
+def _run_of(scenario: dict[str, Any], command: list[str], flavor: str) -> dict[str, Any]:
+    [run] = [
+        r
+        for r in scenario["runs"]
+        if r["command"] == command
+        and r["params"].get("flavor") == flavor
+        and (command != SV_LIST or r["params"].get("orphans") is True)
+    ]
+    return run
+
+
+def _edit(scenario: dict[str, Any], command: list[str], flavor: str, change: Any) -> None:
+    """Constructed: the report of `command` for `flavor`, edited by `change`."""
+    run = _run_of(scenario, command, flavor)
+    report = json.loads(run["stdout"])
+    change(report)
+    run["stdout"] = json.dumps(report)
+
+
+def _real_plan(server: Any, command: list[str], params: dict[str, Any]) -> dict[str, Any]:
+    """The real server's plan reply for `command` with `params`."""
+    reply = _run(server, command, params)
+    assert reply.status == 200, reply.body[:300]
+    result: dict[str, Any] = reply.json()
+    return result
+
+
+def _hold(
+    scenario: dict[str, Any],
+    command: list[str],
+    params: dict[str, Any] | None,
+    reply: dict[str, Any],
+    confirm: str | None = None,
+) -> None:
+    scenario["addon_replies"].append(
+        {
+            "command": command,
+            "params": params or {},
+            "any_params": params is None,
+            "confirm": confirm,
+            "reply": reply,
+        }
+    )
+
+
+def _done(report: dict[str, Any], note: str = "") -> dict[str, Any]:
+    """Constructed: a confirmed run that wrote."""
+    return {
+        "exit_code": 0,
+        "timed_out": False,
+        "truncated": False,
+        "outcome": {"text": "Done: the change is written.", "alert": False},
+        "stdout": json.dumps(report),
+        "stderr": "",
+        "confirm": {"stage": "confirmed", "note": note},
+    }
+
+
+def _ran(reply: dict[str, Any], report: Any) -> dict[str, Any]:
+    """Constructed: a plain run that printed `report`."""
+    return {
+        "exit_code": 0,
+        "timed_out": False,
+        "truncated": False,
+        "outcome": {"text": "It ran.", "alert": False},
+        "stdout": json.dumps(report),
+        "stderr": "",
+        **reply,
+    }
+
+
+def _addons(out: dict[str, Any], at: int = 0) -> dict[str, Any]:
+    view: dict[str, Any] = out["steps"][at]["addons"]
+    return view
+
+
+def _block(view: dict[str, Any], flavor: str) -> dict[str, Any]:
+    [block] = [b for b in view["blocks"] if b["flavor"] == flavor]
+    return block
+
+
+def _row(view: dict[str, Any], flavor: str, name: str) -> dict[str, Any]:
+    [row] = [r for r in _block(view, flavor)["rows"] if r["name"] == name]
+    return row
+
+
+def _bodies(step: dict[str, Any]) -> list[dict[str, Any]]:
+    return [r["body"] for r in step["newRequests"] if r["body"] is not None]
+
+
+# ─── the table ───────────────────────────────────────────────────────────────
+
+
+def test_the_table_lists_every_addon_with_its_columns_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [])
+    out = _drive(tmp_path / "node", scenario)
+    view = _addons(out)
+    for flavor in (BETA, FOREVER):
+        block = _block(view, flavor)
+        check = json.loads(_run_of(scenario, CHECK, flavor)["stdout"])["check"]
+        listed = json.loads(_run_of(scenario, LIST, flavor)["stdout"])
+        assert block["head"] == [
+            "Name",
+            "Version",
+            "Source",
+            "Status",
+            "Size",
+            "Last changed",
+            "Actions",
+        ]
+        assert [r["name"] for r in block["rows"]] == [a["name"] for a in check["addons"]]
+        assert block["all"] == ["Save a copy of all addons", "Restore all addons…"]
+        sizes = {s["folder"]: s for s in listed["sizes"]}
+        for row in block["rows"]:
+            size = sizes[row["name"]]
+            # The size, with the exact bytes in its title; the day of the
+            # newest file, with its time in the title.
+            assert row["titles"][3].startswith(f"{size['bytes']:,} byte")
+            assert re.fullmatch(r"[0-9.]+ (KB|MB|GB)|[0-9,]+ bytes?", row["cells"][3])
+            assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["cells"][4])
+            assert row["titles"][4].startswith("Newest file time on disk: " + row["cells"][4] + " ")
+            assert [a[0] for a in row["actions"]] == ["On or off…", "Save a copy", "Restore…"]
+        # The version is the one its TOC gives: a counted TOC's first.
+        for addon in check["addons"]:
+            counted = [t for t in addon["tocs"] if t["file"] in addon["counted_tocs"]]
+            given = [t["version"] for t in [*counted, *addon["tocs"]] if t["version"]]
+            assert _row(view, flavor, addon["name"])["cells"][0] == (given[0] if given else "")
+    assert any(r["cells"][0] for r in _block(view, FOREVER)["rows"])
+    # The source: a folder in neither app's list.
+    assert _row(view, BETA, "DBM-Brawlers")["cells"][1] in ("By hand or another app", "")
+
+
+def test_each_status_is_a_chip_constructed(server: Any, both: Path, tmp_path: Path) -> None:
+    scenario = _scenario(server, [])
+
+    def statuses(report: dict[str, Any]) -> None:
+        addons = report["check"]["addons"]
+        base = addons[0]
+        current = copy.deepcopy(base)
+        current.update(
+            name="Constructed-OK",
+            path="Interface/AddOns/Constructed-OK",
+            out_of_date=False,
+            no_toc_for_client=False,
+            missing_dependencies=[],
+            unloadable_dependencies=[],
+        )
+        for toc in current["tocs"]:
+            toc["interface_status"] = "matches"
+        current["counted_tocs"] = [t["file"] for t in current["tocs"]]
+        unchecked = copy.deepcopy(current)
+        unchecked.update(name="Constructed-None", path="Interface/AddOns/Constructed-None")
+        for toc in unchecked["tocs"]:
+            toc["interface_status"] = "none"
+        broken = copy.deepcopy(current)
+        broken.update(
+            name="Constructed-NoToc",
+            path="Interface/AddOns/Constructed-NoToc",
+            selection="no_toc",
+            tocs=[],
+            counted_tocs=[],
+        )
+        addons.extend([current, unchecked, broken])
+
+    _edit(scenario, CHECK, BETA, statuses)
+    out = _drive(tmp_path / "node", scenario)
+    view = _addons(out)
+    chips = {r["name"]: r["chips"] for r in _block(view, BETA)["rows"]}
+    assert chips["Constructed-OK"] == [["addon-chip addon-chip-ok", "OK"]]
+    assert chips["Constructed-None"] == [["addon-chip addon-chip-unchecked", "Can't be checked"]]
+    assert chips["Constructed-NoToc"] == [["addon-chip addon-chip-error", "Error"]]
+    # The captured DBM-Brawlers: made for another version, and missing DBM-Core.
+    assert chips["DBM-Brawlers"] == [
+        ["addon-chip addon-chip-needs", "Missing dependency"],
+        ["addon-chip addon-chip-late", "Made for another version"],
+    ]
+
+
+def test_a_later_check_has_a_place_for_its_chip() -> None:
+    script = _SCRIPT.read_text(encoding="utf-8")
+    assert script.count("const ADDON_EXTRA_CHIPS = [];") == 1
+    assert "for (const more of ADDON_EXTRA_CHIPS) {" in script
+
+
+def test_the_source_is_the_apps_record_constructed(server: Any, both: Path, tmp_path: Path) -> None:
+    scenario = _scenario(server, [])
+
+    def recorded(report: dict[str, Any]) -> None:
+        sources = report["sources"]
+        [folder] = [f for f in sources["folders"] if f["folder"] == "DBM-Brawlers"]
+        folder.update(claims=[{"manager": "WowUp", "record_id": "constructed"}], unclaimed=False)
+        sources["records"].append(_record(WAGO_PAGE))
+
+    _edit(scenario, LIST, BETA, recorded)
+    out = _drive(tmp_path / "node", scenario)
+    assert _row(_addons(out), BETA, "DBM-Brawlers")["cells"][1] == "Wago (WowUp)"
+
+
+def _record(url: str) -> dict[str, Any]:
+    """Constructed: WowUp's record of DBM-Brawlers."""
+    return {
+        "manager": "WowUp",
+        "record_id": "constructed",
+        "name": "DBM - Brawlers",
+        "provider": "Wago",
+        "provider_known": True,
+        "external_url": url,
+        "installed_version": None,
+        "latest_version": None,
+        "update_available": None,
+        "ignored": None,
+        "installation": "this_folder",
+        "installation_folder": None,
+        "folders_here": ["DBM-Brawlers"],
+        "folders_missing": [],
+        "same_name_here": [],
+        "toc_versions": [],
+        "version_check": "unknown",
+        "stale": False,
+        "stale_why": [],
+    }
+
+
+# ─── the fixes ───────────────────────────────────────────────────────────────
+
+
+def _disable_params() -> dict[str, Any]:
+    return {"addon": "DBM-Brawlers", "character": CHARACTER, "account": ACCOUNT, "flavor": BETA}
+
+
+def test_turning_an_addon_off_plans_then_confirms_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(
+        server,
+        [
+            {"addons_do": "On or off…", "row": "DBM-Brawlers"},
+            {"addons_plan": 0},
+            {"addons_confirm": True},
+        ],
+    )
+    params = _disable_params()
+    plan = _real_plan(server, DISABLE, params)
+    # The real server's step: a plan with a token, never a yes.
+    assert plan["confirm"]["stage"] == "plan"
+    token = plan["confirm"]["token"]
+    _hold(scenario, DISABLE, params, plan)
+    report = json.loads(plan["stdout"])
+    _hold(scenario, DISABLE, params, _done(dict(report, written=True)), confirm=token)
+    out = _drive(tmp_path / "node", scenario)
+    opened, planned, confirmed = out["steps"][1:4]
+    act = opened["addons"]["act"]
+    assert not act["hidden"]
+    assert act["heading"] == "Turn DBM-Brawlers off or on"
+    # The capture's AddOns.txt does not list DBM-Brawlers, or lists it on:
+    # Turn off first, and Turn on too when it is at the game's default.
+    assert act["pick"][0].startswith(f"Turn off for {CHARACTER}")
+    assert act["groups"] == ["Labchard"]
+    assert "Some characters have two AddOns.txt files" in act["words"]
+    assert "as the AddOns list" not in act["words"]
+    assert not act["planHidden"]
+    assert _bodies(opened) == []
+    assert _bodies(planned) == [{"command": DISABLE, "params": params}]
+    act = planned["addons"]["act"]
+    assert not act["confirmHidden"]
+    assert act["confirm"] == plan["confirm"]["label"]
+    assert act["planLines"] == "\n".join(plan["confirm"]["plan_lines"])
+    assert "DBM-Brawlers" in act["planLines"]
+    # Confirm: the plan's command and parameters, and the server's token.
+    assert _bodies(confirmed)[0] == {"command": DISABLE, "params": params, "confirm": token}
+    assert confirmed["addons"]["act"]["status"] == "Done: the change is written."
+    # Then the addons are read again.
+    assert {"command": CHECK, "params": {"flavor": BETA}} in _bodies(confirmed)
+
+
+def test_an_addon_off_for_a_character_is_turned_on_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(
+        server, [{"addons_do": "On or off…", "row": "DBM-Brawlers"}, {"addons_plan": 0}]
+    )
+
+    def off(report: dict[str, Any]) -> None:
+        [addon] = [a for a in report["check"]["addons"] if a["name"] == "DBM-Brawlers"]
+        realm, character = CHARACTER.split("/")
+        addon["characters"] = [
+            {
+                "account": ACCOUNT,
+                "realm_folder": realm,
+                "character_folder": character,
+                "state": "disabled",
+                "enabled": False,
+            }
+        ]
+
+    _edit(scenario, CHECK, BETA, off)
+    params = _disable_params()
+    _hold(scenario, ENABLE, params, _real_plan(server, ENABLE, params))
+    out = _drive(tmp_path / "node", scenario)
+    # The capture's account also holds a Labchard-<Second> folder, so this
+    # one is marked as the first-name folder.
+    [choice] = out["steps"][1]["addons"]["act"]["pick"]
+    assert choice.startswith(f"Turn on for {CHARACTER}")
+    assert _bodies(out["steps"][2]) == [{"command": ENABLE, "params": params}]
+
+
+def test_removing_orphans_plans_one_addons_or_all_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(
+        server,
+        [{"addons_do": "Remove"}, {"addons_do": "Remove all of them"}],
+    )
+    one = {"flavor": BETA, "addon": "DBM-Party-Vanilla"}
+    every = {"flavor": BETA}
+    plan_one = _real_plan(server, ORPHANS, one)
+    plan_all = _real_plan(server, ORPHANS, every)
+    for plan in (plan_one, plan_all):
+        assert plan["confirm"]["stage"] == "plan"
+    _hold(scenario, ORPHANS, one, plan_one)
+    _hold(scenario, ORPHANS, every, plan_all)
+    out = _drive(tmp_path / "node", scenario)
+    view = _addons(out)
+    # One Remove per addon whose saved data is listed, then Remove all.
+    assert view["fixes"].count("Remove all of them") == 2  # each flavor that has orphans
+    first, second = out["steps"][1:3]
+    assert _bodies(first) == [{"command": ORPHANS, "params": one}]
+    assert first["addons"]["act"]["heading"] == "Remove DBM-Party-Vanilla's saved data"
+    assert first["addons"]["act"]["planLines"] == "\n".join(plan_one["confirm"]["plan_lines"])
+    assert not first["addons"]["act"]["confirmHidden"]
+    assert _bodies(second) == [{"command": ORPHANS, "params": every}]
+
+
+def test_load_out_of_date_ticks_the_games_box_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "Load out of date addons"}])
+    params = {"flavor": BETA, "name": "checkAddonVersion", "value": "0"}
+    plan = _real_plan(server, CVAR, params)
+    _hold(scenario, CVAR, params, plan)
+    out = _drive(tmp_path / "node", scenario)
+    step = out["steps"][1]
+    assert _bodies(step) == [{"command": CVAR, "params": params}]
+    act = step["addons"]["act"]
+    if plan["confirm"] and plan["confirm"].get("token"):
+        assert not act["confirmHidden"]
+    else:
+        # The capture's box is already ticked: nothing would change.
+        assert act["status"] == "Nothing would change: it is already so."
+
+
+def test_a_missing_dependency_links_to_the_page_of_the_addon_that_needs_it_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "Where to get it"}])
+
+    def recorded(report: dict[str, Any]) -> None:
+        sources = report["sources"]
+        [folder] = [f for f in sources["folders"] if f["folder"] == "DBM-Brawlers"]
+        folder.update(claims=[{"manager": "WowUp", "record_id": "constructed"}], unclaimed=False)
+        sources["records"].append(_record(WAGO_PAGE))
+
+    _edit(scenario, LIST, BETA, recorded)
+    out = _drive(tmp_path / "node", scenario)
+    step = out["steps"][1]
+    # A link, opened by the player's click; no run.
+    assert _bodies(step) == []
+    act = step["addons"]["act"]
+    assert act["heading"] == "What DBM-Brawlers needs"
+    assert act["words"].startswith("DBM-Brawlers needs DBM-Core, which is not installed.")
+    assert not act["linkHidden"]
+    assert act["link"] == WAGO_PAGE
+    assert act["linkText"] == "Open DBM-Brawlers's page on Wago"
+    assert act["planHidden"]
+
+
+def test_a_record_on_another_site_gets_no_link_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "Where to get it"}])
+
+    def hostile(report: dict[str, Any]) -> None:
+        sources = report["sources"]
+        [folder] = [f for f in sources["folders"] if f["folder"] == "DBM-Brawlers"]
+        folder.update(claims=[{"manager": "WowUp", "record_id": "constructed"}], unclaimed=False)
+        sources["records"].append(_record("https://addons.wago.io.example.com/addons/dbm"))
+
+    _edit(scenario, LIST, BETA, hostile)
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][1]["addons"]["act"]
+    assert act["linkHidden"]
+    assert act["link"] is None
+    assert act["status"].startswith("wowlab knows no page for DBM-Brawlers")
+
+
+def test_backing_up_one_addon_saves_its_folder_and_saved_data_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "Save a copy", "row": "DBM-Challenges"}])
+    sv = hub_tab._run_of(server, SV_LIST, {"flavor": BETA})
+    scenario["runs"].append(sv)
+    saved = {"profile": {"name": "addon-DBM-Challenges-x", "files": 3}}
+    _hold(scenario, SAVE, None, _ran({}, saved))
+    out = _drive(tmp_path / "node", scenario)
+    step = out["steps"][1]
+    listed, save = _bodies(step)
+    assert listed == {"command": SV_LIST, "params": {"flavor": BETA}}
+    assert save["command"] == SAVE
+    params = save["params"]
+    assert re.fullmatch(r"addon-DBM-Challenges-\d{8}-\d{6}", params["name"])
+    assert params["flavor"] == BETA
+    files = json.loads(sv["stdout"])["files"]
+    expected = [
+        f["path"]
+        for f in files
+        if f["addon"] and f["addon"].lower() == "dbm-challenges" and not f["backup"]
+    ]
+    assert params["subtree"] == ["Interface/AddOns/DBM-Challenges", *expected]
+    assert set(params) == {"name", "flavor", "subtree"}
+    assert step["addons"]["act"]["status"].startswith(
+        "Kept DBM-Challenges as addon-DBM-Challenges-x"
+    )
+
+
+def test_backing_up_all_addons_saves_the_addons_preset_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "Save a copy of all addons"}])
+    _hold(scenario, SAVE, None, _ran({}, {"profile": {"name": "addons-x", "files": 9}}))
+    out = _drive(tmp_path / "node", scenario)
+    [save] = _bodies(out["steps"][1])
+    assert save["command"] == SAVE
+    assert re.fullmatch(r"addons-\d{8}-\d{6}", save["params"]["name"])
+    assert save["params"]["preset"] == ["addons"]
+    assert save["params"]["flavor"] == BETA
+
+
+def _profiles() -> dict[str, Any]:
+    """Constructed: `profile list --json` with backups of this game folder."""
+
+    def one(name: str, at: str, presets: list[str], flavor: str = BETA) -> dict[str, Any]:
+        return {
+            "name": name,
+            "snapshot_id": name,
+            "created_at": at,
+            "presets": presets,
+            "install_root": "/constructed",
+            "flavor_folder": flavor,
+            "flavor_version": None,
+            "client_running": False,
+            "subtrees": 1,
+            "files": 1,
+            "bytes": 1,
+        }
+
+    return {
+        "profiles": [
+            one("addon-DBM-Challenges-20261201-100000", "2026-12-01T10:00:00Z", []),
+            one("addon-DBM-Challenges-20261202-100000", "2026-12-02T10:00:00Z", []),
+            one("addon-DBM-Challenges-20261203-100000", "2026-12-03T10:00:00Z", [], FOREVER),
+            # Another folder's name that starts the same: never looked into.
+            one("addon-DBM-Challenges-Extra-20261204-100000", "2026-12-04T10:00:00Z", []),
+            one("addons-20261202-110000", "2026-12-02T11:00:00Z", ["addons"]),
+            one("ui-only", "2026-12-02T12:00:00Z", ["ui"]),
+        ],
+        "damaged": [],
+    }
+
+
+def test_restoring_one_addon_offers_its_backups_then_plans_the_apply_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(
+        server, [{"addons_do": "Restore…", "row": "DBM-Challenges"}, {"addons_plan": 0}]
+    )
+    _hold(scenario, PROFILES, {}, _ran({}, _profiles()))
+    held = f"{BETA}/Interface/AddOns/DBM-Challenges"
+    for name, subtrees in (
+        ("addon-DBM-Challenges-20261202-100000", [held]),
+        # The same name's spelling, of another folder: not offered.
+        ("addon-DBM-Challenges-20261201-100000", [f"{BETA}/Interface/AddOns/DBM_Challenges"]),
+    ):
+        _hold(scenario, PROFILE, {"name": name}, _ran({}, {"subtrees": subtrees}))
+    plan = {
+        "exit_code": 0,
+        "timed_out": False,
+        "truncated": False,
+        "outcome": {"text": "The plan is shown; nothing was changed.", "alert": False},
+        "stdout": json.dumps({"dry_run": True, "applied": False}),
+        "stderr": "",
+        "confirm": {
+            "stage": "plan",
+            "token": "constructed-token",
+            "plan_lines": ["replace Interface/AddOns/DBM-Challenges/DBM-Challenges.toc"],
+            "label": "Apply the profile",
+            "note": "",
+        },
+    }
+    _hold(scenario, APPLY, {"name": "addon-DBM-Challenges-20261202-100000"}, plan)
+    out = _drive(tmp_path / "node", scenario)
+    opened, planned = out["steps"][1:3]
+    assert [b["command"] for b in _bodies(opened)] == [PROFILES, PROFILE, PROFILE]
+    assert [b["params"] for b in _bodies(opened)][1:] == [
+        {"name": "addon-DBM-Challenges-20261202-100000"},
+        {"name": "addon-DBM-Challenges-20261201-100000"},
+    ]
+    act = opened["addons"]["act"]
+    assert act["pickLabel"] == "Backup"
+    assert [p.split(",")[0] for p in act["pick"]] == ["addon-DBM-Challenges-20261202-100000"]
+    assert _bodies(planned) == [
+        {"command": APPLY, "params": {"name": "addon-DBM-Challenges-20261202-100000"}}
+    ]
+    assert planned["addons"]["act"]["confirm"] == "Apply the profile"
+    assert not planned["addons"]["act"]["confirmHidden"]
+
+
+def test_restoring_all_addons_offers_the_addons_preset_backups_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "Restore all addons…"}, {"addons_plan": 0}])
+    _hold(scenario, PROFILES, {}, _ran({}, _profiles()))
+    _hold(scenario, APPLY, {"name": "addons-20261202-110000"}, _ran({}, {"dry_run": True}))
+    out = _drive(tmp_path / "node", scenario)
+    opened, planned = out["steps"][1:3]
+    assert [b["command"] for b in _bodies(opened)] == [PROFILES]
+    assert [p.split(",")[0] for p in opened["addons"]["act"]["pick"]] == ["addons-20261202-110000"]
+    assert _bodies(planned) == [{"command": APPLY, "params": {"name": "addons-20261202-110000"}}]
+
+
+# ─── what the page may hold ──────────────────────────────────────────────────
+
+
+def _section() -> str:
+    script = _SCRIPT.read_text(encoding="utf-8")
+    start = script.index("  // ─── the addons table (M25-21) ───")
+    return script[start : script.index("  // ─── where each addon came from (M22-16) ───")]
+
+
+def test_nothing_new_writes_outside_the_cli_and_its_confirm_step() -> None:
+    section = _section()
+    # Runs go through the page's two helpers only; a confirmed run carries
+    # the plan's command, parameters and the server's token, never a yes.
+    assert "/api/run" not in section
+    assert "fetch(" not in section
+    assert re.search(r"\byes\s*:", section) is None
+    assert '"--yes"' not in section
+    assert section.count("confirm: plan.token") == 1
+    # The commands it names: the M25-41 fixes, the profile commands and
+    # `sv list`, and no other.
+    named = set(re.findall(r'const ADDONS_[A-Z_]+ = \["([a-z-]+)", "([a-z-]+)"\];', section))
+    # Each run names one of them, or the command of the plan it confirms.
+    calls = re.findall(r"\b(?:runJson|postRun)\(\{? ?(?:command: )?([A-Za-z_.]+)", section)
+    assert set(calls) <= {
+        "ADDONS_SV_LIST",
+        "ADDONS_SAVE",
+        "ADDONS_PROFILES",
+        "ADDONS_PROFILE",
+        "command",
+        "plan.command",
+    }, calls
+    assert named == {
+        ("addons", "disable"),
+        ("addons", "enable"),
+        ("sv", "remove-orphans"),
+        ("cvar", "set"),
+        ("sv", "list"),
+        ("profile", "save"),
+        ("profile", "list"),
+        ("profile", "show"),
+        ("profile", "apply"),
+    }
+    # The one outside link goes through the page's one check and sink.
+    assert section.count("outsideAddress(record.external_url, site)") == 1
+    assert section.count("pointLink(link, checked);") == 1
+
+
+def test_the_page_holds_the_table_and_the_panel(server: Any) -> None:
+    body = hub_tab._page(server).body.decode("utf-8")
+    view = body[body.index('<section id="addons-view"') : body.index('<section id="live-view"')]
+    assert view.index('id="addons-table-panel"') < view.index('id="addons-act"')
+    assert view.index('id="addons-act"') < view.index('id="patch-day"')
+    assert '<h3 id="addons-table-heading">Your addons</h3>' in view
+    assert (
+        '<a id="addons-act-link" class="dressing-link" target="_blank" '
+        'rel="noopener noreferrer" hidden></a>'
+    ) in view
+    assert '<p id="addons-act-status" role="status"></p>' in view
+
+
+def test_the_page_offers_the_fix_commands_through_the_confirm_step(server: Any) -> None:
+    listed = _send(server, "GET", "/api/commands").json()["commands"]
+    for path in (DISABLE, ENABLE, ORPHANS, CVAR, APPLY):
+        [command] = [c for c in listed if c["path"] == path]
+        assert not command["excluded"]
+        assert command["confirm"], path
+
+
+def test_an_unlisted_addon_offers_both_and_a_first_name_folder_is_marked_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "On or off…", "row": "Auctionator"}])
+
+    def folders(report: dict[str, Any]) -> None:
+        check = report["check"]
+        base = check["addons_txt"][0]
+        check["addons_txt"] = [
+            dict(base, realm_folder="1", character_folder="Sandgraal-Rizzen"),
+            dict(base, realm_folder="Constructed Realm", character_folder="Sandgraal"),
+        ]
+        check["first_names"] = [{"account": base["account"], "first_name": "Sandgraal"}]
+        for addon in check["addons"]:
+            addon["characters"] = []
+
+    _edit(scenario, CHECK, FOREVER, folders)
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][1]["addons"]["act"]
+    default = " (not listed: at the game's default)"
+    shared = " (first-name folder; may be shared by characters of this first name)"
+    assert act["groups"] == ["Sandgraal"]
+    assert act["pick"] == [
+        "Turn off for 1/Sandgraal-Rizzen" + default,
+        "Turn on for 1/Sandgraal-Rizzen" + default,
+        "Turn off for Constructed Realm/Sandgraal" + shared + default,
+        "Turn on for Constructed Realm/Sandgraal" + shared + default,
+    ]
+
+
+def test_an_unread_toc_cannot_be_checked_and_ok_says_why_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [])
+
+    def unread(report: dict[str, Any]) -> None:
+        addons = report["check"]["addons"]
+        broken = copy.deepcopy(addons[0])
+        broken.update(name="Constructed-Unread", path="Interface/AddOns/Constructed-Unread")
+        for toc in broken["tocs"]:
+            toc["interface_status"] = "unread"
+        broken["counted_tocs"] = [t["file"] for t in broken["tocs"]]
+        addons.append(broken)
+
+    _edit(scenario, CHECK, BETA, unread)
+    out = _drive(tmp_path / "node", scenario)
+    row = _row(_addons(out), BETA, "Constructed-Unread")
+    assert ["addon-chip addon-chip-unchecked", "Can't be checked"] in row["chips"]
+    assert ["addon-chip addon-chip-error", "Error"] not in row["chips"]
+
+
+def test_a_plan_with_nothing_in_it_offers_no_confirm_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "Restore all addons…"}, {"addons_plan": 0}])
+    _hold(scenario, PROFILES, {}, _ran({}, _profiles()))
+    empty = _ran(
+        {
+            "confirm": {
+                "stage": "plan",
+                "token": "constructed-token",
+                "plan_lines": [],
+                "label": "Apply the profile",
+                "note": "",
+            }
+        },
+        {"dry_run": True, "applied": False, "plan": []},
+    )
+    _hold(scenario, APPLY, {"name": "addons-20261202-110000"}, empty)
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][2]["addons"]["act"]
+    assert act["status"] == "Nothing would change."
+    assert act["confirmHidden"]
+
+
+def test_the_out_of_date_and_orphan_words_say_what_is_not_confirmed() -> None:
+    section = _section()
+    assert "that this game uses the same setting is not yet confirmed" in section
+    assert "(not yet confirmed for this game)" in _SCRIPT.read_text(encoding="utf-8")
+    assert "If an addon of this name declares this saved data again" in section
+
+
+def test_a_first_name_folder_is_marked_from_the_accounts_folders_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Builds up to 69977 kept the AddOns.txt only in `<Realm>/<First>/`: the
+    mark comes from the account's folders, not from the AddOns.txt list."""
+    scenario = _scenario(server, [{"addons_do": "On or off…", "row": "Auctionator"}])
+
+    def folders(report: dict[str, Any]) -> None:
+        check = report["check"]
+        base = check["addons_txt"][0]
+        check["addons_txt"] = [
+            dict(base, realm_folder="Constructed Realm", character_folder="Sandgraal")
+        ]
+        check["first_names"] = [{"account": base["account"], "first_name": "Sandgraal"}]
+        realm = "Constructed Realm"
+        for addon in check["addons"]:
+            addon["characters"] = [
+                {
+                    "account": base["account"],
+                    "realm_folder": realm,
+                    "character_folder": "Sandgraal",
+                    "state": "maybe",
+                    "enabled": None,
+                }
+            ]
+
+    _edit(scenario, CHECK, FOREVER, folders)
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][1]["addons"]["act"]
+    shared = " (first-name folder; may be shared by characters of this first name)"
+    said = " (the file says 'maybe')"
+    assert act["pick"] == [
+        "Turn off for Constructed Realm/Sandgraal" + shared + said,
+        "Turn on for Constructed Realm/Sandgraal" + shared + said,
+    ]
+
+
+def test_a_plan_too_long_to_show_keeps_confirm_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """The server leaves the lines out of a plan over its output limit and
+    still sends the token and the note."""
+    scenario = _scenario(server, [{"addons_do": "Restore all addons…"}, {"addons_plan": 0}])
+    _hold(scenario, PROFILES, {}, _ran({}, _profiles()))
+    long = _ran(
+        {
+            "confirm": {
+                "stage": "plan",
+                "token": "constructed-token",
+                "plan_lines": [],
+                "label": "Apply the profile",
+                "note": "Constructed note: the plan is long.",
+            }
+        },
+        {"dry_run": True, "applied": False, "plan": [{"path": "Interface/AddOns/X/X.toc"}]},
+    )
+    _hold(scenario, APPLY, {"name": "addons-20261202-110000"}, long)
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][2]["addons"]["act"]
+    assert not act["confirmHidden"]
+    assert act["confirm"] == "Apply the profile"
+    assert act["note"] == "Constructed note: the plan is long."
+    assert act["planLines"].startswith("The plan is too long to show here.")
+    assert "wowlab profile apply" in act["planLines"]
+
+
+def _too_long(report: dict[str, Any]) -> dict[str, Any]:
+    """Constructed: a plan whose lines the server left out (over its output
+    limit), with its token and note."""
+    return _ran(
+        {
+            "exit_code": 1,
+            "confirm": {
+                "stage": "plan",
+                "token": "constructed-token",
+                "plan_lines": [],
+                "label": "Confirm",
+                "note": "Constructed note.",
+            },
+        },
+        report,
+    )
+
+
+_DISABLE_TEXT = (
+    f"wowlab addons disable DBM-Brawlers --character '{CHARACTER}' --account {ACCOUNT} "
+    f"--flavor {BETA}"
+)
+
+
+@pytest.mark.parametrize(
+    ("kind", "steps", "command", "params", "text"),
+    [
+        (
+            "disable",
+            [{"addons_do": "On or off…", "row": "DBM-Brawlers"}, {"addons_plan": 0}],
+            DISABLE,
+            {"addon": "DBM-Brawlers", "character": CHARACTER, "account": ACCOUNT, "flavor": BETA},
+            _DISABLE_TEXT,
+        ),
+        (
+            "orphans",
+            [{"addons_do": "Remove"}],
+            ORPHANS,
+            {"flavor": BETA, "addon": "DBM-Party-Vanilla"},
+            f"wowlab sv remove-orphans --flavor {BETA} --addon DBM-Party-Vanilla",
+        ),
+        (
+            "orphans-all",
+            [{"addons_do": "Remove all of them"}],
+            ORPHANS,
+            {"flavor": BETA},
+            f"wowlab sv remove-orphans --flavor {BETA}",
+        ),
+        (
+            "cvar",
+            [{"addons_do": "Load out of date addons"}],
+            CVAR,
+            {"flavor": BETA, "name": "checkAddonVersion", "value": "0"},
+            f"wowlab cvar set checkAddonVersion 0 --flavor {BETA}",
+        ),
+    ],
+)
+def test_a_plan_too_long_to_show_names_the_whole_command_constructed(
+    server: Any,
+    both: Path,
+    tmp_path: Path,
+    kind: str,
+    steps: list[dict[str, Any]],
+    command: list[str],
+    params: dict[str, Any],
+    text: str,
+) -> None:
+    scenario = _scenario(server, steps)
+    _hold(scenario, command, params, _too_long({"changes": [{"line": 1}], "files": [{}]}))
+    out = _drive(tmp_path / "node", scenario)
+    act = out["steps"][-1]["addons"]["act"]
+    assert not act["confirmHidden"], kind
+    assert act["planLines"] == (
+        "The plan is too long to show here. To read it whole first, run this in a terminal: "
+        + text
+        + " (it shows the plan and asks before it changes anything)."
+    )
+
+
+def test_a_restore_too_long_to_show_names_the_whole_command_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"addons_do": "Restore all addons…"}, {"addons_plan": 0}])
+    _hold(scenario, PROFILES, {}, _ran({}, _profiles()))
+    _hold(
+        scenario,
+        APPLY,
+        {"name": "addons-20261202-110000"},
+        _too_long({"dry_run": True, "plan": [{"path": "x"}]}),
+    )
+    out = _drive(tmp_path / "node", scenario)
+    lines = out["steps"][2]["addons"]["act"]["planLines"]
+    assert "run this in a terminal: wowlab profile apply addons-20261202-110000 (" in lines
+
+
+def test_an_enable_too_long_to_show_names_the_whole_command_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(
+        server, [{"addons_do": "On or off…", "row": "DBM-Brawlers"}, {"addons_plan": 0}]
+    )
+
+    def off(report: dict[str, Any]) -> None:
+        [addon] = [a for a in report["check"]["addons"] if a["name"] == "DBM-Brawlers"]
+        realm, character = CHARACTER.split("/")
+        addon["characters"] = [
+            {
+                "account": ACCOUNT,
+                "realm_folder": realm,
+                "character_folder": character,
+                "state": "disabled",
+                "enabled": False,
+            }
+        ]
+
+    _edit(scenario, CHECK, BETA, off)
+    params = _disable_params()
+    _hold(scenario, ENABLE, params, _too_long({"changes": [{"line": 1}]}))
+    out = _drive(tmp_path / "node", scenario)
+    lines = out["steps"][2]["addons"]["act"]["planLines"]
+    assert (
+        "run this in a terminal: " + _DISABLE_TEXT.replace(" disable ", " enable ") + " ("
+    ) in lines

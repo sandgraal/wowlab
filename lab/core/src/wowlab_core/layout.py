@@ -96,6 +96,7 @@ __all__ = [
     "Addon",
     "AddonFile",
     "AddonFiles",
+    "AddonSize",
     "AddonToc",
     "AddonsScan",
     "Area",
@@ -344,6 +345,20 @@ class Addon(_Model):
     # suffix is **[verify]**).
     selected_toc: FsText | None
     selection: Literal["single", "depends_on_game_type", "no_toc"]
+
+
+class AddonSize(_Model):
+    """What one addon folder holds on disk (M25-21): its regular files, their
+    bytes and the newest file time, from a bounded walk that never follows a
+    link. `complete` is False when the walk met a link, a reparse point or
+    an entry it could not read, or stopped at its bound: the numbers are
+    then those of what it saw."""
+
+    folder: FsText  # the addon folder's name, as `Addon.name`
+    files: int | None  # None when the walk's bound was reached before this folder
+    bytes: int | None
+    changed_ns: int | None  # the newest regular file's modification time; None with no file
+    complete: bool
 
 
 class Override(_Model):
@@ -1287,6 +1302,84 @@ class Layout:
     def addons(self) -> tuple[Addon, ...]:
         """Every folder under `Interface/AddOns/`, with every TOC parsed."""
         return tuple(self._scan_addons(_Report()))
+
+    def addon_sizes(self, folders: Iterable[str]) -> tuple[AddonSize, ...]:
+        """Each named folder of `Interface/AddOns/`, walked (M25-21): its
+        regular files, their bytes and the newest file time. A name is one
+        plain path part (no separator, not `.` or `..`); the path is built
+        here, never taken from the caller, and must be a real folder: a name
+        that is a link, is not a folder or is not there is `complete=False`
+        with no numbers. Reads directory listings and `lstat` only; a link
+        inside is counted as an incomplete walk, never followed. A folder
+        deeper than this layout's `max_depth` marks that folder incomplete.
+        Every folder counts against one bound, this layout's `max_entries`:
+        once it is reached, each folder not yet walked is `complete=False`
+        with no numbers."""
+
+        def unread(name: str) -> AddonSize:
+            return AddonSize(folder=name, files=None, bytes=None, changed_ns=None, complete=False)
+
+        top = _Report()
+        interface = self._top(_INTERFACE, top)
+        addons_rel = self._sub(interface, _ADDONS, top) if interface is not None else None
+        # `Interface/AddOns/` listed once for every name, by exact name; its
+        # entries count against the one bound.
+        listed: dict[str, os.DirEntry[str]] = {}
+        if addons_rel is not None:
+            listed = {entry.name: entry for entry in self._children(addons_rel, top)}
+        entries = len(listed)
+        out: list[AddonSize] = []
+        for name in folders:
+            plain = (
+                bool(name)
+                and name not in (".", "..")
+                and "/" not in name
+                and "\\" not in name
+                and "\x00" not in name
+            )
+            if addons_rel is None or not plain or entries >= self.limits.max_entries:
+                out.append(unread(name))
+                continue
+            # A real folder of that name, or nothing: a link, a file or a
+            # missing name is never walked.
+            found = listed.get(name)
+            if found is None:
+                out.append(unread(name))
+                continue
+            rel = (*addons_rel, found.name)
+            # `lstat` of that one entry: a link (reported, not followed) or
+            # anything but a folder is not walked.
+            stat_of = self._stat(rel, found, _Report())
+            if stat_of is None or not stat_of.is_dir:
+                out.append(unread(name))
+                continue
+            report = _Report(entries=entries)
+            files = size = 0
+            newest: int | None = None
+            for e in self._walk(rel, report):
+                if e.is_dir or self._os_metadata(e, report):
+                    continue
+                files += 1
+                size += e.size
+                newest = e.mtime_ns if newest is None else max(newest, e.mtime_ns)
+            entries = report.entries
+            complete = not (
+                report.truncated
+                or report.symlinks
+                or report.reparse_points
+                or report.errors
+                or report.not_regular
+            )
+            out.append(
+                AddonSize(
+                    folder=name,
+                    files=files,
+                    bytes=size,
+                    changed_ns=newest,
+                    complete=complete,
+                )
+            )
+        return tuple(out)
 
     def addon_files(self, addon: Addon) -> AddonFiles:
         """Every regular file below `addon`'s folder, links reported and
