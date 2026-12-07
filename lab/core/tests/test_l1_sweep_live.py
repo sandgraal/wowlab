@@ -123,6 +123,7 @@ _CHUNK = 1 << 20
 # and a GRIP-EMS CVar profile, built here, copied from nowhere.
 _SHARE_PROFILE = _share_build.elvui({"general": {"fontSize": 12}}, "profile", "Sweep")
 _LOADOUT_STRING = "CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA"  # the macos-70058 capture's export
+_NO_TABLES_BUILD = "0.0.0.1"  # constructed: a build string no game version has
 _SHARE_CVARS = _share_build.grip_cvar({"lodObjectCullSize": 14}, label="Sweep")
 
 EXCLUDED: dict[str, str] = {
@@ -899,6 +900,10 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         # folder, read only; nothing is planned or written.
         proposal = f'character = "{row["label"]}"\n[[change]]\nop = "unbind"\nkey = "CTRL-F"\n'
         sweep.cli("char", "proposal", *ch, "--json", "--", proposal)
+        # M25-47: the character's recorded talents, read for a build no table
+        # is cached for, so nothing is downloaded and wowlab's table database
+        # is not built (with the tables there it would be, as `talents tree`'s).
+        sweep.cli("talents", "char", *ch, "--build", _NO_TABLES_BUILD, "--json")
         # M22-05: the Live view's recap reads the logs, the store and the book.
         sweep.cli("live", "recap", *ch, "--json")
         # M22-11: what earlier fetches saved for this name; asks Blizzard nothing.

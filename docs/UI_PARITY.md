@@ -129,11 +129,12 @@ it), *refused* (with the reason), or *not offered*.
 | `share save` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--json` (always given), `--notes` | Addons > Share strings: Keep a copy |
 | `talents trees` | `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `talents tree` | `TREE_ID`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
-| `talents save` | `NAME`, `--tree`, `--rank`, `--entry`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
-| `talents show` | `NAME`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
-| `talents compare` | `A`, `B`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
-| `talents import-char` | `NAME`, `--character`, `--account`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
-| `talents decode` | `STRING`, `--tree`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
+| `talents save` | `NAME`, `--tree`, `--rank`, `--entry`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Character page's Talents panel shows a character's talents with saved plans laid over them; plans are made, listed and compared from the form |
+| `talents show` | `NAME`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Character page's Talents panel shows a character's talents with saved plans laid over them; plans are made, listed and compared from the form |
+| `talents compare` | `A`, `B`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Character page's Talents panel shows a character's talents with saved plans laid over them; plans are made, listed and compared from the form |
+| `talents import-char` | `NAME`, `--character`, `--account`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Character page's Talents panel shows a character's talents with saved plans laid over them; plans are made, listed and compared from the form |
+| `talents decode` | `STRING`, `--tree`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Character page's Talents panel shows a character's talents with saved plans laid over them; plans are made, listed and compared from the form |
+| `talents char` | `--character`, `--account`, `--fetch`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Talents: Show the talents; Characters > Character > Talents: download the talent tables |
 | `mcp log` | `--last`, `--json` (always given) | Commands form only: the log of what your Claude Code asked wowlab mcp for has no panel yet |
 | `mcp allow` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
 | `mcp deny` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
@@ -169,6 +170,8 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Ask an assistant: drop or choose a proposal file | `char-advise-drop` | `char proposal` |
 | Characters > Character | Open my talents: download the talent tables | `char-talents-fetch` | `db2 fetch`, `char gear` |
 | Characters > Character | Twink | `char-twink-panel` | `char twink` |
+| Characters > Character | Talents: Show the talents | `char-talent-show` | `talents char` |
+| Characters > Character | Talents: download the talent tables | `char-talent-fetch` | `talents char` |
 | Characters > Character | History | `char-history-panel` | `char history` |
 | Characters > Character | Fetch from Blizzard (the saved profile: portrait, gear differences) | `bnet-char-fetch` | `blizzard show`, `blizzard fetch` |
 | Keybinds | Keys | `char-keys-panel` | `char binds` |
@@ -208,4 +211,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (106) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (107) |

@@ -235,6 +235,22 @@ CONTROLS: tuple[Control, ...] = (
     Control(
         "Characters > Character", "Twink", "char-twink-panel", "the Twink panel", ("char twink",)
     ),
+    # M25-47: the character's recorded talents on its tree; the button
+    # downloads the talent tables the cache lacks and reads them again.
+    Control(
+        "Characters > Character",
+        "Talents: Show the talents",
+        "char-talent-show",
+        "the Talents panel",
+        ("talents char",),
+    ),
+    Control(
+        "Characters > Character",
+        "Talents: download the talent tables",
+        "char-talent-fetch",
+        "the Talents panel",
+        ("talents char",),
+    ),
     Control(
         "Characters > Character",
         "History",
@@ -448,7 +464,10 @@ _LOOKS = "the saved-looks tools have no panel yet; Advanced > Looks shows the lo
 _PROFILES = "profiles have no panel yet; a change goes through the form's plan and Confirm"
 _STORE = "Backups shows each game version's newest backup; the store's own listing and checks have no panel"
 _WRITE = "a change to the game folder with no panel yet; the form shows its plan before Confirm"
-_TALENTS = "the talent plans have no panel yet; their page comes in a later change"
+_TALENTS = (
+    "the Character page's Talents panel shows a character's talents with saved plans laid "
+    "over them; plans are made, listed and compared from the form"
+)
 _ART = (
     "the page shows art, fills it and chooses it with Choose art; listing and clearing the "
     "art folder are reached from the form"
@@ -485,7 +504,7 @@ FORM_ONLY: Mapping[str, str] = {
     "looks show": _LOOKS,
     "looks compare": _LOOKS,
     "looks import-char": _LOOKS,
-    # M25-45: the talents command line; the character page's talents section is M25-47's.
+    # M25-45: the talents command line; `talents char` is the Talents panel's (M25-47).
     "talents trees": _GAME_TABLES,
     "talents tree": _GAME_TABLES,
     "talents save": _TALENTS,
