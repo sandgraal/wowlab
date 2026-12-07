@@ -115,10 +115,10 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > All characters",
-        "Install the wowlab addon (opens its form)",
+        "Install the wowlab addon (a dialog on the roster: plan, Install, Undo)",
         "Install the wowlab addon",
-        "the gains",
-        ("addon install",),
+        "installing the wowlab addon from the roster",
+        ("install show", "addon install", "undo"),
     ),
     Control(
         "Characters > All characters",

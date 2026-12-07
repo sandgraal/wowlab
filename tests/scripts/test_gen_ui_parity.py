@@ -155,8 +155,12 @@ def test_every_offered_command_has_a_control_or_a_reason() -> None:
 
 
 def test_undo_has_a_control_on_backups() -> None:
-    [control] = [c for c in gen.CONTROLS if "undo" in c.commands]
-    assert (control.where, control.anchor) == ("Backups", "backup-undo")
+    # M25-02: the install dialog's Undo runs `undo` too, for its own install.
+    controls = {(c.where, c.anchor) for c in gen.CONTROLS if "undo" in c.commands}
+    assert controls == {
+        ("Backups", "backup-undo"),
+        ("Characters > All characters", "Install the wowlab addon"),
+    }
 
 
 # ─── each check can fail ─────────────────────────────────────────────────────
