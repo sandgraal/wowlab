@@ -7937,8 +7937,9 @@
         // A profile report (`configured`, even with no profile: no such
         // character) goes on to the next. A name the armory's addresses cannot
         // take (`BnetNameError`) is skipped. Any other error object, or no
-        // report at all (the client refused, the armory asked to slow down or
-        // could not be reached), stops the run.
+        // report at all (the client refused, the armory asked to slow down,
+        // could not be reached or answered the profile with a server error,
+        // M25-52), stops the run.
         if (data && typeof data.configured === "boolean") {
           asked += 1;
           if (!reply.error) got += 1;
