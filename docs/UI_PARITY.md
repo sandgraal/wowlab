@@ -35,10 +35,10 @@ it), *refused* (with the reason), or *not offered*.
 | `cvar get` | `NAME`, `--scope`, `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Commands form only: one setting by name; the Explorer's Preview of a config file lists every setting in it |
 | `cvar set` | `NAME`, `VALUE`, `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: the game's "Load out of date AddOns" box; the Addons page's button comes in a later change, until then the form shows its plan before Confirm |
 | `binds list` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
-| `binds coach` | `--account`, `--character`, `--log`, `--apply` (refused: from the UI a proposal file is not read), `--yes` (the plan and Confirm), `--expect` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the key-binding coach has no panel yet |
+| `binds coach` | `--account`, `--character`, `--log`, `--apply` (refused: from the UI a proposal file is not read), `--proposal`, `--yes` (the plan and Confirm), `--expect` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Your changes: Check and show the plan, then Confirm |
 | `macros list` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `macros check` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the macro checks have no panel yet |
-| `macros fix` | `--expect` (the plan and Confirm), `--apply` (refused: from the UI a proposal file is not read), `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: a change to the game folder with no panel yet; the form shows its plan before Confirm |
+| `macros fix` | `--expect` (the plan and Confirm), `--apply` (refused: from the UI a proposal file is not read), `--proposal`, `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Your changes: Check and show the plan, then Confirm |
 | `addons list` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Where they came from; Advanced > Explorer > Preview |
 | `addons check` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Patch day; Advanced > Explorer > Preview |
 | `addons scan` | `FOLDERS`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Addons table's health column is a follow-up ticket; until then the form scans the addons named, or all |
@@ -83,13 +83,13 @@ it), *refused* (with the reason), or *not offered*.
 | `char gear` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Gear; Characters > Character > Open my talents: download the talent tables |
 | `char sim-export` | `--character`, `--account`, `--out` (refused: from the UI the export is shown to copy, not written), `--link`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Copy for WoWSims, Open in WoWSims |
 | `char twink` | `--character`, `--account`, `--root`, `--flavor`, `--bracket`, `--weights`, `--top`, `--json` (always given), `--notes` | Characters > Character > Twink |
-| `char binds` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Keys |
+| `char binds` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Keys: the keyboard map and every key's line |
 | `char macros` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Macros |
 | `char history` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > All characters > Gains on each card; Characters > Character > History |
 | `char kept` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > A character kept only in a backup |
 | `char model` | `--character`, `--account`, `--out` (refused: from the UI the model goes only to its default place in wowlab's data folder), `--no-held`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: it makes a 3D model file for a model viewer; no panel draws a model |
 | `char advise` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: the packet to copy |
-| `char proposal` | `TEXT`, `--file` (refused: from the UI a proposal is dropped into the page, not read from a file), `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: drop or choose a proposal file |
+| `char proposal` | `TEXT`, `--file` (refused: from the UI a proposal is dropped into the page, not read from a file), `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: drop or choose a proposal file; Keybinds > Your changes: Check and show the plan, then Confirm |
 | `char link set` | `ADDRESS`, `--character`, `--site`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Edit links (saved addresses): save, forget |
 | `char link list` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the Character tab shows the character's saved addresses, from char gear; addresses kept for a character folder that is gone are listed only here |
 | `char link forget` | `--character`, `--site`, `--kind`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Edit links (saved addresses): save, forget |
@@ -175,8 +175,9 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Talents: download the talent tables | `char-talent-fetch` | `talents char` |
 | Characters > Character | History | `char-history-panel` | `char history` |
 | Characters > Character | Fetch from Blizzard (the saved profile: portrait, gear differences) | `bnet-char-fetch` | `blizzard show`, `blizzard fetch` |
-| Keybinds | Keys | `char-keys-panel` | `char binds` |
+| Keybinds | Keys: the keyboard map and every key's line | `char-keys-panel` | `char binds` |
 | Keybinds | Macros | `char-macros-panel` | `char macros` |
+| Keybinds | Your changes: Check and show the plan, then Confirm | `kb-review` | `char proposal`, `binds coach`, `macros fix` |
 | Characters > Crew | Everyone in the crew book (the table) | `crew-table` | `crew list` |
 | Characters > Crew | Enemies and Friends cards | `crew-home` | `crew list` |
 | Characters > Crew | Previous page, Next page, Seen once | `crew-pages` | `crew list` |

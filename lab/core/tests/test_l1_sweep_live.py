@@ -43,7 +43,8 @@ What it does, in order:
    any difference in the user data directory, printing the first ones. Then
    it fails if a command crashed, exited with something other than 0 or 1
    (0 ok, 1 error; §6's exit codes: 2 is a usage mistake in this test, 3 a
-   refusal by the write gate, which no read reaches), or printed something
+   refusal by the write gate, which no read reaches; the one plan run, of
+   `binds coach --proposal`, may also end refused, exit 3), or printed something
    other than JSON under `--json`. A failure prints the end of the run's
    stderr, except for the runs that can print other players' names or the
    player's notes (`QUIET_RUNS`: the crew commands, `sv dump` and `snap
@@ -556,10 +557,15 @@ class Sweep:
     hidden: dict[str, str] = field(default_factory=dict)
     summary: list[str] = field(default_factory=list)
 
-    def cli(self, *args: str) -> Ran:
+    def cli(self, *args: str, refused_ok: bool = False) -> Ran:
+        """One run; with `refused_ok`, a plan the command refuses (exit 3,
+        before the write gate) ends as a read may too: the fingerprints
+        still prove it wrote nothing."""
         crew_read = args[:1] == ("crew",)
         before = None if crew_read else _crew_state()
         ran = _cli(*args)
+        if refused_ok and ran.exit_code == 3 and ran.problem == "exit 3":
+            ran.problem = None
         if before is not None and _crew_state() != before and ran.problem is None:
             ran.problem = "changed wowlab's crew database (only the crew commands may)"
         self.ran.append(ran)
@@ -901,6 +907,12 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         # folder, read only; nothing is planned or written.
         proposal = f'character = "{row["label"]}"\n[[change]]\nop = "unbind"\nkey = "CTRL-F"\n'
         sweep.cli("char", "proposal", *ch, "--json", "--", proposal)
+        # M25-19: the plan run the Keybinds view makes of the same proposal,
+        # as text: stdin closed and no --yes, so it plans and writes nothing
+        # (exit 1, the plan declined), or refuses it (exit 3: a record that
+        # cannot say which bindings file is in use, as the captures' can't).
+        sweep.cli("binds", "coach", *ch, "--proposal", proposal, "--json", refused_ok=True)
+
         # M25-47: the character's recorded talents, read for a build no table
         # is cached for, so nothing is downloaded and wowlab's table database
         # is not built (with the tables there it would be, as `talents tree`'s).

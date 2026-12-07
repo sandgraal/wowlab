@@ -267,8 +267,24 @@ CONTROLS: tuple[Control, ...] = (
         "the character's saved armory profile",
         ("blizzard show", "blizzard fetch"),
     ),
-    Control("Keybinds", "Keys", "char-keys-panel", "keys", ("char binds",)),
+    Control(
+        "Keybinds",
+        "Keys: the keyboard map and every key's line",
+        "char-keys-panel",
+        "keys",
+        ("char binds",),
+    ),
     Control("Keybinds", "Macros", "char-macros-panel", "macros", ("char macros",)),
+    # M25-19: bind, unbind, swap and the macro edits are lines of Your
+    # changes; Check and show the plan checks them as one proposal, then
+    # runs its plan through Confirm, as `--proposal` text.
+    Control(
+        "Keybinds",
+        "Your changes: Check and show the plan, then Confirm",
+        "kb-review",
+        "Keybinds: your changes",
+        ("char proposal", "binds coach", "macros fix"),
+    ),
     # M25-08: the Crew landing is two cards, Enemies and Friends, each opening
     # its list; the table that was the landing is "Everyone in the crew book".
     Control(
@@ -484,9 +500,7 @@ FORM_ONLY: Mapping[str, str] = {
     "addons enable": "turns an addon on for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm",
     "cvar set": "the game's \"Load out of date AddOns\" box; the Addons page's button comes in a later change, until then the form shows its plan before Confirm",
     "sv remove-orphans": "removes saved data no installed addon declares; the Addons page's button comes in a later change, until then the form shows its plan before Confirm",
-    "binds coach": "the key-binding coach has no panel yet",
     "macros check": "the macro checks have no panel yet",
-    "macros fix": _WRITE,
     "addon remove": "the Characters home offers installing the lab-addon; removing it is the form's plan and Confirm",
     "db2 builds": _GAME_TABLES,
     "db2 head": _GAME_TABLES,
@@ -688,6 +702,15 @@ DYNAMIC_RUNS: Mapping[tuple[str, str], str] = {
     ),
     ("the crew book", "postRun({ command: plan.command"): (
         "Confirm posts the command of the plan `crewPlan` ran"
+    ),
+    # M25-19: the plan is `binds coach` or `macros fix`, each a literal array
+    # in the same line, picked by whether a key changes.
+    ("Keybinds: your changes", "postRun({ command: command"): (
+        "`kbReview` posts `binds coach` when a key changes, else `macros fix`, each named "
+        "as a literal array where it is picked"
+    ),
+    ("Keybinds: your changes", "postRun({ command: plan.command"): (
+        "Confirm posts the command of the plan `kbReview` ran"
     ),
 }
 """The runs whose command is not a literal array in the call, each pinned by
