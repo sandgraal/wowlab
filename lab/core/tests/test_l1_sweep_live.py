@@ -171,6 +171,14 @@ EXCLUDED: dict[str, str] = {
     "blizzard fetch": "asks Blizzard's API and writes wowlab's data folder",
     # M22-19: show and diff run (on constructed strings); save keeps a copy.
     "share save": "writes a copy into wowlab's user data directory",
+    # M25-45: the talent commands read the tables through wowlab's table
+    # database in its user data directory, which they create and fill.
+    "talents trees": "builds wowlab's table database in its user data directory",
+    "talents tree": "builds wowlab's table database in its user data directory",
+    "talents show": "builds wowlab's table database in its user data directory",
+    "talents compare": "builds wowlab's table database in its user data directory",
+    "talents save": "writes into wowlab's user data directory",
+    "talents import-char": "writes into wowlab's user data directory",
     # M23-08: show, choices, list and level (no argument) run.
     "art fill": "fills wowlab's art folder and, with a key kept, asks SteamGridDB",
     "art pin": "writes wowlab's art folder",

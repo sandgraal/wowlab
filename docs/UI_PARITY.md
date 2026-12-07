@@ -86,8 +86,6 @@ it), *refused* (with the reason), or *not offered*.
 | `char history` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > All characters > Gains on each card; Characters > Character > History |
 | `char kept` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > A character kept only in a backup |
 | `char model` | `--character`, `--account`, `--out` (refused: from the UI the model goes only to its default place in wowlab's data folder), `--no-held`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: it makes a 3D model file for a model viewer; no panel draws a model |
-| `char advise` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: the packet to copy |
-| `char proposal` | `TEXT`, `--file` (refused: from the UI a proposal is dropped into the page, not read from a file), `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: drop or choose a proposal file |
 | `char link set` | `ADDRESS`, `--character`, `--site`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Saved addresses: save, forget |
 | `char link list` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the Character tab shows the character's saved addresses, from char gear; addresses kept for a character folder that is gone are listed only here |
 | `char link forget` | `--character`, `--site`, `--kind`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Saved addresses: save, forget |
@@ -124,6 +122,12 @@ it), *refused* (with the reason), or *not offered*.
 | `share show` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--rows`, `--json` (always given), `--notes` | Addons > Share strings: What is this? |
 | `share diff` | `STRINGS`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--config`, `--rows`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Share strings: Compare with another string; Addons > Share strings: Compare with my game settings |
 | `share save` | `STRING`, `--file` (refused: from the UI a share string is pasted, not read from a file), `--json` (always given), `--notes` | Addons > Share strings: Keep a copy |
+| `talents trees` | `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
+| `talents tree` | `TREE_ID`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
+| `talents save` | `NAME`, `--tree`, `--rank`, `--entry`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
+| `talents show` | `NAME`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
+| `talents compare` | `A`, `B`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
+| `talents import-char` | `NAME`, `--character`, `--account`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
 | `mcp log` | `--last`, `--json` (always given) | Commands form only: the log of what your Claude Code asked wowlab mcp for has no panel yet |
 | `mcp allow` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
 | `mcp deny` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
@@ -155,8 +159,6 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | A character kept only in a backup | `char-kept` | `char kept` |
 | Characters > Character | Saved addresses: save, forget | `char-saved-address` | `char link set`, `char link forget` |
 | Characters > Character | Copy for WoWSims, Open in WoWSims | `char-sim-button` | `char sim-export` |
-| Characters > Character | Ask an assistant: the packet to copy | `char-advise-button` | `char advise` |
-| Characters > Character | Ask an assistant: drop or choose a proposal file | `char-advise-drop` | `char proposal` |
 | Characters > Character | Open my talents: download the talent tables | `char-talents-fetch` | `db2 fetch`, `char gear` |
 | Characters > Character | Twink | `char-twink-panel` | `char twink` |
 | Characters > Character | History | `char-history-panel` | `char history` |
@@ -192,4 +194,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (97) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (101) |

@@ -557,6 +557,17 @@ app.add_typer(
     name="share",
     short_help="Addon share strings: show, compare and keep a copy.",
 )
+talents_app = typer.Typer(
+    help="Class talent plans: the trees from a build's tables, and plans saved as JSON in "
+    "wowlab's data folder, checked against those tables. Data only: nothing here changes the "
+    "game folder or reaches the game; a plan is applied in the game's talent window.",
+    no_args_is_help=True,
+)
+app.add_typer(
+    talents_app,
+    name="talents",
+    short_help="Class talent trees, and talent plans checked against them.",
+)
 mcp_app = typer.Typer(
     help="A local MCP server for your own Claude Code: wowlab mcp, with no command after it, "
     "is what Claude Code starts (add it with: claude mcp add wowlab -- wowlab mcp). It talks "
@@ -607,6 +618,7 @@ _PART_NAMES = (
     "_cmd_blizzard",
     "_cmd_art",
     "_cmd_share",
+    "_cmd_talents",
     "_cmd_mcp",
     "_cmd_ui",
 )
@@ -642,6 +654,7 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "blizzard": ("_cmd_blizzard",),
     "art": ("_cmd_art",),
     "share": ("_cmd_share",),
+    "talents": ("_cmd_talents",),
     "mcp": ("_cmd_mcp",),
 }
 

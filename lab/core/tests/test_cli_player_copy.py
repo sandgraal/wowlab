@@ -59,6 +59,7 @@ WAGO = FIXTURES / "wago"
 FLAVOR = "_classic_beta_"  # the provenance row's flavor folder; tests may name it (L6)
 ACCOUNT = "90000001#6"
 TABLE_BUILD = "1.60.1.70009"  # the recorded customization tables
+TALENT_BUILD = "1.60.1.70058"  # the recorded talent tables (M25-45)
 OVERLAYS = ("", "macos-70450", "macos-70058")
 
 runner = CliRunner()
@@ -314,10 +315,14 @@ class _Source:
     def fetch_table(self, table: str, build: str, dest: BinaryIO) -> str:
         plain = WAGO / f"{table}.{build}.csv"
         packed = WAGO / f"{table}.{build}.csv.gz"
+        # M25-45: the talent names come from the committed ID-filtered subset.
+        subset = WAGO / f"{table}.{build}.subset.csv"
         if plain.exists():
             dest.write(plain.read_bytes())
         elif packed.exists():
             dest.write(gzip.decompress(packed.read_bytes()))
+        elif table == "SpellName" and subset.exists():
+            dest.write(subset.read_bytes())
         else:
             raise TableNotPublished(table, build)
         return f"fixture:{table}.{build}.csv"
@@ -544,6 +549,52 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
             ["looks", "import-char", f"char{i}", "--character", c, "--build", TABLE_BUILD]
             for i, c in enumerate(chars)
         ],
+        # M25-45: the talent commands on the recorded 70058 tables; a plan
+        # typed, one refused, one with notes, the sandbox's characters
+        # imported (one without class talents says why), then the reads.
+        ["talents", "trees", "--build", TALENT_BUILD, "--notes"],
+        ["talents", "tree", "1116", "--build", TALENT_BUILD, "--notes"],
+        [
+            "talents",
+            "save",
+            "typed",
+            "--tree",
+            "1116",
+            "--rank",
+            "105924=4",
+            "--build",
+            TALENT_BUILD,
+        ],
+        [
+            "talents",
+            "save",
+            "over",
+            "--tree",
+            "1116",
+            "--rank",
+            "105924=6",
+            "--build",
+            TALENT_BUILD,
+        ],
+        [
+            "talents",
+            "save",
+            "gated",
+            "--tree",
+            "1116",
+            "--rank",
+            "105874=1",
+            "--build",
+            TALENT_BUILD,
+            "--notes",
+        ],
+        *[
+            ["talents", "import-char", f"tal{i}", "--character", c, "--build", TALENT_BUILD]
+            for i, c in enumerate(chars)
+        ],
+        ["talents", "show", "--build", TALENT_BUILD],
+        ["talents", "show", "gated", "--build", TALENT_BUILD, "--notes"],
+        ["talents", "compare", "typed", "gated", "--build", TALENT_BUILD, "--notes"],
         # M22-11: the sandbox keeps no Blizzard API client, so each says how to
         # add one and asks Blizzard nothing (test_cli_blizzard.py runs them
         # on constructed replies); login, given no input, saves nothing.

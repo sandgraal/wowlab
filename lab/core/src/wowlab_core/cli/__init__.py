@@ -9,8 +9,9 @@ set` and `sv remove-orphans` (§6.11, M25-41), `binds coach --apply` and `macros
 --apply` (§16.5 F2, M25-18) and `undo`, and all go
 through `wowlab_core.guard` (L2, ADR-0021): they print
 the plan and ask before writing unless `--yes` is given. Nothing here writes a file itself; the
-snapshot store, the game-data cache and saved looks are written by `snapshot`,
-`gamedata` and `lookstore`, under the user data directory (L1).
+snapshot store, the game-data cache, saved looks and saved talent plans are
+written by `snapshot`, `gamedata`, `lookstore` and `talentstore`, under the user
+data directory (L1).
 
 `doctor` on a first run (the store holds no snapshot of the install found)
 says what wowlab will and will not do, offers a first snapshot into the
