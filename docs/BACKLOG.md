@@ -4974,7 +4974,7 @@ Every ticket below is template work in `ui/templates/` (`page.html`, `page.js`, 
 
 **Acceptance:** UI tests for a character whose spec art equals its class art (one tile) and one where it differs (two tiles); the table is gone and no command it ran is run; the reflow test green.
 
-## [ ] M25-02 — Install the wowlab addon from a dialog, in place
+## [x] M25-02 — Install the wowlab addon from a dialog, in place
 **Size:** S
 
 The "Install the wowlab addon" button opens a dialog on the roster instead of sending the player to the Commands tab. It finds the install(s) itself, asks only what it cannot know (which flavor when there is more than one), shows the plan `addon install --json` gives (folder, files, whether one is replaced), and says plainly when the game is running ("Close World of Warcraft first; wowlab never writes while it runs"). Confirm runs the same command with `--yes` through the existing run and confirm route; the result (installed, or why not) shows in the dialog with "Undo". No new write path.
@@ -4988,28 +4988,28 @@ Replace the hero's floating tiles (`ART_PAGE`, `artPage`; `page.css` about lines
 
 **Acceptance:** UI tests for art present, art off (gradient), a pin, and a portrait; contrast checks pass on the band; the reflow test green.
 
-## [ ] M25-04 — "Use my image": the player's own picture as character art
+## [x] M25-04 — "Use my image": the player's own picture as character art
 **Size:** M · **Depends on:** M25-03
 
 A "Use my image" button in the art picker takes a file the player chooses (drag and drop or a file dialog) and stores it in the art store under the user data directory, then pins it to the chosen slot, as ADR-0046 sets out: a new `wowlab art add <file|-> --slot … [--character …]` command does the sniffing (ADR-0041 decision 4: PNG, JPEG, still WebP; at most 4096 × 4096 and 6 MiB; SVG and animated images refused), the store and the pin, and never writes into an install (L1); the UI's `POST /api/art/add` only runs that command with the body as its standard input. `art pin` and `art clear` treat it as any stored image; `art list` marks it "yours".
 
 **Acceptance:** tests for each accepted type, each refusal (size, SVG, animated, too large, wrong key, other origin), the pin, and clearing; `security-reviewer` reviews the route.
 
-## [ ] M25-05 — Outbound links as a row of site buttons
+## [x] M25-05 — Outbound links as a row of site buttons
 **Size:** S · **Depends on:** M25-03 (same area of the page)
 
 Replace the text links on the character page with one row of buttons grouped as Profiles (Armory, Raider.IO, ForeverTwinking, Journey Companion) and Tools (dressing on Wowhead, Purist, WoWSims, talents), each a square button with the site's icon and a tooltip naming the site and what opens. The guild link moves into the banner. "Your links" moves into an "Edit links" menu. The anchors stay the static, pre-declared ones re-checked by `outsideAddress`; no anchor is created by script. Icons: under ADR-0045, each site's shipped favicon with its provenance row and a `NOTICE` row, served by the keyless `GET /site-icon/<site>.<png|ico>` route it defines; a site without one shows an original neutral glyph.
 
 **Acceptance:** UI tests that every link that was shown is still reachable with the same address and that a missing address hides its button; the shell budget holds; no new `img-src` host; route tests for a known site, an unknown one, a query, a session-less request and another origin. AGENTS.md's Conventions line for the icons is the conductor's.
 
-## [ ] M25-06 — Gear on a paperdoll
+## [x] M25-06 — Gear on a paperdoll
 **Size:** M · **Depends on:** M25-03
 
 Lay the gear out as the in-game character sheet does, around the character: left column, right column, weapons below (`GEAR_COLUMNS`), each slot a square item icon (from `char gear --json`'s `item_icons`) with a quality-coloured border and the item level in a corner; an empty slot shows the slot's outline. Hover or focus shows a tooltip (name, item level, enchant, gems); click opens the existing details and Wowhead link. The centre shows the banner art cropped to the figure (the 3D viewer of ADR-0034 is not part of this ticket). Keyboard reachable in sheet order.
 
 **Acceptance:** UI tests for full gear, empty slots, a two-hander, and keyboard order; the reflow test (the paperdoll stacks into a list at 320 px).
 
-## [ ] M25-07 — Character page clean-up: professions, action bar, Blizzard profile, About
+## [x] M25-07 — Character page clean-up: professions, action bar, Blizzard profile, About
 **Size:** S
 
 - **Professions** as compact chips: the profession's icon (from the game tables' icon file, through `pictures.icon_url`), name and `133/150`; no bars. The roster card's profession rows take the same chips.
@@ -5019,7 +5019,7 @@ Lay the gear out as the in-game character sheet does, around the character: left
 
 **Acceptance:** UI tests for each; the commands the page runs no longer include the action bar's `char binds`; no information shown before is lost without a place listed in the PR.
 
-## [ ] M25-08 — Crew: Enemies and Friends
+## [x] M25-08 — Crew: Enemies and Friends
 **Size:** M
 
 The Crew landing becomes two cards, **Enemies** (`pvp_side` against, world encounters, Spy sightings) and **Friends** (grouped with, allied), each with its count, your Nemesis and Rivals, and the five most met. Clicking a card opens that list. Each row: portrait when a saved Blizzard profile has one, else the class icon; class and race icons from install art (the same resolver as the roster); name, guild, level; record against you ("4 fights, 1-3"); last seen and where; badges (Nemesis, Rival team, Kill on sight, rating). Row actions with the existing plan and confirm: mark Nemesis or Kill on sight, rate, note, forget; look up (Armory, Raider.IO) through the static link anchors.
@@ -5028,21 +5028,21 @@ The Crew landing becomes two cards, **Enemies** (`pvp_side` against, world encou
 
 *Amended 2026-12-06 (owner decision in session, "2 no", answering whether to add a wowlab-own nemesis mark):* "mark Nemesis or Kill on sight" is dropped from this ticket. Nemesis stays computed from killing blows, and Kill on sight stays the Spy addon's own list (in Spy's SavedVariables, which guard does not allowlist). The other row actions stand.
 
-## [ ] M25-09 — Crew lists that stay usable with thousands of people
+## [x] M25-09 — Crew lists that stay usable with thousands of people
 **Size:** M · **Depends on:** M25-08
 
 By default a list shows people met at least twice, or rated, noted or marked; a row "Seen once (1,284)" expands the rest. Search by name or guild, sort (most met, last seen, record, name), filter by class, level range and last seen. Paging is done by `crew list`, so the page never loads the whole book. It already has `--sort` (`cli/_cmd_crew.py` about line 869), `--search` (about line 919) and `--faced`/`--allied`; add only `--limit`, `--offset` and `--min-met` (and a sort value if one is missing), with `--json` giving the total. Optional "Fetch portraits for this page": one Blizzard profile fetch per visible person under ADR-0040 (2), on that click only.
 
 **Acceptance:** CLI tests for each option on a constructed database of 5,000 players (labelled), including the total and stable order across pages; a UI test that the first view of a 5,000-player book loads one page; `crew list` without the new options is unchanged.
 
-## [ ] M25-10 — Live: a match card instead of text lines
+## [x] M25-10 — Live: a match card instead of text lines
 **Size:** M · also reviewed by `domain-reviewer`
 
 `live recap --json` already carries the match (`LiveRecapReport.match`, a `live.MatchRecap`: zone, arena flag, result, killing blows and deaths, and opponents with hits and kills). What it lacks is per-opponent class, race and record: add them by joining each opponent to the crew book and `crewdb` (class token, race, faced and faced-won), null for one not in the book. No damage or healing is added (the recap does not have it). The Live page draws it as a card: map art where the install has it, the result as a banner, your line, and opponents as rows with class icons where known, their record against you and Nemesis badges. Each opponent links to their Crew entry (opening M25-08's panel), and from there to the Armory. A session strip above shows this session's matches, wins and losses, and new nemesis moments. The card animates in when a new match arrives (`prefers-reduced-motion` respected).
 
 **Acceptance:** CLI tests for the new fields on recorded or constructed recaps, including an opponent in the book and one not in it; UI tests for a won and a lost battleground, an arena, and an opponent not in the book; the text output of `live recap` unchanged.
 
-## [ ] M25-11 — The look: part review
+## [x] M25-11 — The look: part review
 **Size:** S · **Depends on:** M25-01 to M25-10
 
 `docs/handoffs/M25-look-review.md`: what shipped, screenshots of each page for the owner, follow-ups, and the tickets for the next part of M25 drafted for the owner's pick.
@@ -5127,7 +5127,7 @@ Implement the validator the graders describe, activating them by marker deletion
 
 **Acceptance:** M25-17T's graders pass with markers deleted and nothing else changed in them; `make test` green. Reviewed by `code-reviewer` and `security-reviewer`.
 
-## [ ] M25-18 — The bindings writer and `binds coach --apply` (F2)
+## [x] M25-18 — The bindings writer and `binds coach --apply` (F2)
 **Size:** M · **Depends on:** M25-17
 
 A lossless writer for `bindings-cache.wtf` in `wtfconfig` (L4: only changed lines rewritten), applied through one `guard` transaction (`--yes`, snapshot, `wowlab undo`). `binds coach --apply PROPOSAL` validates (M25-17), prints the plan without `--yes`, and writes with it. `macros fix` gains the proposal-file form for macro changes. Persistence is already proven (LAB_FORMATS §6 and §7, 2026-11-12).
@@ -5148,7 +5148,7 @@ The `binds coach` findings show on the map (core abilities on hard reaches, dupl
 
 **Acceptance:** UI tests for each finding, the copy's proposal, and the cheat sheet. Reviewed also by `domain-reviewer`.
 
-## [ ] M25-20 — `wowlab char advise`: the advice packet (F4 stage one)
+## [x] M25-20 — `wowlab char advise`: the advice packet (F4 stage one)
 **Size:** S · **Depends on:** M25-17
 
 ADR-0032 stage one: one self-contained text packet under the data directory (gear, keys, macros, the coach's and checker's findings, the cost table, the proposal grammar with three worked examples), shown in the UI with a copy button and a drop target for a proposal file.
@@ -5238,14 +5238,14 @@ M12-05 (`wowlab_core.talents`) as written there, re-checked against today's code
 
 **Acceptance:** as M12-05 states. Reviewed also by `domain-reviewer`.
 
-## [ ] M25-45 — Talents: the CLI (M12-06, carried)
+## [x] M25-45 — Talents: the CLI (M12-06, carried)
 **Size:** M · **Depends on:** M25-27
 
 M12-06 as written in `docs/handoffs/M12-deferred.md`.
 
 **Acceptance:** as M12-06 states. Reviewed also by `domain-reviewer`.
 
-## [ ] M25-46 — Talents: the loadout-string decoder (M12-07, carried)
+## [x] M25-46 — Talents: the loadout-string decoder (M12-07, carried)
 **Size:** M · **Depends on:** M25-27
 
 M12-07 as written in `docs/handoffs/M12-deferred.md`.
@@ -5343,7 +5343,7 @@ A "Codex" page per character, made for the browser's print to PDF (print CSS, no
 
 **Acceptance:** UI and print-layout tests on a constructed character; the page holds at A4 and Letter. Reviewed also by `security-reviewer` (the UI).
 
-## [ ] M25-40 — lab-mcp: an MCP server over the player's own data
+## [x] M25-40 — lab-mcp: an MCP server over the player's own data
 **Size:** M · **Depends on:** M25-17, M25-O2 · **Sources:** LAB_IDEAS lab-mcp
 
 `wowlab mcp` runs a local MCP server on stdio (stdlib JSON-RPC; any new runtime dependency is named in the PR body, LAB_PLAN §6) for the player's own Claude Code, on ADR-0049's terms: read-only tools over the install inventory, characters, gear, binds, macros, crew book, matches and snapshots, each a thin call into an existing CLI report. The one write-shaped tool writes a proposal file (M25-17) for the player to apply in the UI; it never applies anything and never calls guard. No network listener.
@@ -5359,6 +5359,31 @@ A "Codex" page per character, made for the browser's print to PDF (print CSS, no
 - **M12-10** (the alt dashboard): the roster cards and the character page now cover it; proposed dropped, owner to confirm in M25-O1.
 - **M16-32/M16-33** (announcement, README first screen): on hold while wowlab stays private.
 
+## [ ] M25-52 — Follow-ups from the look (filed at M25-11)
+**Size:** M · **Depends on:** M25-11 · split if it grows
+
+Small items the look's reviews left, each with a test:
+- Crew and Live: class icons for every class, not only those the player's own characters have (M25-08, M25-10).
+- Live card: the match map's art (instance id to its loading-screen art through `casc`, ADR-0033), [verify] the table.
+- Paperdoll: the item's inventory type in `char gear --json`, so a two-hander fills both hands; enchant and gem names, not ids (M25-06).
+- The banner's logo fill races with the art fetch on a cold store (#809).
+- `talents` plans: report nodes the tree no longer has (`stray_nodes`).
+- One proposal character builder: `binds coach --apply` (proposalwrite) and `char proposal`/mcp (advice) build the character apart; make them one, or test that they agree (#819 review).
+- lab-mcp reads the character through `cli._proposal_character` (#819).
+- Crew portraits: one OAuth token per run, not per fetch (`bnet.fetch_profile`), and stop the run on a Blizzard server error as on a refusal (M25-09 reviews).
+- `crew list`: `--since` (groups and matches) and `--seen-since` (anywhere) side by side; decide whether one is enough (M25-09).
+- `make test-parser` does not run `test_talentstring.py` and `test_sharestring.py`.
+- Nits: a stage-two explorer comment counts 44 to 41 (45 now); the advice packet's error line is not styled as an error.
+
+**Acceptance:** each item's test, or a dated line here saying why it was dropped.
+
+## [ ] M25-53 — The crew book keeps race and sex by their language-independent names
+**Size:** S · **Depends on:** M25-O1 · **Sources:** M25-08 domain review
+
+The lab-addon keeps each crew player's `ChrRaces.ClientFileString` (from `GetPlayerInfoByGUID`'s second race value) and sex (its fifth value), so race icons work on a client in another language and show the right face. A book-format change: schema bump, the reader for both, an owner capture with a provenance row.
+
+**Acceptance:** a real capture with both fields read; an older book still reads.
+
 ## [ ] M25-O1 — Owner: one batched in-game session for M25
 **Size:** S · **owner** · **Sources:** M19-07, M20-06/M24-O1, M21-O2, M22-O1, M24-review "owed", M12-11
 
@@ -5372,13 +5397,13 @@ The conductor writes one checklist (`docs/handoffs/M25-O1.md`) that folds in eve
 Gates M25-40. If the owner declines ADR-0049, M25-40 is closed as declined and M25-32 does not wait for it. *Done 2026-12-01:* the owner accepted ADR-0049 in session ("Accept ADR-0049").
 
 ## [ ] M25-51 — A new README, written from scratch
-**Size:** S · conductor lane (docs only) · **Depends on:** M25-01 to M25-31, M25-33 to M25-50, M25-17T
+**Size:** S · conductor lane (docs only) · **Depends on:** M25-01 to M25-31, M25-33 to M25-50, M25-52, M25-53, M25-17T
 
 *Owner decision, 2026-12-01, in session:* "completely scrap the current readme and create a new one that is current … treat as new project and create an awesome readme that explains this project and how to use it." Replace `README.md` entirely; do not edit the old one. It explains what wowlab is for a player who has never heard of it, how to install it (PyPI and the GitHub release), and how to use it with `wowlab ui` as the main path (a short tour of each page as it ships after M25: characters, the character page, Crew, Practice, Addons, Keybinds, Live), then the CLI for those who want it, the safety model in plain words (reads never write, one write gate with undo, nothing uploaded, the opt-in network features and their switches), and where the guide (the wiki) and the docs live. It never mentions the Mac or Windows app (withdrawn, ADR-0031 amendment of 2026-11-30). It describes the release that ships M25, so it lands with that release, not before (owner rule of 2026-11-18). `tests/repo/test_readme.py` and the doc-example tests stay green or are updated with it.
 
 **Acceptance:** the old README is gone; every command shown runs as written; reviewed by `code-reviewer` and `domain-reviewer`; the owner approves the text before it merges.
 
 ## [ ] M25-32 — Wave review
-**Size:** S · **Depends on:** M25-01 to M25-31, M25-33 to M25-51, M25-17T, M25-O1
+**Size:** S · **Depends on:** M25-01 to M25-31, M25-33 to M25-53, M25-17T, M25-O1
 
 `docs/handoffs/M25-review.md`.
