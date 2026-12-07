@@ -924,6 +924,7 @@ ART_LEAVES = {
     ("art", "level"): {"level": "install"},
     ("art", "list"): {},
     ("art", "clear"): {},
+    ("art", "icons"): {},  # M25-08
 }
 
 

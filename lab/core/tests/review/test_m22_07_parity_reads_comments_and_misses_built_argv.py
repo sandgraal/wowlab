@@ -65,8 +65,9 @@ def test_positive_control_a_claimed_command_with_no_run_fails_constructed() -> N
     page = gen.Page.shipped()
     controls, form_only = _crew_list_claims_sync()
     found = gen.problems(gen.root_command(), page, controls=controls, form_only=form_only)
-    assert "control Characters > Crew > Crew list: 'crew sync' is not run in 'the crew book'" in (
-        found
+    assert (
+        "control Characters > Crew > Everyone in the crew book (the table): 'crew sync' is not run in 'the crew book'"
+        in (found)
     )
 
 

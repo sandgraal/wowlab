@@ -312,7 +312,34 @@
 </div>
 <p id="crew-rule" class="crew-words" hidden></p>
 <p id="crew-status" role="status"></p>
+<div id="crew-home" class="crew-home" hidden>
+<section id="crew-enemies" class="panel crew-card" aria-labelledby="crew-enemies-title">
+<h3 id="crew-enemies-title">Enemies</h3>
+<p class="crew-card-hint">Against you in a match or the open world, or seen by Spy as an enemy.</p>
+<p id="crew-enemies-count" class="crew-count"></p>
+<p id="crew-enemies-marks" class="crew-words"></p>
+<ol id="crew-enemies-top" class="crew-top"></ol>
+<button id="crew-enemies-open" type="button">Show every enemy</button>
+</section>
+<section id="crew-friends" class="panel crew-card" aria-labelledby="crew-friends-title">
+<h3 id="crew-friends-title">Friends</h3>
+<p class="crew-card-hint">Grouped with you, or on your side in a match or the open world.</p>
+<p id="crew-friends-count" class="crew-count"></p>
+<p id="crew-friends-marks" class="crew-words"></p>
+<ol id="crew-friends-top" class="crew-top"></ol>
+<button id="crew-friends-open" type="button">Show every friend</button>
+</section>
+</div>
+<section id="crew-side" class="panel crew-side" aria-labelledby="crew-side-title" hidden>
+<h3 id="crew-side-title" tabindex="-1"></h3>
+<p class="crew-card-hint">A record reads fights, then your killing blows on them to theirs on you. Race icons show the male face, since the crew book keeps no body type, and are matched by the game's English race names: in another language a race shows as a word.</p>
+<button id="crew-side-back" type="button">Return to Enemies and Friends</button>
+<ul id="crew-side-rows" class="crew-rows"></ul>
+</section>
+<details id="crew-everyone" class="crew-everyone">
+<summary>Everyone in the crew book</summary>
 <div id="crew-table" class="panel hub-table" role="region" aria-label="Crew" tabindex="0"></div>
+</details>
 <ul id="crew-unread" class="crew-unread" hidden></ul>
 <section id="crew-held" class="panel crew-player" aria-labelledby="crew-held-title" hidden>
 <h3 id="crew-held-title" tabindex="-1">A sync waits for you</h3>

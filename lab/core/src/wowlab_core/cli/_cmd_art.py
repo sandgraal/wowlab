@@ -11,6 +11,8 @@ for the slots whose better pictures are missing: the install first
 already downloaded), then, at level `full`, SteamGridDB (`artsgdb`, with
 the player's own key, one request budget per run). `_art_fillers`,
 `_art_install_source` and `_art_game_source` are where they plug in.
+`icons` (M25-08) reads every class's and race's icon from the install into
+the store, for the players the Crew tab shows who are not your characters.
 `choices`, `pin`, `unpin` and `level` read and change the player's pins
 and the art level; `list` and `clear` show and empty the store, a clear
 keeping pinned images unless `--pins` drops the pins first; `key set` and
@@ -787,6 +789,75 @@ def art_show(
         if i:
             _say()
         _say_character(row, entries)
+
+
+class ArtIconsReport(_Out):
+    """`wowlab art icons --json` (M25-08): every class's and race's icon
+    from the game folder, for players who are not your characters: `level`,
+    `store`, `flavor_folder`, `version`, `classes` and `races` (each `id`,
+    `key`, `name`, `sex` for a race, `image` or `reason`), and `reason`: why
+    there are none at all."""
+
+    level: ArtLevel
+    store: str
+    flavor_folder: layout.FsText
+    version: str | None
+    classes: list[artinstall.Icon]
+    races: list[artinstall.Icon]
+    reason: str | None = None
+
+
+@art_app.command("icons", short_help="Every class's and race's icon from your game folder.")
+@_handled
+def art_icons(root: RootOpt = None, flavor: FlavorOpt = None, json_out: JsonOpt = False) -> None:
+    """Every class's icon, and every race's (a male and a female icon
+    each), read from your game folder into wowlab's art folder, for the
+    players wowlab ui shows who are not your characters. A picture
+    already there is not read again; nothing is downloaded, and nothing in
+    your game folder changes. It needs the game tables wowlab names fetch
+    downloads. At art level off nothing is read. Race icons are matched to
+    players by the game's English race names; on a game in another
+    language the race shows as a word.
+
+    \f
+    JSON: ArtIconsReport."""
+    inst, _ = _discover(root)
+    chosen = _select_flavor(inst, flavor)
+    store = _art_store()
+    level = store.art().level
+    reader = None if level == "off" else _art_reader(_Where(inst, chosen), store)
+    if level == "off":
+        icons = artinstall.Icons(reason="art is off (wowlab art level install or full turns it on)")
+    elif reader is None:
+        icons = artinstall.Icons(reason="the game version is not known, so no install art is read")
+    else:
+        icons = artinstall.every_icon(reader)
+    report = ArtIconsReport(
+        level=level,
+        store=str(store.root),
+        flavor_folder=chosen.folder,
+        version=chosen.version,
+        classes=icons.classes,
+        races=icons.races,
+        reason=icons.reason,
+    )
+    if json_out:
+        _emit(report)
+        return
+    if report.reason:
+        _say_prose(f"No icons: {report.reason}.")
+        return
+    every = report.classes + report.races
+    got = [i for i in every if i.image is not None]
+    _say(
+        f"{len(got)} of {len(every)} class and race icons are in wowlab's art folder, "
+        "from your game folder."
+    )
+    for icon in every:
+        if icon.image is None:
+            what = icon.name or icon.key
+            sex = f" ({icon.sex})" if icon.sex else ""
+            _say_prose(f"{what}{sex}: {icon.reason}", indent="  ")
 
 
 _FILL_SOURCE = {"install": "from your game folder", "steamgriddb": "from SteamGridDB"}

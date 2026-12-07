@@ -761,6 +761,28 @@ span.gear-name { cursor: auto; }
 .crew-action input { width: 18rem; max-width: 60vw; }
 #crew-act-status { margin: var(--space-2) 0 0; }
 .crew-note-codes { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 14px; }
+/* Enemies and Friends (M25-08): two cards, then the list one opens. */
+.crew-home { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
+.crew-card, .crew-side { padding: var(--space-3) var(--space-4); }
+.crew-card { cursor: pointer; }
+.crew-card h3, .crew-side h3 { margin: 0 0 var(--space-1); font-family: var(--font-display); font-size: 18px; }
+.crew-card-hint { margin: 0 0 var(--space-2); color: var(--muted); font-size: 14px; }
+.crew-count { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 24px; font-weight: 600; }
+.crew-top { margin: 0 0 var(--space-3); padding-left: var(--space-4); }
+.crew-top li, .crew-row-facts { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.crew-rows { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.crew-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.crew-pics { display: inline-flex; gap: var(--space-1); flex: none; }
+.crew-pics .pic-portrait { width: 40px; height: 40px; margin: 0; }
+.crew-glyph { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--space-2); font-size: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.crew-row-body { flex: 1 1 14rem; min-width: 0; }
+.crew-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.crew-row-facts { margin: var(--space-1) 0 0; color: var(--muted); font-size: 14px; }
+.crew-row-acts { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.crew-everyone { margin: var(--space-3) 0; }
+.crew-everyone > summary { cursor: pointer; font-weight: 500; }
+.badge-good { color: var(--order); background: var(--order-bg); border-color: var(--order-border); }
+.badge-bad { color: var(--blight); background: var(--blight-bg); border-color: var(--blight-border); border-style: dashed; }
 
 /* ─── Backups (M17-04): a line per game version, the prompt when the game
    updated, and what changed since the previous backup ─── */
