@@ -603,7 +603,7 @@ span.gear-name { cursor: auto; }
 .site-icon { width: 20px; height: 20px; }
 .site-btn:not(:has(img:not([hidden])))::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--muted); border-radius: 50%; }
 .site-btn:focus-visible::after {
-  content: attr(title); position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 2;
+  content: attr(title) / ""; position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 2;
   width: max-content; max-width: 20rem; padding: var(--space-1) var(--space-2); font-size: 13px; line-height: 1.4;
   text-align: left; white-space: normal; color: var(--text); background: var(--surface);
   border: 1px solid var(--line-strong); border-radius: var(--radius-row); pointer-events: none;
