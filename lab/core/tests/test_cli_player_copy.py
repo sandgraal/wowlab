@@ -458,6 +458,14 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         # M25-14: the comparison and a window.
         ["log", "practice", "--segment", "1", "--with", "1", "--notes"],
         ["log", "practice", "--since", "0", "--until", "4000000000", "--notes"],
+        # M25-48: trends and goals; a save and a goal as plans only (they
+        # write into wowlab's user data directory).
+        ["log", "practice-save", "--segment", "1", "--dry-run"],
+        ["log", "practice-goal", "set", "uptime", "95%", "--spell", "Corruption", "--dry-run"],
+        ["log", "practice-goal", "remove", "gcd-busy", "--dry-run"],
+        ["log", "practice-goal", "list"],
+        ["log", "practice-trends"],
+        ["log", "practice-trends", "--notes"],
         ["char", "list"],
         ["char", "list", "--summary"],
         ["char", "list", "--summary", "--notes"],

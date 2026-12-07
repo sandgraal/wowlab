@@ -16,6 +16,7 @@ from wowlab_core import (
     layout,
     longpath,
     practice,
+    practicestore,
 )
 from wowlab_core.cli._common import (
     EXIT_OK,
@@ -329,6 +330,9 @@ class PracticeReport(_Out):
     # With --with: the sentence on the game versions the two logs' headers
     # name against the spell table's version, null when there is none to say.
     builds_words: str | None = None
+    # M25-48: with --segment, the summary graded against each goal kept by
+    # `log practice-goal set` (empty when none is set).
+    goals: list[practicestore.GoalGrade] = Field(default_factory=list)
     # Whether the installed version's spell timing table is cached (`table`),
     # or not (`missing`: every global cooldown is assumed 1.5 s and no
     # cooldown use is given), the version looked for, and the wowlab
@@ -416,6 +420,10 @@ def _say_practice(report: PracticeReport, s: practice.PracticeSummary) -> None:
     if s.buffs:
         _say("Buffs on you:")
         for b in s.buffs:
+            _say(f"  {b.spell_name}: {_practice_pct(b.share)} ({b.seconds:.1f} s)")
+    if s.debuffs:
+        _say("Your debuffs on others (up on at least one):")
+        for b in s.debuffs:
             _say(f"  {b.spell_name}: {_practice_pct(b.share)} ({b.seconds:.1f} s)")
     _say_timeline(s)
 
@@ -566,6 +574,36 @@ def _say_compare(
             carried = " (on you when logging began)" if b.on_before_log else ""
             _say(f"  {b.spell_name}: {_compared_text(b.uptime, '%')}{carried}")
     _say(f"* marks a difference worth a look ({c.marked:,} marked).")
+
+
+_PRACTICE_GOALS_UNREAD = (
+    "Your practice goals were not read: wowlab's file of practice sessions and goals cannot "
+    "be read (wowlab log practice-goal list says why)."
+)
+
+
+def _practice_goals(
+    summary: practice.PracticeSummary | None,
+) -> tuple[list[practicestore.GoalGrade], str | None]:
+    """`summary` graded against the goals kept (M25-48), and the note to
+    add when they cannot be read. Reads wowlab's own file only."""
+    if summary is None:
+        return [], None
+    try:
+        kept = practicestore.read()
+    except practicestore.PracticeStoreError:
+        return [], _PRACTICE_GOALS_UNREAD
+    return practicestore.grade(kept.goals, practicestore.numbers_of(summary)), None
+
+
+def _say_goals(goals: list[practicestore.GoalGrade]) -> None:
+    """The goals against this segment, one line each, after a count."""
+    if not goals:
+        return
+    met = sum(1 for g in goals if g.met)
+    _say(f"Goals: {met} of {len(goals)} met")
+    for g in goals:
+        _say(f"  {g.words}")
 
 
 def _patch_of(version: str | None) -> str | None:
@@ -775,6 +813,7 @@ def log_practice(
         if summary is not None and other is not None
         else None
     )
+    goals, goals_unread = _practice_goals(summary)
     report = PracticeReport(
         file=_rel(lay, path),
         logs=names,
@@ -795,9 +834,12 @@ def log_practice(
         other=other,
         comparison=comparison,
         builds_words=builds,
+        goals=goals,
     )
     if builds is not None:
         report.notes.append(builds)
+    if goals_unread is not None:
+        report.notes.append(goals_unread)
     if json_out:
         _emit(report)
         return
@@ -812,6 +854,7 @@ def log_practice(
             _say_compare(report, summary, other, comparison)
         else:
             _say_practice(report, summary)
+        _say_goals(goals)
         if fetch is not None:
             caveat = (
                 "Every cast, auto-repeat shots included, was taken as a 1.5 s global "

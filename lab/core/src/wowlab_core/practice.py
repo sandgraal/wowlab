@@ -936,6 +936,9 @@ class PracticeSummary(_Model):
     no_time: int = 0
     timeline: Timeline | None = None
     log_patch: str | None = None  # BUILD_VERSION of the log header before the segment
+    # M25-48: your debuffs on other units, each the share of the segment at
+    # least one unit had it (`on_before_log`: on a unit when logging began).
+    debuffs: tuple[BuffUptime, ...] = ()
 
 
 def _union(intervals: list[tuple[float, float]], lo: float, hi: float) -> list[tuple[float, float]]:
@@ -1161,6 +1164,137 @@ class _Buffs:
                 key=lambda b: (-b.seconds, b.spell_id),
             )
         )
+
+
+class _Debuff:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.on: dict[str, None] = {}  # the units it is on now
+        self.since: float | None = None  # when it went on its first unit
+        self.spans: list[list[float]] = []  # covered stretches, cut to the segment
+        self.folded = 0.0  # seconds of spans folded away past the bound
+        self.before = False
+
+
+class _Debuffs:
+    """Your debuffs on other units while lines are fed (M25-48): per spell,
+    the time at least one unit had it between `t0` and `t1`. A unit's death
+    takes its debuffs off. Fed past `t1` too, up to the next log header, as
+    `_Buffs` is. A debuff first seen refreshed, dosed or removed on a unit,
+    with no applied line since the log header, was on that unit when logging
+    began. At most `MAX_SPELLS` spells and `MAX_COMPANIONS` spell and unit
+    pairs are followed, and `MAX_SEGMENT_CASTS` stretches kept per spell."""
+
+    def __init__(self, t0: float, t1: float) -> None:
+        self.t0, self.t1 = t0, t1
+        self.debuffs: dict[int, _Debuff] = {}
+        self.known: dict[tuple[int, str], None] = {}
+        self.by_unit: dict[str, dict[int, None]] = {}
+        self.log_start: float | None = None
+        self.left_out = 0
+
+    def restart(self) -> None:
+        """A new log header: what was on before it is not known."""
+        for debuff in self.debuffs.values():
+            debuff.on.clear()
+            debuff.since = None
+        self.known.clear()
+        self.by_unit.clear()
+        self.log_start = None
+
+    def _span(self, debuff: _Debuff, a: float, b: float) -> None:
+        lo, hi = max(a, self.t0), min(b, self.t1)
+        if hi <= lo:
+            return
+        spans = debuff.spans
+        if spans and lo <= spans[-1][1] + _EPSILON:
+            spans[-1][1] = max(spans[-1][1], hi)
+            return
+        if len(spans) >= MAX_SEGMENT_CASTS:
+            debuff.folded += sum(s[1] - s[0] for s in spans)
+            spans.clear()
+        spans.append([lo, hi])
+
+    def _off(self, debuff: _Debuff, unit: str, t: float) -> None:
+        if unit not in debuff.on:
+            return
+        del debuff.on[unit]
+        if not debuff.on and debuff.since is not None:
+            self._span(debuff, debuff.since, t)
+            debuff.since = None
+
+    def feed(self, spell: int, name: str, unit: str, line: _AuraLine, t: float) -> None:
+        debuff = self.debuffs.get(spell)
+        if debuff is None:
+            if len(self.debuffs) >= MAX_SPELLS:
+                self.left_out += 1
+                return
+            debuff = self.debuffs[spell] = _Debuff(name)
+        key = (spell, unit)
+        if key not in self.known:
+            if len(self.known) >= MAX_COMPANIONS:
+                self.left_out += 1
+                return
+            self.known[key] = None
+            if line != "applied":
+                # On this unit since logging began: everything kept from
+                # then on is inside that one stretch.
+                debuff.before = True
+                start = self.log_start if self.log_start is not None else t
+                while debuff.spans and debuff.spans[-1][0] >= max(start, self.t0) - _EPSILON:
+                    debuff.spans.pop()
+                if debuff.on and debuff.since is not None:
+                    debuff.since = min(debuff.since, start)
+                elif line == "removed":
+                    self._span(debuff, start, t)
+                    return
+                else:
+                    debuff.since = start
+                debuff.on[unit] = None
+                self.by_unit.setdefault(unit, {})[spell] = None
+                if line == "removed":
+                    self._off(debuff, unit, t)
+                return
+        if line == "removed":
+            self._off(debuff, unit, t)
+            return
+        if unit not in debuff.on:
+            if not debuff.on:
+                debuff.since = t
+            debuff.on[unit] = None
+            self.by_unit.setdefault(unit, {})[spell] = None
+
+    def died(self, unit: str, t: float) -> None:
+        """`unit` died: its debuffs are off."""
+        for spell in self.by_unit.pop(unit, {}):
+            self._off(self.debuffs[spell], unit, t)
+
+    def done(self) -> tuple[BuffUptime, ...]:
+        length = self.t1 - self.t0
+        out: list[BuffUptime] = []
+        for sid, debuff in self.debuffs.items():
+            if debuff.since is not None:
+                self._span(debuff, debuff.since, self.t1)
+                debuff.since = None
+            up = debuff.folded + sum(s[1] - s[0] for s in debuff.spans)
+            if up <= 0:
+                continue
+            out.append(
+                BuffUptime(
+                    spell_id=sid,
+                    spell_name=debuff.name,
+                    seconds=round(up, 3),
+                    share=round(min(1.0, up / length), 4) if length > 0 else 0.0,
+                    on_before_log=debuff.before,
+                )
+            )
+        return tuple(sorted(out, key=lambda b: (-b.seconds, b.spell_id)))
+
+
+def _aura_state(event: str) -> _AuraLine:
+    if event == _AURA_OFF:
+        return "removed"
+    return "applied" if event == _AURA_APPLIED else "still_on"
 
 
 def _spell(rec: Record) -> tuple[int, str] | None:
@@ -1456,6 +1590,7 @@ def summarize(
     tally = _Tally(guid, companions)
     casts = _Casts(timings)
     buffs = _Buffs(t0, t1)
+    debuffs = _Debuffs(t0, t1)
     seen = _Inside()
     patch: str | None = None
     no_time = 0
@@ -1471,6 +1606,7 @@ def summarize(
                 buffs_open = False
             else:
                 buffs.restart()
+                debuffs.restart()
                 casts.settle()
                 casts.pending = None
                 patch = _patch(rec) or patch
@@ -1494,6 +1630,8 @@ def summarize(
             continue
         if buffs.log_start is None:
             buffs.log_start = t
+        if debuffs.log_start is None:
+            debuffs.log_start = t
         if rec.event in DAMAGE_EVENTS:
             if inside:
                 tally.feed(rec)
@@ -1502,6 +1640,8 @@ def summarize(
         if rec.event == _DIED:
             if inside and on_me:
                 seen.died(t)
+            elif isinstance(target, str) and not on_me:
+                debuffs.died(target.upper(), t)
             continue
         spell = _spell(rec)
         if spell is None:
@@ -1515,12 +1655,9 @@ def summarize(
                 elif rec.event == _AURA_OFF:
                     seen.debuff_off(t, spell[0], from_unit)
             if on_me and kind == "BUFF":
-                state: _AuraLine = (
-                    "removed"
-                    if rec.event == _AURA_OFF
-                    else ("applied" if rec.event == _AURA_APPLIED else "still_on")
-                )
-                buffs.feed(spell[0], spell[1], state, t)
+                buffs.feed(spell[0], spell[1], _aura_state(rec.event), t)
+            elif mine and not on_me and kind == "DEBUFF" and isinstance(target, str):
+                debuffs.feed(spell[0], spell[1], target.upper(), _aura_state(rec.event), t)
         elif not mine:
             continue
         elif rec.event == _CAST_START:
@@ -1549,10 +1686,11 @@ def summarize(
         gcd=_gcd_use(casts, t0, t1, rate),
         cooldowns=tuple(cooldowns),
         buffs=buffs.done(),
+        debuffs=debuffs.done(),
         damage=damage,
         dps=round(damage.total / rate, 1),
         timings="assumed" if timings is None else "table",
-        spells_left_out=casts.left_out + buffs.left_out,
+        spells_left_out=casts.left_out + buffs.left_out + debuffs.left_out,
         casts_left_out=casts.casts_left_out,
         no_time=no_time,
         timeline=_timeline(casts, seen, t0, t1),

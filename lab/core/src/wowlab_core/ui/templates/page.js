@@ -13097,6 +13097,11 @@
       body.appendChild(practiceTable("Buffs on you", ["Buff", "Up", "Share"],
         listOf(s.buffs).map((b) => [b.spell_name, practiceSeconds(b.seconds), practicePct(b.share)])));
     }
+    // M25-48: your debuffs on other units, up on at least one.
+    if (listOf(s.debuffs).length) {
+      body.appendChild(practiceTable("Your debuffs on others (up on at least one)", ["Debuff", "Up", "Share"],
+        listOf(s.debuffs).map((b) => [b.spell_name, practiceSeconds(b.seconds), practicePct(b.share)])));
+    }
   }
 
   // One compared number as the page shows it: `%` a share, `s` seconds,
@@ -13260,6 +13265,7 @@
     drawPracticeBase();
     drawPracticeWindow();
     practiceSay("", false);
+    resetPracticeKept(); // M25-48
     if (tabShown === "practice") loadPractice(null);
   }
 
@@ -13314,6 +13320,7 @@
     drawPracticeSummary(report);
     drawPracticeCompare(report);
     drawPracticeNotes(report);
+    drawPracticeGraded(report); // M25-48
     practiceSay("", false);
     if (opts.opening && !segment && listOf(report.segments).length === 1) {
       await loadPractice(1);
@@ -13385,6 +13392,428 @@
     loadPractice(null);
   });
   byId("live-practice").addEventListener("click", () => openPracticeMatch());
+
+  // ─── trends and goals on the Practice tab (M25-48) ───
+  // `log practice-trends --json`: the practice sessions the player kept,
+  // oldest first, each graded against the goals, drawn as a chart of one
+  // number across sessions and a table. Keeping the segment shown (`log
+  // practice-save`) and setting or removing a goal (`log practice-goal set`,
+  // `remove`) go through their plan and Confirm, as the saved addresses do:
+  // the page writes nothing, the CLI changes wowlab's own practice.json.
+  // A segment's grades come with `log practice --segment` (`goals`).
+  // Spell, buff and character names are the log's or the player's text:
+  // they reach the page only as text, through `visible()`; a picker's
+  // option value is its index here, never a name. The chart's shapes go
+  // through the number-only SVG helpers; no name reaches them.
+  const practiceKept = {
+    seq: 0, // the latest plan or Confirm; an earlier reply draws nothing
+    readSeq: 0, // the latest read of the trends
+    loading: false,
+    loaded: false,
+    report: null, // the PracticeTrendsReport on show
+    pending: null, // the plan Confirm runs: { command, params, token }
+    who: [], // the character picker's names, by option index (0: all)
+    choices: [], // the chart's numbers: { key, metric, spell, label, kind }
+    goalMetrics: [], // the goal form's numbers, by option index
+  };
+  // The trend chart's drawing box, in its own units.
+  const PRACTICE_TREND = { width: 1000, height: 160, left: 12, right: 12, top: 16, bottom: 24 };
+  // At most this many spells of each kind are offered in the chart's picker.
+  const PRACTICE_TREND_NAMES = 40;
+
+  function keptSay(text, isError) {
+    const node = byId("practice-kept-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  function keptFold(text) {
+    return String(text).toLowerCase();
+  }
+
+  function keptNamed(rows, spell) {
+    const key = keptFold(spell);
+    const row = listOf(rows).find((r) => r && typeof r.name === "string" && keptFold(r.name) === key);
+    return row && typeof row.value === "number" ? row.value : null;
+  }
+
+  // The number a goal on `metric` (and `spell`) reads in a session's
+  // numbers, as `wowlab log practice-trends` grades it; null when none.
+  function keptValue(n, metric, spell) {
+    if (!n || typeof n !== "object") return null;
+    const num = (v) => (typeof v === "number" ? v : null);
+    if (metric === "gcd-busy") return num(n.gcd_busy);
+    if (metric === "idle") return num(n.idle_share);
+    if (metric === "pauses") return num(n.pauses_per_minute);
+    if (metric === "longest-pause") return num(n.longest_pause);
+    if (metric === "dps") return num(n.dps);
+    if (metric === "casts") return spell ? keptNamed(n.spells, spell) : num(n.casts_per_minute);
+    if (!spell) return null;
+    if (metric === "cooldown-use") return keptNamed(n.cooldowns, spell);
+    const found = [keptNamed(n.debuffs, spell), keptNamed(n.buffs, spell)].filter((v) => v !== null);
+    return found.length ? Math.max(...found) : null;
+  }
+
+  function keptShown(kind, value) {
+    if (typeof value !== "number") return "not in this session";
+    if (kind === "share") return practicePct(value);
+    if (kind === "seconds") return practiceSeconds(value);
+    return String(Math.round(value * 10) / 10);
+  }
+
+  // The grades `log practice --segment` gave the segment shown, and the
+  // button that keeps it.
+  function drawPracticeGraded(report) {
+    const box = byId("practice-graded");
+    box.replaceChildren();
+    const s = report && report.summary;
+    byId("practice-keep").hidden = !s || !s.segment || Boolean(report.comparison);
+    const grades = listOf(report && report.goals).filter((g) => g && typeof g === "object");
+    box.hidden = !s || grades.length === 0;
+    if (!box.hidden) {
+      const met = grades.filter((g) => g.met === true).length;
+      box.appendChild(make("p", "Goals: " + met + " of " + grades.length + " met"));
+      const list = make("ul");
+      list.className = "crew-lines";
+      for (const g of grades) {
+        const li = make("li", visible(String(g.words || "")));
+        li.classList.add(g.met === true ? "practice-goal-met" : g.met === false ? "practice-goal-missed" : "practice-goal-none");
+        list.appendChild(li);
+      }
+      box.appendChild(list);
+    }
+    if (!practiceKept.loaded && !practiceKept.loading) loadTrends();
+  }
+
+  function resetPracticeKept() {
+    practiceKept.seq += 1;
+    clearKeptConfirm();
+    keptSay("", false);
+    byId("practice-keep").hidden = true;
+    byId("practice-graded").hidden = true;
+    byId("practice-graded").replaceChildren();
+  }
+
+  function clearKeptConfirm() {
+    practiceKept.pending = null;
+    byId("practice-kept-confirm-box").hidden = true;
+    byId("practice-kept-plan").textContent = "";
+  }
+
+  async function loadTrends() {
+    const seq = ++practiceKept.readSeq;
+    practiceKept.loading = true;
+    const reply = await runJson(["log", "practice-trends"], {});
+    if (seq !== practiceKept.readSeq) return;
+    practiceKept.loading = false;
+    const report = reply.data;
+    if (reply.error || !report || !Array.isArray(report.rows)) {
+      keptSay(reply.error ? shown(reply.error) : "wowlab log practice-trends printed something this page does not know.", true);
+      return;
+    }
+    practiceKept.loaded = true;
+    practiceKept.report = report;
+    fillTrendPickers(report);
+    drawTrends();
+    drawGoals(report);
+  }
+
+  function keptChoiceKey(metric, spell) {
+    return metric + "\u0000" + (spell ? keptFold(spell) : "");
+  }
+
+  function fillTrendPickers(report) {
+    const metrics = listOf(report.metrics).filter((m) => m && typeof m.metric === "string");
+    // Who: all, then each character with a kept session; the pick is kept by name.
+    const whoSelect = byId("practice-trends-who");
+    const oldWho = practiceKept.who[Number(whoSelect.value)] || null;
+    const names = listOf(report.characters).filter((c) => typeof c === "string");
+    practiceKept.who = [null, ...names];
+    whoSelect.replaceChildren();
+    practiceKept.who.forEach((name, i) => {
+      const option = make("option", name === null ? "All characters" : visible(name));
+      option.value = String(i);
+      whoSelect.appendChild(option);
+    });
+    const rows = listOf(report.rows).filter((r) => r && r.session && typeof r.session === "object");
+    const last = rows.length ? rows[rows.length - 1].session.character : null;
+    const keepWho = practiceKept.who.indexOf(oldWho !== null ? oldWho : last);
+    whoSelect.value = String(keepWho > 0 ? keepWho : 0);
+    // The chart's numbers: each that needs no spell, then by spell name.
+    const chartSelect = byId("practice-trends-metric");
+    const old = practiceKept.choices[Number(chartSelect.value)];
+    const oldKey = old ? old.key : keptChoiceKey("gcd-busy", null);
+    const byMetric = {};
+    for (const m of metrics) byMetric[m.metric] = m;
+    const choices = [];
+    const seen = new Set();
+    const add = (metric, spell, label) => {
+      const m = byMetric[metric];
+      const key = keptChoiceKey(metric, spell);
+      if (!m || seen.has(key)) return;
+      seen.add(key);
+      choices.push({ key: key, metric: metric, spell: spell, label: label, kind: m.kind });
+    };
+    for (const m of metrics) {
+      if (m.spell !== "needed") add(m.metric, null, String(m.label));
+    }
+    const named = (field, metric, words) => {
+      const out = [];
+      const have = new Set();
+      for (const r of rows) {
+        for (const item of listOf(r.session.numbers && r.session.numbers[field])) {
+          if (!item || typeof item.name !== "string" || have.has(keptFold(item.name))) continue;
+          have.add(keptFold(item.name));
+          out.push(item.name);
+        }
+      }
+      out.sort((a, b) => a.localeCompare(b));
+      for (const name of out.slice(0, PRACTICE_TREND_NAMES)) add(metric, name, name + " " + words);
+    };
+    named("debuffs", "uptime", "uptime");
+    named("buffs", "uptime", "uptime");
+    named("cooldowns", "cooldown-use", "cooldown use");
+    named("spells", "casts", "casts a minute");
+    practiceKept.choices = choices;
+    chartSelect.replaceChildren();
+    choices.forEach((c, i) => {
+      const option = make("option", visible(c.label));
+      option.value = String(i);
+      chartSelect.appendChild(option);
+    });
+    const at = choices.findIndex((c) => c.key === oldKey);
+    chartSelect.value = String(at >= 0 ? at : 0);
+    // The goal form: every number a goal may be set on.
+    const goalSelect = byId("practice-goal-metric");
+    const oldGoal = practiceKept.goalMetrics[Number(goalSelect.value)];
+    practiceKept.goalMetrics = metrics;
+    goalSelect.replaceChildren();
+    metrics.forEach((m, i) => {
+      const option = make("option", visible(String(m.label)) + (m.spell === "needed" ? " (name it)" : ""));
+      option.value = String(i);
+      goalSelect.appendChild(option);
+    });
+    const goalAt = oldGoal ? metrics.findIndex((m) => m.metric === oldGoal.metric) : 0;
+    goalSelect.value = String(goalAt >= 0 ? goalAt : 0);
+    drawGoalSpell();
+  }
+
+  // The spell field takes a name only where the number is a spell's.
+  function drawGoalSpell() {
+    const m = practiceKept.goalMetrics[Number(byId("practice-goal-metric").value)];
+    byId("practice-goal-spell").disabled = !m || m.spell === "none";
+  }
+
+  // The goal on the chart's number, if one is set.
+  function keptGoalFor(choice) {
+    const goals = listOf(practiceKept.report && practiceKept.report.goals);
+    return goals.find((g) => g && g.metric === choice.metric &&
+      keptChoiceKey(g.metric, typeof g.spell === "string" ? g.spell : null) === choice.key) || null;
+  }
+
+  function drawTrends() {
+    const report = practiceKept.report;
+    const chartBox = byId("practice-trends-chart");
+    const tableBox = byId("practice-trends-table");
+    chartBox.replaceChildren();
+    tableBox.replaceChildren();
+    if (!report) return;
+    const who = practiceKept.who[Number(byId("practice-trends-who").value)] || null;
+    const rows = listOf(report.rows).filter((r) => r && r.session && typeof r.session === "object" &&
+      (who === null || r.session.character === who));
+    if (!rows.length) {
+      tableBox.appendChild(make("p", "No kept sessions yet: show a segment, then choose Keep this segment for trends."));
+      return;
+    }
+    const choice = practiceKept.choices[Number(byId("practice-trends-metric").value)] || null;
+    if (!choice) return;
+    const values = rows.map((r) => keptValue(r.session.numbers, choice.metric, choice.spell));
+    const goal = keptGoalFor(choice);
+    chartBox.appendChild(practiceTrendChart(values, choice, goal));
+    if (goal) {
+      chartBox.appendChild(make("p", "The dashed line is your goal: " +
+        (keptGoalSide(choice) === "at_most" ? "at most " : "at least ") + keptShown(choice.kind, goal.target) + "."));
+    }
+    const goalCount = listOf(report.goals).length;
+    tableBox.appendChild(practiceTable("Kept sessions",
+      ["#", "When", "Label", "Who", visible(choice.label), "Goals met"],
+      rows.map((r, i) => {
+        const s = r.session;
+        const met = listOf(r.grades).length ? grouped(r.met || 0) + " of " + grouped(listOf(r.grades).length) : goalCount ? "" : "no goals";
+        return [String(s.id), visible(String(s.start || "")), visible(String(s.label || "")),
+          visible(String(s.character || "")), keptShown(choice.kind, values[i]), met];
+      })));
+  }
+
+  function keptGoalSide(choice) {
+    const metric = practiceKept.goalMetrics.find((m) => m.metric === choice.metric);
+    return metric ? metric.direction : "at_least";
+  }
+
+  // One number across the sessions: a line through the sessions that have
+  // it, a dot on each, and the goal as a dashed line. Shares run from 0 to
+  // 100%; any other number from 0 to a tenth past the largest.
+  function practiceTrendChart(values, choice, goal) {
+    const k = PRACTICE_TREND;
+    const box = make("div");
+    box.className = "practice-timeline";
+    const chart = svgChart(k.width, k.height);
+    const known = values.filter((v) => typeof v === "number" && Number.isFinite(v));
+    const target = goal && typeof goal.target === "number" ? goal.target : null;
+    let top = choice.kind === "share" ? 1 : Math.max(0, ...known, target === null ? 0 : target) * 1.1;
+    if (!(top > 0)) top = 1;
+    const x = (i) => values.length < 2 ? k.width / 2 : k.left + (i * (k.width - k.left - k.right)) / (values.length - 1);
+    const y = (v) => k.top + (1 - Math.min(1, Math.max(0, v / top))) * (k.height - k.top - k.bottom);
+    svgLine(chart, [[k.left, y(0)], [k.width - k.right, y(0)]], "practice-trend-axis");
+    if (target !== null) svgLine(chart, [[k.left, y(target)], [k.width - k.right, y(target)]], "practice-goal-line");
+    const points = [];
+    values.forEach((v, i) => {
+      if (typeof v === "number" && Number.isFinite(v)) points.push([x(i), y(v)]);
+    });
+    if (points.length > 1) svgLine(chart, points, "practice-trend-line");
+    for (const [px, py] of points) svgDot(chart, px, py, 5, "practice-trend-dot");
+    svgLabel(chart, k.left, k.height - 4, "0", "practice-tick");
+    svgLabel(chart, k.width - k.right, k.top - 4, keptShown(choice.kind, top), "practice-tick-end");
+    box.appendChild(chart);
+    return box;
+  }
+
+  function drawGoals(report) {
+    const list = byId("practice-goal-list");
+    list.replaceChildren();
+    const goals = listOf(report.goals);
+    const words = listOf(report.goal_words);
+    if (!goals.length) {
+      list.appendChild(make("li", "No goals yet: set one below."));
+      return;
+    }
+    goals.forEach((g, i) => {
+      if (!g || typeof g.metric !== "string") return;
+      const li = make("li", visible(typeof words[i] === "string" ? words[i] : g.metric) + " ");
+      const remove = make("button", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => {
+        const params = { metric: g.metric };
+        if (typeof g.spell === "string") params.spell = g.spell;
+        keptPlan(["log", "practice-goal", "remove"], params);
+      });
+      li.appendChild(remove);
+      list.appendChild(li);
+    });
+  }
+
+  // A plan run (`--dry-run --json`): its lines and Confirm, or why not.
+  async function keptPlan(command, params) {
+    const seq = ++practiceKept.seq;
+    clearKeptConfirm();
+    keptSay("Working out what would change…", false);
+    const sent = withFlavor(command, params);
+    const reply = await postRun({ command: command, params: sent });
+    if (seq !== practiceKept.seq) return;
+    if (reply.error) {
+      keptSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    const offer = result.confirm && result.confirm.stage === "plan" ? result.confirm : null;
+    const token = offer && typeof offer.token === "string" && offer.token ? offer.token : null;
+    let report = null;
+    try {
+      report = JSON.parse(result.stdout);
+    } catch (_) {
+      // no report: the command's own words say why
+    }
+    const lines = report && Array.isArray(report.plan_lines) ? report.plan_lines.filter((l) => typeof l === "string") : [];
+    if (!token || !report || report.changed !== true) {
+      const nothing = result.exit_code === 0 && Boolean(report) && report.changed === false;
+      const text = String(result.stderr || "").trim();
+      keptSay(nothing ? visible(lines[0] || "Nothing would change.") : text ? shown(text) : "This change could not be planned.", !nothing);
+      return;
+    }
+    practiceKept.pending = { command: command, params: sent, token: token };
+    byId("practice-kept-plan").textContent = lines.map(visible).join("\n");
+    byId("practice-kept-confirm").disabled = false;
+    byId("practice-kept-confirm-box").hidden = false;
+    keptSay("", false);
+  }
+
+  async function keptConfirm() {
+    const plan = practiceKept.pending;
+    if (plan === null) return;
+    practiceKept.pending = null;
+    const seq = ++practiceKept.seq;
+    byId("practice-kept-confirm").disabled = true;
+    keptSay("Saving…", false);
+    const reply = await postRun({ command: plan.command, params: plan.params, confirm: plan.token });
+    if (seq !== practiceKept.seq) return;
+    byId("practice-kept-confirm-box").hidden = true;
+    if (reply.error) {
+      keptSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    let report = null;
+    try {
+      report = JSON.parse(result.stdout);
+    } catch (_) {
+      // no report: a refusal, said below
+    }
+    if (result.exit_code !== 0 || !report || report.dry_run !== false) {
+      const text = String(result.stderr || "").trim();
+      keptSay(text ? shown(text) : "The change was not made.", true);
+      return;
+    }
+    const goal = plan.command[1] === "practice-goal";
+    keptSay(!goal ? "Kept." : plan.command[2] === "set" ? "Goal set." : "Goal removed.", false);
+    await loadTrends();
+    // A goal changed: the segment shown is graded again.
+    const shownReport = practiceView.report;
+    const s = shownReport && shownReport.summary;
+    if (goal && s && s.segment && !shownReport.comparison) await loadPractice(s.segment.index);
+  }
+
+  function keepPracticeSegment() {
+    const report = practiceView.report;
+    const s = report && report.summary;
+    if (!s || !s.segment || report.comparison) return;
+    const params = { file: practiceFile(report), segment: s.segment.index };
+    if (typeof report.since === "number") params.since = report.since;
+    if (typeof report.until === "number") params.until = report.until;
+    keptPlan(["log", "practice-save"], params);
+  }
+
+  function setPracticeGoal() {
+    const m = practiceKept.goalMetrics[Number(byId("practice-goal-metric").value)];
+    const target = byId("practice-goal-target").value.trim();
+    const spell = byId("practice-goal-spell").value.trim();
+    if (!m) return;
+    if (!target) {
+      keptSay("Type a target first, such as 95%.", true);
+      return;
+    }
+    if (m.spell === "needed" && !spell) {
+      keptSay("Name the spell, buff or debuff first.", true);
+      return;
+    }
+    const params = { metric: m.metric, target: target };
+    if (spell && m.spell !== "none") params.spell = spell;
+    keptPlan(["log", "practice-goal", "set"], params);
+  }
+
+  byId("tab-practice").addEventListener("click", () => {
+    if (!practiceKept.loaded && !practiceKept.loading) loadTrends();
+  });
+  byId("practice-keep").addEventListener("click", () => keepPracticeSegment());
+  byId("practice-goal-set").addEventListener("click", () => setPracticeGoal());
+  byId("practice-goal-metric").addEventListener("change", () => drawGoalSpell());
+  byId("practice-trends-who").addEventListener("change", () => drawTrends());
+  byId("practice-trends-metric").addEventListener("change", () => drawTrends());
+  byId("practice-kept-confirm").addEventListener("click", () => keptConfirm());
+  byId("practice-kept-cancel").addEventListener("click", () => {
+    practiceKept.seq += 1;
+    clearKeptConfirm();
+    keptSay("Nothing was changed.", false);
+  });
 
   load();
 })();
