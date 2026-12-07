@@ -35,7 +35,7 @@ it), *refused* (with the reason), or *not offered*.
 | `cvar get` | `NAME`, `--scope`, `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Commands form only: one setting by name; the Explorer's Preview of a config file lists every setting in it |
 | `cvar set` | `NAME`, `VALUE`, `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Issues: Load out of date addons, Confirm |
 | `binds list` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
-| `binds coach` | `--account`, `--character`, `--log`, `--apply` (refused: from the UI a proposal file is not read), `--proposal`, `--yes` (the plan and Confirm), `--expect` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Your changes: Check and show the plan, then Confirm |
+| `binds coach` | `--account`, `--character`, `--log`, `--apply` (refused: from the UI a proposal file is not read), `--proposal`, `--yes` (the plan and Confirm), `--expect` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Your changes: Check and show the plan, then Confirm; Keybinds > What the coach found (each Fix adds its changes) |
 | `macros list` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
 | `macros check` | `--account`, `--character`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the macro checks have no panel yet |
 | `macros fix` | `--expect` (the plan and Confirm), `--apply` (refused: from the UI a proposal file is not read), `--proposal`, `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Your changes: Check and show the plan, then Confirm |
@@ -83,7 +83,7 @@ it), *refused* (with the reason), or *not offered*.
 | `char gear` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Gear; Characters > Character > Open my talents: download the talent tables |
 | `char sim-export` | `--character`, `--account`, `--out` (refused: from the UI the export is shown to copy, not written), `--link`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Copy for WoWSims, Open in WoWSims |
 | `char twink` | `--character`, `--account`, `--root`, `--flavor`, `--bracket`, `--weights`, `--top`, `--json` (always given), `--notes` | Characters > Character > Twink |
-| `char binds` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Keys: the keyboard map and every key's line |
+| `char binds` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Keys: the keyboard map and every key's line; Keybinds > Copy the keys of another character |
 | `char macros` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Macros |
 | `char history` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > All characters > Gains on each card; Characters > Character > History |
 | `char kept` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > A character kept only in a backup |
@@ -178,6 +178,8 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Keybinds | Keys: the keyboard map and every key's line | `char-keys-panel` | `char binds` |
 | Keybinds | Macros | `char-macros-panel` | `char macros` |
 | Keybinds | Your changes: Check and show the plan, then Confirm | `kb-review` | `char proposal`, `binds coach`, `macros fix` |
+| Keybinds | What the coach found (each Fix adds its changes) | `kb-findings-panel` | `binds coach` |
+| Keybinds | Copy the keys of another character | `kb-copy` | `char binds` |
 | Characters > Crew | Everyone in the crew book (the table) | `crew-table` | `crew list` |
 | Characters > Crew | Enemies and Friends cards | `crew-home` | `crew list` |
 | Characters > Crew | Previous page, Next page, Seen once | `crew-pages` | `crew list` |

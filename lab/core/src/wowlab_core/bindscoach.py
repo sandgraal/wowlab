@@ -76,6 +76,7 @@ something the record shows.
 
 from __future__ import annotations
 
+import re
 import tomllib
 from importlib import resources
 from pathlib import Path
@@ -89,6 +90,7 @@ from wowlab_core.keymap import (
     BAR_PAGES,
     GET_RECORD,
     UNFOLLOWED_SLOTS,
+    command_label,
     command_slot,
     spellbook,
 )
@@ -102,6 +104,7 @@ __all__ = [
     "GET_RECORD",
     "LEFT_OUT_LIMIT",
     "MODIFIERS",
+    "MOVEMENT_COMMANDS",
     "NEVER_CAST_LIMIT",
     "RARE_SPELLS",
     "REPORTS",
@@ -115,13 +118,19 @@ __all__ = [
     "CostTable",
     "CostTableError",
     "Costs",
+    "DuplicateKeys",
+    "Fix",
+    "FixChange",
     "FrequentOnHighCost",
     "KeyCost",
+    "ModifierOverload",
+    "MovementConflict",
     "OnUnfollowedPage",
     "Report",
     "coach",
     "command_slot",
     "key_cost",
+    "key_parts",
     "load_costs",
     "parse_costs",
     "shipped_costs_path",
@@ -137,6 +146,19 @@ REPORTS: tuple[Report, ...] = ("frequent-on-high-cost", "cast-without-bind", "bo
 
 MODIFIERS = ("ALT", "CTRL", "SHIFT", "META")
 _SIDES = ("L", "R")
+
+# M25-44: the client's binding commands that move the character while their
+# key is held. An action button on a modifier with one of their keys (SHIFT-W
+# where W is MOVEFORWARD) is pressed instead of moving whenever that modifier
+# is down. Binding command names are the client's, the same on every flavor.
+MOVEMENT_COMMANDS = frozenset(
+    {"MOVEFORWARD", "MOVEBACKWARD", "STRAFELEFT", "STRAFERIGHT", "TURNLEFT", "TURNRIGHT"}
+)
+# The modifiers a fix may put a free key under, in the order it tries them.
+_FREE_MODIFIERS = ("", "SHIFT", "CTRL", "ALT")
+# Keys a fix never takes, whatever a cost table says: the mouse's left and
+# right buttons select and turn the camera.
+_NEVER_FREE = frozenset({"BUTTON1", "BUTTON2"})
 
 # A bar's worth of binding commands left out of the record: past this, keys
 # probably go through an action-bar addon's click commands, which the coach
@@ -332,6 +354,42 @@ def key_cost(key: str, table: CostTable) -> KeyCost:
     return KeyCost(key=key, cost=cost + table.keys.get(rest, table.unlisted))
 
 
+def key_parts(key: str) -> tuple[list[str], str]:
+    """`key`'s modifiers as written (`CTRL`, `LSHIFT`) and its base key, by
+    `key_cost`'s rule: `CTRL-SHIFT-1` is (["CTRL", "SHIFT"], "1"), `CTRL--`
+    is (["CTRL"], "-")."""
+    rest = key.upper()
+    mods: list[str] = []
+    while True:
+        head, sep, tail = rest.partition("-")
+        name = head[1:] if head[:1] in _SIDES and head[1:] in MODIFIERS else head
+        if not sep or not tail or name not in MODIFIERS:
+            return mods, rest
+        mods.append(head)
+        rest = tail
+
+
+# ─── fixes (M25-44) ──────────────────────────────────────────────────────────
+
+
+class FixChange(_Model):
+    """One change of a fix, in a proposal's terms: `bind` puts `command` on
+    `key`; `unbind` clears `key` (`command` None)."""
+
+    op: Literal["bind", "unbind"]
+    key: str
+    command: str | None = None
+
+
+class Fix(_Model):
+    """What would put one finding right, as the changes of a proposal, and
+    those changes in words. A fix is a suggestion: nothing applies it but a
+    proposal the player checks and confirms."""
+
+    changes: list[FixChange]
+    words: str
+
+
 # ─── the reports ─────────────────────────────────────────────────────────────
 
 MatchedBy = Literal["spell id", "spell name", "none"]
@@ -365,6 +423,9 @@ class FrequentOnHighCost(_Model):
     match_note: str | None
     keys: list[KeyCost]  # every key reaching it, each high-cost
     cheapest: int
+    # M25-44: what would move it to a free low-cost key, or why nothing would.
+    fix: Fix | None = None
+    no_fix: str | None = None
 
 
 class CastWithoutBind(_Model):
@@ -373,6 +434,10 @@ class CastWithoutBind(_Model):
     casts: int
     slots: list[int]  # matched action slots no key reaches; empty: on no slot
     detail: str
+    # M25-44: never a fix: a proposal may bind only a command the record
+    # lists with a key, and no key reaches these; `no_fix` says what to do.
+    fix: Fix | None = None
+    no_fix: str | None = None
 
 
 class OnUnfollowedPage(_Model):
@@ -392,6 +457,51 @@ class BoundNeverCast(_Model):
     keys: list[KeyCost]
     spell_id: int
     spell_name: str | None  # from the spellbook record; None when it does not name it
+    # M25-44: unbinding its keys, which frees them.
+    fix: Fix | None = None
+    no_fix: str | None = None
+
+
+class DuplicateKeys(_Model):
+    """M25-44: one action button on two or more keys (`keys`, cheapest
+    first). The fix keeps the cheapest and unbinds the others."""
+
+    command: str
+    slot: int
+    keys: list[KeyCost]
+    detail: str
+    fix: Fix | None
+    no_fix: str | None
+
+
+class MovementConflict(_Model):
+    """M25-44: an action button on a modifier with a key that moves the
+    character (`movement_key`, bound to `movement_command` with no
+    modifier): while the modifier is down that key presses the button
+    instead of moving."""
+
+    key: str
+    command: str
+    slot: int
+    movement_key: str
+    movement_command: str
+    detail: str
+    fix: Fix | None
+    no_fix: str | None
+
+
+class ModifierOverload(_Model):
+    """M25-44: an action button on a key that needs two or more modifiers
+    held at once."""
+
+    key: str
+    cost: int
+    modifiers: list[str]
+    command: str
+    slot: int
+    detail: str
+    fix: Fix | None
+    no_fix: str | None
 
 
 class CannotJudge(_Model):
@@ -414,6 +524,11 @@ class CoachResult(_Model):
     never_cast_withheld: bool  # under the minimum sample; its cannot_judge row says so
     cannot_judge: list[CannotJudge]
     caveats: list[str]  # what may make a report wrong without making it unjudgeable
+    # M25-44: judged from the record's bindings alone, with no log.
+    duplicate_keys: list[DuplicateKeys] = Field(default_factory=list)
+    movement_conflicts: list[MovementConflict] = Field(default_factory=list)
+    modifier_overload: list[ModifierOverload] = Field(default_factory=list)
+    layout_cannot_judge: str | None = None  # why those three could not be judged
 
 
 def _sections(
@@ -700,7 +815,7 @@ def coach(
     if never:
         caveats.append(RARE_SPELLS)
     spells.sort(key=lambda c: (-c.casts, c.spell_name.casefold(), c.spell_id))
-    return CoachResult(
+    result = CoachResult(
         matched_by="spell id" if no_book is not None else "spell id or spellbook name",
         commands_unseen=commands_unseen,
         keys_unseen=keys_unseen,
@@ -713,4 +828,192 @@ def coach(
         never_cast_withheld=withheld,
         cannot_judge=cannot,
         caveats=caveats,
+    )
+    if isinstance(sections, str):
+        return result.model_copy(update={"layout_cannot_judge": sections})
+    return _with_layout(result, sections[1], costs)
+
+
+# ─── the layout and the fixes (M25-44) ───────────────────────────────────────
+
+NO_FREE_KEY = (
+    "no free key costs less than the high-cost mark of the key-cost table: choose a key yourself"
+)
+_NO_KEY_ON_BUTTON = (
+    "no key reaches its action button, and a change can only move a button that already has a "
+    "key: give that button a key once in the game's Key Bindings, then move it"
+)
+_ON_NO_BUTTON = (
+    "it is on no action button, so there is no button to move: if a macro casts it, give that "
+    "macro's button a key; else put the spell on a button in the game first"
+)
+
+
+def _label(command: str) -> str:
+    """The game's name for a binding command without its category, else the command."""
+    label = command_label(command)
+    return re.sub(r" \([^()]*\)$", "", label) if label else command
+
+
+def _mod_words(mods: list[str]) -> str:
+    return "+".join(m.capitalize() for m in mods)
+
+
+class _FreeKeys:
+    """The keys a fix may move a button to, cheapest first: the cost table's
+    keys, with no modifier or with Shift, Ctrl or Alt, that cost less than its
+    high-cost mark, that no key of the record holds, and that are not a
+    modifier on a movement key. Each is handed out once."""
+
+    def __init__(self, taken: dict[str, str], costs: CostTable) -> None:
+        moving = {
+            base
+            for key, command in taken.items()
+            if command in MOVEMENT_COMMANDS
+            for mods, base in [key_parts(key)]
+            if not mods
+        }
+        found: list[tuple[int, int, int, KeyCost]] = []
+        for order, base in enumerate(costs.keys):
+            if base in _NEVER_FREE or key_parts(base)[0]:
+                continue
+            for rank, mod in enumerate(_FREE_MODIFIERS):
+                if mod and base in moving:
+                    continue
+                key = f"{mod}-{base}" if mod else base
+                if key in taken:
+                    continue
+                cost = key_cost(key, costs)
+                if cost.cost < costs.high_cost:
+                    found.append((cost.cost, rank, order, cost))
+        found.sort(key=lambda f: f[:3])
+        self._left = [f[3] for f in found]
+
+    def take(self) -> KeyCost | None:
+        return self._left.pop(0) if self._left else None
+
+
+def _move(command: str, old: list[str], free: _FreeKeys) -> tuple[Fix | None, str | None]:
+    """`command` moved from the keys `old` to the next free key."""
+    new = free.take()
+    if new is None:
+        return None, NO_FREE_KEY
+    changes = [FixChange(op="bind", key=new.key, command=command)]
+    changes += [FixChange(op="unbind", key=k) for k in old]
+    words = f"move it to {new.key} (cost {new.cost}) and unbind {', '.join(old)}"
+    return Fix(changes=changes, words=words), None
+
+
+def _with_layout(result: CoachResult, binds: labaddon.Bindings, costs: CostTable) -> CoachResult:
+    """The three layout reports, judged from the record's bindings alone, and
+    a fix for each finding that has one. A key is taken when the record lists
+    it for any command; the record's keys are the game's at the last logout."""
+    taken: dict[str, str] = {}
+    for b in binds.list_:
+        for k in b.keys:
+            taken.setdefault(k.upper(), b.command)
+    free = _FreeKeys(taken, costs)
+
+    frequent: list[FrequentOnHighCost] = []
+    for f in result.frequent_on_high_cost:
+        command = taken.get(f.keys[0].key.upper()) if f.keys else None
+        if command is None:
+            frequent.append(f)
+            continue
+        old = [k.key for k in f.keys if taken.get(k.key.upper()) == command]
+        fix, no_fix = _move(command, old, free)
+        frequent.append(f.model_copy(update={"fix": fix, "no_fix": no_fix}))
+    unbound = [
+        u.model_copy(update={"no_fix": _NO_KEY_ON_BUTTON if u.slots else _ON_NO_BUTTON})
+        for u in result.cast_without_bind
+    ]
+    never = [
+        b.model_copy(
+            update={
+                "fix": Fix(
+                    changes=[FixChange(op="unbind", key=k.key) for k in b.keys],
+                    words=f"unbind {', '.join(k.key for k in b.keys)}, which frees "
+                    + ("it" if len(b.keys) == 1 else "them"),
+                )
+            }
+        )
+        for b in result.bound_never_cast
+    ]
+
+    duplicates: list[DuplicateKeys] = []
+    conflicts: list[MovementConflict] = []
+    overload: list[ModifierOverload] = []
+    for b in binds.list_:
+        slot = command_slot(b.command)
+        if slot is None:
+            continue
+        keys = _cheapest([key_cost(k, costs) for k in dict.fromkeys(b.keys)])
+        if len(keys) > 1:
+            # The key kept is the cheapest that is itself no finding: not on
+            # two modifiers, not a modifier on a movement key.
+            def plain(key: str) -> bool:
+                mods, base = key_parts(key)
+                return len(mods) < 2 and not (mods and taken.get(base) in MOVEMENT_COMMANDS)
+
+            kept = next((k for k in keys if plain(k.key)), keys[0])
+            rest = [k.key for k in keys if k is not kept]
+            duplicates.append(
+                DuplicateKeys(
+                    command=b.command,
+                    slot=slot,
+                    keys=keys,
+                    detail=(
+                        f"on {len(keys)} keys ({', '.join(k.key for k in keys)}); one is enough "
+                        "unless you mean to press it from each"
+                    ),
+                    fix=Fix(
+                        changes=[FixChange(op="unbind", key=k) for k in rest],
+                        words=f"keep {kept.key} and unbind {', '.join(rest)}",
+                    ),
+                    no_fix=None,
+                )
+            )
+        for one in keys:
+            mods, base = key_parts(one.key)
+            moves = taken.get(base)
+            if mods and moves is not None and moves in MOVEMENT_COMMANDS:
+                fix, no_fix = _move(b.command, [one.key], free)
+                conflicts.append(
+                    MovementConflict(
+                        key=one.key,
+                        command=b.command,
+                        slot=slot,
+                        movement_key=base,
+                        movement_command=moves,
+                        detail=(
+                            f"with {_mod_words(mods)} held, {base} presses this instead of "
+                            f"{_label(moves)}"
+                        ),
+                        fix=fix,
+                        no_fix=no_fix,
+                    )
+                )
+            elif len(mods) > 1:
+                fix, no_fix = _move(b.command, [one.key], free)
+                overload.append(
+                    ModifierOverload(
+                        key=one.key,
+                        cost=one.cost,
+                        modifiers=mods,
+                        command=b.command,
+                        slot=slot,
+                        detail=f"needs {len(mods)} modifiers held at once ({_mod_words(mods)})",
+                        fix=fix,
+                        no_fix=no_fix,
+                    )
+                )
+    return result.model_copy(
+        update={
+            "frequent_on_high_cost": frequent,
+            "cast_without_bind": unbound,
+            "bound_never_cast": never,
+            "duplicate_keys": sorted(duplicates, key=lambda d: d.slot),
+            "movement_conflicts": sorted(conflicts, key=lambda c: c.key),
+            "modifier_overload": sorted(overload, key=lambda o: o.key),
+        }
     )

@@ -1609,6 +1609,8 @@
     if (tabShown !== "keybinds" || character.keysAsked === seq) return;
     character.keysAsked = seq;
     await loadKeys(entry, params, seq);
+    if (seq !== character.seq) return;
+    await kbLoadCoach(params, seq); // M25-44: the coach's findings, on the map
   }
 
   // Every box a pick draws into, emptied, and what was read for the last one.
@@ -4658,6 +4660,7 @@
     character.macros.count = counted;
     filterMacros();
     byId("kb-macro-new").disabled = !character.params;
+    kbDrawUnused(); // M25-44
   }
 
   // "Findings only" keeps the macros the checker found something in.
@@ -4859,6 +4862,9 @@
     editing: null, // the macro the editor holds
     pending: null, // the plan shown: {command, params, token}
     actSeq: 0, // bumped by every check, plan, confirm and clear
+    // M25-44: the picked character's `binds coach` report, or why there is none.
+    coach: null,
+    coachError: null,
   };
 
   // A key's modifiers and the key under them: "CTRL-SHIFT-1" is
@@ -4895,14 +4901,18 @@
   // character's. When the report cannot say which file is in use, the
   // record's row is drawn and the page says so (`kbDrawInUse`).
   function kbPrimary(key) {
-    const rows = kb.rows.get(key) || [];
-    const own = kb.inUse ? rows.find((r) => texts(r.sources).includes(kb.inUse + " file")) : null;
+    return kbPrimaryOf(kb.rows.get(key) || [], kb.inUse);
+  }
+
+  // The same rule for any character's rows (a copied layout, M25-44).
+  function kbPrimaryOf(rows, inUse) {
+    const own = inUse ? rows.find((r) => texts(r.sources).includes(inUse + " file")) : null;
     if (own) return own;
     const agreed = rows.find((r) => r.disagrees !== true);
-    if (agreed && (!kb.inUse || texts(agreed.sources).every((s) => s === "record" || s === kb.inUse + " file"))) {
+    if (agreed && (!inUse || texts(agreed.sources).every((s) => s === "record" || s === inUse + " file"))) {
       return agreed;
     }
-    return rows.find((r) => texts(r.sources).includes("record")) || (kb.inUse ? null : rows[0] || null);
+    return rows.find((r) => texts(r.sources).includes("record")) || (inUse ? null : rows[0] || null);
   }
 
   function kbKind(row) {
@@ -4967,6 +4977,7 @@
     byId("kb-other").replaceChildren();
     byId("kb-commands").replaceChildren();
     kb.inUse = null;
+    kbClearExtras();
     kbDrawInUse(false);
     byId("kb-macro-edit").hidden = true;
     byId("kb-macro-new").disabled = true;
@@ -5036,6 +5047,7 @@
         list.appendChild(option);
       }
     }
+    kbFillCopy(Boolean(report));
     kbDrawMap();
   }
 
@@ -5133,7 +5145,11 @@
     whatText.className = "kb-what";
     button.append(capText, whatText);
     const words = row ? KB_KIND_WORDS[kind] + ", " + kbWhat(row) : KB_KIND_WORDS.free;
-    button.setAttribute("aria-label", visible(key) + ": " + words + (change ? "; your change: " + kbChangeWords(change) : ""));
+    // M25-44: a key a finding of the coach names is marked, and says which.
+    const flagged = kbFlagged().get(key);
+    if (flagged) button.classList.add("kb-flagged");
+    button.setAttribute("aria-label", visible(key) + ": " + words + (change ? "; your change: " + kbChangeWords(change) : "") +
+      (flagged ? "; the coach: " + flagged.join(", ") : ""));
     button.setAttribute("aria-pressed", key === kb.selected ? "true" : "false");
     if (row && typeof row.does === "string") button.title = visible(row.does);
     button.addEventListener("click", () => kbPick(key));
@@ -5375,6 +5391,8 @@
     kbDrawMap();
     kbDrawEdit();
     if (character.macros && character.macros.list) filterMacros();
+    kbDrawFindings();
+    kbDrawUnused();
   }
 
   function kbDrawChanges() {
@@ -5556,6 +5574,390 @@
 
   byId("kb-review").addEventListener("click", () => kbReview());
   byId("kb-confirm").addEventListener("click", () => kbConfirm());
+
+  // ─── Keybinds: the coach's findings, a copied layout, the cheat sheet (M25-44) ───
+  // The findings are `binds coach --json`'s, read when Keybinds reads the
+  // keys: each with its words and, where the report gives one, a fix as the
+  // changes of a proposal. "Fix" adds those changes to Your changes; the
+  // check, the plan and Confirm above do the rest. The keys a finding names
+  // are marked on the map. The page judges nothing: which key is costly,
+  // which is free and what counts as a conflict are the report's.
+  //
+  // "Copy their keys" reads another character's `char binds` and makes one
+  // change per key that differs, for the commands this character's record
+  // lists. "Macros on no action bar" lists the macros `char macros` marks
+  // `on_no_bar`, each with Remove. The cheat sheet lays out the keys as the
+  // files say, one table a layer, and prints alone.
+
+  // Each part of the report, under the words the panel gives it.
+  const KB_FINDINGS = [
+    { part: "frequent_on_high_cost", title: "Cast often, on a hard reach" },
+    { part: "cast_without_bind", title: "Cast with no key" },
+    { part: "bound_never_cast", title: "On a key, not cast in that log" },
+    { part: "duplicate_keys", title: "One button on more than one key" },
+    { part: "movement_conflicts", title: "On a modifier with a movement key" },
+    { part: "modifier_overload", title: "On two or more modifiers" },
+  ];
+
+  function kbKeyWords(keys) {
+    return objects(keys)
+      .filter((k) => typeof k.key === "string")
+      .map((k) => visible(k.key) + (typeof k.cost === "number" ? " (cost " + k.cost + ")" : ""))
+      .join(", ");
+  }
+
+  // One finding as the panel says it: its line, the keys it names and its fix.
+  function kbFinding(part, f) {
+    const keyList = (keys) => objects(keys).filter((k) => typeof k.key === "string").map((k) => k.key);
+    const casts = (n) => plural(n, "cast", "casts");
+    let text = "";
+    let keys = [];
+    if (part === "frequent_on_high_cost") {
+      const share = typeof f.share === "number" ? " (" + Math.round(f.share * 100) + "%)" : "";
+      text = visible(String(f.spell_name)) + ": " + casts(f.casts) + share + ", on " + kbKeyWords(f.keys);
+      keys = keyList(f.keys);
+    } else if (part === "cast_without_bind") {
+      text = visible(String(f.spell_name)) + ": " + casts(f.casts) + ", " + shown(String(f.detail));
+    } else if (part === "bound_never_cast") {
+      const name = typeof f.spell_name === "string" ? visible(f.spell_name) : "spell " + numberWords(f.spell_id);
+      text = kbKeyWords(f.keys) + ": " + name + ", on " + kbCommandWords(String(f.command));
+      keys = keyList(f.keys);
+    } else if (part === "duplicate_keys") {
+      text = kbCommandWords(String(f.command)) + ": " + shown(String(f.detail));
+      keys = keyList(f.keys);
+    } else {
+      const cost = part === "modifier_overload" && typeof f.cost === "number" ? " (cost " + f.cost + ")" : "";
+      text = visible(String(f.key)) + cost + ": " + kbCommandWords(String(f.command)) + ", " + shown(String(f.detail));
+      keys = typeof f.key === "string" ? [f.key] : [];
+    }
+    const fix = f.fix && typeof f.fix === "object" && typeof f.fix.words === "string" ? f.fix : null;
+    const noFix = typeof f.no_fix === "string" ? f.no_fix : "";
+    return { text: text, keys: keys, fix: fix, noFix: noFix };
+  }
+
+  // Key name -> the titles of the findings that name it.
+  function kbFlagged() {
+    const out = new Map();
+    const report = kb.coach;
+    if (!report) return out;
+    for (const section of KB_FINDINGS) {
+      for (const f of objects(report[section.part])) {
+        for (const key of kbFinding(section.part, f).keys) {
+          if (!out.has(key)) out.set(key, []);
+          if (!out.get(key).includes(section.title)) out.get(key).push(section.title);
+        }
+      }
+    }
+    return out;
+  }
+
+  async function kbLoadCoach(params, seq) {
+    kb.coach = null;
+    kb.coachError = null;
+    kbDrawFindings("Asking the coach about these keys…");
+    const reply = await runJson(["binds", "coach"], params);
+    if (seq !== character.seq) return;
+    const report = reply.data;
+    const known = report && typeof report === "object" && KB_FINDINGS.every((s) => Array.isArray(report[s.part]));
+    if (reply.error || !known) {
+      kb.coachError = reply.error ? shown(reply.error) : "wowlab binds coach printed something this page does not know.";
+    } else {
+      kb.coach = report;
+    }
+    kbDrawFindings();
+    kbDrawMap();
+  }
+
+  function kbDrawFindings(saying) {
+    const box = byId("kb-findings");
+    const said = byId("kb-findings-said");
+    box.replaceChildren();
+    said.classList.toggle("error", Boolean(kb.coachError));
+    const report = kb.coach;
+    if (!report) {
+      said.textContent = saying || kb.coachError || "";
+      return;
+    }
+    let found = 0;
+    for (const section of KB_FINDINGS) {
+      const rows = objects(report[section.part]);
+      if (!rows.length) continue;
+      found += rows.length;
+      box.appendChild(make("h4", section.title + ": " + rows.length));
+      const list = make("ul");
+      for (const f of rows) {
+        const one = kbFinding(section.part, f);
+        const item = make("li");
+        item.appendChild(make("span", one.text));
+        if (one.fix) {
+          const words = make("span", "Fix: " + shown(one.fix.words));
+          words.className = "kb-fix-words";
+          const button = make("button", "Fix");
+          button.type = "button";
+          button.className = "copy";
+          button.disabled = !kb.inUse || !character.params;
+          button.setAttribute("aria-label", "Fix: " + shown(one.fix.words));
+          button.addEventListener("click", () => kbFix(one.fix));
+          item.append(button, words);
+        } else if (one.noFix) {
+          const words = make("span", "No fix here: " + shown(one.noFix));
+          words.className = "kb-fix-words";
+          item.appendChild(words);
+        }
+        list.appendChild(item);
+      }
+      box.appendChild(list);
+    }
+    // What could not be judged, each reason once.
+    const reasons = [...new Set([
+      ...objects(report.cannot_judge).map((c) => c.reason).filter((r) => typeof r === "string"),
+      ...(typeof report.layout_cannot_judge === "string" ? [report.layout_cannot_judge] : []),
+    ])];
+    if (reasons.length) {
+      box.appendChild(make("h4", "Not judged: " + reasons.length));
+      const list = make("ul");
+      for (const reason of reasons) list.appendChild(make("li", shown(reason)));
+      box.appendChild(list);
+    }
+    said.textContent =
+      (found ? pluralWord(found, " finding") : "Nothing found") +
+      ", from the keys the game saved at the last logout" +
+      (report.log && typeof report.log.file === "string" ? " and " + shown(report.log.file) : "") +
+      ". A change you confirm here shows in the findings after your next logout.";
+  }
+
+  // A fix's changes added to Your changes, unless a key it binds holds
+  // something else now (a change of yours, or a line the record lacks).
+  function kbFix(fix) {
+    if (!kb.inUse || !character.params) return;
+    const changes = objects(fix.changes).filter(
+      (c) => typeof c.key === "string" && c.key && ((c.op === "bind" && typeof c.command === "string" && c.command) || c.op === "unbind"),
+    );
+    if (!changes.length) return;
+    for (const c of changes) {
+      if (c.op !== "bind") continue;
+      const on = kbEffective(c.key);
+      if (on !== null && on !== c.command) {
+        kbActSay(visible(c.key) + " has " + kbCommandWords(on) + " on it now, so this fix would replace it: pick a key on the map instead.", true);
+        return;
+      }
+    }
+    for (const c of changes) kbSetKey(c.key, c.op === "bind" ? c.command : null);
+    kbChanged();
+    kbActSay("Added to your changes: " + shown(fix.words) + ".", false);
+  }
+
+  // ─── Keybinds: copy another character's keys ───
+
+  // The other characters the list can read; each option's value is its
+  // place in the list, as the picker's.
+  function kbFillCopy(read) {
+    const picker = byId("kb-copy-from");
+    picker.replaceChildren();
+    character.entries.forEach((entry, at) => {
+      if (entry === character.entry || !readable(entry)) return;
+      const option = make("option", visible(entry.label) + (entry.account !== (character.entry || {}).account ? " (" + visible(entry.account) + ")" : ""));
+      option.value = String(at);
+      picker.appendChild(option);
+    });
+    if (picker.options.length) picker.value = picker.options[0].value;
+    const usable = read && Boolean(kb.inUse) && Boolean(character.params) && picker.options.length > 0;
+    picker.disabled = !usable;
+    byId("kb-copy").disabled = !usable;
+    byId("kb-sheet-show").disabled = !read;
+  }
+
+  async function kbCopy() {
+    const at = byId("kb-copy-from").value;
+    if (!/^[0-9]+$/.test(at) || !kb.inUse || !character.params || !character.entry) return;
+    const from = character.entries[Number(at)];
+    if (!readable(from) || from === character.entry) return;
+    const seq = character.seq;
+    const mine = ++kb.actSeq;
+    const name = visible(from.label);
+    const params = { character: from.realm_folder + "/" + from.label, account: from.account };
+    const flavor = character.flavor || (typeof from.flavor === "string" && from.flavor ? from.flavor : null);
+    if (flavor) params.flavor = flavor;
+    kbActSay("Reading the keys of " + name + "…", false);
+    const reply = await runJson(["char", "binds"], params);
+    if (seq !== character.seq || mine !== kb.actSeq) return;
+    const report = reply.data;
+    if (reply.error || !report || !Array.isArray(report.keys)) {
+      kbActSay(reply.error ? shown(reply.error) : "wowlab char binds printed something this page does not know.", true);
+      return;
+    }
+    const inUse = report.bindings_in_use === "account" || report.bindings_in_use === "character" ? report.bindings_in_use : null;
+    if (!inUse) {
+      kbActSay("wowlab cannot tell which bindings file " + name + " uses, so its keys are not copied. Log in once on " + name + " with the current lab-addon installed, log out, and try again.", true);
+      return;
+    }
+    if (inUse === "account" && kb.inUse === "account" && from.account === character.entry.account) {
+      kbActSay(name + " and this character both use the account's key bindings: they already have the same keys.", false);
+      return;
+    }
+    const rows = new Map();
+    for (const row of objects(report.keys)) {
+      if (typeof row.key !== "string" || !row.key || typeof row.command !== "string") continue;
+      if (!rows.has(row.key)) rows.set(row.key, []);
+      rows.get(row.key).push(row);
+    }
+    if (![...rows.values()].some((list) => list.some((r) => texts(r.sources).includes("record")))) {
+      kbActSay(name + " has no lab-addon record of its keys, so wowlab cannot tell every key it has. Log in once on " + name + " with the lab-addon installed, log out, and try again.", true);
+      return;
+    }
+    let made = 0;
+    let left = 0;
+    for (const key of [...new Set([...rows.keys(), ...kb.rows.keys()])].sort()) {
+      const row = kbPrimaryOf(rows.get(key) || [], inUse);
+      const want = row && row.command !== "NONE" ? row.command : null;
+      if (want !== null && !kb.commands.has(want)) {
+        // A change may bind only a command this character's record lists.
+        left += 1;
+        continue;
+      }
+      if (kbEffective(key) === want) continue;
+      kbSetKey(key, want);
+      made += 1;
+    }
+    kbChanged();
+    let text = made
+      ? "Copied " + pluralWord(made, " key change") + " from " + name + " into Your changes. A key goes to the same action button; what is on each button stays this character's."
+      : "Nothing to copy: these keys are already " + name + "'s.";
+    if (left) text += " " + pluralWord(left, " key") + " of " + name + " left as they are here: this character's record lists no key for their commands.";
+    kbActSay(text, false);
+  }
+
+  byId("kb-copy").addEventListener("click", () => kbCopy());
+
+  // ─── Keybinds: macros on no action bar ───
+
+  function kbDrawUnused() {
+    const box = byId("kb-unused");
+    box.replaceChildren();
+    const report = character.macros && character.macros.report;
+    const unused = report ? objects(report.macros).filter((m) => m.on_no_bar === true) : [];
+    box.hidden = unused.length === 0;
+    if (!unused.length) return;
+    box.appendChild(make("h4", "Macros on no action bar: " + unused.length));
+    box.appendChild(charLine("On no action button the lab-addon recorded. One that another macro, a key or an addon runs is still in use: check before you remove it.", "kb-unused-note"));
+    const list = make("ul");
+    list.className = "kb-unused-list";
+    for (const m of unused) {
+      const scope = m.scope === "account" ? "account" : "character";
+      const item = make("li");
+      item.appendChild(make("span", (scope === "account" ? "Account" : "Character") + " macro “" + visible(String(m.name)) + "”"));
+      const remove = make("button", "Remove");
+      remove.type = "button";
+      remove.className = "copy";
+      const change = kbMacroChange(m.scope, m.id);
+      remove.disabled = !character.params || typeof m.id !== "string" || m.scope !== scope || Boolean(change && change.op === "macro remove");
+      remove.setAttribute("aria-label", "Remove the " + scope + " macro “" + visible(String(m.name)) + "”");
+      remove.addEventListener("click", () => {
+        kb.changes = kb.changes.filter((c) => c !== kbMacroChange(m.scope, m.id));
+        kb.changes.push({ op: "macro remove", scope: scope, id: m.id, name: typeof m.name === "string" ? m.name : "" });
+        kbChanged();
+      });
+      item.appendChild(remove);
+      list.appendChild(item);
+    }
+    box.appendChild(list);
+  }
+
+  // ─── Keybinds: the cheat sheet ───
+
+  function kbDrawSheet() {
+    const body = byId("kb-sheet-body");
+    body.replaceChildren();
+    const label = character.entry ? visible(character.entry.label) : "";
+    byId("kb-sheet-title").textContent = "Keys of " + label;
+    // The drawn keys in the drawing's order, then the others by name.
+    const order = [];
+    for (const group of KB_GROUPS) for (const row of group.rows) for (const k of row) if (k) order.push(k);
+    const caps = new Map(order.map((k) => [k[0], k[1] || k[0]]));
+    const layers = [
+      { title: "No modifier", mod: "" },
+      { title: "Shift", mod: "SHIFT" },
+      { title: "Ctrl", mod: "CTRL" },
+      { title: "Alt", mod: "ALT" },
+      { title: "More than one modifier", mod: null },
+    ];
+    const keys = [...kb.rows.keys()];
+    const rank = (base) => {
+      const at = order.findIndex((k) => k[0] === base);
+      return at < 0 ? order.length : at;
+    };
+    let shownKeys = 0;
+    for (const layer of layers) {
+      const here = keys
+        .filter((key) => {
+          const split = kbSplit(key);
+          return layer.mod === null ? !KB_LAYERS.some((l) => l.mod === split.mods) : split.mods === layer.mod;
+        })
+        .map((key) => ({ key: key, row: kbPrimary(key) }))
+        .filter((k) => k.row && k.row.command !== "NONE")
+        .sort((a, b) => {
+          const ra = rank(kbSplit(a.key).base);
+          const rb = rank(kbSplit(b.key).base);
+          return ra !== rb ? ra - rb : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+        });
+      if (!here.length) continue;
+      shownKeys += here.length;
+      const table = make("table");
+      table.className = "kb-sheet-table";
+      table.appendChild(make("caption", layer.title));
+      const rows = make("tbody");
+      for (const k of here) {
+        const line = make("tr");
+        const base = kbSplit(k.key).base;
+        const cap = layer.mod === null ? k.key : caps.get(base) || base;
+        const head = make("th", visible(cap));
+        head.scope = "row";
+        line.append(head, make("td", kbWhat(k.row)));
+        rows.appendChild(line);
+      }
+      table.appendChild(rows);
+      body.appendChild(table);
+    }
+    if (!shownKeys) body.appendChild(charLine("No key is bound.", "char-none"));
+    byId("kb-sheet-note").textContent =
+      "The keys as the game loads them now" + (kb.changes.length ? "; your changes are not on it until you confirm them." : ".");
+  }
+
+  byId("kb-sheet-show").addEventListener("click", () => {
+    const sheet = byId("kb-sheet");
+    const open = sheet.hidden;
+    if (open) kbDrawSheet();
+    sheet.hidden = !open;
+    byId("kb-sheet-show").setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) byId("kb-sheet-title").focus();
+  });
+  byId("kb-sheet-close").addEventListener("click", () => {
+    byId("kb-sheet").hidden = true;
+    byId("kb-sheet-show").setAttribute("aria-expanded", "false");
+    byId("kb-sheet-show").focus();
+  });
+  // The browser's own print dialog; the page's print rules show the sheet alone.
+  byId("kb-sheet-print").addEventListener("click", () => {
+    if (typeof window.print === "function") window.print();
+  });
+
+  // What a new pick or a cleared view leaves of these parts.
+  function kbClearExtras() {
+    kb.coach = null;
+    kb.coachError = null;
+    byId("kb-findings").replaceChildren();
+    byId("kb-findings-said").textContent = "";
+    byId("kb-findings-said").classList.remove("error");
+    byId("kb-unused").replaceChildren();
+    byId("kb-unused").hidden = true;
+    byId("kb-copy-from").replaceChildren();
+    byId("kb-copy-from").disabled = true;
+    byId("kb-copy").disabled = true;
+    byId("kb-sheet").hidden = true;
+    byId("kb-sheet-body").replaceChildren();
+    byId("kb-sheet-show").disabled = true;
+    byId("kb-sheet-show").setAttribute("aria-expanded", "false");
+  }
 
   // ─── the history panel (M17-03, §19 CW-2) ───
   // Laid out from `char history --json` for the character picked: one row

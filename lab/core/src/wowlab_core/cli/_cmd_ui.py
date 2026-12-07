@@ -30,8 +30,9 @@ def ui_command() -> None:
     one as the lab-addon last saved it. Backups shows your backups and takes one.
     Addons lists the addons the game may skip, and reads a pasted share
     string (Share strings). Keybinds shows a character's
-    key bindings and macros. Its keyboard map and macro panel change them,
-    through a plan you confirm. Advanced holds Explorer (the whole install's files, each
+    key bindings and macros, what the key coach found on them with a fix
+    for each, and a cheat sheet to print. Its keyboard map and macro panel
+    change them, through a plan you confirm. Advanced holds Explorer (the whole install's files, each
     with whether wowlab may edit it, and what a picked file is and who
     writes it), Gaps (the paths the file map does not describe), Commands
     (this wowlab's commands, run with --json) and Looks (the page that

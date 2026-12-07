@@ -3055,6 +3055,10 @@ class CharMacro(_Out):
     placement: macroplace.Placement
     findings: list[macrocheck.Finding]
     cannot_judge: list[macrocheck.CannotJudge]
+    # M25-44: `macros check` found it on none of the action slots the record
+    # walked (its `not-on-action-bar` finding): the Keybinds view lists it
+    # under "Macros on no action bar". False also when that could not be judged.
+    on_no_bar: bool
 
 
 class CharMacrosReport(_Out):
@@ -3203,6 +3207,9 @@ def _char_macros_run(
                 placement=placement,
                 findings=[f for f in checked.findings if f.macro == ref],
                 cannot_judge=[c for c in checked.cannot_judge if c.macro == ref],
+                on_no_bar=any(
+                    f.macro == ref and f.rule == "not-on-action-bar" for f in checked.findings
+                ),
             )
         )
     report = CharMacrosReport(

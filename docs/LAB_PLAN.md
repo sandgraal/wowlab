@@ -5166,6 +5166,23 @@ Macros panels gain an editor whose output is a proposal file, never a
 direct write; the proposal goes through the validator and the confirm flow
 like one written by hand. Gear is never edited: the client owns it (ADR-
 0023).
+*Amended 2026-12-07 (M25-44):* `binds coach` gains three reports judged
+from the lab-addon record's bindings alone, with no log: an action button
+on more than one key, on a modifier with a key bound to a movement command
+(`MOVEFORWARD`, `MOVEBACKWARD`, `STRAFELEFT`, `STRAFERIGHT`, `TURNLEFT`,
+`TURNRIGHT`), and on two or more modifiers. Every finding of the coach
+carries a fix, the changes of a proposal, or says why it has none: a button
+moves to the cheapest key the record shows free that costs less than the
+cost table's high-cost mark (never `BUTTON1` or `BUTTON2`, nor a modifier on
+a movement key); a duplicate keeps its cheapest key that is itself no
+finding; a key bound to a spell never cast is unbound. A spell cast with no
+key has no fix, because the validator (F3) accepts only commands the record
+lists with a key. The Keybinds view shows the findings, marks their keys on
+the map, and its Fix adds the changes to the proposal it checks and
+confirms. It also copies another character's keys (one change per key that
+differs, for the commands this character's record lists), lists the macros
+`char macros` marks `on_no_bar` with a Remove each, and prints a cheat
+sheet.
 
 *Amendment (2026-10-21, owner decisions on the outside evaluation; ADR-0032
 and ADR-0013 amendments of the same date, accepted):* rules written before

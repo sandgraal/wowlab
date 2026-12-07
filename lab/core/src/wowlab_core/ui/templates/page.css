@@ -1320,6 +1320,29 @@ span.gear-name { cursor: auto; }
 .kb-changes li .copy { margin-left: var(--space-2); }
 .kb-changes-none { margin: 0 0 var(--space-3); }
 .kb-actions { padding: 0; }
+/* M25-44: the coach's findings, the keys they name marked on the map, the
+   macros on no bar, and the cheat sheet. */
+.kb-flagged { outline: 2px dashed var(--ruin); outline-offset: -3px; }
+.kb-findings h4, .kb-unused h4 { margin: var(--space-3) 0 var(--space-1); font-size: 14px; line-height: 20px; font-weight: 600; }
+.kb-findings ul, .kb-unused-list { margin: 0 0 var(--space-2); padding-left: var(--space-5); }
+.kb-findings li, .kb-unused-list li { margin-bottom: var(--space-2); overflow-wrap: anywhere; }
+.kb-findings li .copy, .kb-unused-list li .copy { margin-left: var(--space-2); }
+.kb-fix-words { display: block; color: var(--muted); font-size: 14px; }
+.kb-findings-said, .kb-unused-note, .kb-sheet-note { margin: 0 0 var(--space-2); font-size: 14px; overflow-wrap: anywhere; }
+.kb-findings-said.error { color: var(--ruin); }
+.kb-sheet-body { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
+.kb-sheet-table { border-collapse: collapse; font-size: 14px; }
+.kb-sheet-table caption { text-align: left; font-weight: 600; padding-bottom: var(--space-1); }
+.kb-sheet-table th, .kb-sheet-table td { padding: 2px var(--space-2); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.kb-sheet-table th { font-family: var(--font-mono); font-weight: 600; white-space: nowrap; }
+/* Printing with the cheat sheet open prints the sheet alone. */
+@media print {
+  body:has(#kb-sheet:not([hidden])) * { visibility: hidden; }
+  #kb-sheet:not([hidden]), #kb-sheet:not([hidden]) * { visibility: visible; }
+  #kb-sheet:not([hidden]) { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; }
+  #kb-sheet .kb-sheet-buttons { display: none; }
+  .kb-sheet-table th, .kb-sheet-table td { color: #000; border-bottom-color: #888; }
+}
 /* At a narrow window the map is a list: one key a line, its cap and what
    is on it side by side, every key at the same left edge. */
 @media (max-width: 40rem) {
