@@ -365,7 +365,7 @@ The decision itself is unchanged. This amendment only stages it, so that the fir
 
 **Amended by (2026-12-01, ADR-0045; accepted the same day):** one keyless read-only route, `GET /site-icon/<site>.<png|ico>`, serves the shipped site icons. ADR-0046 (accepted the same day) adds one write route, `POST /api/art/add`, that runs `wowlab art add -` with the request body as standard input; it is the first route to pass a body to a command, and no other command may be given standard input this way without a new decision.
 
-*Dated note 2026-12-07 (conductor decision, owner informed in session; built in M25-19, #834):* `binds coach` and `macros fix` take a proposal as text (`--proposal TEXT`) besides a file (`--apply PATH`). The UI may drive a keybind or macro write only through the text form, run as a plan and then Confirm: the confirm token binds the argv that carries the text, and the plan's `target_sha256` pins the bytes. `apply` stays refused from the UI; no file path is ever taken from the page.
+*Dated note 2026-12-07 (conductor decision, owner informed in session; built in M25-19, #834):* `binds coach` and `macros fix` take a proposal as text (`--proposal TEXT`) besides a file (`--apply PROPOSAL`, a path). The UI may drive a keybind or macro write only through the text form, run as a plan and then Confirm: the confirm token binds the argv that carries the text, and the plan's `target_sha256` pins the bytes. `apply` stays refused from the UI; no file path is ever taken from the page.
 
 ---
 

@@ -5391,12 +5391,12 @@ The lab-addon keeps each crew player's `ChrRaces.ClientFileString` (from `GetPla
 ## [ ] M25-54 — The addon health scan on the Addons table
 **Size:** S · **Depends on:** M25-21, M25-22
 
-A status chip per addon from `addons scan`, through M25-21's `ADDON_EXTRA_CHIPS`, and the flags in the row's detail. The scan takes about 20 s on a large install, so it runs on a "Scan the addons" click, never on page load, and says how long it took.
+A status chip per addon from `addons scan`, through M25-21's `ADDON_EXTRA_CHIPS`, and the flags in the row's detail. The scan took about 20 s on the owner's install after M25-22's review fixes (37 s before them, as LAB_PLAN records), so it runs on a "Scan the addons" click, never on page load, and says how long it took.
 
 **Acceptance:** UI tests for an addon with flags, one without, and the scan not run until the click. Reviewed also by `domain-reviewer`.
 
 ## [ ] M25-55 — Crash reports linked to addons
-**Size:** S · **Depends on:** M25-42 and a real crash report that names addons (owner capture)
+**Size:** S · **Depends on:** M25-42, M25-O1 (the owner captures a real crash report that names addons, if one happens) · carried past the M25 wave review if no such report exists
 
 When a captured report names loaded addons or a module, `crashreport` lists them, and the Addons table shows "crashed N times" on each row named. Until such a report exists, nothing here is built (M25-42's owner decision).
 
