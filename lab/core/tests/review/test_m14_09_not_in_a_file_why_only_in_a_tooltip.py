@@ -61,7 +61,8 @@ def test_the_reason_is_the_reports_and_the_cli_says_it_once(server: Any, picked:
 def test_the_keys_panel_shows_why_a_row_is_not_in_a_file(
     server: Any, picked: Path, tmp_path: Path
 ) -> None:
-    scenario = panels._scenario(server, [{"char_tab": True}, {"panels": True}], [panels.PICKED])
+    # Since M25-07 the keys are read on the Keybinds tab, not the Character tab.
+    scenario = panels._scenario(server, [{"keys_tab": True}, {"panels": True}], [panels.PICKED])
     out = panels._drive(tmp_path / "node", scenario)
     view = out["steps"][1]
     assert sum(r["full"][4].endswith("not in a file") for r in view["keyRows"]) == 128

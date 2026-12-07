@@ -1106,6 +1106,9 @@ if TYPE_CHECKING:
         _shows_counts as _shows_counts,
     )
     from wowlab_core.cli._cmd_char import (
+        _skill_icons as _skill_icons,
+    )
+    from wowlab_core.cli._cmd_char import (
         _skill_names as _skill_names,
     )
     from wowlab_core.cli._cmd_char import (

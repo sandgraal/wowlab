@@ -35,7 +35,7 @@ _RACE = r"""
         ids["sec-keybinds"].fire("click");
         await tick(); await tick();
         out.steps.push({ kept: ids["char-kept"].textContent, keptHidden: ids["char-kept"].hidden,
-          barHidden: ids["char-bar-panel"].hidden, picker: ids["char-picker"].value });
+          binds: requests.filter((r) => r.body && Array.isArray(r.body.command) && r.body.command.join(" ") === "char binds").length, picker: ids["char-picker"].value });
 """
 
 
@@ -72,4 +72,4 @@ def test_keybinds_clicked_while_a_kept_card_opens_leaves_the_kept_page(
     assert "missing" not in step, step
     # Keybinds is the tab shown: its page is a listed character's, with its keys.
     assert step["keptHidden"] is True, step
-    assert step["barHidden"] is False, step
+    assert step["binds"] >= 1, step

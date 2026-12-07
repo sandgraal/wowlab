@@ -1293,11 +1293,13 @@
   // the name, race and class named as the cards name them, the item level,
   // the professions and when it was last played), the gear as the character
   // sheet places it, a Progress card and a What changed timeline from the
-  // saves, the professions of the character's card (`char list --summary`,
-  // read for All characters), and keys 1 to 0 from `char binds`, each named
-  // by what its slot holds (`holds`) without an id. Every file, folder, id
-  // and caveat is under About this data; the Keys and Macros panels are
-  // shown by Keybinds.
+  // saves, and the professions of the character's card (`char list
+  // --summary`, read for All characters) as chips. Since M25-07 the page has
+  // no action bar and runs `char binds` only for Keybinds; its saved armory
+  // profile (`blizzard show`, no request to the armory) gives the banner its
+  // portrait and one line under the gear when the armory's gear differs.
+  // Where this comes from lists the files and the armory save; the Keys and
+  // Macros panels are shown by Keybinds.
 
   // The Twink panel (M22-06): the picked character's params, bumped by every
   // twink run so a late reply draws nothing, and the candidate whose Wowhead
@@ -1317,6 +1319,10 @@
     // for the list stops when it moved (code review of #573).
     opening: 0,
     binds: null, // the picked character's CharBindsReport, for the keys filters
+    // The pick whose keys were asked for (`char binds` runs only for
+    // Keybinds, M25-07), and the pick whose reads all finished.
+    keysAsked: 0,
+    done: 0,
     macros: null, // its CharMacrosReport, for the findings filter
     entry: null, // the picked character's `char list` row
     gear: null, // its CharGearReport, once read: the header is drawn from it
@@ -1507,6 +1513,7 @@
     if (tabShown === "character" || tabShown === "keybinds") loadCharacters();
     // The crew book is the new flavor's: what was shown of the old one goes.
     crew.report = null;
+    crew.side = null;
     crew.listSeq += 1;
     crew.matchSeq += 1;
     byId("crew-matches").hidden = true;
@@ -1537,7 +1544,7 @@
     clearCharacter();
     character.entry = entry;
     byId("char-header").replaceChildren(charTitle(visible(entry.label)));
-    charSay("Reading the gear, keys, macros and history of " + visible(entry.label) + "…", false);
+    charSay("Reading the gear, macros and history of " + visible(entry.label) + "…", false);
     // `--character` takes `<realm or digits folder>/<character folder>`.
     const params = { character: entry.realm_folder + "/" + entry.label, account: entry.account };
     // The flavor the list read, else (every flavor listed) the row's own.
@@ -1547,20 +1554,31 @@
     // The Twink panel's run is the reader's choice (M22-06): kept until then.
     twink.params = Object.assign({}, params);
     byId("char-twink-show").disabled = false;
-    // The armory profile panel (M22-11): remembered, run only on a click.
-    bnetFor("char", entry.label, flavor ? { flavor: flavor } : {});
+    // The saved armory profile (M25-07): read after the rest, never fetched.
+    charBnetFor(entry.label, flavor ? { flavor: flavor } : {});
     artPaint();
-    for (const load of [loadGear, loadKeys, loadMacros, loadHistory]) {
+    // `char binds` only while Keybinds is shown (M25-07): the Character
+    // page has no action bar; Keybinds asks for it when it opens.
+    const steps = [loadGear, keysIfShown, loadMacros, loadHistory, loadCharBnet, keysIfShown];
+    for (const load of steps) {
       await load(entry, params, seq);
       if (seq !== character.seq) return;
     }
+    character.done = seq;
     charNote();
     artPick();
   }
 
+  // Reads the picked character's keys once, when Keybinds is shown.
+  async function keysIfShown(entry, params, seq) {
+    if (tabShown !== "keybinds" || character.keysAsked === seq) return;
+    character.keysAsked = seq;
+    await loadKeys(entry, params, seq);
+  }
+
   // Every box a pick draws into, emptied, and what was read for the last one.
   const CHAR_BOXES = [
-    "char-header", "char-gear", "char-progress", "char-changes", "char-profs", "char-bar", "char-keys",
+    "char-header", "char-gear", "char-progress", "char-changes", "char-profs", "char-keys",
     "char-macros", "char-sources", "char-history",
   ];
 
@@ -1574,14 +1592,13 @@
     clearProfiles();
     character.params = null;
     clearTwink();
-    clearBnet("char");
+    clearCharBnet();
     art.portrait = null;
     byId("char-banner").className = "char-banner";
     byId("char-mark-level").textContent = "";
     character.kept = null;
     byId("char-kept").textContent = "";
     byId("char-kept").hidden = true;
-    byId("char-bar-panel").hidden = false;
     character.entry = null;
     character.gear = null;
     character.binds = null;
@@ -1636,30 +1653,10 @@
     return typeof value === "number" ? String(value) : "not returned";
   }
 
-  // An average item level to one decimal, the client's exact figure as the title.
-  function averageFact(list, label, value) {
-    if (typeof value === "number" && Number.isFinite(value)) {
-      charFact(list, label, value.toFixed(1), "rounded to one decimal; exact: " + String(value));
-    } else {
-      charFact(list, label, numberWords(value));
-    }
-  }
-
   // A value the record does not hold, with the record's reason when it
   // gives one, as `char gear` prints it.
   function notRecorded(absent) {
     return typeof absent === "string" && absent ? "not recorded: " + visible(absent) : "not recorded";
-  }
-
-  // A class, race or spec: its name from the game tables wowlab already
-  // downloaded for this client (`names`), with the id as the title (and
-  // `more` after it); else the id; with no id, the record's reason.
-  function namedFact(list, label, name, id, absent, more) {
-    const idWords = typeof id === "number" ? label.toLowerCase() + " id " + id : "";
-    const title = idWords && more ? idWords + "; " + more : idWords;
-    if (idWords && typeof name === "string" && name) charFact(list, label, visible(name), title);
-    else if (idWords) charFact(list, label, idWords, more || "");
-    else charFact(list, label, notRecorded(absent));
   }
 
   const charObj = (v) => (v && typeof v === "object" ? v : {});
@@ -1749,42 +1746,47 @@
     drawProfessions();
   }
 
-  // What the header and the gear were read from, and every note on them:
-  // under About this data.
+  // Where this comes from (M25-07), as the roster's (M25-01): the file the
+  // page was read from, with its path and when the game wrote it, then the
+  // armory save when there is one, then the record's notes. Nothing the
+  // banner already says (level, class, race, item level) is repeated.
   function drawCharSources(report) {
     const box = byId("char-sources");
-    box.replaceChildren(make("h3", "This character's record"));
-    const facts = make("dl");
-    facts.className = "char-facts";
-    const identity = charObj(report.identity);
-    const names = charObj(report.names);
-    const spec = charObj(report.spec);
-    charFact(facts, "Level", typeof report.level === "number" ? String(report.level) : notRecorded(report.level_absent));
-    // Without a cached name, the class's file name as the client gave it ("MAGE").
-    const classWords = typeof names.class_name === "string" && names.class_name ? names.class_name : identity.class_file;
-    namedFact(facts, "Class", classWords, identity.class_id, identity.class_id_absent);
-    // One reason said once: a race missing for the class's reason says so.
-    const raceAbsent =
-      typeof identity.class_id !== "number" && typeof identity.race_id_absent === "string" &&
-      identity.race_id_absent === identity.class_id_absent
-        ? "as for Class"
-        : identity.race_id_absent;
-    namedFact(facts, "Race", names.race, identity.race_id, raceAbsent);
-    // What the client calls the specialization, whatever its name reads.
-    namedFact(facts, "Spec", names.spec, spec.id, spec.absent, "the client's specialization, not the talent points spent");
-    const average = charObj(report.average);
-    if (typeof average.absent === "string") {
-      charFact(facts, "Average item level", "absent (" + visible(average.absent) + ")");
-    } else {
-      averageFact(facts, "Average item level, equipped", average.equipped);
-      averageFact(facts, "Average item level, overall", average.overall);
-    }
-    charFact(facts, "Character folder", visible(String(report.character)));
-    charFact(facts, "File", shown(String(report.file)));
-    charFact(facts, "Written", localTime(report.mtime_ns) + " (the file's modification time)");
-    box.appendChild(facts);
+    const name = visible(character.entry ? character.entry.label : String(report.character));
+    const file = String(report.file);
+    const flavor = charFlavor(character.entry);
+    const kept = Boolean(character.kept);
+    const path = flavor && !kept ? flavor + "/" + file : file;
+    const place = kept ? "in your backup, path from its game folder" : "path from your game folder";
+    const lines = [sourceLine(name, place, path, report.mtime_ns, false)];
+    const missing = charMissingLine(report);
+    if (missing) lines.push(missing);
+    const list = make("ul");
+    list.className = "roster-sources";
+    list.append(...lines);
+    box.replaceChildren(list);
     const notes = texts(report.notes);
     if (notes.length) box.appendChild(charNotes(notes));
+  }
+
+  // What the save leaves out, each with the record's reason, in one line:
+  // the banner shows only what is there.
+  function charMissingLine(report) {
+    const identity = charObj(report.identity);
+    const average = charObj(report.average);
+    const parts = [];
+    if (typeof report.level !== "number") parts.push("level: " + notRecorded(report.level_absent));
+    if (typeof identity.class_id !== "number") parts.push("class: " + notRecorded(identity.class_id_absent));
+    if (typeof identity.race_id !== "number") {
+      const same = typeof identity.class_id !== "number" && hubStr(identity.race_id_absent) &&
+        identity.race_id_absent === identity.class_id_absent;
+      parts.push("race: " + (same ? "as for class" : notRecorded(identity.race_id_absent)));
+    }
+    if (typeof average.absent === "string") parts.push("item level: " + notRecorded(average.absent));
+    if (!parts.length) return null;
+    const item = make("li", "Not in this save: " + parts.join("; "));
+    item.className = "roster-source";
+    return item;
   }
 
   // The class the server's stylesheet paints an item name with: the colour
@@ -2034,7 +2036,7 @@
     return box;
   }
 
-  // ─── the professions (M18-05): the card row's, as bars ───
+  // ─── the professions (M18-05): the card row's, as chips (M25-07) ───
 
   function drawProfessions() {
     const box = byId("char-profs");
@@ -2055,60 +2057,10 @@
       box.appendChild(charLine("No professions yet.", "char-none"));
       return;
     }
-    const bars = make("div");
-    bars.className = "char-profs";
-    for (const p of list) bars.appendChild(cardProfession(p));
-    box.appendChild(bars);
-  }
-
-  // ─── the action bar (M18-05): keys 1 to 0, from `char binds` ───
-  const BAR_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
-
-  // What a slot holds, in the player's words; the report's `does` has the ids.
-  function holdsWords(row) {
-    if (!row) return "Not bound";
-    if (typeof row.slot !== "number") return "Another command";
-    const holds = row.holds && typeof row.holds === "object" ? row.holds : null;
-    if (!holds) return "Empty";
-    if (holds.type === "spell") {
-      if (!hubStr(holds.name)) return "A spell";
-      return visible(holds.name) + (hubStr(holds.subtext) ? " (" + visible(holds.subtext) + ")" : "");
-    }
-    if (holds.type === "macro") return "A macro";
-    if (holds.type === "item") return "An item";
-    if (holds.type === "flyout") return "A spell flyout";
-    if (holds.type === "equipmentset") return "An equipment set";
-    return "Something";
-  }
-
-  // The row the key presses on the action bar: one with a slot first.
-  function barRow(report, key) {
-    const rows = objects(report.keys).filter((r) => r.key === key);
-    return rows.find((r) => typeof r.slot === "number") || rows[0] || null;
-  }
-
-  function drawActionBar(report) {
-    const box = byId("char-bar");
-    box.replaceChildren();
-    if (typeof report.cannot_place === "string") {
-      box.appendChild(charLine("The action bars were not recorded for this character.", "char-none"));
-      return;
-    }
-    const list = make("ol");
-    list.className = "char-bar";
-    for (const key of BAR_KEYS) {
-      const row = barRow(report, key);
-      const item = make("li");
-      item.className = "bar-key";
-      const cap = make("span", key);
-      cap.className = "bar-cap";
-      const words = make("span", holdsWords(row));
-      words.className = "bar-does";
-      if (!row || !row.holds) item.classList.add("bar-key-empty");
-      item.append(cap, words);
-      list.appendChild(item);
-    }
-    box.appendChild(list);
+    const chips = make("div");
+    chips.className = "char-profs";
+    for (const p of list) chips.appendChild(cardProfession(p));
+    box.appendChild(chips);
   }
 
   // ─── outside links (M21-03) ───
@@ -2703,6 +2655,7 @@
     if (side != null) Object.assign(params, { slot: byId("art-slot").value }, side ? { faction: w.c.faction } : w.p);
     const got = await runJson(command, params, false, true);
     byId("art-note").textContent = visible(got.error);
+    if (command[1] === "level") crew.icons = new Map();
     art.asked = null;
     artLoadAll();
     await art.asked;
@@ -3673,12 +3626,10 @@
     const report = reply.data;
     if (reply.error || !report || !Array.isArray(report.keys) || !Array.isArray(report.unreached_slots)) {
       charError(byId("char-keys"), reply, "char binds");
-      byId("char-bar").replaceChildren(charLine("The keys could not be read. Keybinds says why.", "char-none"));
       return;
     }
     character.binds = { report: report, rows: null, count: null, shared: new Set() };
     drawKeys(report);
-    drawActionBar(report);
   }
 
   function drawKeys(report) {
@@ -4598,21 +4549,18 @@
   byId("looks-write").addEventListener("click", () => writeLooks());
 
   // ─── armory profiles (M22-11) ───
-  // One panel on the Character page and one on a crew player, each its own
-  // ids (`bnet-char-*`, `bnet-crew-*`). Opening a character or a player
-  // only remembers the name: Show the saved profile runs `blizzard show`
-  // (what earlier fetches saved; no request to the armory), and the Fetch
-  // button, offered only when an API client is kept, runs `blizzard
-  // fetch`. Nothing runs on a pick, a timer or at the start. Every word
-  // about the profile is the report's, drawn as text; the portrait's
-  // address is shown as text in the panel (the slot `bnet-*-portrait`
-  // stays empty). The Crew panel never loads a portrait; the Character
-  // panel's saved portrait, only after Show or Fetch, goes into the
-  // banner's mark (M25-03) through `imageAddress(…, "portrait")`,
-  // `checkedImage` and `pointImage`.
+  // The crew player's panel (`bnet-crew-*`). Opening a player only
+  // remembers the name: Show the saved profile runs `blizzard show` (what
+  // earlier fetches saved; no request to the armory), and the Fetch button,
+  // offered only when an API client is kept, runs `blizzard fetch`. Nothing
+  // runs on a pick, a timer or at the start. Every word about the profile is
+  // the report's, drawn as text; the portrait's address is shown as text in
+  // the panel (the slot `bnet-crew-portrait` stays empty), and the Crew
+  // panel never loads a portrait. The Character page's saved profile is
+  // read below (M25-07); its portrait goes into the banner's mark (M25-03)
+  // through `imageAddress(…, "portrait")`, `checkedImage` and `pointImage`.
 
   const bnetState = {
-    char: { name: null, params: null, seq: 0 },
     crew: { name: null, params: null, seq: 0 },
   };
 
@@ -4685,8 +4633,6 @@
       return;
     }
     bnetSay(where, configured ? "" : bnetText(report.setup), false);
-    // The saved portrait sits in the character banner's frame (M25-03).
-    if (where === "char") artPortrait(p);
     const add = (text) => lines.appendChild(make("li", text));
     const c = p.character && typeof p.character === "object" ? p.character : null;
     if (c) {
@@ -4748,10 +4694,252 @@
     if (reply.error) bnetSay(where, shown(reply.error), true);
   }
 
-  for (const where of ["char", "crew"]) {
-    byId("bnet-" + where + "-show").addEventListener("click", () => runBnet(where, "show"));
-    byId("bnet-" + where + "-fetch").addEventListener("click", () => runBnet(where, "fetch"));
+  byId("bnet-crew-show").addEventListener("click", () => runBnet("crew", "show"));
+  byId("bnet-crew-fetch").addEventListener("click", () => runBnet("crew", "fetch"));
+
+  // ─── the character's saved armory profile (M25-07) ───
+  // The Character page has no armory panel. Once the character's other
+  // reads are done, `blizzard show` reads what earlier fetches saved (no
+  // request to the armory); a saved portrait goes into the banner's mark
+  // (M25-03), and when the saved gear differs from the files' one line
+  // under the gear says so and opens to the slots. The Fetch button,
+  // beside the profile links and shown only when an API client is kept,
+  // runs `blizzard fetch` on its click alone. A kept character reads none.
+  // `guild`: the guild line is the armory's (the record names none).
+  const charBnet = { name: null, params: null, seq: 0, report: null, guild: false };
+
+  function clearCharBnet() {
+    charBnet.seq += 1;
+    charBnet.name = null;
+    charBnet.params = null;
+    charBnet.report = null;
+    charBnet.guild = false;
+    byId("char-bnet").hidden = true;
+    bnetSay("char", "", false);
+    clearArmoryDiff();
+    byId("char-armory-source").hidden = true;
+    byId("char-armory-source-text").textContent = "";
   }
+
+  // Remembers who the save is for; runs nothing.
+  function charBnetFor(name, params) {
+    clearCharBnet();
+    if (typeof name !== "string" || !name) return;
+    charBnet.name = name;
+    charBnet.params = Object.assign({}, params || {}, { name: name });
+  }
+
+  // The last step of a pick: the saved profile, read once.
+  async function loadCharBnet(entry, params, seq) {
+    if (seq !== character.seq || !charBnet.params) return;
+    await runCharBnet("show");
+  }
+
+  async function runCharBnet(verb) {
+    if (!charBnet.params) return;
+    const seq = ++charBnet.seq;
+    const params = Object.assign({}, charBnet.params);
+    if (verb === "fetch") bnetSay("char", "Asking the armory for " + visible(charBnet.name) + "…", false);
+    const reply = verb === "fetch"
+      ? await runJson(["blizzard", "fetch"], params, true)
+      : await runJson(["blizzard", "show"], params);
+    if (seq !== charBnet.seq) return;
+    const report = reply.data;
+    if (!report || typeof report !== "object" || typeof report.configured !== "boolean") {
+      // A failed read of the save says so only beside Fetch; the page is whole without it.
+      if (verb === "fetch") {
+        bnetSay("char", reply.error ? shown(reply.error) : "wowlab blizzard fetch printed something this page does not know.", true);
+      }
+      return;
+    }
+    charBnet.report = report;
+    drawCharBnet(report);
+    if (reply.error) bnetSay("char", shown(reply.error), true);
+    else if (verb === "fetch") bnetSay("char", "", false);
+  }
+
+  function drawCharBnet(report) {
+    byId("char-bnet").hidden = report.configured !== true;
+    const p = report.profile && typeof report.profile === "object" ? report.profile : null;
+    if (p) artPortrait(p);
+    drawArmoryDiff(p);
+    drawArmorySource(report);
+    drawArmoryGuild(p);
+  }
+
+  // The guild line from the armory's save, only when the record names no
+  // guild (its own line, with the armory link, is drawn from `char gear`).
+  // Plain text: the page builds no address.
+  function drawArmoryGuild(p) {
+    if (charBnet.guild) {
+      byId("char-guild-text").textContent = "";
+      byId("char-guild").hidden = true;
+      charBnet.guild = false;
+    }
+    if (!p || !byId("char-guild").hidden) return;
+    const name = bnetText(charObj(p.guild).name) || bnetText(charObj(p.character).guild);
+    if (!name) return;
+    // A save with no guild written after the fetch may mean the character
+    // left it: say so rather than name the guild as current.
+    const gear = character.gear;
+    byId("char-guild-text").textContent = gear && partOlder(p.guild_state, gear)
+      ? name + " (the armory showed this guild before your last save, which names none; no link)"
+      : name + " (from the armory's save, " + bnetPartWords(p.guild_state) + "; no link)";
+    byId("char-guild").hidden = false;
+    charBnet.guild = true;
+  }
+
+  // The armory's line in Where this comes from (`char-armory-source`, whose
+  // static words name the site and say it may lag): when each part was
+  // fetched, or that nothing was, with the report's words on how to set up
+  // fetching when no API client is kept.
+  function drawArmorySource(report) {
+    const p = report.profile && typeof report.profile === "object" ? report.profile : null;
+    let words = p
+      ? "profile " + bnetPartWords(p.character_state) + "; gear " + bnetPartWords(p.equipment_state) +
+        "; portrait " + bnetPartWords(p.portrait_state) + "; guild " + bnetPartWords(p.guild_state) + "."
+      : "nothing fetched yet.";
+    if (report.configured !== true && bnetText(report.setup)) words += " " + bnetText(report.setup);
+    byId("char-armory-source-text").textContent = words;
+    byId("char-armory-source").hidden = false;
+  }
+
+  // ─── the armory's gear against the files' (M25-07) ───
+  // Compared by item id only, so the page holds no slot table (a different
+  // suffix or enchant of the same item is not a difference; the page says
+  // so beside the slots). An item on one side that the other side does not
+  // hold is left over; a left-over on each side is paired first when the
+  // armory's slot type and the report's slot name are the same letters and
+  // digits, then within a family (the same with digits dropped, main and
+  // off hand one family), so two rings swapped and one changed are one
+  // change. Each pair, and each item left alone, is one changed slot.
+  const slotKey = (text) => (typeof text === "string" ? text.toLowerCase().replace(/[^a-z0-9]/g, "") : "");
+  const slotFamily = (text) => {
+    const key = slotKey(text).replace(/[0-9]/g, "");
+    return key === "mainhand" || key === "offhand" ? "hand" : key;
+  };
+  // An armory item's slot keys: its type, then its name (the type may be a
+  // word the report's slot table does not use, "BODY" for the shirt).
+  const armoryKeys = (i) => [slotKey(i.slot), slotKey(i.slot_name)].filter((k) => k !== "");
+  const armoryFamilies = (i) => [slotFamily(i.slot), slotFamily(i.slot_name)].filter((k) => k !== "");
+
+  function clearArmoryDiff() {
+    byId("char-armory-diff").hidden = true;
+    byId("char-armory-diff").open = false;
+    byId("char-armory-diff-line").textContent = "";
+    byId("char-armory-diff-slots").replaceChildren();
+  }
+
+  // Moves the first item of `rest` that `same` matches out of it.
+  function takeMatch(rest, same) {
+    const at = rest.findIndex(same);
+    return at >= 0 ? rest.splice(at, 1)[0] : null;
+  }
+
+  // The changed slots, each { armory, files } (either may be null); null
+  // when there is nothing to compare.
+  function armoryDiff(profile, gear) {
+    if (!profile || !gear) return null;
+    const theirs = objects(profile.equipment).filter((i) => typeof i.item_id === "number");
+    const ours = objects(gear.slots).filter((s) => typeof s.item_id === "number");
+    if (!theirs.length) return null;
+    const count = (rows) => {
+      const held = new Map();
+      for (const r of rows) held.set(r.item_id, (held.get(r.item_id) || 0) + 1);
+      return held;
+    };
+    const only = (rows, other) => {
+      const left = count(other);
+      return rows.filter((r) => {
+        const n = left.get(r.item_id) || 0;
+        if (n > 0) left.set(r.item_id, n - 1);
+        return n === 0;
+      });
+    };
+    const armoryOnly = only(theirs, ours);
+    const filesOnly = only(ours, theirs);
+    const pairs = [];
+    const alone = [];
+    for (const a of armoryOnly) {
+      const keys = armoryKeys(a);
+      const f = takeMatch(filesOnly, (x) => keys.includes(slotKey(x.slot_name)));
+      if (f) pairs.push({ armory: a, files: f });
+      else alone.push(a);
+    }
+    const out = pairs.slice();
+    for (const a of alone) {
+      const families = armoryFamilies(a);
+      const f = takeMatch(filesOnly, (x) => families.includes(slotFamily(x.slot_name)));
+      out.push({ armory: a, files: f });
+    }
+    for (const f of filesOnly) out.push({ armory: null, files: f });
+    return out;
+  }
+
+  function armoryItemWords(i) {
+    const name = bnetText(i.name) || "item " + bnetNumber(i.item_id);
+    return bnetNumber(i.item_level) ? name + " (item level " + bnetNumber(i.item_level) + ")" : name;
+  }
+
+  function filesItemWords(s) {
+    const name = hubStr(s.name) ? visible(s.name) : "item " + s.item_id;
+    return hubNum(s.item_level) !== null ? name + " (item level " + s.item_level + ")" : name;
+  }
+
+  // Whether the armory's gear was fetched before the character file was
+  // last written (both times known).
+  function armoryOlder(profile, gear) {
+    return partOlder(profile.equipment_state, gear);
+  }
+
+  // Whether one part of a saved fetch is older than the character file.
+  function partOlder(part, gear) {
+    const state = charObj(part);
+    const fetched = typeof state.fetched_at === "string" ? Date.parse(state.fetched_at) : NaN;
+    const written = hubNum(gear.mtime_ns);
+    return Number.isFinite(fetched) && written !== null && fetched < written / 1e6;
+  }
+
+  // One changed slot in words. A side says "nothing" only when that slot is
+  // empty there; an item the other side holds elsewhere is "not on the
+  // armory" or "not in your last save".
+  function armorySlotWords(d, gear, profile) {
+    if (d.armory && d.files) {
+      const moved = !armoryKeys(d.armory).includes(slotKey(d.files.slot_name));
+      const where = moved && bnetText(d.armory.slot_name) ? " (its " + bnetText(d.armory.slot_name) + ")" : "";
+      return visible(d.files.slot_name || "A slot") + ": the armory shows " + armoryItemWords(d.armory) + where +
+        "; your last save, " + filesItemWords(d.files);
+    }
+    if (d.armory) {
+      const keys = armoryKeys(d.armory);
+      const empty = objects(gear.empty_slots).some((e) => keys.includes(slotKey(e.slot_name)));
+      const slot = bnetText(d.armory.slot_name) || bnetText(d.armory.slot) || "A slot";
+      return slot + ": the armory shows " + armoryItemWords(d.armory) +
+        (empty ? "; your last save, nothing" : "; not in your last save");
+    }
+    const key = slotKey(d.files.slot_name);
+    const held = key !== "" && objects(profile.equipment).some((i) => armoryKeys(i).includes(key));
+    const slot = hubStr(d.files.slot_name) ? visible(d.files.slot_name) : "A slot";
+    return slot + ": " + (held ? "not on the armory" : "the armory shows nothing") + "; your last save, " +
+      filesItemWords(d.files);
+  }
+
+  // The line after the summary's static words, which name the site.
+  function drawArmoryDiff(profile) {
+    clearArmoryDiff();
+    const gear = character.gear;
+    const slots = armoryDiff(profile, gear);
+    if (!slots || !slots.length) return;
+    const when = bnetPartWords(profile.equipment_state);
+    const older = armoryOlder(profile, gear) ? ", from a fetch made before your last save" : "";
+    byId("char-armory-diff-line").textContent =
+      "shows " + plural(slots.length, "slot", "slots") + " different from your last save" + older + " (" + when + ")";
+    const list = byId("char-armory-diff-slots");
+    for (const d of slots) list.appendChild(make("li", armorySlotWords(d, gear, profile)));
+    byId("char-armory-diff").hidden = false;
+  }
+
+  byId("bnet-char-fetch").addEventListener("click", () => runCharBnet("fetch"));
 
   // ─── the account hub (M17-01, §19 CW-1; M25-01) ───
   // The home tab: one run of `char list --summary --json`, which reads
@@ -4844,15 +5032,21 @@
   // last logout or /reload). A file wowlab could not read says so. The
   // page's own read time is said once, above the list.
   function rosterSource(row) {
+    const path = hubStr(row.flavor) ? row.flavor + "/" + row.file : row.file;
+    return sourceLine(cardName(row), "path from your game folder", path, row.mtime_ns, !recorded(row));
+  }
+
+  // One line of a source list (M25-01; the character page's, M25-07): who,
+  // where (`place`), the path with a Copy button, and when it was written.
+  function sourceLine(name, place, path, mtimeNs, unread) {
     const item = make("li");
     item.className = "roster-source";
-    const path = hubStr(row.flavor) ? row.flavor + "/" + row.file : row.file;
-    item.appendChild(make("span", cardName(row) + ", path from your game folder: "));
+    item.appendChild(make("span", name + ", " + place + ": "));
     item.appendChild(make("code", shown(path)));
-    item.appendChild(copyButton(path, "Copy the path of " + cardName(row) + "'s file"));
+    item.appendChild(copyButton(path, "Copy the path of " + name + "'s file"));
     const parts = [];
-    if (hubNum(row.mtime_ns) !== null) parts.push("written " + localTime(row.mtime_ns) + " (last logout or /reload)");
-    if (!recorded(row)) parts.push("could not be read");
+    if (hubNum(mtimeNs) !== null) parts.push("written " + localTime(mtimeNs) + " (last logout or /reload)");
+    if (unread) parts.push("could not be read");
     if (parts.length) item.appendChild(make("span", " " + parts.join("; ")));
     return item;
   }
@@ -4985,6 +5179,9 @@
         listed.then(() => {
           if (character.kept) leaveKept();
         });
+      } else if (keys && character.entry && character.params && character.done === character.seq) {
+        // The pick's reads are done and did not ask for the keys (M25-07).
+        keysIfShown(character.entry, character.params, character.seq);
       }
     }
   }
@@ -5706,6 +5903,7 @@
   function drawCrew() {
     const report = crew.report;
     const on = report.state !== "not_turned_on";
+    drawCrewSides();
     byId("crew-words").textContent = visible(hubStr(report.words) || "");
     const keeps = visible(hubStr(report.keeps) || "");
     byId("crew-keeps").textContent = keeps;
@@ -5804,6 +6002,7 @@
       byId("crew-tools").hidden = true;
       byId("crew-send").hidden = true;
       drawCrewHeld(null);
+      drawCrewSides();
       byId("crew-words").textContent = "";
       byId("crew-offer").hidden = true;
       crewSay(reply.error ? shown(reply.error) : "The crew book's list came back in a shape this page does not know.", true);
@@ -5814,6 +6013,7 @@
     crew.viewOrder = false;
     if (CREW_SORT.some(([value]) => value === report.sort)) byId("crew-sort").value = report.sort;
     drawCrew();
+    crewArt();
     // A history on show is read again: a forget or a sync may have changed it.
     if (!byId("crew-matches").hidden) showCrewMatches(false, crew.world);
     // The player shown is gone from the list (forgotten, or filtered out):
@@ -5871,11 +6071,7 @@
     const keys = Array.isArray(profiles) ? profiles.filter((p) => p && typeof p.key === "string").map((p) => p.key) : [];
     return keys.map((key) => {
       const item = make("li");
-      const open = make("button", visible(key));
-      open.type = "button";
-      open.className = "hub-open";
-      open.addEventListener("click", () => openCrewPlayer(key));
-      item.appendChild(open);
+      item.appendChild(crewOpen(key));
       return item;
     });
   }
@@ -6303,6 +6499,247 @@
       tell();
       byId("crew-act-status").focus();
     }
+  }
+
+  // ─── Enemies and Friends (M25-08) ───
+  // Two cards and their lists, from the players `crew list` gave (filters
+  // apply). One player can be on both sides. Icons: one `art icons` a
+  // flavor, a class by its token, a race by its name; else the word.
+  const CREW_SIDES = {
+    enemies: { title: "Enemies", one: " enemy", many: " enemies" },
+    friends: { title: "Friends", one: " friend", many: " friends" },
+  };
+  crew.side = null; // the open list's side, or null
+  crew.icons = new Map(); // a flavor: { class: Map, race: Map }, null while read
+  const crewN = (v) => hubNum(v) || 0;
+  const crewObj = (v) => (v && typeof v === "object" ? v : null);
+
+  const crewKos = (p) => Boolean(crewObj(p.spy) && p.spy.kos === true);
+  const crewSidesOf = (p) => ({
+    enemies: crewTimes(p, "enemies") > 0 || p.pvp_side === "against" || crewKos(p) || Boolean(crewObj(p.spy) && p.spy.is_enemy === true),
+    friends: crewTimes(p, "friends") > 0 || p.pvp_side === "with",
+  });
+
+  // An enemy's fights (Spy's sightings apart); a friend's groups or matches
+  // on your side, the larger (a match is usually a group), and world fights.
+  function crewTimes(p, side) {
+    if (side !== "enemies") return Math.max(crewN(p.met), crewN(p.allied)) + crewN(p.world_allied);
+    const r = crewObj(p.record);
+    return r && crewN(r.fights) ? crewN(r.fights) : crewN(p.faced) + crewN(p.world_faced);
+  }
+  const crewSeen = (p) => (crewObj(p.spy) ? crewN(p.spy.sightings) : 0);
+
+  const crewNemesis = (p) => crewObj(crewObj(p.record) && p.record.personal) && p.record.personal.nemesis === true;
+  const crewRival = (p) => crewObj(crewObj(p.record) && p.record.team) && p.record.team.rival === true;
+
+  function crewMarks(p) {
+    const marks = [];
+    const add = (text) => marks[marks.push(make("span", text)) - 1];
+    if (crewNemesis(p)) add("Nemesis").className = "badge badge-nemesis";
+    if (crewRival(p)) add("Rival team").className = "badge badge-rival";
+    if (crewKos(p)) add("Kill on sight").className = "badge badge-kos";
+    if (p.rating === "good") add("Rated good").className = "badge badge-good";
+    if (p.rating === "bad") add("Rated bad").className = "badge badge-bad";
+    return marks;
+  }
+
+  // "4 fights, 1-3": your killing blows on them, then theirs on you.
+  function crewScore(p, side) {
+    const r = crewObj(p.record);
+    const me = r && crewObj(r.personal) ? r.personal : {};
+    const fights = r ? crewN(r.fights) : 0;
+    const record = fights ? pluralWord(fights, " fight") + ", " + crewN(me.kills) + "-" + crewN(me.deaths) : "";
+    if (side === "enemies") return record || "no fight kept";
+    const parts = [];
+    const met = crewN(p.met);
+    const allied = crewN(p.allied);
+    const matches = (allied === 1 ? "1 match" : allied + " matches") + " on your side";
+    // Matches on your side within the groups, or said apart.
+    if (met) parts.push(pluralWord(met, " group") + (allied && allied <= met ? " (" + (allied === 1 ? "1 a match on your side" : matches) + ")" : ""));
+    if (allied > met) parts.push(matches);
+    if (crewN(p.world_allied)) parts.push(pluralWord(crewN(p.world_allied), " fight") + " beside you");
+    if (record) parts.push(record + " against you");
+    return parts.join(" · ") || "no group kept";
+  }
+
+  function crewLastSeen(p) {
+    const spy = crewObj(p.spy) || {};
+    const spyWhere = [spy.zone, spy.sub_zone].filter(hubStr).join(", ");
+    const seen = [
+      [p.last, p.where, "grouped"], [p.pvp_last, p.pvp_map, "in a match"],
+      [p.world_last, p.world_zone, "fought"], [spy.last_seen, spyWhere, "seen by Spy"],
+    ].filter(([t]) => hubNum(t) !== null).sort((a, b) => b[0] - a[0]);
+    if (!seen.length) return "never seen";
+    const [t, where, how] = seen[0];
+    const said = "last " + how + " " + (crewDay(t) || NOT_RECORDED);
+    if (!hubStr(where)) return said;
+    // Spy keeps where you stood.
+    return said + (how === "seen by Spy" ? ", you were in " : " in ") + visible(where);
+  }
+
+  function crewArtFor(kind, value) {
+    const flavor = crew.report ? hubStr(crew.report.flavor_folder) : null;
+    const icons = flavor ? crew.icons.get(flavor) : null;
+    const found = icons && hubStr(value) ? icons[kind].get(value) : null;
+    return found && artAddress(found) ? found : null;
+  }
+
+  function crewIcon(kind, value, word) {
+    if (!word) return null;
+    const found = crewArtFor(kind, value);
+    const box = make("span", found ? "" : word);
+    if (!found) {
+      box.className = "crew-glyph";
+      return box;
+    }
+    box.className = "art-icon crew-icon";
+    box.appendChild(make("span", word)).className = "unseen";
+    artInto(box, found);
+    return box;
+  }
+
+  function crewWho(p) {
+    const spy = crewObj(p.spy) || {};
+    const pick = (k) => hubStr(p[k]) || hubStr(spy[k]);
+    const token = pick("class_token");
+    return { token: token, klass: crewClass(token), race: pick("race"), guild: pick("guild"),
+      level: hubNum(p.level) !== null ? p.level : hubNum(spy.level) };
+  }
+
+  function crewOpen(key) {
+    const open = make("button", visible(key));
+    open.type = "button";
+    open.className = "hub-open";
+    open.addEventListener("click", () => openCrewPlayer(key));
+    return open;
+  }
+
+  const CREW_ROW_ACTS = [["Rate good", "good"], ["Rate bad", "bad"], ["Note", "note"], ["Forget", "forget"], ["Look up", "look"]];
+
+  function crewSideRow(p, side) {
+    const who = crewWho(p);
+    const li = make("li");
+    li.className = "crew-row";
+    const pics = make("span");
+    pics.className = "crew-pics";
+    const portrait = typeof p.portrait === "string" ? picture(p.portrait, "portrait") : null;
+    pics.append(...[portrait, crewIcon("class", who.token, who.klass),
+      crewIcon("race", who.race, who.race ? visible(who.race) : null)].filter(Boolean));
+    const body = make("div");
+    body.className = "crew-row-body";
+    const head = body.appendChild(make("div"));
+    head.className = "crew-row-head";
+    head.append(crewOpen(p.key), ...crewMarks(p));
+    const facts = [who.level === null ? "" : "level " + who.level, who.guild ? visible(who.guild) : ""].filter(Boolean);
+    body.appendChild(make("p", [facts.join(", "), crewScore(p, side), crewLastSeen(p)].filter(Boolean).join(" · "))).className = "crew-row-facts";
+    const acts = make("div");
+    acts.className = "crew-row-acts";
+    for (const [text, act] of CREW_ROW_ACTS) {
+      const button = make("button", text);
+      button.type = "button";
+      button.appendChild(make("span", " " + visible(p.key))).className = "unseen";
+      button.addEventListener("click", () => crewRowAct(p.key, act));
+      acts.appendChild(button);
+    }
+    li.append(pics, body, acts);
+    return li;
+  }
+
+  // Opens the player's panel, then plans (rate, forget) or moves the focus.
+  async function crewRowAct(key, act) {
+    await openCrewPlayer(key);
+    if (crew.key !== key || byId("crew-actions").hidden) return;
+    if (act === "good" || act === "bad") {
+      byId("crew-rate-value").value = act;
+      await crewPlan(["crew", "rate"], { rating: act });
+    } else if (act === "forget") await crewPlan(["crew", "forget"], {});
+    else if (act === "note") byId("crew-note-text").focus();
+    else (["armory", "raiderio", "journey"].map((s) => byId("crew-profile-" + s)).find((a) => !a.hidden) || byId("crew-player-title")).focus();
+  }
+
+  function crewTop(players, side) {
+    const seen = (p) => (side === "enemies" ? crewSeen(p) : 0);
+    const ranked = players.map((p) => [p, crewTimes(p, side)])
+      .sort((a, b) => b[1] - a[1] || seen(b[0]) - seen(a[0])).slice(0, 5);
+    return ranked.map(([p, times]) => {
+      const said = side === "enemies"
+        ? [times ? "fought " + pluralWord(times, " time") : "", seen(p) ? "seen " + pluralWord(seen(p), " time") + " by Spy" : ""]
+        : ["with you " + pluralWord(times, " time")];
+      // No fight, no sighting: say why they are an enemy.
+      const why = crewKos(p) ? "on Spy's kill-on-sight list" : p.pvp_side === "against" ? "against you in the latest match" : "an enemy to Spy";
+      const li = make("li");
+      li.append(crewOpen(p.key), " " + (said.filter(Boolean).join(", ") || why));
+      return li;
+    });
+  }
+
+  function drawCrewSides() {
+    const report = crew.report;
+    const on = Boolean(report) && report.state !== "not_turned_on";
+    const players = on && Array.isArray(report.players) ? report.players.filter((p) => p && typeof p.key === "string") : [];
+    const sides = {};
+    byId("crew-home").hidden = !on || crew.side !== null;
+    const narrowed = on && Object.keys(crewFilters()).some((k) => k !== "sort") ? ", as filtered above" : "";
+    for (const side of Object.keys(CREW_SIDES)) {
+      const list = (sides[side] = players.filter((p) => crewSidesOf(p)[side]));
+      const words = CREW_SIDES[side];
+      byId("crew-" + side + "-count").textContent = (list.length === 1 ? "1" + words.one : grouped(list.length) + words.many) + narrowed;
+      const named = (test) => list.filter(test).map((p) => visible(p.key)).join(", ");
+      byId("crew-" + side + "-marks").textContent = [["Nemesis: ", named(crewNemesis)], ["Rivals: ", named(crewRival)]]
+        .filter(([, n]) => n).map(([w, n]) => w + n + ".").join(" ");
+      byId("crew-" + side + "-top").replaceChildren(...crewTop(list, side));
+      byId("crew-" + side + "-open").disabled = list.length === 0;
+    }
+    const box = byId("crew-side");
+    box.hidden = !on || crew.side === null;
+    if (box.hidden) return;
+    const list = sides[crew.side];
+    byId("crew-side-title").textContent = CREW_SIDES[crew.side].title + " (" + grouped(list.length) + narrowed + ")";
+    byId("crew-side-rows").replaceChildren(...list.map((p) => crewSideRow(p, crew.side)));
+  }
+
+  function openCrewSide(side) {
+    crew.side = side;
+    drawCrewSides();
+    byId(side ? "crew-side-title" : "crew-enemies-open").focus();
+  }
+
+  for (const side of Object.keys(CREW_SIDES)) {
+    const open = byId("crew-" + side + "-open");
+    open.addEventListener("click", () => openCrewSide(side));
+    byId("crew-" + side).addEventListener("click", (e) => {
+      if (!open.disabled && !(e.target && e.target.closest && e.target.closest("button"))) openCrewSide(side);
+    });
+  }
+  byId("crew-side-back").addEventListener("click", () => openCrewSide(null));
+
+  // A failed read is tried again with the next list read.
+  async function crewArt() {
+    const flavor = crew.report ? hubStr(crew.report.flavor_folder) : null;
+    if (!flavor || crew.icons.has(flavor) || !offered({ command: ["art", "icons"], params: { flavor: flavor } })) return;
+    crew.icons.set(flavor, null);
+    const asked = crew.icons;
+    const data = (await runJson(["art", "icons"], { flavor: flavor }, true, true)).data;
+    // Cleared while it ran: read again.
+    if (crew.icons !== asked) {
+      if (crew.icons.size === 0) crewArt();
+      return;
+    }
+    if (!data || !Array.isArray(data.classes) || !Array.isArray(data.races)) {
+      crew.icons.delete(flavor);
+      return;
+    }
+    const icon = (i) => crewObj(i.image) && Object.assign({ state: "ready" }, i.image);
+    const got = { class: new Map(), race: new Map() };
+    for (const i of objects(data.classes)) if (hubStr(i.key) && icon(i)) got.class.set(i.key, icon(i));
+    // Male first, female where the male is missing.
+    for (const sex of ["male", "female"]) {
+      for (const i of objects(data.races)) {
+        if (i.sex === sex && hubStr(i.name) && icon(i) && !got.race.has(i.name)) got.race.set(i.name, icon(i));
+      }
+    }
+    crew.icons.set(flavor, got);
+    drawCrewSides();
   }
 
   // ─── the record on the in-game tooltip (M22-04) ───
@@ -6795,6 +7232,7 @@
       drawNamesOffer();
       return;
     }
+    crew.icons = new Map();
     namesSay("Names downloaded.", false);
     hub.asked = null;
     loadHub();
@@ -6982,34 +7420,25 @@
     return token && CLASS_TOKENS.includes(token) ? "cls-" + token.toLowerCase() : "";
   }
 
-  // One profession: its name, its skill and cap, and a bar of how far along.
+  // One profession as a chip (M25-07): its icon (the address `char list
+  // --summary` read from the game tables, checked as every picture is), its
+  // name and its skill over its cap, "133/150". No bar.
   function cardProfession(p) {
-    const box = make("div");
-    box.className = "card-prof";
-    const head = make("div");
-    head.className = "card-prof-head";
+    const chip = make("span");
+    chip.className = "card-prof prof-chip";
+    chip.appendChild(picture(p.icon, "icon"));
     const name = hubStr(p.name) ? visible(p.name) : hubNum(p.skill_line) !== null ? "Skill line " + p.skill_line : "A profession";
-    head.appendChild(make("span", name));
+    const word = make("span", name);
+    word.className = "prof-name";
+    chip.appendChild(word);
     const rank = hubNum(p.rank);
     const max = hubNum(p.max_rank);
     if (rank !== null) {
       const of = make("span", max !== null ? rank + "/" + max : String(rank));
       of.className = "card-prof-rank";
-      head.appendChild(of);
+      chip.appendChild(of);
     }
-    box.appendChild(head);
-    if (rank !== null && max !== null && max > 0) {
-      const track = make("div");
-      track.className = "bar-track";
-      const fill = make("div");
-      // Five-percent steps: the style sheet has one width per step, and the
-      // page sets no style of its own.
-      const step = Math.round(Math.min(1, Math.max(0, rank / max)) * 20);
-      fill.className = "bar-fill fill-" + step;
-      track.appendChild(fill);
-      box.appendChild(track);
-    }
-    return box;
+    return chip;
   }
 
   function cardProfessions(row) {
@@ -7282,7 +7711,6 @@
       : ". wowlab's record of this character is no longer in your game folder; this page changes nothing.";
     line.textContent = (day ? "From your backup of " + day : "From your backup") + why;
     line.hidden = false;
-    byId("char-bar-panel").hidden = true;
     // A kept character is not in the game folder: no twink run (M22-06).
     byId("char-twink-panel").hidden = true;
     byId("char-header").replaceChildren(charTitle(name));
