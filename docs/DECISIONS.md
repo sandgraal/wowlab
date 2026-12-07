@@ -534,6 +534,12 @@ The owner asked whether `Data/` could also be edited. The conductor recommended 
 - The CSP gains the import map's hash and the vendored files' hashes (or the scoped `'self'`, if the owner rules so after the browser check) and nothing else; `frame-ancestors 'none'` and the token rules of ADR-0029 are unchanged.
 - A later wave that needs animation or a different library writes an amendment here.
 
+**Amendment 2026-12-07 (owner decision in session; built in M25-16):**
+- **Keyless vendor route.** A browser's module import cannot send the session key, so the server serves the six vendored files at `GET`/`HEAD /vendor/three/<file>` without it, by exact path only (no query, no other file; `LICENSE` and `PROVENANCE.toml` are not served), with the Host and Origin checks, `nosniff` and `Cross-Origin-Resource-Policy: same-origin`, as the favicon, art and site-icon routes are. The owner allowed it ("Allow it"); the token rules of ADR-0029 are otherwise unchanged.
+- **The [verify] of decision 1, answered.** Chromium, Firefox and WebKit honour the hashes, so the CSP stays hash-only and the scoped `'self'` fallback is not used. WebKit applies the hash and import-map integrity checks only to modules the page imports itself, so the page imports all six files directly, each after the files it imports (`three/core` is added to the import map for that); a test keeps the order.
+- **Layout.** The files sit at `templates/vendor/three/` (the release's `build/` files at its top, `examples/jsm/` files under `addons/`), because the repository's `.gitignore` drops any `build/` folder; bytes and names are unchanged and `PROVENANCE.toml` maps each to its tarball path.
+- **Still closed:** a `.glb` with embedded textures is read through `blob:` addresses, which `connect-src 'self'` refuses; allowing it is a further amendment, for M25-43.
+
 ---
 
 ## ADR-0035 — The Wellspring fonts ship inside the package and reach the page as `data:` URLs in its own style
