@@ -51,10 +51,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import test_ui_bnet as ui_bnet
 import test_ui_explorer as first_stage
 from _browser import no_browser
+from typer.testing import CliRunner
 
-from wowlab_core import ui
+from wowlab_core import bnet, cli, ui
 
 home = first_stage.home
 install = first_stage.install
@@ -1189,9 +1191,13 @@ async function main() {
       // which a click would open.
       await page.waitForSelector("#char-gear .gear-more", { timeout: 60000 });
       await page.locator("#char-gear .gear-more").first().click();
-      // The keys table and the macros are drawn by runs of their own, after
-      // the gear (M16-53): measure once both panels have drawn.
-      await page.waitForFunction(() => document.querySelector("#char-keys").children.length > 0 && document.querySelector("#char-macros").children.length > 0, null, { timeout: 60000 });
+      // The macros are drawn by a run of their own, after the gear (M16-53);
+      // the keys only on the Keybinds tab since M25-07. The armory's line
+      // under the gear (M25-07) is drawn from the saved profile the test
+      // keeps: measure with it shown and its slot list open.
+      await page.waitForFunction(() => document.querySelector("#char-macros").children.length > 0, null, { timeout: 60000 });
+      await page.waitForFunction(() => !document.querySelector("#char-armory-diff").hidden && document.querySelector("#char-armory-diff-slots").children.length > 0, null, { timeout: 60000 });
+      await page.evaluate(() => { document.querySelector("#char-armory-diff").open = true; });
       out.push(await measure(page, scheme + " character"));
       // M25-03: at 320 px the band sits under the art, whole, its mark framed.
       banner.push(await page.evaluate(() => {
@@ -1207,6 +1213,7 @@ async function main() {
         out.push(await measure(page, scheme + " choose art"));
       }
       await page.click("#sec-keybinds");
+      await page.waitForFunction(() => document.querySelector("#char-keys").children.length > 0, null, { timeout: 60000 });
       out.push(await measure(page, scheme + " keybinds"));
 
       await page.click("#sec-advanced");
@@ -1248,6 +1255,31 @@ main().catch((error) => {
 """
 
 
+def _save_armory(install: Path) -> None:
+    """A saved armory profile for each two-part character of the captured
+    install (M25-07), so the Character tab draws the armory's line under the
+    gear. The capture's portal is "test", which names no region: the copy in
+    `tmp_path` is set to "us" (constructed). The profile is the one the
+    armory tests build from their constructed replies; its gear differs from
+    the capture's, so the line has slots to list."""
+    config = install / first_stage.FLAVOR / "WTF" / "Config.wtf"
+    text = config.read_bytes()
+    assert text.count(b'SET portal "test"') == 1
+    config.write_bytes(text.replace(b'SET portal "test"', b'SET portal "us"'))
+    labels = json.loads(_cli_json(["char", "list", "--json"]))["characters"]
+    base = ui_bnet._profile()
+    for label in {c["label"] for c in labels if "-" in c["label"]}:
+        first, second = label.split("-", 1)
+        profile = base.model_copy(update={"first_name": first, "second_name": second})
+        bnet.save_profile(profile, {})
+
+
+def _cli_json(args: list[str]) -> str:
+    done = CliRunner().invoke(cli.app, args)
+    assert done.exit_code == 0, done.output
+    return done.stdout
+
+
 def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, server: Any) -> None:
     """a11y:F6, designer:F11 (WCAG 1.4.10): at 320 CSS px, the width of a
     page at 400% zoom, no tab scrolls sideways (`scrollWidth ==
@@ -1257,6 +1289,7 @@ def test_nothing_is_wider_than_a_320px_window(tmp_path: Path, install: Path, ser
     node = shutil.which("node")
     if node is None:
         no_browser("node is not on PATH")
+    _save_armory(install)
     script = tmp_path / "m16-30-reflow.js"
     script.write_text(_REFLOW_JS, encoding="utf-8")
     # A second server for the second scheme, so each scheme has its own page.

@@ -78,6 +78,9 @@ function charBnetView() {
     // The armory's line of Where this comes from: its static words name the
     // site (the stand-in DOM keeps no static text), its span the times.
     armory: { hidden: ids["char-armory-source"].hidden, text: ids["char-armory-source-text"].textContent },
+    // The guild line (M21-04), the armory's when the record names none.
+    guild: { hidden: ids["char-guild"].hidden, text: ids["char-guild-text"].textContent,
+      link: ids["char-guild-link"].textContent },
     diff: { hidden: ids["char-armory-diff"].hidden, line: ids["char-armory-diff-line"].textContent,
       slots: slots.children.map((c) => c.textContent) },
     mark: markView(),
@@ -314,6 +317,60 @@ def test_gear_only_on_one_side_is_a_slot_of_its_own_constructed(
         f"{last['name']} (item level {last['item_level']})",
     ]
     _char_inert(looked)
+
+
+def test_an_armory_slot_type_the_table_does_not_use_pairs_by_its_name_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Constructed (code review of round 1): the armory types the shirt
+    `BODY`; its slot name "Shirt" pairs it with the save's Shirt."""
+    scenario = page_tab._scenario(server, [{"bnet": "look"}])
+    gear = page_tab._report(scenario, page_tab.GEAR)
+    first = gear["slots"][0]
+    gear["slots"] = [s for s in gear["slots"] if s["slot"] != 4]
+    gear["empty_slots"] = [s for s in gear["empty_slots"] if s["slot"] != 4]
+    gear["slots"].append(dict(first, slot=4, slot_name="Shirt", item_id=900010, name="Old Shirt"))
+    page_tab._edit(scenario, page_tab.GEAR, gear)
+    rest = [i for i in _armory_gear(gear) if i.slot != "SHIRT"]
+    shirt = bnet.BnetItem(slot="BODY", slot_name="Shirt", item_id=900011, name="New Shirt")
+    profile = _with_gear(_profile(), [*rest, shirt])
+    scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
+    out = _char_drive(tmp_path / "node", scenario)
+    (looked,) = _bnet_steps(out)
+    assert looked["diff"]["line"].startswith("shows 1 slot different from your last save")
+    assert looked["diff"]["slots"] == [
+        f"Shirt: the armory shows New Shirt; your last save, Old Shirt (item level {first['item_level']})"
+    ]
+
+
+def test_the_armorys_guild_stands_in_only_when_the_record_names_none_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Code review of round 1: the guild the armory saved is shown, as text
+    with no link, when the record names no guild; a record's guild wins."""
+    profile = _profile()
+    scenario = page_tab._scenario(server, [{"bnet": "look"}])
+    gear = page_tab._report(scenario, page_tab.GEAR)
+    gear["links"] = dict(gear["links"], guild=None, guild_link=None)
+    page_tab._edit(scenario, page_tab.GEAR, gear)
+    scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
+    out = _char_drive(tmp_path / "node", scenario)
+    (looked,) = _bnet_steps(out)
+    assert looked["guild"] == {
+        "hidden": False,
+        "text": "The Crew (from the armory's save; no link)",
+        "link": "",
+    }
+    # With the record's own guild, the armory's is not used.
+    scenario = page_tab._scenario(server, [{"bnet": "look"}])
+    gear = page_tab._report(scenario, page_tab.GEAR)
+    gear["links"] = dict(gear["links"], guild="Record Guild", guild_link=None)
+    page_tab._edit(scenario, page_tab.GEAR, gear)
+    scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
+    (looked,) = _bnet_steps(_char_drive(tmp_path / "node2", scenario))
+    assert looked["guild"]["hidden"] is False
+    assert "The Crew" not in looked["guild"]["text"] + looked["guild"]["link"]
+    assert "Record Guild" in looked["guild"]["text"] + looked["guild"]["link"]
 
 
 def test_two_rings_swapped_and_one_changed_is_one_slot_constructed(

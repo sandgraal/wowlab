@@ -4648,13 +4648,15 @@
   // under the gear says so and opens to the slots. The Fetch button,
   // beside the profile links and shown only when an API client is kept,
   // runs `blizzard fetch` on its click alone. A kept character reads none.
-  const charBnet = { name: null, params: null, seq: 0, report: null };
+  // `guild`: the guild line is the armory's (the record names none).
+  const charBnet = { name: null, params: null, seq: 0, report: null, guild: false };
 
   function clearCharBnet() {
     charBnet.seq += 1;
     charBnet.name = null;
     charBnet.params = null;
     charBnet.report = null;
+    charBnet.guild = false;
     byId("char-bnet").hidden = true;
     bnetSay("char", "", false);
     clearArmoryDiff();
@@ -4705,6 +4707,24 @@
     if (p) artPortrait(p);
     drawArmoryDiff(p);
     drawArmorySource(report);
+    drawArmoryGuild(p);
+  }
+
+  // The guild line from the armory's save, only when the record names no
+  // guild (its own line, with the armory link, is drawn from `char gear`).
+  // Plain text: the page builds no address.
+  function drawArmoryGuild(p) {
+    if (charBnet.guild) {
+      byId("char-guild-text").textContent = "";
+      byId("char-guild").hidden = true;
+      charBnet.guild = false;
+    }
+    if (!p || !byId("char-guild").hidden) return;
+    const name = bnetText(charObj(p.guild).name) || bnetText(charObj(p.character).guild);
+    if (!name) return;
+    byId("char-guild-text").textContent = name + " (from the armory's save; no link)";
+    byId("char-guild").hidden = false;
+    charBnet.guild = true;
   }
 
   // The armory's line in Where this comes from (`char-armory-source`, whose
@@ -4736,6 +4756,10 @@
     const key = slotKey(text).replace(/[0-9]/g, "");
     return key === "mainhand" || key === "offhand" ? "hand" : key;
   };
+  // An armory item's slot keys: its type, then its name (the type may be a
+  // word the report's slot table does not use, "BODY" for the shirt).
+  const armoryKeys = (i) => [slotKey(i.slot), slotKey(i.slot_name)].filter((k) => k !== "");
+  const armoryFamilies = (i) => [slotFamily(i.slot), slotFamily(i.slot_name)].filter((k) => k !== "");
 
   function clearArmoryDiff() {
     byId("char-armory-diff").hidden = true;
@@ -4775,15 +4799,15 @@
     const pairs = [];
     const alone = [];
     for (const a of armoryOnly) {
-      const key = slotKey(a.slot);
-      const f = key ? takeMatch(filesOnly, (x) => slotKey(x.slot_name) === key) : null;
+      const keys = armoryKeys(a);
+      const f = takeMatch(filesOnly, (x) => keys.includes(slotKey(x.slot_name)));
       if (f) pairs.push({ armory: a, files: f });
       else alone.push(a);
     }
     const out = pairs.slice();
     for (const a of alone) {
-      const family = slotFamily(a.slot);
-      const f = family ? takeMatch(filesOnly, (x) => slotFamily(x.slot_name) === family) : null;
+      const families = armoryFamilies(a);
+      const f = takeMatch(filesOnly, (x) => families.includes(slotFamily(x.slot_name)));
       out.push({ armory: a, files: f });
     }
     for (const f of filesOnly) out.push({ armory: null, files: f });
@@ -4814,20 +4838,20 @@
   // armory" or "not in your last save".
   function armorySlotWords(d, gear, profile) {
     if (d.armory && d.files) {
-      const moved = slotKey(d.armory.slot) !== slotKey(d.files.slot_name);
+      const moved = !armoryKeys(d.armory).includes(slotKey(d.files.slot_name));
       const where = moved && bnetText(d.armory.slot_name) ? " (its " + bnetText(d.armory.slot_name) + ")" : "";
       return visible(d.files.slot_name || "A slot") + ": the armory shows " + armoryItemWords(d.armory) + where +
         "; your last save, " + filesItemWords(d.files);
     }
     if (d.armory) {
-      const key = slotKey(d.armory.slot);
-      const empty = key !== "" && objects(gear.empty_slots).some((e) => slotKey(e.slot_name) === key);
+      const keys = armoryKeys(d.armory);
+      const empty = objects(gear.empty_slots).some((e) => keys.includes(slotKey(e.slot_name)));
       const slot = bnetText(d.armory.slot_name) || bnetText(d.armory.slot) || "A slot";
       return slot + ": the armory shows " + armoryItemWords(d.armory) +
         (empty ? "; your last save, nothing" : "; not in your last save");
     }
     const key = slotKey(d.files.slot_name);
-    const held = key !== "" && objects(profile.equipment).some((i) => slotKey(i.slot) === key);
+    const held = key !== "" && objects(profile.equipment).some((i) => armoryKeys(i).includes(key));
     const slot = hubStr(d.files.slot_name) ? visible(d.files.slot_name) : "A slot";
     return slot + ": " + (held ? "not on the armory" : "the armory shows nothing") + "; your last save, " +
       filesItemWords(d.files);
