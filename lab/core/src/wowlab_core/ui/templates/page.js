@@ -164,6 +164,17 @@
 
   // ─── running one command ───
 
+  // What the page says for a refusal that has words of its own: a run whose
+  // process could not start (M25-52). Any other code is shown as sent.
+  const RUN_REFUSED_WORDS = {
+    command_too_long: "the command is longer than this computer lets a program start with; shorten what you gave it and try again",
+    not_started: "wowlab could not start the command on this computer",
+  };
+
+  function refusedWords(code) {
+    return Object.prototype.hasOwnProperty.call(RUN_REFUSED_WORDS, code) ? RUN_REFUSED_WORDS[code] : code;
+  }
+
   // One request to /api/run, its whole reply: {result}, or {error} with what
   // to tell the player when the request failed or the server refused it.
   // The shared reader below and the Crew tab's confirm step use it.
@@ -182,7 +193,7 @@
     } catch (error) {
       return { error: "The request failed: " + error };
     }
-    if (!reply.ok) return { error: "The server refused this request: " + (result.error || reply.status) };
+    if (!reply.ok) return { error: "The server refused this request: " + (refusedWords(result.error) || reply.status) };
     return { result: result };
   }
 
@@ -11043,7 +11054,7 @@
       if (reply.ok) backup.stale = true;
       if (seq !== runSeq) return;
       if (!reply.ok) {
-        say("The server refused this request: " + (result.error || reply.status), true);
+        say("The server refused this request: " + (refusedWords(result.error) || reply.status), true);
         return;
       }
       // A failed run's error report repeats the error line shown below it,

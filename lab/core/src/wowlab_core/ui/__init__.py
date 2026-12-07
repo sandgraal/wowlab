@@ -258,6 +258,7 @@ import codecs
 import collections
 import contextlib
 import dataclasses
+import errno
 import functools
 import hashlib
 import http.server
@@ -1011,6 +1012,22 @@ class _RefusedError(Exception):
         super().__init__(code)
         self.status = status
         self.code = code
+
+
+# What `Popen` raises for a command line too long to start (M25-52): E2BIG
+# on POSIX, and on Windows `CreateProcess`'s ERROR_FILENAME_EXCED_RANGE
+# (206), whose command line holds at most 32,767 characters. A long
+# `--proposal` or `char proposal TEXT` can reach it.
+_TOO_LONG_WINERROR = 206
+
+
+def _not_started(exc: OSError) -> tuple[int, str]:
+    """The refusal for a run whose process could not start: 413
+    `command_too_long` when its command line was too long, else 500
+    `not_started`. Either way nothing ran."""
+    if exc.errno == errno.E2BIG or getattr(exc, "winerror", None) == _TOO_LONG_WINERROR:
+        return 413, "command_too_long"
+    return 500, "not_started"
 
 
 def _text(value: object) -> str:
@@ -2125,15 +2142,18 @@ class UiServer(http.server.ThreadingHTTPServer):
                 # platform. DEVNULL is not enough: on Windows the NUL device
                 # is a character device, and `isatty()` is True for it, so a
                 # command that asks only at a terminal would think it could.
-                process = subprocess.Popen(
-                    [*self.wowlab_argv, *argv],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    env=env,
-                    shell=False,
-                    **tree.popen_kwargs(),
-                )
+                try:
+                    process = subprocess.Popen(
+                        [*self.wowlab_argv, *argv],
+                        stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        env=env,
+                        shell=False,
+                        **tree.popen_kwargs(),
+                    )
+                except OSError as exc:
+                    raise _RefusedError(*_not_started(exc)) from None
                 assert process.stdin is not None
                 if stdin is None:
                     with contextlib.suppress(OSError):

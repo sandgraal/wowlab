@@ -37,6 +37,9 @@ from _share_build import (
 from wowlab_core import clientlists, sharestring, wtfconfig
 from wowlab_core.sharestring import ShareError
 
+# A format parser's tests: `make test-parser` runs this file too (M25-52).
+pytestmark = pytest.mark.parser
+
 GAME = clientlists.encoding_limits()
 # Small caps for the hostile tests that do not need the game's own.
 SMALL = sharestring.Limits(
