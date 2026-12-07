@@ -1,6 +1,7 @@
 """The fields `char twink --json` gained for the gap panel on the paperdoll
 (M25-12): each slot's `verdict`, each candidate's `score_gain` and
-`stat_changes` against the worn item, and the worn item's `item_level`.
+`stat_changes` against the worn item, and the worn item's `item_level` (the
+client's figure as the record holds it).
 
 The CLI cases run `wowlab char twink` on the `macos-70888` capture with the
 recorded tables of 1.60.1.70888, through the fixtures of
@@ -8,7 +9,10 @@ recorded tables of 1.60.1.70888, through the fixtures of
 Sandgraal wears nothing that is the best for a bracket, so the case of a
 worn item that is already the best is `constructed`: the panel is built in
 the library from the same recorded tables, with the head slot's first
-candidate worn (L8: a boundary case of the verdict).
+candidate worn (L8: a boundary case of the verdict). The case of a worn
+item whose required level is above the bracket's cap is `constructed` too:
+the capture's copy with the chest's link pointed at Shadow Gown (253967,
+required level 22), edited before the run.
 """
 
 # ruff: noqa: F811 - `served` and `root` are imported fixtures, requested by name
@@ -16,15 +20,27 @@ candidate worn (L8: a boundary case of the verdict).
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from test_cli_char_twink import WAGO, Tables, report, root, served, slot  # noqa: F401
+from test_cli_char_twink import (  # noqa: F401
+    CHARACTER,
+    FIXTURES,
+    FLAVOR,
+    WAGO,
+    Tables,
+    report,
+    root,
+    served,
+    slot,
+)
 from typer.testing import CliRunner
 
-from wowlab_core import cli, gear, twink
+from wowlab_core import cli, gear, install, twink
 
 BUILD = "1.60.1.70888"
 
@@ -69,7 +85,8 @@ def test_an_empty_slot_gains_the_whole_candidate(served: Tables, root: Path) -> 
 def test_a_worn_item_not_scored_has_no_gain(served: Tables, root: Path) -> None:
     waist = slot(report("--bracket", "29"), 6)
     assert waist.verdict == "not_scored" and waist.gap is None
-    assert waist.worn is not None and waist.worn.item_level is None
+    # The record's item level, though the downloaded tables lack the item.
+    assert waist.worn is not None and waist.worn.item_level == 15
     assert waist.candidates
     assert all(c.score_gain is None and c.stat_changes is None for c in waist.candidates)
 
@@ -124,7 +141,7 @@ def tables() -> twink.TwinkTables:
     return twink.load_tables(BUILD, _rows)
 
 
-def _worn(item_id: int, name: str, slot_number: int) -> gear.GearSlot:
+def _worn(item_id: int, name: str, slot_number: int, item_level: int) -> gear.GearSlot:
     """A constructed worn item: a plain link to the real item `item_id`."""
     return gear.GearSlot(
         slot=slot_number,
@@ -134,7 +151,7 @@ def _worn(item_id: int, name: str, slot_number: int) -> gear.GearSlot:
         name=name,
         colour="ff1eff00",
         quality="Uncommon",
-        item_level=None,
+        item_level=item_level,
         item_level_api=None,
         enchant_id=None,
         gem_ids=[],
@@ -167,7 +184,7 @@ def test_a_worn_item_that_is_the_best_constructed(tables: twink.TwinkTables) -> 
     empty = _panel(tables, [])
     [head] = [s for s in empty.slots if s.slot == 1]
     top = head.candidates[0]
-    worn = _panel(tables, [_worn(top.item_id, top.name, 1)])
+    worn = _panel(tables, [_worn(top.item_id, top.name, 1, top.item_level)])
     [head] = [s for s in worn.slots if s.slot == 1]
     assert head.worn is not None and head.worn.score == top.score
     assert head.worn.item_level == top.item_level
@@ -177,3 +194,55 @@ def test_a_worn_item_that_is_the_best_constructed(tables: twink.TwinkTables) -> 
     assert first.worn is True and first.score_gain == 0 and first.stat_changes == []
     # The others are worse than what is worn: their gains are below 0.
     assert all((c.score_gain or 0) < 0 for c in head.candidates[1:] if c.score < top.score)
+
+
+# ─── a worn item above the bracket's cap (constructed) ───────────────────────
+
+_RECORD = "WTF/Account/LABACCOUNTA/1/Sandgraal-Rizzen/SavedVariables/WowLab.lua"
+_VEST = b"|Hitem:2578::::::::13:1490:::::::::|h[Barbaric Linen Vest]|h|r"
+_GOWN = b"|Hitem:253967::::::::13:1490:::::::::|h[Shadow Gown]|h|r"
+
+
+@pytest.fixture
+def above_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """The capture's copy with the chest's worn item swapped for Shadow Gown
+    (253967: required level 22, item level 27), before the run."""
+    root = tmp_path / "World of Warcraft"
+    root.mkdir()
+    shutil.copy2(FIXTURES / "macos-70888" / ".build.info", root / ".build.info")
+    shutil.copytree(FIXTURES / "macos-70888" / "forever", root / FLAVOR)
+    record = root / FLAVOR / _RECORD
+    text = record.read_bytes()
+    assert text.count(_VEST) == 1
+    record.write_bytes(text.replace(_VEST, _GOWN))
+    monkeypatch.setenv(install.ENV_ROOT, str(root))
+    monkeypatch.delenv("WOWLAB_FLAVOR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    before = hashlib.sha256(record.read_bytes()).hexdigest()
+    yield root
+    assert hashlib.sha256(record.read_bytes()).hexdigest() == before
+
+
+def test_a_worn_item_above_the_cap_counts_as_nothing_constructed(
+    served: Tables, above_cap: Path
+) -> None:
+    chest = slot(report("--bracket", "19"), 5)
+    assert chest.worn is not None and chest.worn.item_id == 253967
+    assert chest.worn.above_cap and chest.worn.required_level == 22
+    assert chest.worn.score is not None and chest.worn.score > chest.candidates[0].score
+    # Scored higher than every candidate, but no character of the bracket can
+    # wear it: the slot is set against nothing.
+    best = chest.candidates[0]
+    assert chest.verdict == "better" and chest.gap == best.score
+    assert chest.gap_words == (
+        "the worn item needs a level above this bracket's, so it counts as nothing; the "
+        f"best candidate scores {best.score:g}"
+    )
+    for c in chest.candidates:
+        assert c.score_gain == c.score
+        assert c.stat_changes is not None
+        assert [(s.name, s.amount) for s in c.stat_changes] == [(s.name, s.amount) for s in c.stats]
+    # At 29 the gown is within the cap and is compared as worn.
+    at_29 = slot(report("--bracket", "29"), 5)
+    assert at_29.worn is not None and not at_29.worn.above_cap
+    assert at_29.gap == round(at_29.candidates[0].score - (at_29.worn.score or 0), 2)

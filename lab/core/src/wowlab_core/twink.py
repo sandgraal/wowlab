@@ -737,8 +737,9 @@ class TwinkCandidate(_Model):
     # keeps at most `lookup.LIST_LIMIT` of each.
     source_counts: dict[str, int] = {}
     # Against the worn item, with the same weights (M25-12): the score it
-    # adds (its whole score when the slot is empty) and each stat that
-    # differs; both None when the worn item is not scored.
+    # adds (its whole score when the slot is empty, or when the worn item's
+    # required level is above the bracket's cap) and each stat that differs;
+    # both None when the worn item is not scored.
     score_gain: float | None = None
     stat_changes: list[TwinkStatChange] | None = None
 
@@ -758,11 +759,14 @@ class TwinkWorn(_Model):
     source: str | None = None  # as `TwinkCandidate.source`
     sources: list[TwinkSource] = []  # as `TwinkCandidate.sources`
     source_counts: dict[str, int] = {}  # as `TwinkCandidate.source_counts`
-    item_level: int | None = None  # ItemSparse.ItemLevel; None: not in the tables (M25-12)
+    # The client's item level as the record holds it (`gear.GearSlot.item_level`),
+    # None when it recorded none (M25-12).
+    item_level: int | None = None
 
 
 # What a slot's gap comes to (M25-12): `better` a candidate scores more
-# than the worn item (or the slot is empty and has one), `best` the worn
+# than the worn item (or the slot is empty, or its worn item needs a level
+# above the bracket's cap, and it has one), `best` the worn
 # item scores as much as the best candidate or more, `not_scored` the worn
 # item is not scored so the gap is not known, `no_candidates` nothing in
 # the game tables fits the slot.
@@ -774,7 +778,9 @@ class TwinkSlot(_Model):
     slot_name: str | None
     worn: TwinkWorn | None  # None: the slot is empty
     candidates: list[TwinkCandidate]
-    gap: float | None  # the best candidate's score less the worn item's
+    # The best candidate's score less the worn item's (its whole score when the
+    # slot is empty or the worn item is above the bracket's cap).
+    gap: float | None
     gap_words: str
     verdict: SlotVerdict = "no_candidates"  # what `gap` comes to (M25-12)
 
@@ -1056,6 +1062,7 @@ def _worn(
             required_level=None,
             above_cap=False,
             wowhead=link,
+            item_level=slot.item_level,
         )
     own = _item_amounts(tables, item)
     suffix = None
@@ -1084,7 +1091,7 @@ def _worn(
         above_cap=item.required_level > bracket,
         wowhead=link,
         stats_from=_stats_from(item),
-        item_level=item.item_level,
+        item_level=slot.item_level,
     )
 
 
@@ -1131,6 +1138,11 @@ def _gain(score: float, worn: TwinkWorn | None) -> float | None:
 def _gap_words(best: TwinkCandidate | None, worn: TwinkWorn | None, gap: float | None) -> str:
     if best is None:
         return "no candidate in the game tables for this slot"
+    if worn is not None and worn.above_cap:
+        return (
+            "the worn item needs a level above this bracket's, so it counts as nothing; the "
+            f"best candidate scores {best.score:g}"
+        )
     if worn is None:
         return f"the slot is empty; the best candidate scores {best.score:g}"
     if gap is None:
@@ -1243,6 +1255,10 @@ def build_panel(
             if worn_slot is not None
             else None
         )
+        # What the candidates are set against: the worn item, unless the
+        # bracket's characters cannot wear it (its required level is above
+        # the cap), when the slot counts as empty.
+        against = worn if worn is not None and not worn.above_cap else None
         candidates = [
             TwinkCandidate(
                 item_id=o.item.id,
@@ -1264,18 +1280,18 @@ def build_panel(
                 and worn.item_id == o.item.id
                 and (worn.suffix.id if worn.suffix else None)
                 == (o.suffix.id if o.suffix else None),
-                score_gain=_gain(o.score, worn),
-                stat_changes=_changes(o.amounts, worn, config, weights),
+                score_gain=_gain(o.score, against),
+                stat_changes=_changes(o.amounts, against, config, weights),
             )
             for o in ranked
         ]
         best = candidates[0] if candidates else None
         gap: float | None = None
         if best is not None:
-            if worn is None:
+            if against is None:
                 gap = best.score
-            elif worn.score is not None:
-                gap = round(best.score - worn.score, 2)
+            elif against.score is not None:
+                gap = round(best.score - against.score, 2)
         out.append(
             TwinkSlot(
                 slot=n,

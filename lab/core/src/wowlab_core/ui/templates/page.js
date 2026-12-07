@@ -3778,8 +3778,8 @@
   // Show the gaps also marks the paperdoll from the same `char twink --json`
   // run: each slot the report gives candidates is marked on its square by
   // its `verdict`: the gap's size where a candidate scores more (`better`,
-  // the slot lit), "Best" where the worn item already scores as much as any
-  // (`best`), "?" where the worn item is not scored (`not_scored`). Each mark
+  // the slot lit), "Top" where no candidate scores more under the weights
+  // picked (`best`), "?" where the worn item is not scored (`not_scored`). Each mark
   // is a button that opens the side panel beside the gear: the slot's
   // candidates as the report ranks them, each with its icon, name, item
   // level, required level, score, and its score and stats against the worn
@@ -3838,7 +3838,7 @@
       if (!kind || !row || !objects(slot.candidates).length) continue;
       const gap = gapNumber(slot.gap);
       let text = "?";
-      if (slot.verdict === "best") text = "Best";
+      if (slot.verdict === "best") text = "Top";
       else if (slot.verdict === "better" && gap !== null) text = "+" + gap;
       const mark = make("button", text);
       mark.type = "button";
@@ -3882,7 +3882,8 @@
 
   function drawGapSide(slot) {
     const panel = gaps.panel;
-    byId("char-gaps-title").textContent = slotLabel(slot) + " · level " + (typeof panel.bracket === "number" ? panel.bracket : "?") + " bracket";
+    const weights = typeof panel.weights_name === "string" && panel.weights_name ? visible(panel.weights_name) : "?";
+    byId("char-gaps-title").textContent = "Items for this slot: " + slotLabel(slot) + " · level " + (typeof panel.bracket === "number" ? panel.bracket : "?") + " bracket · " + weights + " weights";
     const worn = slot.worn && typeof slot.worn === "object" ? slot.worn : null;
     let wornText = "Empty";
     if (worn) {
@@ -3903,11 +3904,11 @@
       if (linked) next += 1;
       list.appendChild(gapCandidate(c, worn, linked ? anchor : null));
     }
-    // The slots whose worn item is already the best, from the same report.
+    // The slots no candidate beats under these weights, from the same report.
     const best = objects(panel.slots).filter((s) => s.verdict === "best" && s.worn && typeof s.worn === "object");
     byId("char-gaps-best").textContent = best.length
-      ? "Already the best for this bracket: " + best.map((s) => slotLabel(s) + " (" + visible(String(s.worn.name)) + ")").join(", ")
-      : "No worn item is the best for this bracket yet.";
+      ? "No candidate scores higher under these weights: " + best.map((s) => slotLabel(s) + " (" + visible(String(s.worn.name)) + ")").join(", ")
+      : "Every worn item has a candidate that scores higher under these weights, or is not scored.";
     const planner = byId("char-gaps-planner");
     if (pointOutside(planner, panel.planner, "forevertwinking")) {
       planner.title = "Opens ForeverTwinking's planner for this class, race and bracket in a new tab; wowlab sends nothing";
@@ -3931,6 +3932,8 @@
     // A required level of 1 asks nothing more than 0 does (the CLI's words).
     facts.push(typeof c.required_level === "number" && c.required_level > 1 ? "requires level " + c.required_level : "no level required");
     facts.push("score " + twinkScore(c.score));
+    // A random suffix: the one scored is its best; which one drops is chance.
+    if (suffix) facts.push("with its best suffix; which suffix drops is chance (" + objects(c.other_suffixes).length + " others)");
     const gain = gapNumber(c.score_gain);
     if (gain !== null) facts.push(gapSigned(gain) + (worn ? " against the worn item" : " in the empty slot"));
     if (c.binds_on_pickup === true) facts.push("binds when picked up");
@@ -3944,7 +3947,7 @@
       stats.appendChild(make("li", "Not compared: the worn item is not scored"));
     } else {
       const changes = objects(c.stat_changes).filter((s) => typeof s.amount === "number" && typeof s.name === "string");
-      if (!changes.length) stats.appendChild(make("li", "The same stats as the worn item"));
+      if (!changes.length) stats.appendChild(make("li", "The same scored stats as the worn item (weapon damage and armour are not compared)"));
       for (const s of changes) {
         const worth = gapNumber(s.worth);
         const row = make("li", gapSigned(s.amount) + " " + visible(s.name).split("_").join(" ") + (worth !== null ? " (worth " + gapSigned(worth) + ")" : ""));

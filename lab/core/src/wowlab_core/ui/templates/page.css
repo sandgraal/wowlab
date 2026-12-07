@@ -727,6 +727,7 @@ span.gear-name { cursor: auto; }
 .gaps-head h4 { margin: 0; font-size: 16px; }
 .gaps-worn, .gaps-verdict, .gaps-best { margin: var(--space-2) 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
 .gaps-verdict, .gaps-best { color: var(--muted); font-size: 14px; }
+.gaps-note { margin: var(--space-2) 0; color: var(--muted); font-size: 13px; }
 .gaps-list { margin: var(--space-2) 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
 .gaps-cand { min-width: 0; }
 .gaps-name { overflow-wrap: anywhere; unicode-bidi: isolate; }

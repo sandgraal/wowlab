@@ -2,7 +2,7 @@
 
 Show the gaps marks each paperdoll slot from the same `char twink --json`
 run: a slot with a better candidate is lit and its mark gives the gap's
-size, a slot whose worn item is already the best is marked "Best", a slot
+size, a slot whose worn item no candidate beats is marked "Top", a slot
 whose worn item is not scored is marked "?", and a slot with no candidate
 gets no mark. A mark opens the side panel beside the gear: the slot's
 candidates as the report ranks them, each with its icon, name, item level,
@@ -75,6 +75,7 @@ function dollGapsView() {
     worn: ids["char-gaps-worn"].textContent,
     verdict: ids["char-gaps-verdict"].textContent,
     best: ids["char-gaps-best"].textContent,
+    noteHidden: ids["char-gaps-note"].hidden,
     plannerHidden: planner.hidden, plannerHref: planner.href || null,
     focused: documentStub.activeElement ? (documentStub.activeElement.id || documentStub.activeElement.className) : null,
     cands: ids["char-gaps-list"].children.map((li) => {
@@ -160,6 +161,10 @@ def test_the_side_panel_is_static_markup_with_links_and_no_href() -> None:
         ),
     ]
     side = page[page.index('<aside id="char-gaps"') : page.index("</aside>")]
+    assert (
+        '<p id="char-gaps-note" class="gaps-note">Crafted items are not covered; an item with '
+        "no required level may still need a quest's level.</p>"
+    ) in side
     assert " hidden>" in side.splitlines()[0]
     script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
     # Every gap link goes through the one checked helper, for its own site.
@@ -207,7 +212,7 @@ def test_a_slot_with_suggestions_lights_and_opens_its_items(
     # Opening asks for nothing; the side panel shows the chest's items.
     assert opened["newRequests"] == []
     assert opened["hidden"] is False and opened["open"] is True
-    assert opened["title"] == "Chest · level 19 bracket"
+    assert opened["title"] == "Items for this slot: Chest · level 19 bracket · affliction weights"
     assert opened["worn"] == "Worn: Barbaric Linen Vest · item level 14 · score 3.6"
     assert opened["verdict"] == chest["gap_words"]
     assert [c["name"] for c in opened["cands"]] == [_named(c) for c in chest["candidates"]]
@@ -230,7 +235,12 @@ def test_a_slot_with_suggestions_lights_and_opens_its_items(
         assert top["imgs"] == [best["icon"]]
     assert opened["plannerHidden"] is False
     assert opened["plannerHref"] == PLANNER.replace("l29", "l19")
-    assert opened["best"] == "No worn item is the best for this bracket yet."
+    assert opened["best"] == (
+        "Every worn item has a candidate that scores higher under these weights, or is not scored."
+    )
+    # What the panel does not cover: a static line under the list (its words
+    # are graded in the markup test; the stand-in DOM holds no static text).
+    assert opened["noteHidden"] is False
     assert opened["focused"] == "char-gaps-close"
     assert {m["slot"]: m["expanded"] for m in opened["marks"]}["Chest"] == "true"
     assert not out["traps"]
@@ -284,13 +294,20 @@ def test_a_best_in_slot_slot_constructed(
     out = _drive(tmp_path / "node", scenario)
     shown, opened = _gap_steps(out)
     mark = {m["slot"]: m for m in shown["marks"]}["Chest"]
-    assert mark["text"] == "Best" and "gap-mark-best" in mark["cls"]
+    assert mark["text"] == "Top" and "gap-mark-best" in mark["cls"]
     assert "gap-best" in mark["row"] and "gap-lit" not in mark["row"]
     assert opened["verdict"] == chest["gap_words"]
-    assert opened["best"] == "Already the best for this bracket: Chest (Barbaric Linen Vest)"
+    assert opened["best"] == (
+        "No candidate scores higher under these weights: Chest (Barbaric Linen Vest)"
+    )
     top = opened["cands"][0]
     assert " · 0 against the worn item · " in top["facts"] and top["facts"].endswith(" · worn")
-    assert top["stats"] == [["The same stats as the worn item", ""]]
+    assert top["stats"] == [
+        [
+            "The same scored stats as the worn item (weapon damage and armour are not compared)",
+            "",
+        ]
+    ]
     # The others are worse: a gain below 0.
     second = chest["candidates"][1]
     assert f"{second['score_gain']:g} against the worn item" in opened["cands"][1]["facts"]
@@ -311,14 +328,24 @@ def test_a_bracket_change_marks_again_and_redraws_the_open_slot(
     at_29 = twink_tab._report(scenario, 29)["twink"]
     out = _drive(tmp_path / "node", scenario)
     opened, after = _gap_steps(out)
-    assert opened["title"] == "Chest · level 19 bracket"
+    assert opened["title"] == "Items for this slot: Chest · level 19 bracket · affliction weights"
     assert opened["cands"][0]["name"] == _named(_slot(at_19, 5)["candidates"][0])
     # The side panel stays on the chest, now from the 29 list.
     chest = _slot(at_29, 5)
-    assert after["hidden"] is False and after["title"] == "Chest · level 29 bracket"
+    assert after["hidden"] is False and after["title"] == (
+        "Items for this slot: Chest · level 29 bracket · affliction weights"
+    )
     assert [c["name"] for c in after["cands"]] == [_named(c) for c in chest["candidates"]]
     assert after["verdict"] == chest["gap_words"] == "the best candidate scores 17.6 more"
     assert after["plannerHref"] == PLANNER
+    # An item with random suffixes is shown with its best; which drops is chance.
+    for shown_c, c in zip(after["cands"], chest["candidates"], strict=True):
+        words = "with its best suffix; which suffix drops is chance"
+        if c["suffix"]:
+            assert f"{words} ({len(c['other_suffixes'])} others)" in shown_c["facts"]
+        else:
+            assert words not in shown_c["facts"]
+    assert any(c["suffix"] for c in chest["candidates"])
     marked = {m["slot"]: m for m in after["marks"]}
     assert marked["Chest"]["text"] == "+17.6" and marked["Chest"]["expanded"] == "true"
     # The 29 list has trinkets: their empty slots are lit now; one mark each.
