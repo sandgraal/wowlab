@@ -652,6 +652,9 @@ if TYPE_CHECKING:
         _SPAN_TIME as _SPAN_TIME,
     )
     from wowlab_core.cli._cmd_binds import (
+        BINDINGS_IN_USE_WORDS as BINDINGS_IN_USE_WORDS,
+    )
+    from wowlab_core.cli._cmd_binds import (
         ApplyExpectOpt as ApplyExpectOpt,
     )
     from wowlab_core.cli._cmd_binds import (
@@ -685,6 +688,12 @@ if TYPE_CHECKING:
         ProposalApplyReport as ProposalApplyReport,
     )
     from wowlab_core.cli._cmd_binds import (
+        ProposalGiven as ProposalGiven,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        ProposalTextOpt as ProposalTextOpt,
+    )
+    from wowlab_core.cli._cmd_binds import (
         _apply_expect as _apply_expect,
     )
     from wowlab_core.cli._cmd_binds import (
@@ -695,6 +704,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_binds import (
         _bindings_choice as _bindings_choice,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _bindings_in_use as _bindings_in_use,
     )
     from wowlab_core.cli._cmd_binds import (
         _bindings_note as _bindings_note,
@@ -740,6 +752,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_binds import (
         _proposal_character as _proposal_character,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _proposal_given as _proposal_given,
     )
     from wowlab_core.cli._cmd_binds import (
         _read_counts as _read_counts,

@@ -317,6 +317,7 @@ def test_every_view_ends_with_one_closed_about_this_data() -> None:
     assert list(views) == [
         "account-view",
         "character-view",
+        "keybinds-view",  # M25-19
         "crew-view",
         "lookup-view",
         "practice-view",  # M22-20
