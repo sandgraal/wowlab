@@ -54,8 +54,8 @@ _STEPS = r"""
         out.steps.push({ char: charView(), picker: ids["char-picker"].value,
           characterHidden: view.hidden, kept: ids["char-kept"].textContent, keptHidden: ids["char-kept"].hidden,
           // M25-07: the page has no action bar to hide.
-          barGone: !ids["char-bar-panel"], progress: ids["char-progress"].textContent,
-          buttons: ["char-header", "char-gear", "char-progress", "char-changes", "char-profs", "char-sources",
+          barGone: !ids["char-bar-panel"], progress: ids["char-timeline"].textContent,
+          buttons: ["char-header", "char-gear", "char-timeline", "char-profs", "char-sources",
             "char-history"].flatMap((id) => ids[id].all().filter((e) => e.tagName === "button").map((b) => b.textContent)),
           newRequests: requests.slice(before) });
       } else if (step.keys_after !== undefined) {

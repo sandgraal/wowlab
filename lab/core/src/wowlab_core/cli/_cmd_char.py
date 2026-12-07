@@ -3340,6 +3340,25 @@ def _say_char_macros(
 # ─── char history (M17-02) ───────────────────────────────────────────────────
 
 
+class CharHistorySaveText(_Out):
+    """One save as `char history`'s text output prints it (M25-13): its head
+    line and the lines under it, without their indent. The UI shows these
+    when a save is opened on the timeline, so its words are the CLI's."""
+
+    saved_at_ns: int
+    head: str
+    lines: list[str]
+
+
+class CharHistoryItemIcon(_Out):
+    """The icon of an item a save put on (M25-13), by item id: its address
+    on Wowhead's icon CDN, read from the game tables cached for the
+    installed client (`pictures.item_icons`; never fetched here)."""
+
+    item_id: int
+    url: str
+
+
 class CharHistoryReport(_Out):
     """`wowlab char history --json`: one character over time, one row per
     distinct save of its WowLab.lua (by the file's modification time), oldest
@@ -3362,6 +3381,13 @@ class CharHistoryReport(_Out):
     snapshots_searched: int
     snapshots_holding: int
     notes: list[str]
+    # M25-13: each row's text, as the text output prints it, in the rows'
+    # order; and the icon of each item a save put on (`gear_changes`'
+    # `after`), for the items the game tables cached for `names_build` give
+    # one, with `icons_absent` saying why there are none (None when read).
+    texts: list[CharHistorySaveText] = Field(default_factory=list)
+    item_icons: list[CharHistoryItemIcon] = Field(default_factory=list)
+    icons_absent: str | None = None
 
 
 _HISTORY_NOTES = [
@@ -3383,6 +3409,12 @@ _HISTORY_NOTES = [
     "Spec and currency names come from game-data tables already downloaded for the "
     "installed client (wowlab db2 fetch), even for older saves; without them the id is "
     "shown.",
+    "A profession change is a skill or a skill cap that differs from the save before, by "
+    "its skill line. A talent change is a class talent export string that differs between "
+    "two saves of the same client build and spec; across builds or specs (a patch can "
+    "reshape a tree, and the string names the spec) or when a save holds no string, it is "
+    "the purchased talents of the active class config, by tree and node. A spec switch is "
+    "named on its own talent line.",
 ]
 
 
@@ -3427,6 +3459,62 @@ def _history_names(
         return lookup("CurrencyTypes", "Name_lang", row_id, None)
 
     return spec, currency
+
+
+def _history_skill_names(version: str | None) -> Callable[[int], str | None]:
+    """Each profession's skill line name from the `SkillLine` table cached
+    for `version`, read once on the first ask (M25-13)."""
+    found: dict[int, str] | None = None
+
+    def skill(line: int) -> str | None:
+        nonlocal found
+        if found is None:
+            found = {}
+            if version is not None:
+                try:
+                    rows = gamedata.cached_rows("SkillLine", version)
+                    for row in rows or ():
+                        raw = row.get("ID") or ""
+                        name = (row.get("DisplayName_lang") or "").strip()
+                        if raw.isdigit() and name:
+                            found[int(raw)] = name
+                except (ValueError, OSError, gamedata.GameDataError):
+                    found = {}
+        return found.get(line)
+
+    return skill
+
+
+class _HistoryExtras(NamedTuple):
+    texts: list[CharHistorySaveText]
+    item_icons: list[CharHistoryItemIcon]
+    icons_absent: str | None
+
+
+def _history_extras(rows: Sequence[charhistory.HistoryRow], version: str | None) -> _HistoryExtras:
+    """The M25-13 fields of a `CharHistoryReport`: each row's text, and the
+    icons of the items the saves put on."""
+    ids = {
+        g.after.item_id
+        for r in rows
+        for g in r.gear_changes
+        if g.after is not None and g.after.item_id is not None
+    }
+    icons, icons_absent = _item_icons(ids, version) if ids else ({}, None)
+    return _HistoryExtras(
+        texts=[
+            CharHistorySaveText(
+                saved_at_ns=r.saved_at_ns,
+                head=_history_head(r),
+                lines=[line.removeprefix("  ") for line in _history_lines(r)],
+            )
+            for r in rows
+        ],
+        item_icons=[
+            CharHistoryItemIcon(item_id=i, url=icons[i]) for i in sorted(ids) if i in icons
+        ],
+        icons_absent=icons_absent,
+    )
 
 
 def _history_item(item: charhistory.HistoryItem | None) -> str:
@@ -3511,6 +3599,18 @@ def _history_lines(row: charhistory.HistoryRow) -> list[str]:
         )
     if row.currency_panel_changed is not None:
         lines.append(f"  {row.currency_panel_changed}")
+    if row.professions_not_compared is not None:
+        lines.append(f"  professions not compared: {row.professions_not_compared}")
+    lines += [_profession_change_words(p) for p in row.profession_changes]
+    if row.spec_changed_from is not None:
+        was = _spec_words(row.spec_changed_from, row.spec_changed_from_name)
+        now = _spec_words(row.spec.id, row.spec_name)
+        with_it = "; the active class talents differ with it" if row.talents_changed else ""
+        lines.append(f"  talents: spec {was} to {now}{with_it}")
+    if row.talents_not_compared is not None:
+        lines.append(f"  talents not compared: {row.talents_not_compared}")
+    elif row.talents_changed and row.spec_changed_from is None:
+        lines.append("  talents: the class talents changed")
     if (
         not row.gear_changes
         and not row.currency_changes
@@ -3519,6 +3619,28 @@ def _history_lines(row: charhistory.HistoryRow) -> list[str]:
     ):
         lines.append("  no gear or currency changes")
     return lines
+
+
+def _spec_words(spec_id: int | None, name: str | None) -> str:
+    """A spec as the history's talent line names it: its name and id, else the id."""
+    if spec_id is None:
+        return "not recorded"
+    return f"{name} (spec id {spec_id})" if name else f"id {spec_id}"
+
+
+def _profession_change_words(p: charhistory.ProfessionChange) -> str:
+    name = f"{p.name} (skill line {p.skill_line})" if p.name else f"skill line {p.skill_line}"
+
+    def skill(listed: bool, rank: int | None, cap: int | None) -> str:
+        if not listed:
+            return "not listed"
+        if rank is None:
+            return "listed, skill not recorded"
+        return f"{rank} of {cap}" if cap is not None else str(rank)
+
+    was = skill(p.listed_before, p.before, p.max_before)
+    now = skill(p.listed_after, p.after, p.max_after)
+    return f"  profession: {name}: {was} to {now}"
 
 
 @char_app.command("history", short_help="One character over time, from your snapshots.")
@@ -3576,6 +3698,7 @@ def char_history(
         table=table.table,
         spec_name=spec_name,
         currency_name=currency_name,
+        skill_name=_history_skill_names(chosen.version),
     )
     report = CharHistoryReport(
         flavor_folder=chosen.folder,
@@ -3590,6 +3713,7 @@ def char_history(
         snapshots_searched=found.snapshots_searched,
         snapshots_holding=found.snapshots_holding,
         notes=_history_notes(found.rows),
+        **_history_extras(found.rows, chosen.version)._asdict(),
     )
     if json_out:
         _emit(report)
@@ -3880,6 +4004,7 @@ def char_kept(
             table=table.table,
             spec_name=spec_name,
             currency_name=currency_name,
+            skill_name=_history_skill_names(row.version),
             # The snapshots `find` reads: this install's, not imported.
             only=lambda m: charkept.counts(m, inst.root, imported),
         )
@@ -3896,6 +4021,7 @@ def char_kept(
             snapshots_searched=found_history.snapshots_searched,
             snapshots_holding=found_history.snapshots_holding,
             notes=_history_notes(found_history.rows),
+            **_history_extras(found_history.rows, row.version)._asdict(),
         )
     report = CharKeptReport(
         kept=[row],
