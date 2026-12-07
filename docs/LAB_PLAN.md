@@ -6482,6 +6482,37 @@ dates only, in a closed set of elements (`svg`, `polyline`, `circle`,
 `text`) and attributes, hidden from screen readers; no new library, and
 gold is not charted (M17-06 was dropped on 2026-11-13).
 
+*Amended 2026-12-07 (M25-13), the Timeline as built.* The character
+page's Progress card and What changed list (M18-05, which replaced the
+two small charts above) are one **Timeline** card, drawn from the same
+`char history --json`. A range (Week, Month, All; the saves up to 7 or 30
+days before the newest, default All) picks the saves shown. It holds the
+first and last level and equipped item level of the range in figures; one
+SVG chart with the level and the equipped item level as two lines, each
+scaled to its own range, one step per save at the centre of its column;
+and under it a strip with one column per save and a marker for each save
+that changed something, compared with the save before it in the whole
+history (so a range starts with that save's real change). A marker shows
+an item's icon when a save put on an item and the icon tables are cached,
+else a glyph for a level change, a profession's skill or cap rising (or
+one learned), a spec switch or talent change, or a restore. A restored
+save (`same_bytes_as_ns`) is marked as a restore first, and what changed
+with it is said to be as in the save it repeats, never an upgrade or a
+level change. A marker is named by its summary (its `aria-label`), and
+hovering or focusing it writes the summary into a line under the strip
+(for the eye; no live region); clicking it opens that save's changes in place as `char
+history`'s text output prints them (the report's `texts`), and a second
+click or Close shuts it. `char history --json` gains, per row,
+`profession_changes`, `professions_not_compared`, `talents_changed`,
+`talents_not_compared`, `spec_changed_from` and `spec_changed_from_name`,
+and per report `texts`, `item_icons` and `icons_absent`. A talent change
+is a different export string between two saves of the same client build
+and spec (the string's header holds the spec id)
+(a patch that reshapes a tree changes the string with no choice made),
+else a different set of purchased nodes of the active class config by
+tree and node. The table of every save and the changes, newest first,
+stay under About this data.
+
 *Amended 2026-11-13 (M17-05), CW-4 as built.* The Account tab's
 **Patch day** card sits between the Backup panel and the table. Once
 the hub's report is read, the page starts, for each flavor in the

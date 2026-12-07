@@ -39,7 +39,7 @@ import platformdirs
 import pytest
 from typer.testing import CliRunner
 
-from wowlab_core import charhistory, cli, install, snapshot
+from wowlab_core import charhistory, cli, install, labaddon, snapshot
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 FLAVOR = "_classic_beta_"  # the provenance rows' flavor folder; tests may name it (L6)
@@ -705,3 +705,263 @@ def test_constructed_bonus_and_item_level_name_both(
     out = _run().stdout
     assert "a different instance (bonus ids); before: " in out
     assert "; item level 15 to 16 (the client's figure)" in out
+
+
+# ─── M25-13: professions, talents, each save's text and item icons ───────────
+
+
+def _professions(rec: tuple[str, str]) -> dict[int, tuple[int | None, int | None]]:
+    record = labaddon.parse_char(_record(*rec))
+    held = record.professions
+    assert isinstance(held, labaddon.Professions)
+    return {p.skill_line: (p.rank, p.max_rank) for p in held.list_ if p.skill_line is not None}
+
+
+def test_profession_and_talent_changes_between_two_real_saves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R1 then R3: four professions whose skill rose, and another class
+    talent export string. The text names each; the oldest row compares
+    nothing."""
+    root = _install(tmp_path, monkeypatch)
+    _put(root, _record(*R1), T1)
+    _snap(root, 1)
+    _put(root, _record(*R3), T2)
+    first, row = _json()["rows"]
+    assert first["profession_changes"] == [] and first["talents_changed"] is None
+    assert first["professions_not_compared"] == "the first record"
+    assert first["talents_not_compared"] == "the first record"
+    before, after = _professions(R1), _professions(R3)
+    assert before and set(before) == set(after)
+    assert row["professions_not_compared"] is None
+    assert [
+        (p["skill_line"], p["before"], p["after"], p["max_before"], p["max_after"])
+        for p in row["profession_changes"]
+    ] == [
+        (line, before[line][0], after[line][0], before[line][1], after[line][1])
+        for line in sorted(before)
+        if before[line][0] != after[line][0]
+    ]
+    assert len(row["profession_changes"]) == 4
+    assert row["talents_changed"] is True and row["talents_not_compared"] is None
+    out = _run().stdout
+    for p in row["profession_changes"]:
+        assert (
+            f"  profession: skill line {p['skill_line']}: {p['before']} of {p['max_before']} "
+            f"to {p['after']} of {p['max_after']}"
+        ) in out
+    assert "  talents: the class talents changed" in out
+
+
+def test_a_save_with_professions_switched_off_is_not_compared(history: dict[str, Any]) -> None:
+    """R2 records its professions as absent: neither its row nor the next
+    compares them, and each says why. R1 and R2 hold the same talent export
+    string; R3 another."""
+    rows = _json()["rows"]
+    absent = rows[1]["professions_not_compared"]
+    assert absent is not None and absent.startswith("professions were recorded as absent (")
+    assert rows[2]["professions_not_compared"] == f"the record before: {absent}"
+    assert [r["talents_changed"] for r in rows[:3]] == [None, False, True]
+    assert f"  professions not compared: {absent}" in _run().stdout
+
+
+def test_constructed_a_name_alone_changes_no_profession_or_talent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1, then R1 with one link's name changed (display text
+    only): no profession or talent change, and the no-change line stays."""
+    renamed = re.sub(rb"\|h\[[^\]]*\]\|h", b"|h[Renamed]|h", _lf(R1), count=1)
+    assert renamed != _lf(R1)
+    root = _install(tmp_path, monkeypatch)
+    _put(root, _lf(R1), T1)
+    _snap(root, 1)
+    _put(root, renamed, T2)
+    row = _json()["rows"][1]
+    assert row["profession_changes"] == [] and row["professions_not_compared"] is None
+    assert row["talents_changed"] is False
+    assert "  no gear or currency changes" in _run().stdout
+
+
+def test_texts_are_the_text_output_of_each_save(history: dict[str, Any]) -> None:
+    """`texts` holds, per row in order, the head line and the lines under it
+    as the text output prints them (the UI's diff view shows these)."""
+    data = _json()
+    out = _run().stdout.splitlines()
+    assert [t["saved_at_ns"] for t in data["texts"]] == [r["saved_at_ns"] for r in data["rows"]]
+    for text in data["texts"]:
+        at = out.index(text["head"])
+        under = []
+        for line in out[at + 1 :]:
+            if not line.startswith("  "):
+                break
+            under.append(line[2:])
+        assert text["lines"] == under and under
+
+
+def test_item_icons_are_absent_without_the_tables(history: dict[str, Any]) -> None:
+    """No icon tables are cached here: no icons, and the reason says how to
+    get them."""
+    data = _json()
+    assert data["item_icons"] == []
+    assert data["icons_absent"] is not None and "db2 fetch" in data["icons_absent"]
+
+
+def _later(edit: Callable[[bytes], bytes]) -> bytes:
+    data = edit(_lf(R1))
+    assert data != _lf(R1)
+    return data
+
+
+def _r1_then(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, later: bytes) -> dict[str, Any]:
+    """R1, snapshotted, then `later` as the live file; the later row."""
+    root = _install(tmp_path, monkeypatch)
+    _put(root, _lf(R1), T1)
+    _snap(root, 1)
+    _put(root, later, T2)
+    row: dict[str, Any] = _json()["rows"][1]
+    return row
+
+
+def test_constructed_another_build_with_the_same_talents_is_no_talent_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1 again, written by another client build, its export
+    string's bits changed as a patch that reshapes the tree changes them,
+    and the same purchased nodes: not a talent change. The string is
+    compared only within one build."""
+    later = _later(
+        lambda d: d.replace(b'["build"] = "70009"', b'["build"] = "70450"').replace(
+            b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA", b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAAYeA"
+        )
+    )
+    row = _r1_then(tmp_path, monkeypatch, later)
+    assert row["talents_changed"] is False and row["talents_not_compared"] is None
+    assert "talents:" not in _run().stdout
+
+
+def test_constructed_the_same_string_change_within_one_build_is_a_talent_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1 again from the same build, its export string changed."""
+    same_build = _later(
+        lambda d: d.replace(
+            b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA", b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAAYeA"
+        )
+    )
+    row = _r1_then(tmp_path, monkeypatch, same_build)
+    assert row["talents_changed"] is True
+
+
+def test_constructed_a_spec_switch_is_named_on_the_talent_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1 from the same build with another spec id and its
+    export string changed (the string's header holds the spec), and the
+    same purchased nodes: `spec_changed_from` names the spec before, the
+    talents did not change, and the text says the switch alone."""
+    later = _later(
+        lambda d: d.replace(b'["id"] = 1490,', b'["id"] = 1491,', 1).replace(
+            b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA", b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAAYeA"
+        )
+    )
+    row = _r1_then(tmp_path, monkeypatch, later)
+    assert row["spec"]["id"] == 1491 and row["spec_changed_from"] == 1490
+    assert row["talents_changed"] is False and row["talents_not_compared"] is None
+    lines = _run().stdout.splitlines()
+    assert "  talents: spec id 1490 to id 1491" in lines
+    assert not any("differ with it" in line for line in lines)
+
+
+def test_constructed_a_cap_rise_alone_is_a_profession_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1 with skill line 182's cap raised from 75 to 150, as
+    training does: a cap-only change."""
+    cap = _later(
+        lambda d: d.replace(
+            b'["skill_line"] = 182,\n["position"] = 1,\n["modifier"] = 0,\n["max_rank"] = 75,',
+            b'["skill_line"] = 182,\n["position"] = 1,\n["modifier"] = 0,\n["max_rank"] = 150,',
+        )
+    )
+    row = _r1_then(tmp_path, monkeypatch, cap)
+    [change] = row["profession_changes"]
+    assert (change["skill_line"], change["before"], change["after"]) == (182, 8, 8)
+    assert (change["max_before"], change["max_after"]) == (75, 150)
+    assert "  profession: skill line 182: 8 of 75 to 8 of 150" in _run().stdout
+
+
+def test_constructed_a_profession_listed_without_a_skill_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: R1 with skill line 182's skill removed from the record."""
+    no_rank = _later(
+        lambda d: d.replace(b'["max_rank"] = 75,\n["rank"] = 8,\n', b'["max_rank"] = 75,\n', 1)
+    )
+    row = _r1_then(tmp_path, monkeypatch, no_rank)
+    [change] = row["profession_changes"]
+    assert change["after"] is None and change["listed_after"] is True
+    assert "  profession: skill line 182: 8 of 75 to listed, skill not recorded" in _run().stdout
+
+
+def _talent_read(build: str | None, spec_id: int | None, nodes: bool) -> Any:
+    """Constructed: what `_talent_change` reads of one save, with an export
+    string always held and the class talent config only when `nodes`."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        no_talents=None,
+        build=build,
+        spec=SimpleNamespace(id=spec_id),
+        talent_export="CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA",
+        talent_nodes={(1, 2): (1, None)} if nodes else None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "reason"),
+    [
+        (
+            ("70009", 1490, True),
+            ("70009", None, False),
+            "the saves do not both record the spec",
+        ),
+        (
+            ("70009", None, False),
+            ("70009", 1490, True),
+            "the saves do not both record the spec",
+        ),
+        (
+            ("70009", 1490, True),
+            ("70009", 1491, False),
+            "the spec changed between the two saves",
+        ),
+        (
+            ("70009", 1490, True),
+            ("70450", 1490, False),
+            "the two saves are from different client builds",
+        ),
+        (
+            (None, 1490, True),
+            ("70009", 1490, False),
+            "the saves do not say which client build wrote them",
+        ),
+    ],
+    ids=[
+        "constructed-no-spec-after",
+        "constructed-no-spec-before",
+        "constructed-spec-changed",
+        "constructed-other-build",
+        "constructed-no-build",
+    ],
+)
+def test_constructed_talents_not_compared_say_why(
+    before: tuple[str | None, int | None, bool],
+    after: tuple[str | None, int | None, bool],
+    reason: str,
+) -> None:
+    """Constructed: only export strings to compare by (one save holds no
+    class talent config), and the strings not comparable: the reason names
+    what is missing or differs, never a spec change when a spec is unknown."""
+    changed, why = charhistory._talent_change(_talent_read(*before), _talent_read(*after))
+    assert changed is None
+    assert why == f"{reason}, and one holds no class talent config to compare by"
