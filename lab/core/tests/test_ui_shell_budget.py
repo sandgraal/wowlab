@@ -9,11 +9,12 @@ Two things are pinned:
   are src-less until `page.js` sets one to an `/api/art/` path), and no SVG
   `<image>`. Art reaches the page only through the art route, after first
   paint.
-- **The growth since the last wave.** `page.css` grows by at most 6,000
-  bytes and `page.js` by at most 40,000 over the baseline (M23's budgets:
+- **The growth since the last wave.** `page.css` grows by at most 12,000
+  bytes and `page.js` by at most 80,000 over the baseline (M23's budgets:
   the plan's "6 KB", read strictly, and its "15 KB" of JS raised to 20,000
-  by the owner on 2026-11-30 for M23-12's picker, then to 40,000 on
-  2026-12-06 for M25's page rework, the baseline kept). The two files grew
+  by the owner on 2026-11-30 for M23-12's picker, then to 40,000 and later
+  the same day to 80,000 on 2026-12-06 for M25's page rework, with the CSS
+  raised to 12,000 with it, the baseline kept). The two files grew
   4,458 and 18,415 bytes over 443aafff (M22-30's #777 included, 130 and
   574), the parent of M23's first change to
   either file (#754). At the wave's close (M23-15) the baseline moved to
@@ -50,11 +51,12 @@ TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
 BASE_COMMIT = "d3fa8125"
 BASE_CSS_BYTES = 65_353
 BASE_JS_BYTES = 392_575
-# The budgets in bytes, strictly: the plan's "at most 6 KB of CSS", and 40,000
-# of JS (the plan's 15 KB, raised by the owner to 20,000 on 2026-11-30 for
-# M23-12, and to 40,000 on 2026-12-06 for M25's page rework).
-CSS_BUDGET_BYTES = 6_000
-JS_BUDGET_BYTES = 40_000  # owner: 20,000 on 2026-11-30, 40,000 on 2026-12-06
+# The budgets in bytes, strictly: the plan's "at most 6 KB of CSS", raised by
+# the owner to 12,000 on 2026-12-06, and the plan's 15 KB of JS, raised by the
+# owner to 20,000 on 2026-11-30 for M23-12, then to 40,000 and 80,000 on
+# 2026-12-06 for M25's page rework.
+CSS_BUDGET_BYTES = 12_000  # owner: 12,000 on 2026-12-06
+JS_BUDGET_BYTES = 80_000  # owner: 20,000 on 2026-11-30, 80,000 on 2026-12-06
 
 # The leading bytes of each raster kind, base64-encoded from the start of a
 # string (as a `data:` URL or a pasted blob would carry them).
@@ -127,13 +129,13 @@ def test_no_style_rule_names_a_picture() -> None:
 # ─── the wave's growth ───────────────────────────────────────────────────────
 
 
-def test_the_css_grows_by_at_most_6_kib_over_the_pre_m23_shell() -> None:
+def test_the_css_grows_by_at_most_12_kb_over_the_pre_m23_shell() -> None:
     grown, words = _grown("page.css", BASE_CSS_BYTES, CSS_BUDGET_BYTES)
     print(words)
     assert grown <= CSS_BUDGET_BYTES, words
 
 
-def test_the_js_grows_by_at_most_40_kb_over_the_pre_m23_shell() -> None:
+def test_the_js_grows_by_at_most_80_kb_over_the_pre_m23_shell() -> None:
     grown, words = _grown("page.js", BASE_JS_BYTES, JS_BUDGET_BYTES)
     print(words)
     assert grown <= JS_BUDGET_BYTES, words
