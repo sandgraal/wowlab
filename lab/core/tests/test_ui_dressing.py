@@ -205,6 +205,11 @@ def test_the_link_is_static_markup_with_no_href(server: Any) -> None:
         *(static(i, "site-btn") for i in talents),
         *(static(i) for i in saved),
         static("char-sim-open"),
+        # M25-12: the twink gap side panel's planner link and its twenty
+        # Wowhead links, in the gear panel before the gear rows' pool
+        # (test_ui_twink_gaps.py).
+        static("char-gaps-planner"),
+        *(static(f"char-gaps-wowhead-{n}", "gaps-name gaps-wowhead") for n in range(20)),
         *(static(f"char-gear-wowhead-{n}", "gear-name gear-wowhead") for n in range(20)),
         *(static(i) for i in twink),
         *(
@@ -217,7 +222,9 @@ def test_the_link_is_static_markup_with_no_href(server: Any) -> None:
         static("addons-act-link"),
     ]
     body = _page(server).body.decode("utf-8")
-    assert body.count('target="_blank" rel="noopener noreferrer"') == 42
+    # 41, M25-21's one Addons page link and M25-12's 21 in the twink gap
+    # side panel.
+    assert body.count('target="_blank" rel="noopener noreferrer"') == 41 + 1 + 21
     assert '<span class="unseen">See it dressed on Wowhead</span></a>' in body
 
 

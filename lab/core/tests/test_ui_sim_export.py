@@ -137,10 +137,12 @@ def test_the_button_is_static_markup_and_its_one_link_names_no_origin() -> None:
     # the Profiles row's four, the guild's and the gear rows' twenty.
     # M21-06 added See my look, M21-07 Open my talents, M21-05 the Crew
     # tab's and Spy's six, M22-17 Open in WoWSims in this panel, and
-    # M23-12 Choose art's SteamGridDB link (test_ui_art_picker.py), and
-    # M25-21 the Addons page's link to the page of an addon that needs a
-    # missing one (test_ui_addons_table.py).
-    assert len(re.findall(r"<a\b", page)) == 42
+    # M23-12 Choose art's SteamGridDB link (test_ui_art_picker.py).
+    # M25-12 added the twink gap side panel's planner link and twenty
+    # Wowhead links (test_ui_twink_gaps.py), and M25-21 the Addons page's
+    # link to the page of an addon that needs a missing one
+    # (test_ui_addons_table.py).
+    assert len(re.findall(r"<a\b", page)) == 41 + 1 + 21
     assert page.count('<a id="char-sim-open"') == 1
 
 
