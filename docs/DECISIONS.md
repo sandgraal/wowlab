@@ -948,6 +948,8 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 - `security-reviewer` reviews the route and the command.
 - Ticket: M25-04.
 
+*Dated note 2026-12-07 (conductor, from M25-04's code review):* as built (#823), the route checks the query's parameters by shape (there is no list of the page's known values to check against), and it also accepts `--account` and `--flavor`, never `--root`.
+
 ## ADR-0047 — The lab-addon may record addon errors and per-addon resource use
 
 **Status:** Accepted (2026-12-01). Owner decision in session ("i accept ADR-0046, ADR-0047 and ADR-0048"); the conductor made the status edit on the owner's explicit instruction. Drafted by the conductor for M25-23, from the owner's review of 2026-12-01 ("identify errors produced by the addons and fix them"; "tell me if any addons … use too much system resources").
