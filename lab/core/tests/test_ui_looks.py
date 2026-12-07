@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from _viewer import viewer_script_sources
 from test_cli_looks import (
     BUILD,
     no_install,  # noqa: F401  (autouse: discovery finds no install)
@@ -467,12 +468,15 @@ def test_the_csp_names_the_hashes_of_the_current_looks_templates(
     reply = _shell(served)
     body = reply.body.decode("utf-8")
     shell = _tags(body)
-    [(_, own_script)] = shell.scripts
+    # M25-16 (ADR-0034): the shell's import map runs nothing; its hash and
+    # the vendored three.js files' follow the two named here
+    # (test_ui_viewer.py grades them).
+    [(_, own_script)] = [(a, t) for a, t in shell.scripts if a.get("type") != "importmap"]
     [own_style] = shell.styles
     directives = _directives(reply.headers["Content-Security-Policy"])
     assert directives == {
         "default-src": ["'none'"],
-        "script-src": [_sha(own_script), _sha(lookspage._SCRIPT)],
+        "script-src": [_sha(own_script), _sha(lookspage._SCRIPT), *viewer_script_sources()],
         "style-src": [_sha(own_style), _sha(lookspage._STYLE)],
         "font-src": ["data:"],  # M16-51 (ADR-0035): the page's own fonts
         "connect-src": ["'self'"],
@@ -505,7 +509,9 @@ def test_no_script_the_frame_may_run_reads_the_opened_url(served: Any) -> None:
     (security review of M14-04, S1). The frame may run only the two scripts
     the CSP hashes, `lookspage._SCRIPT` and the shell's own `page.js`; neither
     reads that URL by any of these names."""
-    [(_, own_script)] = _tags(_shell(served).body.decode("utf-8")).scripts
+    scripts = _tags(_shell(served).body.decode("utf-8")).scripts
+    # M25-16: the import map is data, not a script the frame may run.
+    [(_, own_script)] = [(a, t) for a, t in scripts if a.get("type") != "importmap"]
     assert own_script == (_TEMPLATES / "page.js").read_text(encoding="utf-8")
     for name, script in (("lookspage._SCRIPT", lookspage._SCRIPT), ("page.js", own_script)):
         for read in _BASE_URL_READS:

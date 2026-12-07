@@ -40,7 +40,8 @@ the player reads words, not JSON.
 A refusal answers 403 `{"error": "host" | "origin" | "token"}`. Every
 response, refusals and errors included, carries the same
 Content-Security-Policy, which allows the server itself, the page's own
-inline script and style by hash, and `data:` fonts named by the page's own
+inline script and style by hash, its import map and the six vendored
+three.js files by hash (ADR-0034, below), and `data:` fonts named by the page's own
 hashed code (`font-src data:`, ADR-0035), pictures from exactly two hosts,
 Wowhead's icon CDN and Blizzard's render host (`img-src` only, ADR-0040
 (1), M22-10: the player's browser fetches them, the server never does),
@@ -166,6 +167,20 @@ type `icons.toml` fixes. The Host and Origin checks and
 `Cross-Origin-Resource-Policy: same-origin` stand, and `img-src 'self'`
 already covers it, so the CSP is unchanged. `/api/commands` gives the page
 each shipped icon's path (`site_icons`).
+
+The model viewer's library (ADR-0034, M25-16). `GET` and `HEAD` of
+`/vendor/three/<file>` answer one of six three.js files shipped unchanged in
+`templates/vendor/three/` (`_VENDOR_FILES`; provenance and pins in its
+`PROVENANCE.toml`), as `text/javascript`, with no session key, as the art
+route: a module import cannot send `X-Wowlab-Session`. Any other path there
+is 404, and any query or fragment 400 `bad_request`; the Host and Origin
+checks and `Cross-Origin-Resource-Policy: same-origin` stand. The shell
+carries one import map (`<script type="importmap">`) that names `three` and
+`three/addons/` and gives each file's SHA-256 as its integrity, and the
+CSP's `script-src` adds the import map's hash and those six hashes and
+nothing else, so a file whose bytes differ does not run. The page imports
+the library only when its `<wowlab-model>` element is given a model, never
+at first paint.
 
 The confirm step (ADR-0029 "Writes", §16.1, M14-02, M14-03). A leaf that
 declares `--yes` is never run with `--yes` from a form: its `yes` (and
@@ -571,23 +586,85 @@ def _looks_sources() -> tuple[str, str]:
     return _hash_source(lookspage._SCRIPT), _hash_source(lookspage._STYLE)
 
 
+# three.js (ADR-0034, M25-16): release r185, copied unchanged from its npm
+# tarball into `templates/vendor/three/` (provenance and pins in its
+# `PROVENANCE.toml`, held by `test_ui_viewer.py`): the release's `build/`
+# files at the top, its `examples/jsm/` files under `addons/` (the repository
+# ignores every `build/` folder), so their relative imports still resolve.
+# The server serves these
+# six files, and nothing else of that folder, each at `/vendor/three/` plus
+# its path there, with no session key: a module import cannot send
+# `X-Wowlab-Session`, and they hold nothing of the player's. The page's
+# import map maps the bare `three` to the module build and `three/addons/`
+# to the add-ons, which import `three` by that name and each other by
+# relative path, and gives each file's SHA-256 as its integrity; the CSP's
+# `script-src` names the same hashes, so the policy stays hash-only (checked
+# in Chromium, M25-16). The page loads them only when a model is shown.
+_VENDOR_PREFIX = "/vendor/three/"
+_VENDOR_FILES: tuple[str, ...] = (
+    "three.module.min.js",
+    "three.core.min.js",
+    "addons/loaders/GLTFLoader.js",
+    "addons/controls/OrbitControls.js",
+    "addons/utils/BufferGeometryUtils.js",
+    "addons/utils/SkeletonUtils.js",
+)
+_VENDOR_IMPORTS: dict[str, str] = {
+    "three": _VENDOR_PREFIX + "three.module.min.js",
+    "three/addons/": _VENDOR_PREFIX + "addons/",
+}
+
+
+@functools.cache
+def _vendor() -> dict[str, bytes]:
+    """Each served three.js file's route path -> its bytes, read once from
+    the package."""
+    folder = importlib.resources.files(__name__) / "templates" / "vendor" / "three"
+    found: dict[str, bytes] = {}
+    for name in _VENDOR_FILES:
+        node = folder
+        for part in name.split("/"):
+            node = node / part
+        found[_VENDOR_PREFIX + name] = node.read_bytes()
+    return found
+
+
+def _integrity(data: bytes) -> str:
+    """Subresource-integrity metadata for `data`: `sha256-` and the base64
+    digest, the same digest a CSP hash source names."""
+    return "sha256-" + base64.b64encode(hashlib.sha256(data).digest()).decode("ascii")
+
+
+def _import_map() -> str:
+    """The page's import map (ADR-0034): the two names three.js is imported
+    by, and every served file's integrity. Only constants and hashes of the
+    package's own files, so it holds nothing else."""
+    integrity = {path: _integrity(data) for path, data in _vendor().items()}
+    return json.dumps({"imports": _VENDOR_IMPORTS, "integrity": integrity}, ensure_ascii=True)
+
+
 @functools.cache
 def _shell() -> tuple[bytes, str]:
     """The page (its script and style inline) and the CSP that allows them,
     and the looks page's script and style for the Looks view's frame. The
-    style is `page.css`, then the colour rules, then the font rules."""
+    style is `page.css`, then the colour rules, then the font rules. The
+    `script-src` names, after the page's script and the looks page's, the
+    import map and each served three.js file (ADR-0034)."""
     style = _template("page.css") + _colour_rules() + _font_rules()
     script = _template("page.js")
+    import_map = _import_map()
     page = (
         _template("page.html")
         .replace("<!--wowlab:style-->", style)
+        .replace("<!--wowlab:importmap-->", import_map)
         .replace("<!--wowlab:script-->", script)
     )
     looks_script, looks_style = _looks_sources()
+    vendor = " ".join(f"'{_integrity(data)}'" for data in _vendor().values())
     csp = "; ".join(
         [
             "default-src 'none'",
-            f"script-src {_hash_source(script)} {looks_script}",
+            f"script-src {_hash_source(script)} {looks_script} {_hash_source(import_map)} {vendor}",
             f"style-src {_hash_source(style)} {looks_style}",
             "font-src data:",
             "connect-src 'self'",
@@ -2260,8 +2337,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         `boot` field holding the boot key (the shell is served with the
         session key in it). With `icon` (`GET` and `HEAD` of the tab icon),
         no query at all passes, and nothing else does without the key. With
-        `art` (`GET` and `HEAD` of an art image's or a site icon's path), the
-        key is never asked for: the route answers any query with 400 itself."""
+        `art` (`GET` and `HEAD` of an art image's, a site icon's or a
+        three.js file's path), the key is never asked for: the route answers any query with 400 itself."""
         hosts = self.headers.get_all("Host") or []
         if len(hosts) != 1 or hosts[0] not in self.server.hosts:
             return "host"
@@ -2300,8 +2377,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         shell = reading and route == "/"
         # An art image or a site icon (M25-05): no key; each route answers
         # any query with 400 itself.
+        # A three.js file (M25-16, ADR-0034): no key either, as a module
+        # import cannot send one; its route answers any query with 400.
         art = reading and (
-            _ART_ROUTE.fullmatch(route) is not None or _SITE_ICON_ROUTE.fullmatch(route) is not None
+            _ART_ROUTE.fullmatch(route) is not None
+            or _SITE_ICON_ROUTE.fullmatch(route) is not None
+            or route in _vendor()
         )
         refusal = self._check(shell, icon=reading and route == _ICON, art=art)
         if refusal is not None:
@@ -2338,6 +2419,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._art(path)
         elif _SITE_ICON_ROUTE.fullmatch(path):
             self._site_icon(path)
+        elif path in _vendor():
+            self._vendor_file(path)
         elif path in ("/api/run", _ART_ADD):
             self._error(405, "method_not_allowed")
         else:
@@ -2415,6 +2498,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return
         self._reply(200, found[0], found[1])
 
+    def _vendor_file(self, path: str) -> None:
+        """`GET /vendor/three/<file>`: the path and nothing else (no query,
+        no fragment), one of the six files of `_VENDOR_FILES`, as JavaScript
+        (a module script must be served with a JavaScript type)."""
+        if self.path != path:
+            self._error(400, "bad_request")
+            return
+        self._reply(200, _vendor()[path], "text/javascript; charset=utf-8")
+
     def do_HEAD(self) -> None:
         self.do_GET()
 
@@ -2435,6 +2527,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 or path in (_LOOKS_PAGE, _ICON, _LIVE)
                 or _ART_ROUTE.fullmatch(path)
                 or _SITE_ICON_ROUTE.fullmatch(path)
+                or path in _vendor()
             ):
                 self._error(405, "method_not_allowed")
             else:

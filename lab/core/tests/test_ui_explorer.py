@@ -96,6 +96,7 @@ from typing import Any
 import pytest
 import typer
 from _user_dirs import redirect_user_dirs
+from _viewer import IMPORT_MAP_TAG, viewer_script_sources
 from test_ui_fonts import without_font_faces
 
 from wowlab_core import cli, filemap, lookspage, ui
@@ -258,13 +259,20 @@ def test_the_explorer_page_is_served_with_a_csp_that_hashes_it(server: Any) -> N
     scripts = _inline(body, "script")
     styles = _inline(body, "style")
     assert len(scripts) == 1 and len(styles) == 1
-    assert body.count("<script") == 1 and body.count("<style") == 1
+    # M25-16 (ADR-0034): one more `<script`, the import map, which runs nothing.
+    assert body.count("<script") == 2 and body.count(IMPORT_MAP_TAG) == 1
+    assert body.count("<style") == 1
     directives = _directives(reply.headers["Content-Security-Policy"])
     assert directives["default-src"] == ["'none'"]
     # M14-04: the Looks view's srcdoc frame runs under this CSP, so the looks
-    # page's own script and style are named too, and nothing else
-    # (test_ui_looks.py grades those two hashes against the templates).
-    assert directives["script-src"] == [_sha(scripts[0]), _sha(lookspage._SCRIPT)]
+    # page's own script and style are named too (test_ui_looks.py grades
+    # those two hashes against the templates); M25-16: then the import map's
+    # and the vendored three.js files' (test_ui_viewer.py), and nothing else.
+    assert directives["script-src"] == [
+        _sha(scripts[0]),
+        _sha(lookspage._SCRIPT),
+        *viewer_script_sources(),
+    ]
     assert directives["style-src"] == [_sha(styles[0]), _sha(lookspage._STYLE)]
     assert directives["connect-src"] == ["'self'"]
     assert directives["frame-ancestors"] == ["'none'"]
@@ -311,6 +319,15 @@ _EXTERNAL = [
     "data:text",
     "data:application",
 ]
+
+
+# The one dynamic import (M25-16, ADR-0034): the model viewer's, of exactly
+# the three names the shell's import map resolves to the vendored three.js.
+VIEWER_IMPORT = "const loading = Promise.all(VIEWER_MODULES.map((name) => import(name)));"
+VIEWER_MODULES = (
+    'const VIEWER_MODULES = ["three", "three/addons/loaders/GLTFLoader.js", '
+    '"three/addons/controls/OrbitControls.js"];'
+)
 
 
 # The one frame (M14-04): the Looks view's, sandboxed with scripts only and
@@ -376,6 +393,11 @@ def test_no_external_url_appears_in_the_page(server: Any) -> None:
         "/api/live",  # M22-05: the Live view's poll
         "/api/art/add",  # M25-04: Use my image, the picture as the body
     }
+    # M25-16 (ADR-0034): one dynamic import, the model viewer's, of the three
+    # names the import map resolves to the vendored three.js
+    # (test_ui_viewer.py); no other.
+    assert script.count(VIEWER_IMPORT) == 1 and script.count(VIEWER_MODULES) == 1
+    script = script.replace(VIEWER_IMPORT, "")
     for sink in (
         "XMLHttpRequest",
         "WebSocket",

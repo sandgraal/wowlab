@@ -63,9 +63,11 @@ ICON = "https://wow.zamimg.com"
 RENDER = "https://render.worldofwarcraft.com"
 AVATAR = RENDER + "/us/character/forever/12/345678-avatar.jpg"
 
-# The policy as it was before M22-10, its two hashed sources taken out.
+# The policy as it was before M22-10, its hashed sources taken out (since
+# M25-16 `script-src` also names the import map and the vendored three.js
+# files, test_ui_viewer.py: nine hashes).
 _BEFORE = (
-    "default-src 'none'; script-src <hash> <hash>; style-src <hash> <hash>; "
+    "default-src 'none'; script-src <hash> <hash> <hash> <hash> <hash> <hash> <hash> <hash> <hash>; style-src <hash> <hash>; "
     "font-src data:; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; "
     "base-uri 'none'; form-action 'none'"
 )

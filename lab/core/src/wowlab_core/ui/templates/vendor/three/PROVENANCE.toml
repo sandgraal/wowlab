@@ -1,0 +1,31 @@
+# three.js, vendored under ADR-0034 (M25-16). Every file beside this one is
+# copied unchanged from the npm release tarball named below and is never
+# edited. Fetched once by hand; nothing fetches it from a test or from CI
+# (ADR-0012). lab/core/tests/test_ui_viewer.py holds the same pins, and
+# scripts/check_vendor.py compares them with the tarball when run by hand.
+# Upgrading the pin is a PR that changes every hash here and says why.
+
+[release]
+name = "three"
+version = "0.185.0"
+tag = "r185"
+licence = "MIT"
+source = "https://registry.npmjs.org/three/-/three-0.185.0.tgz"
+# The registry's own `dist.integrity` for the tarball, which the download matched.
+integrity = "sha512-+yRrcRO2iZa8uzvNNl0d7cL4huhgKgBvVJ0njcTe8xFqZ6DMAFZdCKDP91SEAuj25bNAj7k1QQdf+srZywVK6w=="
+tarball_sha256 = "5f52a93ffb7d5bd87735d414fad83709af45ddcb77f8c1198dda98971074433d"
+git_head = "6c3f7f528cdcf8d62bbb24447412d29d0ec31c33"
+fetched = "2026-12-07"
+
+# Path here -> its path in the tarball (under `package/`), bytes and SHA-256.
+# The release's `build/` files sit at the top here and its `examples/jsm/`
+# files under `addons/`, each folder's files together, so every relative
+# import between them still resolves; no file's bytes or name changed.
+[files]
+"LICENSE" = { source = "LICENSE", size = 1081, sha256 = "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc" }
+"three.core.min.js" = { source = "build/three.core.min.js", size = 385390, sha256 = "0e9dd2793e01d0d9eb4f2ab00b4ffcdd4488275ebebee5c31fa8d347bc29f0bf" }
+"three.module.min.js" = { source = "build/three.module.min.js", size = 365552, sha256 = "86bcee248b64f44bcfc23c331ae74619061957d59cab040171dcb6fb5900beb6" }
+"addons/loaders/GLTFLoader.js" = { source = "examples/jsm/loaders/GLTFLoader.js", size = 114959, sha256 = "97642d720f16cc9a0c9844934198e4d0c023bea8e89576d0f7545d03b2d103d2" }
+"addons/controls/OrbitControls.js" = { source = "examples/jsm/controls/OrbitControls.js", size = 40504, sha256 = "faabb4e8dfd9235ee4a9fd7c9a3d75f90f1689dbd4944bd6fd32117dacec5f93" }
+"addons/utils/BufferGeometryUtils.js" = { source = "examples/jsm/utils/BufferGeometryUtils.js", size = 37621, sha256 = "5c552223a9309883743b80538d6e9cdb45e3227f30d3ec56fb2c39b46e78d595" }
+"addons/utils/SkeletonUtils.js" = { source = "examples/jsm/utils/SkeletonUtils.js", size = 11535, sha256 = "b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f" }
