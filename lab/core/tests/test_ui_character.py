@@ -97,6 +97,9 @@ READS = {
     # pick's parameters only, it downloads nothing (`--fetch` is sent only by
     # the Download the talent tables button, shown when the tables are missing).
     ("talents", "char"),
+    # M25-39: the Codex, on a click of Open the codex: the PvP record, read
+    # from wowlab's crew database with no sync (test_ui_codex.py).
+    ("char", "pvp"),
 }
 # M21-03: the saved-links panel's buttons run the plan of `char link set`
 # or `char link forget` (a dry run); a confirmed run needs the server's token.

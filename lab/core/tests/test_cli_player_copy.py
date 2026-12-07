@@ -475,6 +475,9 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         # M25-20: the packet is written into the sandbox's data folder.
         ["char", "advise"],
         ["char", "advise", "--notes"],
+        # M25-39: the sandbox keeps no crew database, so it says so.
+        ["char", "pvp"],
+        ["char", "pvp", "--notes"],
         # A proposal written here (constructed): refused, every reason said.
         ["char", "proposal", 'character = "Nobody-Here"\n[[change]]\nop = "unbind"\nkey = "?"\n'],
         ["char", "proposal", 'character = "Nobody-Here"', "--notes"],
@@ -490,6 +493,7 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
                 ["char", "macros"],
                 ["char", "history"],
                 ["char", "sim-export"],
+                ["char", "pvp"],
                 ["binds", "list"],
                 ["macros", "list"],
                 ["macros", "check"],

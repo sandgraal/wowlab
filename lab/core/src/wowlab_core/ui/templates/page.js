@@ -1585,6 +1585,7 @@
     if (flavor) params.flavor = flavor;
     character.params = params;
     byId("char-advise-button").hidden = false;
+    byId("char-codex-button").hidden = false;
     // The Twink panel's run is the reader's choice (M22-06): kept until then.
     twink.params = Object.assign({}, params);
     byId("char-twink-show").disabled = false;
@@ -1623,6 +1624,7 @@
     clearPurist();
     clearSim();
     clearAdvise();
+    clearCodex();
     clearKeybinds();
     clearSaved();
     clearTalents();
@@ -4354,6 +4356,358 @@
     const verdict = overlay.refused === true ? "the tables refuse it" : "the tables do not refuse it";
     const spent = talentInt(overlay.spent);
     talentSay("Plan " + visible(String(overlay.name)) + ": " + (spent === null ? "?" : spent) + " points spent; " + verdict + ". A number pair on a talent is its recorded rank, then the plan's.", false);
+  });
+
+  // ─── the Codex (M25-39) ───
+  // A printable book of the picked character, its own page over the rest:
+  // the banner and portrait, the gear as a paperdoll, the professions, the
+  // talents, a journal of the Timeline's milestones and the notable fights,
+  // and the PvP record. Every fact is a report's: `char gear` (read with the
+  // pick), the card row's professions, `char history` (the Timeline's
+  // report, its milestones in the Timeline's own words), `talents char`
+  // (the Talents panel's report, else one run of it, never with `fetch`)
+  // and `char pvp`, which reads wowlab's crew database without a sync. One
+  // run at a time; a later pick or a close drops a late reply. Text goes in
+  // through textContent only. Print or save as PDF hands the page to the
+  // browser's own print; the style sheet's print rules show the book alone.
+  const codex = { seq: 0 };
+  const CODEX_BOXES = ["codex-mark", "codex-line", "codex-gear", "codex-profs", "codex-talents", "codex-journal", "codex-pvp", "codex-foot"];
+  const CODEX_ART = /^\/api\/art\/[0-9a-f]{64}\.(png|jpg|webp)$/;
+  const CODEX_KINDS = { bg: "Battlegrounds", arena: "Arena matches", shuffle: "Solo shuffles" };
+
+  function codexSay(text, isError) {
+    const node = byId("codex-status");
+    node.textContent = text;
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  // Before a pick, and when the pick changes: the book emptied and closed,
+  // its button hidden until a character is picked.
+  function clearCodex() {
+    codex.seq += 1;
+    for (const id of CODEX_BOXES) byId(id).replaceChildren();
+    byId("codex-title").textContent = "Codex";
+    byId("codex-banner").className = "codex-banner";
+    byId("codex-print").disabled = true;
+    codexSay("", false);
+    byId("codex-view").hidden = true;
+    byId("char-codex-button").hidden = true;
+  }
+
+  function closeCodex() {
+    codex.seq += 1;
+    byId("codex-view").hidden = true;
+    byId("codex-print").disabled = true;
+    const button = byId("char-codex-button");
+    if (!button.hidden) button.focus();
+  }
+
+  // The one line a part shows when it has nothing else.
+  function codexNone(box, text) {
+    box.replaceChildren(charLine(text, "codex-none"));
+  }
+
+  // `report` when it is the picked character's (the same character folder,
+  // account and flavor as the pick), else null.
+  function codexOwn(report) {
+    const params = character.params;
+    if (!report || typeof report !== "object" || !params) return null;
+    if (report.character !== params.character || report.account !== params.account) return null;
+    if (params.flavor && report.flavor_folder !== params.flavor) return null;
+    return report;
+  }
+
+  async function openCodex() {
+    const entry = character.entry;
+    const params = character.params;
+    if (!entry || !params || character.kept) return;
+    const seq = ++codex.seq;
+    for (const id of CODEX_BOXES) byId(id).replaceChildren();
+    byId("codex-print").disabled = true;
+    byId("codex-view").hidden = false;
+    codexBanner();
+    codexGear();
+    codexProfessions();
+    codexSay("Reading the talents, the saves and the PvP record…", false);
+    byId("codex-close").focus();
+    let talents = codexOwn(talentTree.report);
+    if (!talents) {
+      const reply = await runJson(["talents", "char"], Object.assign({}, params));
+      if (seq !== codex.seq) return;
+      talents = !reply.error && reply.data && typeof reply.data === "object" ? reply.data : null;
+      if (!talents) codexNone(byId("codex-talents"), reply.error ? shown(reply.error) : "wowlab talents char printed something this page does not know.");
+    }
+    if (talents) codexTalents(talents);
+    let history = codexOwn(timeline.report);
+    if (!history) {
+      const reply = await runJson(["char", "history"], Object.assign({}, params), true);
+      if (seq !== codex.seq) return;
+      history = reply.data && Array.isArray(reply.data.rows) ? reply.data : null;
+    }
+    const reply = await runJson(["char", "pvp"], Object.assign({}, params));
+    if (seq !== codex.seq) return;
+    const pvp = !reply.error && reply.data && typeof reply.data === "object" ? reply.data : null;
+    codexJournal(history, pvp);
+    if (pvp) codexPvp(pvp);
+    else codexNone(byId("codex-pvp"), reply.error ? shown(reply.error) : "wowlab char pvp printed something this page does not know.");
+    byId("codex-foot").textContent =
+      "Made by wowlab on " + localTime(Date.now() * 1e6).split(" ")[0] +
+      ", from what the game saved at this character's logouts and what wowlab keeps of its fights.";
+    byId("codex-print").disabled = false;
+    codexSay("The codex is ready. Print or save as PDF prints the book alone.", false);
+  }
+
+  // The banner: the name, "Level 29 Race Class · game" and the class's
+  // look, with the portrait the character page shows, else its mark's
+  // picture, else the level in the frame.
+  function codexBanner() {
+    const entry = character.entry;
+    const report = character.gear;
+    const card = hubRowOf(entry);
+    const row = report ? identityRow(report) : card || {};
+    const look = classLook(row);
+    byId("codex-banner").className = look ? "codex-banner " + look : "codex-banner";
+    byId("codex-title").textContent = card ? cardName(card) : visible(entry.label);
+    const level = hubNum(row.level);
+    const flavor = charFlavor(entry);
+    const kind = [level !== null ? "Level " + level : null, cardWho(row)].filter((x) => x).join(" ");
+    byId("codex-line").textContent = [kind, flavor ? visible(gameWords(flavor)) : null].filter((x) => x).join(" · ");
+    const mark = byId("codex-mark");
+    const portrait = checkedImage(art.portrait, "portrait");
+    const markArt = art.pics.get(byId("char-mark"));
+    if (portrait) {
+      mark.appendChild(portrait);
+    } else if (markArt && CODEX_ART.test(markArt.address)) {
+      const img = make("img");
+      img.alt = "";
+      img.decoding = "async";
+      img.addEventListener("error", () => {
+        img.hidden = true;
+      });
+      pointArt(img, markArt.address);
+      mark.appendChild(img);
+    } else {
+      const frame = make("span", level !== null ? String(level) : "?");
+      frame.className = "codex-level card-level";
+      mark.appendChild(frame);
+    }
+  }
+
+  // The gear as the character sheet lays it out (the paperdoll's columns,
+  // then any other slot): each slot's icon, its name, the item in its
+  // quality's colour on screen, the quality in words and the item level.
+  function codexGear() {
+    const box = byId("codex-gear");
+    const report = character.gear;
+    if (!report || !Array.isArray(report.slots)) {
+      codexNone(box, "The gear could not be read; the character page says why.");
+      return;
+    }
+    const icons = slotIcons(report.item_icons);
+    const bySlot = new Map();
+    for (const slot of objects(report.slots)) if (typeof slot.slot === "number") bySlot.set(slot.slot, { slot: slot, filled: true });
+    for (const slot of objects(report.empty_slots)) {
+      if (typeof slot.slot === "number" && !bySlot.has(slot.slot)) bySlot.set(slot.slot, { slot: slot, filled: false });
+    }
+    const placed = new Set(GEAR_COLUMNS.flat());
+    const rest = Array.from(bySlot.keys()).filter((n) => !placed.has(n)).sort((a, b) => a - b);
+    const doll = make("div");
+    doll.className = "codex-doll";
+    GEAR_COLUMNS.forEach((numbers, at) => {
+      const list = make("ul");
+      list.className = "codex-col";
+      for (const n of at === GEAR_COLUMNS.length - 1 ? numbers.concat(rest) : numbers) {
+        const row = bySlot.get(n);
+        if (row) list.appendChild(codexSlot(row.slot, row.filled, icons));
+      }
+      if (list.children.length) doll.appendChild(list);
+    });
+    box.replaceChildren(doll);
+    const ilvl = hubNum(charObj(report.average).equipped);
+    if (ilvl !== null) box.appendChild(charLine("Equipped item level " + ilvl.toFixed(1) + ", as the game gave it.", "codex-note"));
+  }
+
+  function codexSlot(slot, filled, icons) {
+    const li = make("li");
+    li.className = filled ? "codex-slot" : "codex-slot codex-slot-empty";
+    li.appendChild(picture(filled ? icons.get(slot.slot) : null, "icon"));
+    const words = make("div");
+    words.className = "codex-slot-words";
+    const where = make("span", slotLabel(slot));
+    where.className = "codex-slot-name";
+    words.appendChild(where);
+    if (!filled) {
+      words.appendChild(make("span", "Empty"));
+    } else {
+      const name = make("span", visible(String(slot.name)));
+      const colour = colourClass(slot.colour);
+      name.className = colour ? "item-name " + colour : "item-name";
+      words.appendChild(name);
+      const facts = [];
+      if (typeof slot.quality === "string" && slot.quality) facts.push(visible(slot.quality));
+      if (typeof slot.item_level === "number") facts.push("item level " + slot.item_level);
+      if (facts.length) {
+        const line = make("span", facts.join(" · "));
+        line.className = "codex-slot-facts";
+        words.appendChild(line);
+      }
+    }
+    li.appendChild(words);
+    return li;
+  }
+
+  // The professions of the card row, as the character page shows them.
+  function codexProfessions() {
+    const box = byId("codex-profs");
+    const row = hubRowOf(character.entry);
+    const list = row && Array.isArray(row.professions) ? objects(row.professions) : null;
+    if (list === null) {
+      codexNone(box, "Not recorded for this character.");
+      return;
+    }
+    if (!list.length) {
+      codexNone(box, "No professions yet.");
+      return;
+    }
+    const chips = make("div");
+    chips.className = "char-profs codex-profs";
+    for (const p of list) chips.appendChild(cardProfession(p));
+    box.replaceChildren(chips);
+  }
+
+  // The talents with a rank, by name, in the report's order, and the
+  // loadout string; with none, the report's reason in its words. The
+  // report's "[verify]" reads "(not yet confirmed)", once.
+  function codexTalents(report) {
+    const box = byId("codex-talents");
+    box.replaceChildren();
+    const unsure = talentTree.unsure;
+    talentTree.unsure = false;
+    try {
+      if (typeof report.absent === "string" && report.absent) {
+        codexNone(box, "No class talents: " + talentText(visible(report.absent)) + ".");
+        return;
+      }
+      const label = typeof charObj(report.tree).label === "string" ? visible(report.tree.label) : "";
+      if (label) box.appendChild(charLine(label, "codex-note"));
+      const held = talentRanks(report.plan);
+      const nodes = talentNodes(report).filter((n) => (held.get(n.id) || { rank: 0 }).rank > 0);
+      if (nodes.length) {
+        const list = make("ul");
+        list.className = "codex-talents";
+        for (const node of nodes) {
+          const mine = held.get(node.id);
+          const most = talentMost(node, mine);
+          list.appendChild(make("li", talentName(node) + " " + mine.rank + (most === null ? "" : "/" + most)));
+        }
+        box.appendChild(list);
+      } else if (texts(report.tables_missing).length) {
+        box.appendChild(charLine("The talent names need the game's talent tables: Download the talent tables in the Talents panel, then open the codex again.", "codex-none"));
+      } else {
+        box.appendChild(charLine("No talent with a rank is recorded.", "codex-none"));
+      }
+      if (typeof report.loadout === "string" && report.loadout) {
+        const line = make("p");
+        line.className = "codex-loadout";
+        const code = make("code", visible(report.loadout));
+        code.className = "talent-string";
+        line.append("Loadout string ", code);
+        box.appendChild(line);
+      }
+    } finally {
+      talentTree.unsure = unsure;
+    }
+  }
+
+  // The journal, oldest first: the first save wowlab holds, each later
+  // save's milestones as the Timeline words them (a save that changed
+  // nothing is left out), and each notable fight `char pvp` gives; the
+  // earliest fight with a killing blow of yours is marked as the first on
+  // record.
+  function codexJournal(history, pvp) {
+    const box = byId("codex-journal");
+    const entries = [];
+    const rows = history ? objects(history.rows).filter((r) => historyNum(r.saved_at_ns) !== null) : [];
+    rows.forEach((row, at) => {
+      if (at === 0) {
+        const level = historyNum(row.level);
+        const spec = historyNum(charObj(row.spec).id) !== null ? historySpec(row) : null;
+        const text = "The first save wowlab holds" + (level !== null ? ", at level " + level : "") + (spec ? ", " + spec : "");
+        entries.push({ ns: row.saved_at_ns, kind: "first", text: text });
+        return;
+      }
+      const found = timelineMarks(row, rows[at - 1]);
+      if (!found.marks.length) return;
+      const names = found.items.slice(0, CHANGE_ITEMS).map((g) => visible(String(g.after.name)));
+      const more = found.items.length > CHANGE_ITEMS ? " and " + (found.items.length - CHANGE_ITEMS) + " more" : "";
+      const text = found.marks.map((m) => m[1]).join(" · ") + (names.length ? ": " + names.join(", ") + more : "");
+      entries.push({ ns: row.saved_at_ns, kind: found.marks[0][0], text: text });
+    });
+    const fights = pvp ? objects(pvp.fights).filter((f) => typeof f.at === "number" && typeof f.words === "string") : [];
+    const kills = fights.filter((f) => Array.isArray(f.your_kills) && f.your_kills.length);
+    const firstKill = kills.length ? kills.reduce((a, b) => (b.at < a.at ? b : a)) : null;
+    for (const f of fights) {
+      const lead = f === firstKill ? "First killing blow on record. " : "";
+      entries.push({ ns: f.at * 1e9, kind: "fight", text: lead + visible(f.words) });
+    }
+    entries.sort((a, b) => a.ns - b.ns);
+    if (!entries.length) {
+      codexNone(box, history ? "No milestone yet: the journal fills as your backups keep saves of this character." : "The saves could not be read; the character page says why.");
+      return;
+    }
+    const list = make("ol");
+    list.className = "codex-journal";
+    for (const e of entries) {
+      const li = make("li");
+      li.className = "codex-entry codex-" + e.kind;
+      const when = make("span", (playedDay(e.ns) || "Time unknown") + ": ");
+      when.className = "codex-when";
+      li.append(when, make("span", e.text));
+      list.appendChild(li);
+    }
+    box.replaceChildren(list);
+  }
+
+  // The PvP record: the game account's matches by kind, then this
+  // character's own fights, each a figure the report gives.
+  function codexPvp(report) {
+    const box = byId("codex-pvp");
+    box.replaceChildren();
+    if (report.database !== "read") {
+      codexNone(box, "No PvP record: " + visible(String(report.database_words || "the crew database could not be read")) + ".");
+      return;
+    }
+    const facts = make("dl");
+    facts.className = "codex-facts";
+    const fact = (term, value) => facts.append(make("dt", term), make("dd", value));
+    const tallies = objects(report.matches).filter((t) => Object.prototype.hasOwnProperty.call(CODEX_KINDS, t.kind) && typeof t.played === "number");
+    for (const t of tallies) {
+      if (t.kind === "shuffle") {
+        fact(CODEX_KINDS[t.kind], t.played + " played");
+        continue;
+      }
+      const parts = [t.played + " played", t.won + " won", t.lost + " lost"];
+      if (t.no_winner) parts.push(t.no_winner + " with no winner recorded");
+      fact(CODEX_KINDS[t.kind], parts.join(" · "));
+    }
+    if (!tallies.length) fact("Battlegrounds and arenas", "none kept");
+    if (typeof report.world_encounters === "number") {
+      fact("In the open world", plural(report.world_encounters, "encounter", "encounters") + " · " +
+        plural(report.world_kills, "killing blow", "killing blows") + " · " + plural(report.world_deaths, "death", "deaths"));
+      fact("In battlegrounds, from combat logs", plural(report.battleground_kills, "killing blow", "killing blows") + " · " +
+        plural(report.battleground_deaths, "death", "deaths"));
+    }
+    box.appendChild(facts);
+    box.appendChild(charLine("Battlegrounds and arenas are the game account's, every character's: the crew book does not say which character played.", "codex-note"));
+    if (typeof report.character_absent === "string" && report.character_absent) {
+      box.appendChild(charLine("This character's own fights: not known: " + visible(report.character_absent) + ".", "codex-note"));
+    }
+  }
+
+  byId("char-codex-button").addEventListener("click", () => openCodex());
+  byId("codex-close").addEventListener("click", () => closeCodex());
+  byId("codex-print").addEventListener("click", () => {
+    if (typeof window.print === "function") window.print();
   });
 
   // ─── the keys and macros panels (M14-09, §16.3) ───

@@ -1081,6 +1081,8 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # writing only wowlab's game-table cache), and its Plan over it picker,
     # which runs nothing (test_ui_talent_panel.py). Since M25-12, the twink
     # gap side panel's Close, which runs nothing (test_ui_twink_gaps.py).
+    # Since M25-39, Open the codex, which runs the reads `char pvp`, `talents
+    # char` and `char history` and opens the book (test_ui_codex.py).
     assert named == [
         ("button", "art-mine", "button"),
         ("button", "art-more", "button"),
@@ -1092,6 +1094,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "bnet-char-fetch", "button"),
         ("button", "char-advise-button", "button"),
         ("button", "char-back", "button"),
+        ("button", "char-codex-button", "button"),
         ("button", "char-gaps-close", "button"),
         ("button", "char-saved-confirm", "button"),
         ("button", "char-saved-ft-build-forget", "button"),

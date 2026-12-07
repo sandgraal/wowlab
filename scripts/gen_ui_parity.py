@@ -258,6 +258,15 @@ CONTROLS: tuple[Control, ...] = (
         "the history panel",
         ("char history",),
     ),
+    # M25-39: the printable book; it reuses the page's gear, history and
+    # talents reports, runs each it does not hold, and reads the PvP record.
+    Control(
+        "Characters > Character",
+        "Open the codex (a printable book of the character)",
+        "char-codex-button",
+        "the Codex",
+        ("char pvp", "talents char", "char history"),
+    ),
     # M25-07: no panel; the saved profile is read after the pick's other
     # reads (portrait, the gear line), and Fetch sits beside the links.
     Control(
