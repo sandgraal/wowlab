@@ -262,3 +262,26 @@ def test_decode_refuses_a_tree_that_is_not_a_number_before_any_table() -> None:
     result = run("talents", "decode", STRING, "--tree", "abc")
     assert result.exit_code == 2
     assert "is not a tree id" in result.stderr
+
+
+def test_decode_shows_a_constructed_partly_ranked_tiered_node_out_of_its_sum() -> None:
+    """Constructed: node 110298 of tree 1188 (Type 1, five one-rank entries)
+    purchased at partial rank 3: shown out of 5, the sum of its entries, not
+    out of the plan check's 1."""
+    at = _position(1188, 110298)
+    # selected, purchased, partially ranked, ranks 3 (low bit first), no choice
+    text_string = _bits_to_text(_header() + "0" * at + "111" + "110000" + "0")
+    report = _json(
+        cli.TalentsDecodeReport,
+        "talents",
+        "decode",
+        text_string,
+        "--tree",
+        "1188",
+        "--build",
+        BUILD,
+    )
+    assert [(n.node, n.rank, n.full) for n in report.nodes] == [(110298, 3, False)]
+    text = ok("talents", "decode", text_string, "--tree", "1188", "--build", BUILD).stdout
+    assert "(node 110298): rank 3/5" in text
+    assert "rank 3/1" not in text

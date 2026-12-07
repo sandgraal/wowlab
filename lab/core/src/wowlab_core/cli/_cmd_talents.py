@@ -8,7 +8,7 @@ install. Nothing here reaches the game: the client keeps talents on the
 server, so the player applies a plan in the game."""
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Literal, NamedTuple
 
@@ -1720,12 +1720,15 @@ def _say_decoded(
     plan: TalentPlanReport,
     words: _TalentWords,
     standing: Sequence[str],
+    maxima: Mapping[int, int | None],
 ) -> None:
+    """The --tree text. `maxima` is each node's maximum as the decoder
+    reads it (a tiered node's is the sum of its entries'), not the plan
+    check's."""
     tree = plan.tree_label or f"tree {plan.tree}"
     _say(f"Tree: {tree} (build {plan.build})")
     if report.tree_check_words is not None:
         _say(_player_copy(report.tree_check_words))
-    maxima = {n.node: n.max_ranks for n in plan.nodes}
     _say(f"Talents selected: {len(report.nodes)}")
     for n in report.nodes:
         name = words.names.get(n.node)
@@ -1812,6 +1815,7 @@ def talents_decode(
     class_name: str | None = None
     tree_check: Literal["seen", "unknown"] | None = None
     tree_words: str | None = None
+    maxima: dict[int, int | None] = {}
     if wanted is not None:
         with _open_gamedata() as data:
             version, remarks = _talents_build(data, build, root, flavor)
@@ -1827,6 +1831,7 @@ def talents_decode(
                 _recorded_class_trees(root, flavor),
             )
         slots = talentstring.nodes_from_tables(tree)
+        maxima = {slot.id: slot.max_ranks for slot in slots}
         try:
             applied = talentstring.apply(loadout, slots)
         except talentstring.LoadoutStringError as exc:
@@ -1895,7 +1900,7 @@ def talents_decode(
         _say_notes(standing, notes)
         return
     words = _words_for(model, plan_report.tree)
-    _say_decoded(report, plan_report, words, standing)
+    _say_decoded(report, plan_report, words, standing, maxima)
     _say_notes(
         _standing_notes(
             plan_report.notes, version, standing, classic=bool(plan_report.classic_points)
