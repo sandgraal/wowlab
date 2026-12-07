@@ -27,12 +27,13 @@ M25-29, M25-30, M25-40 (lab-mcp) and M25-41 (addon fix commands).
 
 ## Screenshots
 
-The ticket asked for a screenshot of each page. The owner tested every
-page above on their own install as it merged (2026-12-06: "i have tested
-all in the guide up to this point"), so this review leans on that test and
-the guide (`docs/handoffs/M25-testing-while-away.md`, untracked) rather
-than on screenshots from a constructed install, which would show less than
-the owner already saw.
+The ticket asked for a screenshot of each page. None are attached: the
+owner tests each page on their own install as it merges, from the testing
+guide (`docs/handoffs/M25-testing-while-away.md`, untracked). By the
+owner's word on 2026-12-06 that covers M25-01, 02, 03, 06, 07, 08 and 10;
+M25-04, 05 and 09 merged later and are still in the guide to test.
+Screenshots from a constructed install would show less than the owner's
+own data does.
 
 ## Decisions the owner made during the look
 
@@ -46,10 +47,11 @@ the owner already saw.
 ## What went wrong, and what changed
 
 - Two PRs that passed CI alone turned main red together (#819 and #823,
-  then #825's lost release-notes lines). #829 fixed main. Two of those
-  merges were made from the owner's account before the suite finished; the
-  shepherds wait for `Lint, typecheck, tests` by name, which is what caught
-  it.
+  then #825's lost release-notes lines). #829 fixed main. #825 was merged
+  before its suite had finished on the head it merged, by a merge that did
+  not come from its shepherd (which merge path did it is not established:
+  every merge here shows the owner's account). The shepherds wait for
+  `Lint, typecheck, tests` by name, which is what caught it.
 - The 55-minute suite and a shared release-notes block make every merge
   touch the same lines; shepherds now regenerate UI_PARITY.md with `--out`
   and keep one "Since v0.6.0" block on every merge of main.

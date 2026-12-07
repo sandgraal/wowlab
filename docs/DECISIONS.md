@@ -281,8 +281,6 @@ When all three hold, the record keeps the command, the action slot number and th
 
 **Supersedes:** ADR-0027, in part: its "no server" clause, for `wowlab ui` only. Every other page stays a static file.
 
-**Amended by:** ADR-0046 (2026-12-01): one write route, `POST /api/art/add`, the first to pass a body to a command (built in M25-04, #823).
-
 **Context:** On 2026-09-30 the owner asked for a UI over everything the Lab does, and for every new feature to reach it. They chose a local app over a static console page, and scheduled it as Wave 4, after M12. A static page (ADR-0027) can show everything but cannot run anything. The owner wants the write commands (`snap restore`, `undo`, `profile apply`, `addon install|remove lab`, `sv merge`) to be usable from the UI too.
 
 The constraints that shape it:
