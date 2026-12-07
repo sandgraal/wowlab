@@ -27,6 +27,7 @@ import json
 import os
 import re
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +75,9 @@ function charBnetView() {
     status: status.textContent,
     statusError: has(status, "error"),
     sources: ids["char-sources"].all().filter((e) => has(e, "roster-source")).map((e) => e.textContent),
+    // The armory's line of Where this comes from: its static words name the
+    // site (the stand-in DOM keeps no static text), its span the times.
+    armory: { hidden: ids["char-armory-source"].hidden, text: ids["char-armory-source-text"].textContent },
     diff: { hidden: ids["char-armory-diff"].hidden, line: ids["char-armory-diff-line"].textContent,
       slots: slots.children.map((c) => c.textContent) },
     mark: markView(),
@@ -214,6 +218,15 @@ def _with_gear(profile: bnet.BnetProfile, items: list[bnet.BnetItem]) -> bnet.Bn
     return profile.model_copy(update={"equipment": items})
 
 
+def _older(gear: dict[str, Any], profile: bnet.BnetProfile) -> str:
+    """The words the line adds when the armory's gear was fetched before the
+    file was last written (M25-07, round 1)."""
+    fetched = profile.equipment_state.fetched_at
+    assert fetched is not None
+    at = datetime.fromisoformat(fetched.replace("Z", "+00:00")).timestamp()
+    return ", from a fetch made before your last save" if at * 1e9 < gear["mtime_ns"] else ""
+
+
 def test_without_an_api_client_the_sources_say_how_and_no_fetch_is_offered_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
@@ -225,8 +238,8 @@ def test_without_an_api_client_the_sources_say_how_and_no_fetch_is_offered_const
     # no click; nothing asked the armory.
     assert _blizzard_bodies(out) == [{"command": SHOW, "params": CHAR_PARAMS}]
     assert looked["fetchHidden"] is True and looked["status"] == ""
-    assert looked["sources"][-1] == "The armory, nothing fetched yet. " + bnet.SETUP_WORDS
-    assert "develop.battle.net" in looked["sources"][-1]
+    assert looked["armory"] == {"hidden": False, "text": "nothing fetched yet. " + bnet.SETUP_WORDS}
+    assert "develop.battle.net" in looked["armory"]["text"]
     assert looked["diff"] == {"hidden": True, "line": "", "slots": []}
     assert not out["traps"]
 
@@ -257,14 +270,16 @@ def test_the_saved_gear_matching_the_files_says_nothing_then_fetch_shows_the_slo
     assert looked["fetchHidden"] is False and looked["status"] == ""
     assert looked["diff"]["hidden"] is True
     when = "fetched 2026-11-24 18:00 UTC"
-    assert looked["sources"][-1] == (
-        f"The armory, profile {when}; gear {when}; portrait {when}; guild {when}"
-    )
+    assert looked["armory"] == {
+        "hidden": False,
+        "text": f"profile {when}; gear {when}; portrait {when}; guild {when}.",
+    }
     # One slot differs after the fetch: one line, opened to that slot.
     first = gear["slots"][0]
     assert fetched["diff"]["hidden"] is False
-    assert (
-        fetched["diff"]["line"] == f"The armory shows 1 slot different from your last save ({when})"
+    older = _older(gear, later)
+    assert fetched["diff"]["line"] == (
+        f"shows 1 slot different from your last save{older} ({when})"
     )
     assert fetched["diff"]["slots"] == [
         f"{first['slot_name']}: the armory shows Armory Hat (item level 40); your last save, "
@@ -279,21 +294,62 @@ def test_gear_only_on_one_side_is_a_slot_of_its_own_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
     """Constructed: the armory lacks the files' last item and holds one the
-    files lack in a slot type the report does not name; each is a slot."""
+    files lack in a slot type the report does not name and no family shares;
+    each is a slot, worded by what the other side holds there."""
     scenario = page_tab._scenario(server, [{"bnet": "look"}])
     gear = page_tab._report(scenario, page_tab.GEAR)
     same = _armory_gear(gear)
-    extra = bnet.BnetItem(slot="TABARD_2", slot_name="Tabard 2", item_id=999002, name="Flag")
+    extra = bnet.BnetItem(slot="RELIC_X", slot_name="Relic X", item_id=999002, name="Flag")
     profile = _with_gear(_profile(), [*same[:-1], extra])
     scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
     out = _char_drive(tmp_path / "node", scenario)
     (looked,) = _bnet_steps(out)
     last = [s for s in gear["slots"] if s["item_id"] is not None][-1]
-    assert looked["diff"]["line"].startswith("The armory shows 2 slots different")
+    assert looked["diff"]["line"].startswith("shows 2 slots different from your last save")
     assert looked["diff"]["slots"] == [
-        "Tabard 2: the armory shows Flag; your last save, nothing",
+        # The save holds no item at all in that slot type: not "nothing".
+        "Relic X: the armory shows Flag; not in your last save",
+        # The armory holds nothing in that slot: it really is empty there.
         f"{last['slot_name']}: the armory shows nothing; your last save, "
         f"{last['name']} (item level {last['item_level']})",
+    ]
+    _char_inert(looked)
+
+
+def test_two_rings_swapped_and_one_changed_is_one_slot_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Constructed (the domain review of round 1): rings A and B saved in
+    Finger 1 and 2; the armory has B in Finger 1 and C in Finger 2. One ring
+    changed: one slot, paired within the finger family, and no "nothing"."""
+    scenario = page_tab._scenario(server, [{"bnet": "look"}])
+    gear = page_tab._report(scenario, page_tab.GEAR)
+    first = gear["slots"][0]
+    gear["slots"] = [s for s in gear["slots"] if s["slot"] not in (11, 12)]
+    gear["empty_slots"] = [s for s in gear["empty_slots"] if s["slot"] not in (11, 12)]
+    gear["slots"] += [
+        dict(first, slot=11, slot_name="Finger 1", item_id=900001, name="Ring A", item_level=20),
+        dict(first, slot=12, slot_name="Finger 2", item_id=900002, name="Ring B", item_level=21),
+    ]
+    page_tab._edit(scenario, page_tab.GEAR, gear)
+    rest = [i for i in _armory_gear(gear) if i.slot not in ("FINGER_1", "FINGER_2")]
+    rings = [
+        bnet.BnetItem(slot="FINGER_1", slot_name="Finger 1", item_id=900002, name="Ring B"),
+        bnet.BnetItem(
+            slot="FINGER_2", slot_name="Finger 2", item_id=900003, name="Ring C", item_level=30
+        ),
+    ]
+    profile = _with_gear(_profile(), [*rest, *rings])
+    scenario["runs"].append(_run(SHOW, CHAR_PARAMS, _report(configured=True, profile=profile)))
+    out = _char_drive(tmp_path / "node", scenario)
+    (looked,) = _bnet_steps(out)
+    when = "fetched 2026-11-24 18:00 UTC"
+    assert looked["diff"]["line"] == (
+        f"shows 1 slot different from your last save{_older(gear, profile)} ({when})"
+    )
+    assert looked["diff"]["slots"] == [
+        "Finger 1: the armory shows Ring C (item level 30) (its Finger 2); your last save, "
+        "Ring A (item level 20)"
     ]
     _char_inert(looked)
 
@@ -318,7 +374,7 @@ def test_hostile_words_are_text_and_a_failed_fetch_says_why_constructed(
     _char_inert(looked)
     # A fetch that ended with an error still takes its report, and says so.
     assert failed["statusError"] is True and failed["status"]
-    assert failed["sources"][-1].startswith("The armory, profile Blizzard has no public profile")
+    assert failed["armory"]["text"].startswith("profile Blizzard has no public profile")
     assert not out["traps"]
 
 
@@ -338,7 +394,7 @@ def test_a_report_of_another_shape_draws_nothing_constructed(
     (looked,) = _bnet_steps(out)
     assert looked["statusError"] is False and looked["status"] == ""
     assert looked["fetchHidden"] is True and looked["diff"]["hidden"] is True
-    assert not any(line.startswith("The armory") for line in looked["sources"])
+    assert looked["armory"] == {"hidden": True, "text": ""}
     assert not out["traps"]
 
 
@@ -585,6 +641,17 @@ def test_the_panels_are_static_markup_with_no_link_or_picture() -> None:
         )
     ]
     assert "<a " not in diff and "<img" not in diff and "href" not in diff
+    # The site named at first use in each line, the comparison's limit said,
+    # and the armory's possible lag under Where this comes from (round 1).
+    assert '<summary>Blizzard\'s armory <span id="char-armory-diff-line"></span></summary>' in diff
+    assert (
+        "Compared by item id only; a different suffix or enchant of the same item is not counted."
+        in diff
+    )
+    source = page[page.index('<p id="char-armory-source"') :]
+    source = source[: source.index("</p>")]
+    assert '>Blizzard\'s armory, <span id="char-armory-source-text"></span> It shows' in source
+    assert "usually after a logout, and may lag." in source
 
 
 def test_the_csp_is_unchanged_by_the_panels(server: Any) -> None:

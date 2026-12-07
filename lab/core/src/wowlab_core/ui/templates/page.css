@@ -531,6 +531,8 @@ span.gear-name { cursor: auto; }
 .armory-diff { margin: var(--space-3) 0 0; font-size: 14px; color: var(--muted); }
 .armory-diff ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); }
 .armory-diff li { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.armory-note { margin: var(--space-1) 0 0; font-size: 13px; }
+.armory-source { margin: var(--space-1) 0 0 var(--space-5); overflow-wrap: anywhere; }
 .char-bnet .bnet-status { margin: 0; }
 .char-about h3 { margin: var(--space-4) 0 var(--space-2); font-family: var(--font-display); font-size: 16px; line-height: 22px; font-weight: 600; color: var(--text); }
 .char-about h4 { margin: var(--space-3) 0 var(--space-1); font-size: 15px; font-weight: 600; color: var(--text); }

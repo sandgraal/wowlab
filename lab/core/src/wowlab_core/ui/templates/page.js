@@ -1760,8 +1760,6 @@
     const lines = [sourceLine(name, place, path, report.mtime_ns, false)];
     const missing = charMissingLine(report);
     if (missing) lines.push(missing);
-    const armory = charArmoryLine();
-    if (armory) lines.push(armory);
     const list = make("ul");
     list.className = "roster-sources";
     list.append(...lines);
@@ -4647,7 +4645,7 @@
   // reads are done, `blizzard show` reads what earlier fetches saved (no
   // request to the armory); a saved portrait goes into the banner's mark
   // (M25-03), and when the saved gear differs from the files' one line
-  // under the gear says so and opens to the slots. "Fetch from Blizzard",
+  // under the gear says so and opens to the slots. The Fetch button,
   // beside the profile links and shown only when an API client is kept,
   // runs `blizzard fetch` on its click alone. A kept character reads none.
   const charBnet = { name: null, params: null, seq: 0, report: null };
@@ -4660,6 +4658,8 @@
     byId("char-bnet").hidden = true;
     bnetSay("char", "", false);
     clearArmoryDiff();
+    byId("char-armory-source").hidden = true;
+    byId("char-armory-source-text").textContent = "";
   }
 
   // Remembers who the save is for; runs nothing.
@@ -4704,35 +4704,38 @@
     const p = report.profile && typeof report.profile === "object" ? report.profile : null;
     if (p) artPortrait(p);
     drawArmoryDiff(p);
-    if (character.gear) drawCharSources(character.gear);
+    drawArmorySource(report);
   }
 
-  // The armory's line in Where this comes from: when each part was
-  // fetched, or that nothing was, with the report's words on how to set
-  // up fetching when no API client is kept.
-  function charArmoryLine() {
-    const report = charBnet.report;
-    if (!report) return null;
+  // The armory's line in Where this comes from (`char-armory-source`, whose
+  // static words name the site and say it may lag): when each part was
+  // fetched, or that nothing was, with the report's words on how to set up
+  // fetching when no API client is kept.
+  function drawArmorySource(report) {
     const p = report.profile && typeof report.profile === "object" ? report.profile : null;
-    let words = "The armory, ";
-    if (p) {
-      words += "profile " + bnetPartWords(p.character_state) + "; gear " + bnetPartWords(p.equipment_state) +
-        "; portrait " + bnetPartWords(p.portrait_state) + "; guild " + bnetPartWords(p.guild_state);
-    } else {
-      words += "nothing fetched yet";
-    }
-    if (report.configured !== true && bnetText(report.setup)) words += ". " + bnetText(report.setup);
-    const item = make("li", words);
-    item.className = "roster-source";
-    return item;
+    let words = p
+      ? "profile " + bnetPartWords(p.character_state) + "; gear " + bnetPartWords(p.equipment_state) +
+        "; portrait " + bnetPartWords(p.portrait_state) + "; guild " + bnetPartWords(p.guild_state) + "."
+      : "nothing fetched yet.";
+    if (report.configured !== true && bnetText(report.setup)) words += " " + bnetText(report.setup);
+    byId("char-armory-source-text").textContent = words;
+    byId("char-armory-source").hidden = false;
   }
 
   // ─── the armory's gear against the files' (M25-07) ───
-  // Compared by item id, so the page holds no slot table: an item on the
-  // armory not in the last save, or the other way round, is a difference.
-  // The two sides of one slot are paired when the armory's slot type and
-  // the report's slot name are the same letters and digits, in any case.
+  // Compared by item id only, so the page holds no slot table (a different
+  // suffix or enchant of the same item is not a difference; the page says
+  // so beside the slots). An item on one side that the other side does not
+  // hold is left over; a left-over on each side is paired first when the
+  // armory's slot type and the report's slot name are the same letters and
+  // digits, then within a family (the same with digits dropped, main and
+  // off hand one family), so two rings swapped and one changed are one
+  // change. Each pair, and each item left alone, is one changed slot.
   const slotKey = (text) => (typeof text === "string" ? text.toLowerCase().replace(/[^a-z0-9]/g, "") : "");
+  const slotFamily = (text) => {
+    const key = slotKey(text).replace(/[0-9]/g, "");
+    return key === "mainhand" || key === "offhand" ? "hand" : key;
+  };
 
   function clearArmoryDiff() {
     byId("char-armory-diff").hidden = true;
@@ -4741,8 +4744,14 @@
     byId("char-armory-diff-slots").replaceChildren();
   }
 
-  // The slots that differ, each { armory, files } (either may be null);
-  // null when there is nothing to compare.
+  // Moves the first item of `rest` that `same` matches out of it.
+  function takeMatch(rest, same) {
+    const at = rest.findIndex(same);
+    return at >= 0 ? rest.splice(at, 1)[0] : null;
+  }
+
+  // The changed slots, each { armory, files } (either may be null); null
+  // when there is nothing to compare.
   function armoryDiff(profile, gear) {
     if (!profile || !gear) return null;
     const theirs = objects(profile.equipment).filter((i) => typeof i.item_id === "number");
@@ -4763,10 +4772,19 @@
     };
     const armoryOnly = only(theirs, ours);
     const filesOnly = only(ours, theirs);
-    const out = [];
+    const pairs = [];
+    const alone = [];
     for (const a of armoryOnly) {
-      const at = filesOnly.findIndex((f) => slotKey(a.slot) !== "" && slotKey(a.slot) === slotKey(f.slot_name));
-      out.push({ armory: a, files: at >= 0 ? filesOnly.splice(at, 1)[0] : null });
+      const key = slotKey(a.slot);
+      const f = key ? takeMatch(filesOnly, (x) => slotKey(x.slot_name) === key) : null;
+      if (f) pairs.push({ armory: a, files: f });
+      else alone.push(a);
+    }
+    const out = pairs.slice();
+    for (const a of alone) {
+      const family = slotFamily(a.slot);
+      const f = family ? takeMatch(filesOnly, (x) => slotFamily(x.slot_name) === family) : null;
+      out.push({ armory: a, files: f });
     }
     for (const f of filesOnly) out.push({ armory: null, files: f });
     return out;
@@ -4782,22 +4800,51 @@
     return hubNum(s.item_level) !== null ? name + " (item level " + s.item_level + ")" : name;
   }
 
+  // Whether the armory's gear was fetched before the character file was
+  // last written (both times known).
+  function armoryOlder(profile, gear) {
+    const state = charObj(profile.equipment_state);
+    const fetched = typeof state.fetched_at === "string" ? Date.parse(state.fetched_at) : NaN;
+    const written = hubNum(gear.mtime_ns);
+    return Number.isFinite(fetched) && written !== null && fetched < written / 1e6;
+  }
+
+  // One changed slot in words. A side says "nothing" only when that slot is
+  // empty there; an item the other side holds elsewhere is "not on the
+  // armory" or "not in your last save".
+  function armorySlotWords(d, gear, profile) {
+    if (d.armory && d.files) {
+      const moved = slotKey(d.armory.slot) !== slotKey(d.files.slot_name);
+      const where = moved && bnetText(d.armory.slot_name) ? " (its " + bnetText(d.armory.slot_name) + ")" : "";
+      return visible(d.files.slot_name || "A slot") + ": the armory shows " + armoryItemWords(d.armory) + where +
+        "; your last save, " + filesItemWords(d.files);
+    }
+    if (d.armory) {
+      const key = slotKey(d.armory.slot);
+      const empty = key !== "" && objects(gear.empty_slots).some((e) => slotKey(e.slot_name) === key);
+      const slot = bnetText(d.armory.slot_name) || bnetText(d.armory.slot) || "A slot";
+      return slot + ": the armory shows " + armoryItemWords(d.armory) +
+        (empty ? "; your last save, nothing" : "; not in your last save");
+    }
+    const key = slotKey(d.files.slot_name);
+    const held = key !== "" && objects(profile.equipment).some((i) => slotKey(i.slot) === key);
+    const slot = hubStr(d.files.slot_name) ? visible(d.files.slot_name) : "A slot";
+    return slot + ": " + (held ? "not on the armory" : "the armory shows nothing") + "; your last save, " +
+      filesItemWords(d.files);
+  }
+
+  // The line after the summary's static words, which name the site.
   function drawArmoryDiff(profile) {
     clearArmoryDiff();
-    const slots = armoryDiff(profile, character.gear);
+    const gear = character.gear;
+    const slots = armoryDiff(profile, gear);
     if (!slots || !slots.length) return;
-    const n = slots.length;
     const when = bnetPartWords(profile.equipment_state);
+    const older = armoryOlder(profile, gear) ? ", from a fetch made before your last save" : "";
     byId("char-armory-diff-line").textContent =
-      "The armory shows " + plural(n, "slot", "slots") + " different from your last save (" + when + ")";
+      "shows " + plural(slots.length, "slot", "slots") + " different from your last save" + older + " (" + when + ")";
     const list = byId("char-armory-diff-slots");
-    for (const d of slots) {
-      const slot = d.files && hubStr(d.files.slot_name) ? visible(d.files.slot_name)
-        : d.armory ? bnetText(d.armory.slot_name) || bnetText(d.armory.slot) || "A slot" : "A slot";
-      const armory = d.armory ? armoryItemWords(d.armory) : "nothing";
-      const files = d.files ? filesItemWords(d.files) : "nothing";
-      list.appendChild(make("li", slot + ": the armory shows " + armory + "; your last save, " + files));
-    }
+    for (const d of slots) list.appendChild(make("li", armorySlotWords(d, gear, profile)));
     byId("char-armory-diff").hidden = false;
   }
 
