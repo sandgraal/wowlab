@@ -74,28 +74,44 @@ R3 = _record("macos-70425", "1/Labchard-Labrealme")
 # ─── the harness: the gear tab's, with a step that reads this panel ──────────
 
 _VIEW = r"""
+ctx.URL = URL;  // as test_ui_pictures.py gives it: a picture's address is parsed (M25-13)
 function historyView() {
   const box = ids["char-history"];
   const all = box.all();
   const cls = (c) => all.filter((e) => has(e, c));
   const table = cls("history-table")[0] || null;
   const list = cls("history-list")[0] || null;
+  const tl = ids["char-timeline"].all();
   return {
     text: box.textContent,
     lines: all.filter((e) => e.tagName === "p").map((e) => ({ cls: e.className, text: e.textContent })),
     errors: cls("char-error").map((e) => e.textContent),
-    // The Progress card (M18-05): its figures, its chart and its caption.
-    figures: ids["char-progress"].all().filter((e) => has(e, "progress-figure")).map((f) => f.children.map((c) => c.textContent)),
-    progress: ids["char-progress"].all().filter((e) => e.tagName === "p").map((e) => e.textContent),
-    // What changed (M18-05): each save's date and line, and the item names in it.
-    timeline: ids["char-changes"].all().filter((e) => has(e, "change")).map((li) => ({
-      when: li.children[0].textContent, what: li.children[1].textContent,
-      items: li.children[1].children.filter((e) => has(e, "item-name")).map((e) => [e.textContent, e.className]) })),
-    changesText: ids["char-changes"].textContent,
-    charts: ids["char-progress"].all().filter((e) => e.tagName === "svg").map((s) => ({
+    // The Timeline (M25-13): its figures, its chart, its captions, its
+    // range buttons, its markers, the hover line and a save opened.
+    figures: tl.filter((e) => has(e, "progress-figure")).map((f) => f.children.map((c) => c.textContent)),
+    progress: tl.filter((e) => e.tagName === "p" && !has(e, "timeline-hover") && !has(e, "timeline-legend")).map((e) => e.textContent),
+    legend: tl.filter((e) => has(e, "timeline-key")).map((e) => e.textContent),
+    ranges: tl.filter((e) => has(e, "timeline-range")).map((b) => [b.textContent, b.getAttribute("aria-pressed")]),
+    slots: tl.filter((e) => has(e, "timeline-slot")).map((li) => {
+      const b = li.children.find((e) => has(e, "timeline-mark"));
+      if (!b) return null;
+      const img = b.all().find((e) => e.tagName === "img");
+      return { cls: b.className, title: b.title, label: b.getAttribute("aria-label"),
+        expanded: b.getAttribute("aria-expanded"), text: b.textContent, img: img ? img.src : null,
+        pic: b.all().some((e) => has(e, "pic")) };
+    }),
+    hover: tl.filter((e) => has(e, "timeline-hover")).map((e) => ({ role: e.getAttribute("role"), text: e.textContent,
+      items: e.all().filter((x) => has(x, "item-name")).map((x) => [x.textContent, x.className]) })),
+    diff: tl.filter((e) => has(e, "timeline-diff")).map((d) => ({
+      head: d.all().filter((e) => e.tagName === "h4").map((e) => e.textContent)[0],
+      lines: d.all().filter((e) => e.tagName === "li").map((e) => e.textContent) })),
+    timelineText: ids["char-timeline"].textContent,
+    charts: tl.filter((e) => e.tagName === "svg").map((s) => ({
       ns: s.ns, viewBox: s.getAttribute("viewBox"), hidden: s.getAttribute("aria-hidden"),
       lines: s.all().filter((e) => e.tagName === "polyline" && has(e, "history-line")).map((e) => e.getAttribute("points")),
-      dots: s.all().filter((e) => e.tagName === "circle").map((e) => [Number(e.getAttribute("cx")), Number(e.getAttribute("cy"))]),
+      ilvlLines: s.all().filter((e) => e.tagName === "polyline" && has(e, "timeline-ilvl")).map((e) => e.getAttribute("points")),
+      dots: s.all().filter((e) => e.tagName === "circle" && has(e, "history-dot")).map((e) => [Number(e.getAttribute("cx")), Number(e.getAttribute("cy"))]),
+      ilvlDots: s.all().filter((e) => e.tagName === "circle" && has(e, "timeline-ilvl-dot")).map((e) => [Number(e.getAttribute("cx")), Number(e.getAttribute("cy"))]),
       labels: s.all().filter((e) => e.tagName === "text").map((e) => e.textContent),
       tags: s.all().map((e) => e.tagName) })),
     table: table && {
@@ -121,6 +137,23 @@ function historyView() {
 
 _STEPS = r"""
       } else if (step.history !== undefined) {
+        out.steps.push(historyView());
+      } else if (step.mark !== undefined) {
+        // A Timeline marker (M25-13), by its place among the markers drawn:
+        // hovered (`mouseenter`), focused, or clicked.
+        const marks = ids["char-timeline"].all().filter((e) => has(e, "timeline-mark"));
+        if (!marks[step.mark]) { out.steps.push({ missing: "mark " + step.mark }); continue; }
+        marks[step.mark].fire(step.event || "click"); await tick();
+        out.steps.push(historyView());
+      } else if (step.range !== undefined) {
+        const button = ids["char-timeline"].all().find((e) => has(e, "timeline-range") && e.textContent === step.range);
+        if (!button) { out.steps.push({ missing: "range " + step.range }); continue; }
+        button.fire("click"); await tick();
+        out.steps.push(historyView());
+      } else if (step.close !== undefined) {
+        const button = ids["char-timeline"].all().find((e) => has(e, "timeline-close"));
+        if (!button) { out.steps.push({ missing: "close" }); continue; }
+        button.fire("click"); await tick();
         out.steps.push(historyView());
 """
 
@@ -213,8 +246,14 @@ def _set_history(scenario: dict[str, Any], report: dict[str, Any] | str) -> None
     raise AssertionError("no history run")
 
 
-def _scenario(server: Any, report: dict[str, Any] | str | None = None) -> dict[str, Any]:
-    scenario = gear_tab._scenario(server, [{"char_tab": True}, {"history": True}], [NEWER])
+def _scenario(
+    server: Any,
+    report: dict[str, Any] | str | None = None,
+    steps: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    scenario = gear_tab._scenario(
+        server, [{"char_tab": True}, {"history": True}, *(steps or [])], [NEWER]
+    )
     if report is not None:
         _set_history(scenario, report)
     return scenario
@@ -259,8 +298,9 @@ def test_several_saves_draw_two_charts_and_a_table_cross_capture(
         "text": f"4 saves, {day(T1)} to {day(T_LIVE)}. A time is the file's modification time: "
         "when the game wrote it at logout or /reload, or when a restore put it back.",
     }
-    # The Progress card (M18-05): one chart of the level, SVG in the SVG
-    # namespace, hidden from screen readers, with no text of its own.
+    # The Timeline (M25-13): one chart of the level and the equipped item
+    # level, SVG in the SVG namespace, hidden from screen readers, with no
+    # text of its own.
     assert view["history"] == 0, "no chart is left under About this data"
     assert len(view["charts"]) == 1
     chart = view["charts"][0]
@@ -269,11 +309,20 @@ def test_several_saves_draw_two_charts_and_a_table_cross_capture(
     assert set(chart["tags"]) <= {"polyline", "circle"} and chart["labels"] == []
     levels = [r["level"] for r in rows if r["level"] is not None]
     assert len(chart["dots"]) == len(levels) >= 2
-    # One step per save, oldest left; a higher level is drawn higher.
+    assert len(chart["lines"]) == 1 and len(chart["ilvlLines"]) == 1
+    # One step per save, oldest left, each at the centre of its column of
+    # the strip (360 units for 4 saves); a higher value is drawn higher.
     xs = [x for x, _ in chart["dots"]]
-    assert xs == sorted(xs) and len(set(xs)) == len(xs)
+    assert xs == [45, 135, 225, 315]
     for (_, y), v in zip(chart["dots"], levels, strict=True):
         assert (y == min(y for _, y in chart["dots"])) == (v == max(levels)), v
+    ilvl_known = [r["item_level"] for r in rows if r["item_level"] is not None]
+    assert [x for x, _ in chart["ilvlDots"]] == xs[: len(ilvl_known)]
+    for (_, y), v in zip(chart["ilvlDots"], ilvl_known, strict=True):
+        assert (y == min(y for _, y in chart["ilvlDots"])) == (v == max(ilvl_known)), v
+    assert view["legend"] == ["Level", "Equipped item level"]
+    assert view["ranges"] == [["Week", "false"], ["Month", "false"], ["All", "true"]]
+    assert len(view["slots"]) == 4
     # The figures say it in words: the first and the last save's values.
     ilvls = [r["item_level"] for r in rows if r["item_level"] is not None]
     level_figure = ["Level"]
@@ -285,7 +334,7 @@ def test_several_saves_draw_two_charts_and_a_table_cross_capture(
             f"{levels[0]} → {levels[-1]}",
             ("+" if diff > 0 else MINUS) + str(abs(diff)),
         ]
-    ilvl_figure = ["Item level"]
+    ilvl_figure = ["Equipped item level"]
     if ilvls[0] == ilvls[-1]:
         ilvl_figure.append(f"{ilvls[-1]:.1f}")
     else:
@@ -300,7 +349,7 @@ def test_several_saves_draw_two_charts_and_a_table_cross_capture(
     table = view["table"]
     assert table["role"] == "region" and table["label"] == "Each save as a table"
     assert table["tabIndex"] == 0
-    assert table["caption"] == "Each save, oldest first: the values the Progress card draws"
+    assert table["caption"] == "Each save, oldest first: the values the Timeline draws"
     assert table["head"] == ["Saved", "Level", "Equipped item level", "Spec", "Held in"]
     assert len(table["rows"]) == 4
     for drawn, row in zip(table["rows"], rows, strict=True):
@@ -389,36 +438,331 @@ def _upgrade(g: dict[str, Any]) -> bool:
     return was is not None and now is not None and now > was
 
 
-def test_what_changed_says_each_save_in_plain_words_cross_capture(
+def _summary(row: dict[str, Any], prev: dict[str, Any] | None) -> tuple[str, str]:
+    """The marker's kind and summary the Timeline gives a save (M25-13),
+    from its row and the save before: what the page is graded against."""
+    marks: list[tuple[str, str]] = []
+    restored = row["same_bytes_as_ns"] is not None
+    back_words = "Put back from a backup"
+    if restored:
+        back_words += f": the save of {_played(row['same_bytes_as_ns'])}"
+    items: list[dict[str, Any]] = []
+    if prev is None and restored:
+        return "restored", f"{_played(row['saved_at_ns'])}: {back_words}"
+    if prev is not None:
+        gear_changes = row["gear_changes"]
+        ups = [g for g in gear_changes if _upgrade(g)]
+        items = [g for g in (ups or gear_changes) if g["after"] is not None]
+        if gear_changes:
+            others = len(gear_changes) - len(ups)
+
+            def n(k: int, one: str, many: str) -> str:
+                return f"{k} {one if k == 1 else many}"
+
+            if not ups:
+                words = n(len(gear_changes), "gear change", "gear changes")
+            elif not others:
+                words = n(len(ups), "upgrade", "upgrades")
+            else:
+                words = (
+                    n(len(ups), "upgrade", "upgrades")
+                    + ", "
+                    + n(others, "other gear change", "other gear changes")
+                )
+            marks.append(("item" if items else "gear", words))
+        was, now = prev["level"], row["level"]
+        if was is not None and now is not None and now > was:
+            marks.append(("level", f"Reached level {now}"))
+        elif was is not None and now is not None and now < was:
+            marks.append(("level", f"Down to level {now}"))
+        for p in row["profession_changes"]:
+            name = p["name"] or f"Skill line {p['skill_line']}"
+            if not p.get("listed_after", True):
+                continue
+            if not p.get("listed_before", True):
+                at = f", at {p['after']}" if p["after"] is not None else ""
+                marks.append(("profession", f"{name} learned{at}"))
+                continue
+            parts = []
+            if p["before"] is not None and p["after"] is not None and p["after"] > p["before"]:
+                parts.append(f"{p['before']} → {p['after']}")
+            cap_was, cap_now = p["max_before"], p["max_after"]
+            if cap_was is not None and cap_now is not None and cap_now > cap_was:
+                parts.append(f"cap {cap_was} → {cap_now}")
+            if parts:
+                marks.append(("profession", f"{name} " + ", ".join(parts)))
+
+        def spec(spec_id: Any, name: Any) -> str:
+            return name if name else f"spec id {spec_id}"
+
+        if row.get("spec_changed_from") is not None:
+            was_spec = spec(row["spec_changed_from"], row.get("spec_changed_from_name"))
+            marks.append(
+                ("talent", f"Spec {was_spec} to {spec(row['spec']['id'], row['spec_name'])}")
+            )
+        elif row["talents_changed"] is True:
+            marks.append(("talent", "Talents changed"))
+        if restored:
+            kinds = {k for k, _ in marks}
+            back = []
+            if "level" in kinds:
+                back.append(f"level {now}")
+            if kinds & {"item", "gear"}:
+                back.append("gear")
+            if "profession" in kinds:
+                back.append("professions")
+            if "talent" in kinds:
+                back.append(
+                    "spec and talents" if row.get("spec_changed_from") is not None else "talents"
+                )
+            text = f"{_played(row['saved_at_ns'])}: {back_words}"
+            if back:
+                text += " · " + ", ".join(back) + " as in that save"
+            return "restored", text
+    order = ["item", "level", "profession", "talent", "gear"]
+    marks.sort(key=lambda m: order.index(m[0]))
+    if not marks:
+        return "", ""
+    text = f"{_played(row['saved_at_ns'])}: " + " · ".join(w for _, w in marks)
+    names = [g["after"]["name"] for g in items[:3]]
+    if names:
+        text += ": " + ", ".join(names)
+        if len(items) > 3:
+            text += f" and {len(items) - 3} more"
+    return marks[0][0], text
+
+
+def test_each_save_that_changed_something_has_a_marker_cross_capture(
     server: Any, several: dict[str, Any], tmp_path: Path
 ) -> None:
-    """M18-05: newest first, one line per save after the oldest: the level
-    reached, the upgrades counted, at most three item names in their
-    quality colour and "and N more"; no slot, id or file time."""
+    """M25-13: one column per save, oldest first; a save that changed
+    something has a marker button named by its summary (the day, then what
+    changed: the level reached, the upgrades counted, at most three item
+    names and "and N more"); no slot, id or file time in it. Hovering or
+    focusing a marker says the summary in the line under the strip, with
+    the item names in their quality colour."""
     out = _drive(tmp_path / "node", _scenario(server, several))
     view = out["steps"][1]
     rows = several["rows"]
-    assert [t["when"] for t in view["timeline"]] == [_played(r["saved_at_ns"]) for r in rows[:0:-1]]
-    for drawn, row, prev in zip(view["timeline"], rows[:0:-1], rows[-2::-1], strict=True):
-        what = drawn["what"]
+    assert len(view["slots"]) == len(rows)
+    for slot, row, prev in zip(view["slots"], rows, [None, *rows[:-1]], strict=True):
+        kind, text = _summary(row, prev)
+        if not kind:
+            assert slot is None
+            continue
+        assert slot is not None
+        assert slot["title"] == slot["label"] == text
+        assert slot["cls"].split() == ["timeline-mark", f"mark-{kind}"]
+        assert slot["expanded"] == "false"
+        assert "slot" not in text.lower() and "WowLab.lua" not in text
+    # The captured sequence has an item put on, a level up and a restore.
+    assert any(s and "mark-item" in s["cls"] for s in view["slots"])
+    assert any(s and "Reached level" in s["title"] for s in view["slots"])
+    assert any(s and "Put back from a backup" in s["title"] for s in view["slots"])
+    marked = [(i, s) for i, s in enumerate(view["slots"]) if s]
+    assert len(marked) >= 2
+    hovers = [{"mark": 0, "event": "mouseenter"}, {"mark": 1, "event": "focus"}]
+    out = _drive(tmp_path / "node-hover", _scenario(server, several, hovers))
+    for step, (at, slot) in zip(out["steps"][2:], marked, strict=False):
+        [hover] = step["hover"]
+        # No live region (the marker's own name says it when focused).
+        assert hover["role"] is None and hover["text"] == slot["title"]
+        row = rows[at]
+        ups = [g for g in row["gear_changes"] if _upgrade(g)]
+        named = [g for g in (ups or row["gear_changes"]) if g["after"] is not None][:3]
         if row["same_bytes_as_ns"] is not None:
-            assert what.startswith("Put back from a backup")
-        was, now = prev["level"], row["level"]
-        if was is not None and now is not None and now > was:
-            assert f"Reached level {now}" in what
-        gear_changes = row["gear_changes"]
-        ups = [g for g in gear_changes if _upgrade(g)]
-        named = [g for g in (ups or gear_changes) if g["after"] is not None]
-        assert [name for name, _ in drawn["items"]] == [g["after"]["name"] for g in named[:3]]
-        for (_, cls), g in zip(drawn["items"], named, strict=False):
+            named = []  # a restore names no item: they came back with it
+        assert [n for n, _ in hover["items"]] == [g["after"]["name"] for g in named]
+        for (_, cls), g in zip(hover["items"], named, strict=True):
             colour = gear.colour_class(g["after"]["link"].split("|H")[0][2:])
             assert cls.split() == ["item-name", colour]
-        if len(named) > 3:
-            assert what.endswith(f" and {len(named) - 3} more")
-        if not gear_changes and not (was is not None and now is not None and was != now):
-            assert "No change in level or gear" in what
-        assert "slot" not in what.lower() and "WowLab.lua" not in what
-    assert any(t["items"] for t in view["timeline"]), "the sequence names an item"
+    assert any(step["hover"][0]["items"] for step in out["steps"][2:]), "an item is named"
+
+
+_HEAD = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ")
+
+
+def _text_blocks(text: str) -> dict[str, list[str]]:
+    """`char history`'s text output as each save's head line and the lines
+    under it, without their indent."""
+    blocks: dict[str, list[str]] = {}
+    head: str | None = None
+    for line in text.splitlines():
+        if _HEAD.match(line):
+            head = line
+            blocks[head] = []
+        elif head is not None and line.startswith("  "):
+            blocks[head].append(line[2:])
+        else:
+            head = None
+    return blocks
+
+
+def test_a_click_opens_the_saves_changes_as_char_history_prints_them_cross_capture(
+    server: Any, several: dict[str, Any], tmp_path: Path
+) -> None:
+    """M25-13: clicking a marker opens that save's changes under the strip,
+    in `char history`'s own text for that save, head line and every line
+    under it; the same marker again, or Close, closes it."""
+    args = ["char", "history", "--character", NEWER, "--account", ACCOUNT, "--flavor", FLAVOR]
+    done = CliRunner().invoke(cli.app, args)
+    assert done.exit_code == 0, done.output
+    blocks = _text_blocks(done.stdout)
+    rows = several["rows"]
+    assert len(blocks) == len(rows)
+    out = _drive(tmp_path / "node", _scenario(server, several))
+    marked = [i for i, s in enumerate(out["steps"][1]["slots"]) if s]
+    assert len(marked) >= 2
+    steps: list[dict[str, Any]] = [{"mark": n} for n in range(len(marked))]
+    steps += [{"mark": len(marked) - 1}, {"mark": 0}, {"close": True}]
+    out = _drive(tmp_path / "node-open", _scenario(server, several, steps))
+    for n, at in enumerate(marked):
+        view = out["steps"][2 + n]
+        [diff] = view["diff"]
+        [head] = [h for h in blocks if h.startswith(_local(rows[at]["saved_at_ns"]) + " ")]
+        assert diff["head"] == head
+        assert diff["lines"] == blocks[head] and diff["lines"]
+        assert [s["expanded"] for s in view["slots"] if s] == [
+            "true" if i == n else "false" for i in range(len(marked))
+        ]
+    # The same marker again closes it; Close closes the one open.
+    assert out["steps"][2 + len(marked)]["diff"] == []
+    assert out["steps"][3 + len(marked)]["diff"] != []
+    assert out["steps"][4 + len(marked)]["diff"] == []
+
+
+def test_a_constructed_history_with_every_kind_of_marker_constructed(
+    server: Any, several: dict[str, Any], tmp_path: Path
+) -> None:
+    """Constructed from the real report: the second save given a profession
+    skill up and one learned, the third a talent change alone, and the item
+    the newest save put on an icon and a level up. Each kind has its marker:
+    the item its icon, the others a glyph."""
+    report = json.loads(json.dumps(several))
+    rows = report["rows"]
+    rows[1]["profession_changes"] = [
+        {
+            "skill_line": 186,
+            "name": "Mining",
+            "before": 40,
+            "after": 52,
+            "max_before": 75,
+            "max_after": 75,
+        },
+        {
+            "skill_line": 129,
+            "name": None,
+            "before": None,
+            "after": 1,
+            "max_before": None,
+            "max_after": 75,
+            "listed_before": False,
+            "listed_after": True,
+        },
+    ]
+    rows[1]["professions_not_compared"] = None
+    rows[1]["profession_changes"].append(
+        {
+            "skill_line": 182,
+            "name": "Herbalism",
+            "before": 75,
+            "after": 75,
+            "max_before": 75,
+            "max_after": 150,
+            "listed_before": True,
+            "listed_after": True,
+        }
+    )
+    third = rows[2]
+    assert third["gear_changes"], "the third save puts items on"
+    put_on = next(g["after"] for g in third["gear_changes"] if g["after"] is not None)
+    icon = "https://wow.zamimg.com/images/wow/icons/medium/inv_belt_04.jpg"
+    report["item_icons"] = [{"item_id": put_on["item_id"], "url": icon}]
+    newest = rows[3]
+    assert newest["same_bytes_as_ns"] is not None and newest["gear_changes"]
+    out = _drive(tmp_path / "node", _scenario(server, report))
+    slots = out["steps"][1]["slots"]
+    assert slots[0] is None
+    assert slots[1]["cls"] == "timeline-mark mark-profession"
+    assert slots[1]["title"] == (
+        f"{_played(rows[1]['saved_at_ns'])}: Mining 40 → 52 · Skill line 129 learned, at 1"
+        " · Herbalism cap 75 → 150"
+    )
+    assert slots[1]["text"] == "⚒" and slots[1]["img"] is None
+    # An item put on: its icon.
+    assert slots[2]["cls"] == "timeline-mark mark-item"
+    assert slots[2]["img"] == icon and slots[2]["pic"] and slots[2]["text"] == ""
+    assert icon in out["images"]
+    # A restore comes first: its glyph, and what came back with it is not
+    # called an upgrade or a level change.
+    assert slots[3]["cls"] == "timeline-mark mark-restored" and slots[3]["text"] == "↺"
+    assert slots[3]["img"] is None
+    assert slots[3]["title"] == _summary(newest, rows[2])[1]
+    assert slots[3]["title"].startswith(
+        f"{_played(newest['saved_at_ns'])}: Put back from a backup: the save of "
+        f"{_played(rows[0]['saved_at_ns'])} · "
+    )
+    assert "as in that save" in slots[3]["title"]
+    for word in ("upgrade", "Down to level", "Reached level"):
+        assert word not in slots[3]["title"], word
+    # A talent change alone, a spec switch, and a level up alone, each its glyph.
+    third["gear_changes"] = []
+    third["level"] = rows[1]["level"]
+    third["talents_changed"] = True
+    newest["gear_changes"] = []
+    newest["same_bytes_as_ns"] = None
+    newest["talents_changed"] = False
+    newest["profession_changes"] = []
+    newest["level"] = (third["level"] or 0) + 1
+    out = _drive(tmp_path / "node-level", _scenario(server, report))
+    slots = out["steps"][1]["slots"]
+    assert slots[2]["cls"] == "timeline-mark mark-talent" and slots[2]["text"] == "✦"
+    assert slots[2]["title"] == f"{_played(rows[2]['saved_at_ns'])}: Talents changed"
+    assert slots[3]["cls"] == "timeline-mark mark-level" and slots[3]["text"] == "▲"
+    assert slots[3]["title"] == f"{_played(newest['saved_at_ns'])}: Reached level {newest['level']}"
+    third["talents_changed"] = True
+    third["spec_changed_from"] = 1489
+    third["spec_changed_from_name"] = "Affliction"
+    third["spec_name"] = "Demonology"
+    out = _drive(tmp_path / "node-spec", _scenario(server, report))
+    spec = out["steps"][1]["slots"][2]
+    assert spec["cls"] == "timeline-mark mark-talent"
+    assert spec["title"] == f"{_played(rows[2]['saved_at_ns'])}: Spec Affliction to Demonology"
+
+
+def test_the_range_keeps_the_saves_of_the_last_week_or_month_constructed(
+    server: Any, several: dict[str, Any], tmp_path: Path
+) -> None:
+    """Constructed from the real report: the saves moved to 60, 20, 3 and 0
+    days before the newest. Week keeps the last two, Month the last three,
+    All every one; the figures, the chart and the strip follow, and each
+    save is still compared with the save before it in the whole history."""
+    report = json.loads(json.dumps(several))
+    rows = report["rows"]
+    newest = rows[-1]["saved_at_ns"]
+    for row, text, days in zip(rows, report["texts"], (60, 20, 3, 0), strict=True):
+        row["saved_at_ns"] = text["saved_at_ns"] = newest - days * DAY
+    rows[3]["same_bytes_as_ns"] = rows[0]["saved_at_ns"]
+    steps = [{"range": "Week"}, {"range": "Month"}, {"range": "All"}]
+    out = _drive(tmp_path / "node", _scenario(server, report, steps))
+    every, week, month, again = out["steps"][1:5]
+    assert [len(v["slots"]) for v in (every, week, month, again)] == [4, 2, 3, 4]
+    assert week["ranges"] == [["Week", "true"], ["Month", "false"], ["All", "false"]]
+    assert month["ranges"] == [["Week", "false"], ["Month", "true"], ["All", "false"]]
+    assert again["slots"] == every["slots"] and again["charts"] == every["charts"]
+    # The week's first save is compared with the save before it, outside
+    # the range: its marker is the one All gives it.
+    assert week["slots"] == every["slots"][2:]
+    assert month["slots"] == every["slots"][1:]
+    assert len(week["charts"][0]["dots"]) == 2
+    was, now = rows[2]["level"], rows[3]["level"]
+    assert week["figures"][0][:2] == (
+        ["Level", f"{was} → {now}"] if was != now else ["Level", str(now)]
+    )
+    assert week["progress"][-1] == (
+        f"2 saves, {_played(rows[2]['saved_at_ns'])} to {_played(rows[3]['saved_at_ns'])}, "
+        "one step per save"
+    )
 
 
 # ─── zero and one save ───────────────────────────────────────────────────────
@@ -446,6 +790,12 @@ def test_one_save_says_what_makes_history_appear(
         _FEW,
     ]
     assert view["charts"] == [] and view["changes"] == []
+    # M25-13: the Timeline gives the figures and says what makes history
+    # appear; no range, no marker.
+    assert view["ranges"] == [] and view["slots"] == [] and view["diff"] == []
+    assert view["progress"] == [
+        "One save so far. Take a backup after you next log out, and the change shows here."
+    ]
     assert len(view["table"]["rows"]) == 1
     assert view["table"]["rows"][0]["cells"][4] == "the game folder"
     assert view["errors"] == [] and view["status"] == ""
@@ -485,6 +835,10 @@ def test_no_save_that_can_be_read_shows_why_constructed(
         _FEW,
     ]
     assert view["table"] is None and view["charts"] == []
+    assert view["slots"] == [] and view["ranges"] == []
+    assert view["progress"] == [
+        "No save of this character could be read. About this data says why."
+    ]
     assert view["headings"][:1] == ["Could not read 1 copy"]
     assert view["missing"] == [
         [f"the file in the game folder: {report['unreadable'][0]['reason']}"]
@@ -562,10 +916,12 @@ def test_hostile_report_text_draws_as_text_constructed(
     # The level chart draws only the values that are numbers.
     known = [r["level"] for r in rows if isinstance(r["level"], int)]
     assert len(view["charts"][0]["dots"]) == len(known)
-    # What changed holds no control character either.
-    assert RLO not in view["changesText"] and RLO not in json.dumps(
-        view["timeline"], ensure_ascii=False
+    # The Timeline holds no control character either, in its text or in a
+    # marker's name.
+    assert RLO not in view["timelineText"] and RLO not in json.dumps(
+        view["slots"], ensure_ascii=False
     )
+    assert any(s and IMG + "⟨U+202E⟩" in s["title"] for s in view["slots"])
 
 
 # ─── the script ──────────────────────────────────────────────────────────────
@@ -669,5 +1025,5 @@ def test_levels_that_round_alike_are_shown_exactly_constructed(
         row["item_level"] = value
     out = _drive(tmp_path / "node", _scenario(server, report))
     view = out["steps"][1]
-    assert view["figures"][1] == ["Item level", "8.1875 → 8.2", "+0.0125"]
+    assert view["figures"][1] == ["Equipped item level", "8.1875 → 8.2", "+0.0125"]
     assert "Equipped item level 8.1875 to 8.2 (the client's figure)" in view["changes"][2]["items"]

@@ -892,7 +892,13 @@ if TYPE_CHECKING:
         CharGearReport as CharGearReport,
     )
     from wowlab_core.cli._cmd_char import (
+        CharHistoryItemIcon as CharHistoryItemIcon,
+    )
+    from wowlab_core.cli._cmd_char import (
         CharHistoryReport as CharHistoryReport,
+    )
+    from wowlab_core.cli._cmd_char import (
+        CharHistorySaveText as CharHistorySaveText,
     )
     from wowlab_core.cli._cmd_char import (
         CharItemIcon as CharItemIcon,
@@ -1033,6 +1039,9 @@ if TYPE_CHECKING:
         _header_lines as _header_lines,
     )
     from wowlab_core.cli._cmd_char import (
+        _history_extras as _history_extras,
+    )
+    from wowlab_core.cli._cmd_char import (
         _history_head as _history_head,
     )
     from wowlab_core.cli._cmd_char import (
@@ -1048,7 +1057,13 @@ if TYPE_CHECKING:
         _history_notes as _history_notes,
     )
     from wowlab_core.cli._cmd_char import (
+        _history_skill_names as _history_skill_names,
+    )
+    from wowlab_core.cli._cmd_char import (
         _history_summary as _history_summary,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _HistoryExtras as _HistoryExtras,
     )
     from wowlab_core.cli._cmd_char import (
         _icon_tables_words as _icon_tables_words,
@@ -1097,6 +1112,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _placement_lines as _placement_lines,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _profession_change_words as _profession_change_words,
     )
     from wowlab_core.cli._cmd_char import (
         _profession_words as _profession_words,
@@ -1157,6 +1175,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _source_words as _source_words,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _spec_words as _spec_words,
     )
     from wowlab_core.cli._cmd_char import (
         _store_listing as _store_listing,

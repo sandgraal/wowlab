@@ -1314,8 +1314,8 @@
   // reports out for a player: a header (the level tile in the class colour,
   // the name, race and class named as the cards name them, the item level,
   // the professions and when it was last played), the gear as the character
-  // sheet places it, a Progress card and a What changed timeline from the
-  // saves, and the professions of the character's card (`char list
+  // sheet places it, one Timeline of the saves (M25-13: the Progress card
+  // and What changed merged), and the professions of the character's card (`char list
   // --summary`, read for All characters) as chips. Since M25-07 the page has
   // no action bar and runs `char binds` only for Keybinds; its saved armory
   // profile (`blizzard show`, no request to the armory) gives the banner its
@@ -1609,7 +1609,7 @@
 
   // Every box a pick draws into, emptied, and what was read for the last one.
   const CHAR_BOXES = [
-    "char-header", "char-gear", "char-progress", "char-changes", "char-profs", "char-keys",
+    "char-header", "char-gear", "char-timeline", "char-profs", "char-keys",
     "char-macros", "char-sources", "char-history",
   ];
 
@@ -5376,8 +5376,7 @@
     if (!report || !Array.isArray(report.rows)) {
       charError(byId("char-history"), reply, "char history");
       const why = "The saves could not be read. About this data says why.";
-      byId("char-progress").replaceChildren(charLine(why, "char-none"));
-      byId("char-changes").replaceChildren();
+      byId("char-timeline").replaceChildren(charLine(why, "char-none"));
       return;
     }
     drawHistory(report);
@@ -5433,58 +5432,85 @@
           ": likely restored, so this time is when it was put back.";
   }
 
-  // The Progress card's chart (M18-05): the level at each save, one step
-  // per save (not spaced by time), a dot on each, broken where a save does
-  // not record it. The figures above it say the same in words, so the chart
-  // is hidden from screen readers.
-  function progressChart(values) {
-    const known = values.filter((v) => v !== null);
-    if (known.length < 2) return null;
-    const low = Math.min(...known);
-    const high = Math.max(...known);
+  // ─── the Timeline (M25-13): Progress and What changed as one card ───
+  // One timeline from `char history --json`: the level and the equipped item
+  // level as two lines, one step per save (not spaced by time), and under
+  // them a strip with a marker for each save that changed something (an item
+  // put on, with its icon; a profession's skill up; a level up; a talent or
+  // spec change; a restore). Hovering or focusing a marker says the save's
+  // summary; clicking it opens that save's changes in place, in the words
+  // `char history`'s text output prints for it (the report's `texts`). A
+  // range (week, month, all) keeps the saves up to a week or 30 days before
+  // the newest. Each save is compared with the save before it in the whole
+  // history, so a range starts with that save's real change. The chart is
+  // SVG built from numbers alone and hidden from screen readers; the
+  // figures, the markers' names and the table under About this data say
+  // the same in words.
+
+  // The ranges: key, the button's word, and nanoseconds back from the newest save.
+  const TIMELINE_RANGES = [
+    ["week", "Week", 7 * 86400 * 1e9],
+    ["month", "Month", 30 * 86400 * 1e9],
+    ["all", "All", null],
+  ];
+  // What is drawn now: the whole history, its report, the range picked and
+  // the save open (by its save time).
+  const timeline = { rows: [], report: null, range: "all", open: null };
+
+  // The chart of the saves in range: each series a line, broken where a save
+  // does not record it, with a dot on each value. Every series is scaled to
+  // its own lowest and highest value, so both lines use the chart's height.
+  // A save's step is the centre of its column, as its marker's is in the strip.
+  function timelineChart(series, steps) {
     const c = CHART;
-    const across = c.width - c.left - c.right;
     const down = c.height - c.top - c.bottom;
-    const xOf = (i) => c.left + (across * i) / (values.length - 1);
-    const yOf = (v) => (high === low ? c.top + down / 2 : c.top + (down * (high - v)) / (high - low));
+    const xOf = (i) => (c.width * (i + 0.5)) / steps;
     const fixed = (n) => String(Math.round(n * 10) / 10);
     const chart = document.createElementNS(SVG_NS, "svg");
     chart.setAttribute("viewBox", "0 0 " + c.width + " " + c.height);
     chart.setAttribute("aria-hidden", "true");
     chart.classList.add("history-svg");
     const axis = document.createElementNS(SVG_NS, "polyline");
-    const base = [[c.left, c.top + down], [c.left + across, c.top + down]];
-    axis.setAttribute("points", base.map(([x, y]) => fixed(x) + "," + fixed(y)).join(" "));
+    axis.setAttribute("points", "0," + fixed(c.top + down) + " " + c.width + "," + fixed(c.top + down));
     axis.classList.add("history-axis");
     chart.appendChild(axis);
-    let run = [];
-    const lines = [];
-    values.forEach((v, i) => {
-      if (v === null) {
-        if (run.length) lines.push(run);
-        run = [];
-      } else {
-        run.push(fixed(xOf(i)) + "," + fixed(yOf(v)));
+    let drew = false;
+    for (const [values, lineClass, dotClass] of series) {
+      const known = values.filter((v) => v !== null);
+      if (!known.length) continue;
+      const low = Math.min(...known);
+      const high = Math.max(...known);
+      const yOf = (v) => (high === low ? c.top + down / 2 : c.top + (down * (high - v)) / (high - low));
+      let run = [];
+      const runs = [];
+      values.forEach((v, i) => {
+        if (v === null) {
+          if (run.length) runs.push(run);
+          run = [];
+        } else {
+          run.push(fixed(xOf(i)) + "," + fixed(yOf(v)));
+        }
+      });
+      if (run.length) runs.push(run);
+      for (const points of runs) {
+        if (points.length < 2) continue;
+        const line = document.createElementNS(SVG_NS, "polyline");
+        line.setAttribute("points", points.join(" "));
+        line.classList.add(lineClass);
+        chart.appendChild(line);
       }
-    });
-    if (run.length) lines.push(run);
-    for (const points of lines) {
-      if (points.length < 2) continue;
-      const line = document.createElementNS(SVG_NS, "polyline");
-      line.setAttribute("points", points.join(" "));
-      line.classList.add("history-line");
-      chart.appendChild(line);
+      values.forEach((v, i) => {
+        if (v === null) return;
+        const dot = document.createElementNS(SVG_NS, "circle");
+        dot.setAttribute("cx", fixed(xOf(i)));
+        dot.setAttribute("cy", fixed(yOf(v)));
+        dot.setAttribute("r", "4");
+        dot.classList.add(dotClass);
+        chart.appendChild(dot);
+        drew = true;
+      });
     }
-    values.forEach((v, i) => {
-      if (v === null) return;
-      const dot = document.createElementNS(SVG_NS, "circle");
-      dot.setAttribute("cx", fixed(xOf(i)));
-      dot.setAttribute("cy", fixed(yOf(v)));
-      dot.setAttribute("r", "4");
-      dot.classList.add("history-dot");
-      chart.appendChild(dot);
-    });
-    return chart;
+    return drew ? chart : null;
   }
 
   // The figures of two saves: "4.7 → 8.2", with the gain beside it.
@@ -5524,46 +5550,6 @@
     return [known[0], known[known.length - 1]];
   }
 
-  function drawProgress(rows) {
-    const box = byId("char-progress");
-    box.replaceChildren();
-    if (!rows.length) {
-      box.appendChild(charLine("No save of this character could be read. About this data says why.", "char-none"));
-      return;
-    }
-    const levels = rows.map((r) => historyNum(r.level));
-    const ilvls = rows.map((r) => historyNum(r.item_level));
-    const [levelWas, levelNow] = firstLast(levels);
-    const [ilvlWas, ilvlNow] = firstLast(ilvls);
-    const several = rows.length > 1;
-    const figures = make("div");
-    figures.className = "progress-figures";
-    figures.append(
-      progressFigure("Level", several ? levelWas : null, levelNow, String),
-      progressFigure("Item level", several ? ilvlWas : null, ilvlNow, oneDecimal),
-    );
-    box.appendChild(figures);
-    if (!several) {
-      box.appendChild(
-        charLine(
-          character.kept
-            ? "One save in your backups."
-            : "One save so far. Take a backup after you next log out, and the change shows here.",
-          "progress-caption",
-        ),
-      );
-      return;
-    }
-    const chart = progressChart(levels);
-    if (chart) box.appendChild(chart);
-    const span =
-      count(rows.length, "save", "saves") + ", " + playedDay(rows[0].saved_at_ns) + " to " +
-      playedDay(rows[rows.length - 1].saved_at_ns) + ", one step per save";
-    box.appendChild(charLine(span, "progress-caption"));
-  }
-
-  // ─── What changed (M18-05): the saves in plain words, newest first ───
-
   // An item's name in its quality colour, from its link's colour code.
   function itemName(item) {
     const name = make("span", visible(String(item.name)));
@@ -5584,65 +5570,294 @@
     return was !== null && now !== null && now > was;
   }
 
-  // At most this many item names in one line; "and N more" after them.
+  // At most this many item names in one summary; "and N more" after them.
   const CHANGE_ITEMS = 3;
 
-  function changeLine(row, prev) {
-    const line = make("p");
-    line.className = "change-what";
-    const parts = [];
-    if (historyNum(row.same_bytes_as_ns) !== null) parts.push("Put back from a backup");
-    const was = historyNum(prev.level);
-    const now = historyNum(row.level);
-    if (was !== null && now !== null && now > was) parts.push("Reached level " + now);
-    else if (was !== null && now !== null && now < was) parts.push("Down to level " + now);
-    const specOf = (r) => (r.spec && typeof r.spec.id === "number" ? r.spec.id : null);
-    if (specOf(prev) !== null && specOf(row) !== null && specOf(prev) !== specOf(row)) {
-      parts.push(hubStr(row.spec_name) ? "Switched to " + visible(row.spec_name) : "Switched spec");
-    }
+  // What a save changed since the save before it (null for the oldest):
+  // `marks`, each [kind, words], the first the one its marker shows; and
+  // `items`, the gear changes its summary names.
+  function timelineMarks(row, prev) {
+    const restored = historyNum(row.same_bytes_as_ns) !== null;
+    if (!prev) return { marks: restored ? [["restored", restoredWords(row)]] : [], items: [] };
+    const marks = [];
     const gear = objects(row.gear_changes);
     const upgrades = gear.filter(isUpgrade);
+    const items = (upgrades.length ? upgrades : gear).filter((g) => g.after && typeof g.after === "object");
     if (gear.length) {
       const others = gear.length - upgrades.length;
-      if (!upgrades.length) parts.push(count(gear.length, "gear change", "gear changes"));
-      else if (!others) parts.push(count(upgrades.length, "upgrade", "upgrades"));
-      else parts.push(count(upgrades.length, "upgrade", "upgrades") + ", " + count(others, "other gear change", "other gear changes"));
+      let words;
+      if (!upgrades.length) words = count(gear.length, "gear change", "gear changes");
+      else if (!others) words = count(upgrades.length, "upgrade", "upgrades");
+      else words = count(upgrades.length, "upgrade", "upgrades") + ", " + count(others, "other gear change", "other gear changes");
+      marks.unshift([items.length ? "item" : "gear", words]);
     }
-    if (!parts.length) parts.push("No change in level or gear");
-    line.appendChild(make("span", parts.join(" · ")));
-    const items = (upgrades.length ? upgrades : gear).filter((g) => g.after && typeof g.after === "object");
-    if (items.length) {
+    const was = historyNum(prev.level);
+    const now = historyNum(row.level);
+    if (was !== null && now !== null && now > was) marks.unshift(["level", "Reached level " + now]);
+    else if (was !== null && now !== null && now < was) marks.push(["level", "Down to level " + now]);
+    for (const p of objects(row.profession_changes)) {
+      const words = professionRise(p);
+      if (words) marks.push(["profession", words]);
+    }
+    const specFrom = historyNum(row.spec_changed_from);
+    if (specFrom !== null) {
+      const to = row.spec && typeof row.spec === "object" ? row.spec.id : null;
+      marks.push(["talent", "Spec " + specWords(specFrom, row.spec_changed_from_name) + " to " + specWords(to, row.spec_name)]);
+    } else if (row.talents_changed === true) {
+      marks.push(["talent", "Talents changed"]);
+    }
+    // A restore comes first, and what changed with it came back with the
+    // save it repeats: no upgrade, level up or item is claimed for it.
+    if (restored) {
+      const kinds = new Set(marks.map((m) => m[0]));
+      const back = [];
+      if (kinds.has("level") && now !== null) back.push("level " + now);
+      if (kinds.has("item") || kinds.has("gear")) back.push("gear");
+      if (kinds.has("profession")) back.push("professions");
+      if (kinds.has("talent")) back.push(specFrom !== null ? "spec and talents" : "talents");
+      const out = [["restored", restoredWords(row)]];
+      if (back.length) out.push(["restored", back.join(", ") + " as in that save"]);
+      return { marks: out, items: [] };
+    }
+    // The marker shows an item's icon first, else a level up, else the rest.
+    const order = ["item", "level", "profession", "talent", "gear"];
+    marks.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+    return { marks: marks, items: items };
+  }
+
+  // "Put back from a backup: the save of Nov 3".
+  function restoredWords(row) {
+    const day = playedDay(row.same_bytes_as_ns);
+    return "Put back from a backup" + (day ? ": the save of " + day : "");
+  }
+
+  // A spec as a marker names it: its name, else its id.
+  function specWords(id, name) {
+    if (hubStr(name)) return visible(name);
+    return typeof id === "number" ? "spec id " + id : "not recorded";
+  }
+
+  // A profession's rise in words (learned, its skill up, its cap up), or
+  // null when it did not rise.
+  function professionRise(p) {
+    const name = hubStr(p.name) ? visible(p.name) : "Skill line " + visible(String(p.skill_line));
+    const after = historyNum(p.after);
+    const before = historyNum(p.before);
+    const capAfter = historyNum(p.max_after);
+    const capBefore = historyNum(p.max_before);
+    if (p.listed_after === false) return null;
+    if (p.listed_before === false) return name + " learned" + (after !== null ? ", at " + after : "");
+    const parts = [];
+    if (after !== null && before !== null && after > before) parts.push(before + " → " + after);
+    if (capAfter !== null && capBefore !== null && capAfter > capBefore) parts.push("cap " + capBefore + " → " + capAfter);
+    return parts.length ? name + " " + parts.join(", ") : null;
+  }
+
+  const NO_MARK = "no change in level, gear, professions or talents";
+
+  // A save's summary in one line of text: its day, its marks, the items.
+  function timelineSummary(row, found) {
+    const day = playedDay(row.saved_at_ns) || "Time unknown";
+    const parts = found.marks.map((m) => m[1]);
+    let text = day + ": " + (parts.length ? parts.join(" · ") : NO_MARK);
+    const names = found.items.slice(0, CHANGE_ITEMS).map((g) => visible(String(g.after.name)));
+    if (names.length) {
+      text += ": " + names.join(", ");
+      if (found.items.length > CHANGE_ITEMS) text += " and " + (found.items.length - CHANGE_ITEMS) + " more";
+    }
+    return text;
+  }
+
+  // The same summary as the hover line shows it: the item names in colour.
+  function summaryLine(row, found) {
+    const line = make("span");
+    line.className = "change-what";
+    const day = make("span", (playedDay(row.saved_at_ns) || "Time unknown") + ": ");
+    day.className = "change-when";
+    line.appendChild(day);
+    const parts = found.marks.map((m) => m[1]);
+    line.appendChild(make("span", parts.length ? parts.join(" · ") : NO_MARK));
+    if (found.items.length) {
       line.appendChild(make("span", ": "));
-      items.slice(0, CHANGE_ITEMS).forEach((g, at) => {
+      found.items.slice(0, CHANGE_ITEMS).forEach((g, at) => {
         if (at) line.appendChild(make("span", ", "));
         line.appendChild(itemName(g.after));
       });
-      if (items.length > CHANGE_ITEMS) line.appendChild(make("span", " and " + (items.length - CHANGE_ITEMS) + " more"));
+      if (found.items.length > CHANGE_ITEMS) line.appendChild(make("span", " and " + (found.items.length - CHANGE_ITEMS) + " more"));
     }
     return line;
   }
 
-  function drawChanges(rows) {
-    const box = byId("char-changes");
+  // The glyph a marker shows when it has no icon, by its first mark.
+  const MARK_GLYPHS = { level: "▲", item: "◆", gear: "◆", profession: "⚒", talent: "✦", restored: "↺" };
+
+  // An item's icon address from the report's `item_icons`, or null.
+  function historyIcon(report, item) {
+    if (!report || !item || typeof item.item_id !== "number") return null;
+    const found = objects(report.item_icons).find((i) => i.item_id === item.item_id);
+    return found && typeof found.url === "string" ? found.url : null;
+  }
+
+  // One save's changes, opened in place: the head line and the lines under
+  // it as `char history`'s text prints them (the report's `texts`), else,
+  // from a report without them, the panel's own words.
+  function timelineDiff(row, prev) {
+    const box = make("div");
+    box.className = "timeline-diff";
+    const text = objects(timeline.report && timeline.report.texts).find((t) => t.saved_at_ns === row.saved_at_ns);
+    const lines = text ? texts(text.lines) : historyChanges(row, prev);
+    const head = make("h4", text && typeof text.head === "string" ? shown(text.head) : localTime(row.saved_at_ns));
+    head.className = "timeline-diff-head";
+    const list = make("ul");
+    list.className = "timeline-diff-lines";
+    for (const line of lines) list.appendChild(make("li", shown(line)));
+    const close = make("button", "Close");
+    close.type = "button";
+    close.className = "link-button timeline-close";
+    close.addEventListener("click", () => {
+      timeline.open = null;
+      drawTimeline();
+    });
+    box.append(head, list, close);
+    return box;
+  }
+
+  // The range buttons, the one picked pressed. Plain buttons in a row: the
+  // page promises no composite-widget keyboard, so the row has no role.
+  function timelineRanges() {
+    const bar = make("div");
+    bar.className = "timeline-ranges";
+    for (const [key, word] of TIMELINE_RANGES) {
+      const button = make("button", word);
+      button.type = "button";
+      button.className = "timeline-range";
+      button.setAttribute("aria-pressed", key === timeline.range ? "true" : "false");
+      button.addEventListener("click", () => {
+        timeline.range = key;
+        timeline.open = null;
+        drawTimeline();
+      });
+      bar.appendChild(button);
+    }
+    return bar;
+  }
+
+  // The saves in the range picked, each with its index in the whole history.
+  function inRange(rows) {
+    const all = rows.map((r, i) => [r, i]);
+    const span = TIMELINE_RANGES.find((r) => r[0] === timeline.range);
+    if (!span || span[2] === null || !rows.length) return all;
+    const newest = rows[rows.length - 1].saved_at_ns;
+    return all.filter(([r]) => r.saved_at_ns >= newest - span[2]);
+  }
+
+  function drawTimeline() {
+    const box = byId("char-timeline");
     box.replaceChildren();
-    if (rows.length < 2) {
-      const why = rows.length
-        ? "Nothing to compare yet: there is one save of this character."
-        : "Nothing to compare: no save of this character could be read.";
-      box.appendChild(charLine(why, "char-none"));
+    const rows = timeline.rows;
+    if (!rows.length) {
+      box.appendChild(charLine("No save of this character could be read. About this data says why.", "char-none"));
       return;
     }
-    const list = make("ol");
-    list.className = "changes";
-    for (let i = rows.length - 1; i >= 1; i--) {
-      const item = make("li");
-      item.className = "change";
-      const when = make("span", playedDay(rows[i].saved_at_ns) || "");
-      when.className = "change-when";
-      item.append(when, changeLine(rows[i], rows[i - 1]));
-      list.appendChild(item);
+    const several = rows.length > 1;
+    if (several) box.appendChild(timelineRanges());
+    const kept = inRange(rows);
+    const picked = kept.map(([r]) => r);
+    const levels = picked.map((r) => historyNum(r.level));
+    const ilvls = picked.map((r) => historyNum(r.item_level));
+    const [levelWas, levelNow] = firstLast(levels);
+    const [ilvlWas, ilvlNow] = firstLast(ilvls);
+    const many = picked.length > 1;
+    const figures = make("div");
+    figures.className = "progress-figures";
+    figures.append(
+      progressFigure("Level", many ? levelWas : null, levelNow, String),
+      progressFigure("Equipped item level", many ? ilvlWas : null, ilvlNow, oneDecimal),
+    );
+    box.appendChild(figures);
+    if (!several) {
+      box.appendChild(
+        charLine(
+          character.kept
+            ? "One save in your backups."
+            : "One save so far. Take a backup after you next log out, and the change shows here.",
+          "progress-caption",
+        ),
+      );
+      return;
     }
-    box.appendChild(list);
+    const drawing = make("div");
+    drawing.className = "timeline-drawing";
+    if (many) {
+      const chart = timelineChart(
+        [[levels, "history-line", "history-dot"], [ilvls, "timeline-ilvl", "timeline-ilvl-dot"]],
+        picked.length,
+      );
+      if (chart) drawing.appendChild(chart);
+    }
+    // The hover line is for the eye only and is no live region: a marker's
+    // own name (its aria-label) is the same summary, read when it is focused.
+    const hover = make("p");
+    hover.className = "timeline-hover";
+    const strip = make("ol");
+    strip.className = "timeline-marks";
+    strip.setAttribute("aria-label", "Each save, oldest first");
+    let marked = 0;
+    for (const [row, at] of kept) {
+      const slot = make("li");
+      slot.className = "timeline-slot";
+      const found = timelineMarks(row, at ? rows[at - 1] : null);
+      if (found.marks.length) {
+        marked += 1;
+        const kind = found.marks[0][0];
+        const summary = timelineSummary(row, found);
+        const button = make("button");
+        button.type = "button";
+        button.className = "timeline-mark mark-" + kind;
+        button.title = summary;
+        button.setAttribute("aria-label", summary);
+        button.setAttribute("aria-expanded", timeline.open === row.saved_at_ns ? "true" : "false");
+        const url = kind === "item" ? historyIcon(timeline.report, found.items[0].after) : null;
+        if (url) button.appendChild(picture(url, "icon"));
+        else {
+          const glyph = make("span", MARK_GLYPHS[kind] || "•");
+          glyph.className = "mark-glyph";
+          button.appendChild(glyph);
+        }
+        const tell = () => hover.replaceChildren(summaryLine(row, found));
+        button.addEventListener("mouseenter", tell);
+        button.addEventListener("focus", tell);
+        button.addEventListener("click", () => {
+          timeline.open = timeline.open === row.saved_at_ns ? null : row.saved_at_ns;
+          drawTimeline();
+        });
+        slot.appendChild(button);
+      }
+      strip.appendChild(slot);
+    }
+    drawing.appendChild(strip);
+    box.appendChild(drawing);
+    if (many) {
+      const legend = make("p");
+      legend.className = "timeline-legend";
+      for (const [word, cls] of [["Level", "key-level"], ["Equipped item level", "key-ilvl"]]) {
+        const span = make("span", word);
+        span.className = "timeline-key " + cls;
+        legend.appendChild(span);
+      }
+      box.appendChild(legend);
+    }
+    if (!marked) box.appendChild(charLine("No save in this range changed level, gear, professions or talents.", "progress-caption"));
+    box.appendChild(hover);
+    const open = kept.find(([row]) => row.saved_at_ns === timeline.open);
+    if (open) box.appendChild(timelineDiff(open[0], open[1] ? rows[open[1] - 1] : null));
+    const first = picked[0];
+    const last = picked[picked.length - 1];
+    const span = many
+      ? count(picked.length, "save", "saves") + ", " + playedDay(first.saved_at_ns) + " to " +
+        playedDay(last.saved_at_ns) + ", one step per save"
+      : "One save in this range, " + playedDay(first.saved_at_ns) + "; " + count(rows.length, "save", "saves") + " in all";
+    box.appendChild(charLine(span, "progress-caption"));
   }
 
   // The charts' values, one row per save, oldest first: what a screen
@@ -5655,7 +5870,7 @@
     wrap.tabIndex = 0;
     const table = make("table");
     table.className = "char-table";
-    table.appendChild(make("caption", "Each save, oldest first: the values the Progress card draws"));
+    table.appendChild(make("caption", "Each save, oldest first: the values the Timeline draws"));
     const head = make("tr");
     for (const word of ["Saved", "Level", "Equipped item level", "Spec", "Held in"]) {
       const th = make("th", word);
@@ -5837,8 +6052,10 @@
     const box = byId("char-history");
     box.replaceChildren();
     const rows = objects(report.rows).filter((r) => historyNum(r.saved_at_ns) !== null);
-    drawProgress(rows);
-    drawChanges(rows);
+    timeline.rows = rows;
+    timeline.report = report;
+    timeline.open = null;
+    drawTimeline();
     if (rows.length < 2) {
       const so = rows.length
         ? "One save of this character so far, written " + localTime(rows[0].saved_at_ns) + "."
@@ -9267,7 +9484,7 @@
     if (history && typeof history === "object" && Array.isArray(history.rows)) {
       drawHistory(history);
     } else {
-      byId("char-progress").replaceChildren(charLine("No save of this character could be read.", "char-none"));
+      byId("char-timeline").replaceChildren(charLine("No save of this character could be read.", "char-none"));
     }
     charSay("", false);
   }
