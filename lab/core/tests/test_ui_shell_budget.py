@@ -133,7 +133,7 @@ def test_the_css_grows_by_at_most_6_kib_over_the_pre_m23_shell() -> None:
     assert grown <= CSS_BUDGET_BYTES, words
 
 
-def test_the_js_grows_by_at_most_20_kb_over_the_pre_m23_shell() -> None:
+def test_the_js_grows_by_at_most_40_kb_over_the_pre_m23_shell() -> None:
     grown, words = _grown("page.js", BASE_JS_BYTES, JS_BUDGET_BYTES)
     print(words)
     assert grown <= JS_BUDGET_BYTES, words
