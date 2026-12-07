@@ -198,6 +198,7 @@ __all__ = [
     "locale_of",
     "locales_of",
     "mode_text",
+    "name_hash",
     "open_source",
     "open_storage",
     "parse_blte",
@@ -703,6 +704,16 @@ def hashlittle2(data: bytes, pc: int = 0, pb: int = 0) -> tuple[int, int]:
 def hashlittle(data: bytes, seed: int = 0) -> int:
     """lookup3 `hashlittle`: the first value of `hashlittle2(data, seed, 0)`."""
     return hashlittle2(data, seed, 0)[0]
+
+
+def name_hash(path: str) -> int:
+    """The root's 64-bit name hash of a game file's path: `hashlittle2` of
+    the path in upper case with `\\` for `/`, both seeds 0, as
+    `(pc << 32) | pb` (LAB_FORMATS §10, amendment of 2026-12-07: confirmed
+    on the owner's install at 1.60.1.71309 for the API documentation's
+    paths). Stored little-endian."""
+    pc, pb = hashlittle2(path.upper().replace("/", "\\").encode("utf-8"))
+    return (pc << 32) | pb
 
 
 _LANE_BYTES = 8  # each chain runs in a 64-bit lane; its values stay below 2**57
@@ -2061,6 +2072,8 @@ class RootTable:
         taken: list[_Span],
         skipped_ids: array[int],
         skipped: list[_Span],
+        names: bytes = b"",
+        named: Sequence[tuple[int, int]] = (),
     ) -> None:
         self.report = report
         self._ids = ids
@@ -2068,6 +2081,11 @@ class RootTable:
         self._taken = taken
         self._skipped_ids = skipped_ids
         self._skipped = skipped
+        # The name hashes of the taken blocks that carry them, 8 bytes each
+        # as stored (little-endian), and per such block (its first row in
+        # `_ids`, its first hash in `names`, counted in hashes).
+        self._names = names
+        self._named = tuple(named)
 
     def __len__(self) -> int:
         """The rows taken (an id in two blocks counts twice)."""
@@ -2085,6 +2103,24 @@ class RootTable:
                     RootHit(ckey=ckey, content_flags=span.content, locale_flags=span.locale)
                 )
         return hits
+
+    def find_named(self, path: str) -> list[int]:
+        """The file data ids of every row taken whose name hash is
+        `name_hash(path)`, in file order. A block flagged as having no name
+        hashes names nothing; nothing but the hash is compared, so a path
+        that shares a hash with another names that one too."""
+        needle = struct.pack("<Q", name_hash(path))
+        starts = [first_hash for _, first_hash in self._named]
+        found: list[int] = []
+        at = self._names.find(needle)
+        while at >= 0:
+            if at % _NAME_HASH == 0:  # a match across two hashes is no match
+                h = at // _NAME_HASH
+                k = bisect.bisect_right(starts, h) - 1
+                first_row, first_hash = self._named[k]
+                found.append(self._ids[first_row + h - first_hash])
+            at = self._names.find(needle, at + 1)
+        return found
 
     def skipped_flags(self, fdid: int) -> list[tuple[int, int]]:
         """(content flags, locale flags) of every skipped block that lists
@@ -2194,6 +2230,8 @@ def parse_root(
     ids: array[int] = array("i")
     skipped_ids: array[int] = array("i")
     ckeys = bytearray()
+    names = bytearray()
+    named_spans: list[tuple[int, int]] = []
     taken: list[_Span] = []
     skipped: list[_Span] = []
     reasons: dict[str, int] = {}
@@ -2217,7 +2255,8 @@ def parse_root(
                 f"the root has more than {ROOT_BLOCK_LIMIT} blocks with rows, the reader's limit",
                 path,
             )
-        per = 4 + _HASH_BYTES + (0 if nameless and content & ROOT_NO_NAME_HASH else _NAME_HASH)
+        has_names = not (nameless and content & ROOT_NO_NAME_HASH)
+        per = 4 + _HASH_BYTES + (_NAME_HASH if has_names else 0)
         need = count * per
         if need > n - pos:
             raise CascMalformedError(
@@ -2231,6 +2270,10 @@ def parse_root(
         encrypted += bool(content & ROOT_ENCRYPTED)
         why = _skip_reason(locales, content, flag, mask)
         if why is None:
+            if has_names:
+                named_spans.append((len(ids), len(names) // _NAME_HASH))
+                names_at = keys_at + _HASH_BYTES * count
+                names += view[names_at : names_at + _NAME_HASH * count]
             taken.append(_Span(len(ids), len(ids) + count, content, locales))
             ids.extend(block_ids)
             ckeys += view[keys_at : keys_at + _HASH_BYTES * count]
@@ -2257,7 +2300,7 @@ def parse_root(
         locale_flag=flag,
         platform=platform,
     )
-    return RootTable(report, ids, ckeys, taken, skipped_ids, skipped)
+    return RootTable(report, ids, ckeys, taken, skipped_ids, skipped, bytes(names), named_spans)
 
 
 def _tagged_locale(tags: str | None, suffix: str) -> str | None:

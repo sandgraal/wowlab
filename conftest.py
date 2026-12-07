@@ -70,6 +70,10 @@ SERIAL_FILES: frozenset[str] = frozenset(
         "lab/core/tests/review/test_review_m16_25_macros_record_density.py",
         # CPU time of a proposal's line rules on a long unclosed rank (M25-17).
         "lab/core/tests/review/test_review_m25_17_rank_regex_is_quadratic.py",
+        # CPU time of the addon scan on hostile Lua (M25-22): the review's
+        # probe and the implementer's 1 MiB shapes.
+        "lab/core/tests/review/test_review_m25_22_scan_is_quadratic_on_hostile_lua.py",
+        "lab/core/tests/test_addonhealth_linear_constructed.py",
         # RSS of a child decoding a 4096 x 4096 DXT5 of random blocks (M15-07).
         "lab/core/tests/parser/test_blp_peak_rss_constructed.py",
         # A CPU clock read by a helper of the scan-time probe (M22-08).

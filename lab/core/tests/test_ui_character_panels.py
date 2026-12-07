@@ -1076,6 +1076,10 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # wowlab's user data directory), and the proposal file picker, whose
     # file's text is only checked by `char proposal`, which plans and writes
     # nothing (test_ui_advise.py). Neither edits anything in the game folder.
+    # Since M25-47, the Talents panel's Show the talents and its Download
+    # the talent tables, which run `talents char` (the second with `fetch`,
+    # writing only wowlab's game-table cache), and its Plan over it picker,
+    # which runs nothing (test_ui_talent_panel.py).
     assert named == [
         ("button", "art-mine", "button"),
         ("button", "art-more", "button"),
@@ -1093,6 +1097,8 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "char-saved-plan", "button"),
         ("button", "char-saved-wcl-report-forget", "button"),
         ("button", "char-sim-button", "button"),
+        ("button", "char-talent-fetch", "button"),
+        ("button", "char-talent-show", "button"),
         ("button", "char-talents-fetch", "button"),
         ("button", "char-twink-show", "button"),
         ("input", "art-file", "file"),
@@ -1104,6 +1110,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("select", "art-level", ""),
         ("select", "art-slot", ""),
         ("select", "char-picker", ""),
+        ("select", "char-talent-plan", ""),
         ("select", "char-twink-bracket", ""),
         ("select", "char-twink-weights", ""),
     ]
