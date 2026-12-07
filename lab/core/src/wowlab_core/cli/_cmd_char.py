@@ -2,6 +2,7 @@
 `history` (M17-02) and `twink` (M22-06)."""
 
 import os
+import re
 from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -28,10 +29,12 @@ from wowlab_core import (
     layout,
     links,
     linkstore,
+    live,
     lookup,
     luadata,
     macrocheck,
     macroplace,
+    notestore,
     pictures,
     questiedb,
     region,
@@ -110,6 +113,7 @@ from wowlab_core.cli._common import (
     _wtf_file,
     char_app,
 )
+from wowlab_core.errors import WowlabError
 from wowlab_core.links import LookLink, NoLink
 from wowlab_core.region import Region
 
@@ -1533,6 +1537,247 @@ def _saved_links(key: linkstore.CharacterKey) -> tuple[list[CharLinkRow], str | 
         return [], f"Your saved addresses could not be read: {exc}"
 
 
+# ─── today (M25-15) ──────────────────────────────────────────────────────────
+
+
+# Syndicator's file and the character's names in it, as the Live view's
+# session recap reads them (M20-09); the Today strip's bags too.
+def _live_syndicator(lay: layout.Layout, account: str) -> layout.SavedVariablesFile | None:
+    for f in lay.saved_variables("account"):
+        if (
+            f.account == account
+            and not f.backup
+            and f.addon is not None
+            and f.addon.casefold() == "syndicator"
+        ):
+            return f
+    return None
+
+
+def _live_names(target: layout.SavedVariablesFile) -> list[str]:
+    """How Syndicator may name the character: the folder name; `First
+    Second` for a `First-Second` folder (the in-game form); and
+    `Name-Realm` under a realm-name folder (a digits-only folder names no
+    realm)."""
+    folder = target.character_folder or ""
+    realm = target.realm_folder or ""
+    numeric = charname.is_numeric_folder(realm)
+    out = [folder]
+    first, second = charname.split_folder(folder, numeric=numeric)
+    if second is not None:
+        out.append(charname.game_name(first, second))
+    elif "-" in folder:
+        out.append(folder.replace("-", " ", 1))
+    if realm and not numeric:
+        out.append(f"{folder}-{realm}")
+    return out
+
+
+# Bags are nearly full with this many free slots or fewer: a tenth of the
+# slots, and never fewer than two.
+_BAGS_NEARLY_FULL_MIN = 2
+_BAGS_NEARLY_FULL_SHARE = 10
+# Nothing the game or an addon writes holds rested XP on the installs read
+# so far (the lab-addon does not record it; 2026-12-07).
+_RESTED_ABSENT = "no file wowlab reads records rested XP"
+
+
+class CharTodayProfession(_Out):
+    """One profession's next stretch of skill (M25-15): the skill and its
+    current cap as the record holds them, named as `char list --summary`
+    names them, and `to_cap`, the points left before the cap (0 at the
+    cap; None when the record lacks either number)."""
+
+    skill_line: int | None
+    name: str | None
+    rank: int | None
+    max_rank: int | None
+    to_cap: int | None
+
+
+class CharTodayBags(_Out):
+    """The character's bag space when Syndicator last saved it: every slot
+    of every bag it lists, how many were empty, whether that is nearly full
+    (`free` at most a tenth of `slots`, and at most 2 whatever the bags),
+    and the Syndicator file read (relative to the flavor folder)."""
+
+    slots: int
+    free: int
+    nearly_full: bool
+    file: str
+
+
+class CharNoteText(_Out):
+    """The note the player keeps for the character (`char note set`) and
+    when it was saved (UTC, ISO 8601)."""
+
+    text: str
+    saved_at: str
+
+
+class CharTodayBackup(_Out):
+    """What "Save a copy of this character" runs: `profile save NAME
+    --subtree SUBTREE`, the character's folder (relative to the flavor
+    folder), with NAME `name_stem` and the time of the click."""
+
+    subtree: str
+    name_stem: str
+
+
+class CharToday(_Out):
+    """The Today strip under the character's banner (M25-15): what the files
+    already say. Rested XP only where a file records it (none does yet:
+    `rested_absent` says so); the bags as Syndicator last saved them, or why
+    there are none; each profession's skill against its cap, or why the
+    record holds none; the player's own note for the character, or None
+    (`note_absent` says why the notes could not be read, when so); and the
+    copy the page's button saves."""
+
+    rested_absent: str
+    bags: CharTodayBags | None
+    bags_absent: str | None
+    professions: list[CharTodayProfession] | None
+    professions_absent: str | None
+    note: CharNoteText | None
+    note_absent: str | None
+    backup: CharTodayBackup | None
+
+
+def _bags_nearly_full(slots: int, free: int) -> bool:
+    return free <= max(_BAGS_NEARLY_FULL_MIN, slots // _BAGS_NEARLY_FULL_SHARE)
+
+
+def _today_bags(
+    lay: layout.Layout, account: str, target: layout.SavedVariablesFile
+) -> tuple[CharTodayBags | None, str | None]:
+    syn = _live_syndicator(lay, account)
+    if syn is None:
+        return None, "Syndicator saves no bags in this account"
+    try:
+        data = _listed(snapshot.read_regular_file, lay, syn.path, limit=luadata.MAX_FILE_BYTES)
+    except (WowlabError, luadata.LuaDataError, OSError) as exc:
+        return None, f"Syndicator's file could not be read: {exc}"
+    space = live.syndicator_bags(data, _live_names(target))
+    if isinstance(space, str):
+        return None, space
+    full = _bags_nearly_full(space.slots, space.free)
+    return CharTodayBags(slots=space.slots, free=space.free, nearly_full=full, file=syn.path), None
+
+
+def _today_professions(
+    record: labaddon.CharDB, version: str | None
+) -> tuple[list[CharTodayProfession] | None, str | None]:
+    held = record.professions
+    if not isinstance(held, labaddon.Professions):
+        return None, _section_absent(held)
+    lines = {p.skill_line for p in held.list_ if p.skill_line is not None}
+    named = _skill_names(version, lines)
+    out = []
+    for p in held.list_:
+        to_cap = None
+        if p.rank is not None and p.max_rank is not None and p.max_rank >= p.rank:
+            to_cap = p.max_rank - p.rank
+        out.append(
+            CharTodayProfession(
+                skill_line=p.skill_line,
+                name=named.get(p.skill_line) if p.skill_line is not None else None,
+                rank=p.rank,
+                max_rank=p.max_rank,
+                to_cap=to_cap,
+            )
+        )
+    return out, None
+
+
+_PROFILE_STEM = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _backup_stem(folder: str) -> str:
+    """A profile name's start from a character folder: letters, digits,
+    `.`, `_` and `-` only, starting with a letter or digit, 40 at most."""
+    stem = _PROFILE_STEM.sub("-", folder).lstrip("._-")[:40].rstrip("._-")
+    return stem or "character"
+
+
+def _today_backup(
+    acct: layout.Account, target: layout.SavedVariablesFile
+) -> CharTodayBackup | None:
+    for realm in acct.realms:
+        for char in realm.characters:
+            if char.realm_folder == target.realm_folder and char.folder == target.character_folder:
+                return CharTodayBackup(subtree=char.path, name_stem=_backup_stem(char.folder))
+    return None
+
+
+def _today_note(key: linkstore.CharacterKey) -> tuple[CharNoteText | None, str | None]:
+    try:
+        stored = notestore.read()
+    except notestore.NoteStoreError as exc:
+        return None, f"Your notes could not be read: {exc}"
+    note = notestore.note_for(stored.file, key)
+    if note is None:
+        return None, None
+    return CharNoteText(text=note.text, saved_at=note.saved_at), None
+
+
+def _char_today(
+    lay: layout.Layout,
+    chosen: install.Flavor,
+    acct: layout.Account,
+    target: layout.SavedVariablesFile,
+    record: labaddon.CharDB,
+    character: str,
+) -> CharToday:
+    bags, bags_absent = _today_bags(lay, acct.folder, target)
+    professions, professions_absent = _today_professions(record, chosen.version)
+    note, note_absent = _today_note(
+        linkstore.CharacterKey(flavor=chosen.folder, account=acct.folder, character=character)
+    )
+    return CharToday(
+        rested_absent=_RESTED_ABSENT,
+        bags=bags,
+        bags_absent=bags_absent,
+        professions=professions,
+        professions_absent=professions_absent,
+        note=note,
+        note_absent=note_absent,
+        backup=_today_backup(acct, target),
+    )
+
+
+def _profession_name(p: CharTodayProfession) -> str:
+    if p.name:
+        return p.name
+    return f"skill line {p.skill_line}" if p.skill_line is not None else "a profession"
+
+
+def _today_lines(today: CharToday) -> list[str]:
+    """`char gear`'s Today lines: the bags when nearly full, each profession's
+    stretch to its cap, and the note's first line."""
+    out: list[str] = []
+    if today.bags is not None and today.bags.nearly_full:
+        out.append(
+            f"Today: bags nearly full, {today.bags.free} of {today.bags.slots} slots free "
+            "(as Syndicator last saved them)"
+        )
+    for p in today.professions or []:
+        if p.to_cap is None or p.rank is None or p.max_rank is None:
+            continue
+        name = _profession_name(p)
+        if p.to_cap == 0:
+            out.append(f"Today: {name}: {p.rank} of {p.max_rank}, at the cap")
+        else:
+            out.append(
+                f"Today: {name}: {p.rank} of {p.max_rank}, {p.to_cap} "
+                f"{'point' if p.to_cap == 1 else 'points'} to the cap"
+            )
+    if today.note is not None:
+        first = today.note.text.split("\n", 1)[0]
+        more = " (wowlab char note show shows all of it)" if "\n" in today.note.text else ""
+        out.append(f"Note: {first}{more}")
+    return out
+
+
 class CharItemLink(_Out):
     """One filled slot's item page on Wowhead (M21-04): the slot number as
     `slots` gives it, and a `Link` (`url`) or a `NoLink` (`why`)."""
@@ -1594,6 +1839,11 @@ class CharGearReport(_Out):
     # read. The page loads each picture from the icon CDN itself.
     item_icons: list[CharItemIcon] = Field(default_factory=list)
     icons_absent: str | None = None
+    # The Today strip under the banner (M25-15): rested XP where recorded,
+    # the bags, each profession against its cap, the player's note and the
+    # copy "Save a copy of this character" saves. `char gear` only: None for
+    # a character kept only in a backup, and never in `char advise`'s packet.
+    today: CharToday | None = None
     # "Open my talents" (M21-07): WoW Forever Builds' talent calculator with
     # the record's class talents, or no link and why, placed with the
     # game's talent tables in wowlab's cache (never fetched here; when they
@@ -1966,11 +2216,16 @@ class _GearRun(NamedTuple):
 
 
 def _char_gear_run(
-    character: str | None, account: str | None, root: Path | None, flavor: str | None
+    character: str | None,
+    account: str | None,
+    root: Path | None,
+    flavor: str | None,
+    *,
+    today: bool = False,
 ) -> _GearRun:
     """`char gear`'s report and what its text needs: the character's
     WowLab.lua as `char show` chooses it. A record without gear is a
-    CliError (exit 1)."""
+    CliError (exit 1). With `today`, the report's Today strip too."""
     _, chosen, lay = _open_char(root, flavor, account)
     acct = _select_account(lay, account)
     files = [f for f in lay.saved_variables() if f.account == acct.folder and _is_lab_file(f)]
@@ -2006,7 +2261,13 @@ def _char_gear_run(
         )
     )
     report = report.model_copy(
-        update={"saved_links": saved, "notes": [*report.notes, *([unread] if unread else [])]}
+        update={
+            "saved_links": saved,
+            "notes": [*report.notes, *([unread] if unread else [])],
+            "today": (
+                _char_today(lay, chosen, acct, target, record, report.character) if today else None
+            ),
+        }
     )
     return _GearRun(report, acct, target, how, tie, record, table)
 
@@ -2030,7 +2291,9 @@ def char_gear(
 
     \f
     JSON: CharGearReport."""
-    report, acct, target, how, tie, record, table = _char_gear_run(character, account, root, flavor)
+    report, acct, target, how, tie, record, table = _char_gear_run(
+        character, account, root, flavor, today=True
+    )
     section = record.gear
     assert isinstance(section, labaddon.Gear)  # _gear_report said so
     filled = report.slots
@@ -2055,6 +2318,9 @@ def char_gear(
         _note("{}", report.talents.table_note)
     for line in _header_lines(report):
         _say(line)
+    if report.today is not None:
+        for line in _today_lines(report.today):
+            _say_prose(line)
     _say(
         f"Gear (slots {section.first_slot} to {section.last_slot} as the client numbers them, "
         f"{len(filled)} filled):"

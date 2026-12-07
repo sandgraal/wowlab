@@ -196,6 +196,7 @@ def test_char_gear_json_keys_are_the_plans(tmp_path: Path, monkeypatch: pytest.M
         "saved_links",  # M21-03: the addresses `char link set` kept for it
         "item_icons",  # M22-10: each filled slot's icon, from the cached tables
         "icons_absent",  # M22-10: why there are none
+        "today",  # M25-15: the Today strip under the banner
         "talents",  # M21-07: Open my talents, or no link and why
         "links",  # M21-04: the profile and guild links
         "item_links",  # M21-04: each filled slot's Wowhead page

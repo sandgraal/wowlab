@@ -82,6 +82,12 @@ _LINKS_FILE = (
     "gives), whose folder write() refuses, before and after creating it, when it or any "
     "folder above it holds .build.info or .flavor.info"
 )
+_NOTESTORE = "lab/core/src/wowlab_core/notestore.py"
+_NOTES_FILE = (
+    "saved notes (M25-15): only notes.json in the user data directory (or the path a test "
+    "gives), whose folder write() refuses, before and after creating it, when it or any "
+    "folder above it holds .build.info or .flavor.info"
+)
 _ARTSTORE = "lab/core/src/wowlab_core/artstore.py"
 _ART_DIR = (
     "the art store (ADR-0041 (4), M23-05): only inside ArtStore.root, the user data "
@@ -457,6 +463,14 @@ ALLOWED: dict[tuple[str, str], str] = {
     + "; a new temp name beside the file (x mode)",
     (_LINKSTORE, "temporary.replace(path)"): _LINKS_FILE + "; the temp file onto it, whole",
     (_LINKSTORE, "temporary.unlink(missing_ok=True)"): _LINKS_FILE + "; its own temp file",
+    (_NOTESTORE, "from wowlab_core.snapshot import make_private_dirs"): _NOTES_FILE
+    + "; imports the folder maker for that file's folder only",
+    (_NOTESTORE, "make_private_dirs(folder)"): _NOTES_FILE
+    + "; the file's folder and its missing parents (0700 under the user data directory)",
+    (_NOTESTORE, 'with temporary.open("xb") as out:'): _NOTES_FILE
+    + "; a new temp name beside the file (x mode)",
+    (_NOTESTORE, "temporary.replace(path)"): _NOTES_FILE + "; the temp file onto it, whole",
+    (_NOTESTORE, "temporary.unlink(missing_ok=True)"): _NOTES_FILE + "; its own temp file",
     (_ARTSTORE, "from wowlab_core.snapshot import make_private_dirs"): _ART_DIR
     + "; imports the folder maker for the art folder only",
     (_ARTSTORE, "make_private_dirs(self.images_dir)"): _ART_DIR

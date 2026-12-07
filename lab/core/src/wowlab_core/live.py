@@ -69,7 +69,7 @@ import threading
 import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -84,6 +84,7 @@ __all__ = [
     "SESSION_LOG_BYTES",
     "WATCH_MAX_FILES",
     "WATCH_TAIL_BYTES",
+    "BagSpace",
     "ItemCount",
     "LiveWatch",
     "LogWatch",
@@ -103,6 +104,7 @@ __all__ = [
     "new_items",
     "saved_watch",
     "session_recap",
+    "syndicator_bags",
     "syndicator_items",
     "world_since",
 ]
@@ -998,15 +1000,13 @@ def _walk_items(value: object, found: dict[int, _Held], depth: int = 0) -> None:
             _walk_items(v, found, depth + 1)
 
 
-def syndicator_items(data: bytes, names: Iterable[str]) -> list[ItemCount] | str:
-    """The items Syndicator's saved file lists for the character named by
-    one of `names` (compared without case), or why there are none: the file
+def _syndicator_character(data: bytes, names: Iterable[str]) -> dict[Any, Any] | str:
+    """The entry Syndicator's saved file keeps for the character named by
+    one of `names` (compared without case), or why there is none: the file
     cannot be read, or holds no such character, or more than one. An entry
     whose key is one of `names` comes first; then one whose details' name
     and realm, joined by `-`, are; then, only when no other entry has it,
-    one whose key before its last `-`, or its details' name, is. Every table under the
-    character that has an `itemID` counts as one stack (`itemCount`, 1 when
-    absent); the layout is read from one capture (not yet confirmed)."""
+    one whose key before its last `-`, or its details' name, is."""
     try:
         root = _syndicator_data(data)
     except luadata.LuaDataError as exc:
@@ -1053,11 +1053,60 @@ def syndicator_items(data: bytes, names: Iterable[str]) -> list[ItemCount] | str
             picked = alike[0]
     if not isinstance(picked, dict):
         return "Syndicator lists no character of this name"
+    return picked
+
+
+def syndicator_items(data: bytes, names: Iterable[str]) -> list[ItemCount] | str:
+    """The items Syndicator's saved file lists for the character named by
+    one of `names`, or why there are none (`_syndicator_character` finds the
+    character). Every table under the character that has an `itemID` counts
+    as one stack (`itemCount`, 1 when absent); the layout is read from one
+    capture (not yet confirmed)."""
+    picked = _syndicator_character(data, names)
+    if isinstance(picked, str):
+        return picked
     found: dict[int, _Held] = {}
     for part, value in picked.items():
         if part != "details":
             _walk_items(value, found)
     return [ItemCount(item_id=i, name=h.name, count=h.count) for i, h in sorted(found.items())]
+
+
+class BagSpace(_Model):
+    """How full a character's bags were when Syndicator last saved them
+    (M25-15): `slots` in every bag it lists, `free` of them empty."""
+
+    slots: int
+    free: int
+
+
+def syndicator_bags(data: bytes, names: Iterable[str]) -> BagSpace | str:
+    """The bag space Syndicator's saved file lists for the character named
+    by one of `names`, or why there is none. Syndicator keeps `bags` as one
+    list per bag, each a list of its slots, an empty slot an empty table and
+    a bag place with no bag an empty table too (the `macos` capture: six
+    places, one with no bag). A slot is filled when it holds an `itemID`.
+    Read from one capture (not yet confirmed)."""
+    picked = _syndicator_character(data, names)
+    if isinstance(picked, str):
+        return picked
+    bags = picked.get("bags")
+    if isinstance(bags, dict) and not bags:
+        bags = []
+    if not isinstance(bags, list):
+        return "Syndicator lists no bags for this character"
+    slots = free = 0
+    for bag in bags:
+        if not isinstance(bag, list):
+            continue  # a place with no bag: an empty table
+        for slot in bag:
+            slots += 1
+            item = slot.get("itemID") if isinstance(slot, dict) else None
+            if not isinstance(item, int) or isinstance(item, bool):
+                free += 1
+    if slots == 0:
+        return "Syndicator lists no bag slots for this character"
+    return BagSpace(slots=slots, free=free)
 
 
 def new_items(before: Sequence[ItemCount], after: Sequence[ItemCount]) -> list[NewItem]:

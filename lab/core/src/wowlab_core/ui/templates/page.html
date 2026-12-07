@@ -122,6 +122,26 @@
 <button id="art-open" class="link-button" type="button" hidden>Choose art</button>
 </div>
 </div>
+<div id="char-today" class="char-today" hidden>
+<ul id="char-today-items" class="today-items" aria-label="Today" hidden></ul>
+<p id="char-note-text" class="note-text" hidden></p>
+<details id="char-note-edit" class="char-note-edit"><summary>Your note</summary>
+<label class="note-label">Note <textarea id="char-note-input" rows="3" maxlength="2000"></textarea></label>
+<p class="note-actions"><button id="char-note-plan" type="button">Show the plan</button> <button id="char-note-clear" class="link-button" type="button">Clear the note</button></p>
+<p class="saved-hint">A note only you see, kept in wowlab's own data folder for this character's folder; nothing in the game folder changes.</p>
+</details>
+<p id="char-note-status" class="saved-status"></p>
+<div id="char-note-confirm-box" class="confirm-box" hidden>
+<pre id="char-note-plan-lines" class="plan-lines" hidden></pre>
+<button id="char-note-confirm" type="button" hidden>Confirm</button>
+</div>
+<p class="char-copy"><button id="char-copy-button" class="link-button" type="button" hidden>Save a copy of this character</button></p>
+<div id="char-copy-confirm-box" class="confirm-box" hidden>
+<p id="char-copy-plan"></p>
+<button id="char-copy-confirm" type="button">Confirm</button> <button id="char-copy-cancel" class="link-button" type="button">Cancel</button>
+</div>
+<p id="char-copy-status" class="saved-status"></p>
+</div>
 <div id="art-pick" class="art-pick" hidden>
 <label>Art <select id="art-level"><option value="full">Your game folder, your own pictures and SteamGridDB</option><option value="install">Your game folder and your own pictures</option><option value="off">Off: colours only</option></select></label>
 <label>Slot <select id="art-slot"><option value="background">Background</option><option value="hero">Banner</option><option value="crest">Crest</option><option value="class_icon">Class icon</option><option value="spec_icon">Spec icon</option></select></label>

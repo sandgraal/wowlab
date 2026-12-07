@@ -8,6 +8,10 @@ Level: 15
 Class: not recorded: this record predates the identity section; log in and out on this character with a current lab-addon (wowlab addon install lab updates it)
 Race: not recorded: as for Class
 Spec: spec id 1490 (index 1, from C_SpecializationInfo)
+Today: skill line 182: 9 of 75, 66 points to the cap
+Today: skill line 393: 119 of 150, 31 points to the cap
+Today: skill line 129: 71 of 150, 79 points to the cap
+Today: skill line 185: 59 of 150, 91 points to the cap
 Gear (slots 1 to 19 as the client numbers them, 11 filled):
   slot  1 Head       empty
   slot  2 Neck       empty

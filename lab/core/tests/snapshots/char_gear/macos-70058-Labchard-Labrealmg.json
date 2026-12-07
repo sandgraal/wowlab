@@ -308,6 +308,19 @@
   "saved_links": [],
   "item_icons": [],
   "icons_absent": "the item icon tables are not downloaded for this game version; the Twink panel of wowlab ui downloads them, or run wowlab db2 fetch <table> --build 1.60.1.70058 for each of \"Item\", \"ItemModifiedAppearance\", \"ItemAppearance\" and \"ManifestInterfaceData\"",
+  "today": {
+    "rested_absent": "no file wowlab reads records rested XP",
+    "bags": null,
+    "bags_absent": "Syndicator saves no bags in this account",
+    "professions": null,
+    "professions_absent": "switched off by the owner",
+    "note": null,
+    "note_absent": null,
+    "backup": {
+      "subtree": "WTF/Account/90000001#6/1/Labchard-Labrealmg",
+      "name_stem": "Labchard-Labrealmg"
+    }
+  },
   "talents": {
     "link": {
       "link": "talents",

@@ -823,6 +823,12 @@ if TYPE_CHECKING:
         _AGREEMENTS as _AGREEMENTS,
     )
     from wowlab_core.cli._cmd_char import (
+        _BAGS_NEARLY_FULL_MIN as _BAGS_NEARLY_FULL_MIN,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _BAGS_NEARLY_FULL_SHARE as _BAGS_NEARLY_FULL_SHARE,
+    )
+    from wowlab_core.cli._cmd_char import (
         _BARE_NOTE as _BARE_NOTE,
     )
     from wowlab_core.cli._cmd_char import (
@@ -872,6 +878,12 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _OWN_TIME_SCHEMA as _OWN_TIME_SCHEMA,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _PROFILE_STEM as _PROFILE_STEM,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _RESTED_ABSENT as _RESTED_ABSENT,
     )
     from wowlab_core.cli._cmd_char import (
         _SUMMARY_ADVICE as _SUMMARY_ADVICE,
@@ -934,6 +946,9 @@ if TYPE_CHECKING:
         CharNames as CharNames,
     )
     from wowlab_core.cli._cmd_char import (
+        CharNoteText as CharNoteText,
+    )
+    from wowlab_core.cli._cmd_char import (
         CharProfileLinks as CharProfileLinks,
     )
     from wowlab_core.cli._cmd_char import (
@@ -958,6 +973,18 @@ if TYPE_CHECKING:
         CharSummaryRow as CharSummaryRow,
     )
     from wowlab_core.cli._cmd_char import (
+        CharToday as CharToday,
+    )
+    from wowlab_core.cli._cmd_char import (
+        CharTodayBackup as CharTodayBackup,
+    )
+    from wowlab_core.cli._cmd_char import (
+        CharTodayBags as CharTodayBags,
+    )
+    from wowlab_core.cli._cmd_char import (
+        CharTodayProfession as CharTodayProfession,
+    )
+    from wowlab_core.cli._cmd_char import (
         CharTwinkReport as CharTwinkReport,
     )
     from wowlab_core.cli._cmd_char import (
@@ -965,6 +992,12 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _backup_day as _backup_day,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _backup_stem as _backup_stem,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _bags_nearly_full as _bags_nearly_full,
     )
     from wowlab_core.cli._cmd_char import (
         _bare_folders as _bare_folders,
@@ -1007,6 +1040,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _char_notes as _char_notes,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _char_today as _char_today,
     )
     from wowlab_core.cli._cmd_char import (
         _currency_value as _currency_value,
@@ -1087,6 +1123,12 @@ if TYPE_CHECKING:
         _Listing as _Listing,
     )
     from wowlab_core.cli._cmd_char import (
+        _live_names as _live_names,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _live_syndicator as _live_syndicator,
+    )
+    from wowlab_core.cli._cmd_char import (
         _named as _named,
     )
     from wowlab_core.cli._cmd_char import (
@@ -1115,6 +1157,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _profession_change_words as _profession_change_words,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _profession_name as _profession_name,
     )
     from wowlab_core.cli._cmd_char import (
         _profession_words as _profession_words,
@@ -1205,6 +1250,21 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _time_notes as _time_notes,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _today_backup as _today_backup,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _today_bags as _today_bags,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _today_lines as _today_lines,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _today_note as _today_note,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _today_professions as _today_professions,
     )
     from wowlab_core.cli._cmd_char import (
         _twink_config as _twink_config,
@@ -1451,6 +1511,39 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_charmodel import (
         char_model as char_model,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        CharNoteChangeReport as CharNoteChangeReport,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        CharNoteReport as CharNoteReport,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        _note_change as _note_change,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        _note_read as _note_read,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        _note_size as _note_size,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        _note_text as _note_text,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        _note_write as _note_write,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        char_note_clear as char_note_clear,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        char_note_set as char_note_set,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        char_note_show as char_note_show,
+    )
+    from wowlab_core.cli._cmd_charnote import (
+        note_app as note_app,
     )
     from wowlab_core.cli._cmd_crew import (
         _LINKS_NOTE as _LINKS_NOTE,
