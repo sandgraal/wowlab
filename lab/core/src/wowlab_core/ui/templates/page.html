@@ -538,9 +538,23 @@
 <span class="chars-when">refreshes by itself while this view is open</span>
 </div>
 <p id="live-watch" class="crew-words" role="status"></p>
+<div id="live-strip" hidden>
+<p id="live-strip-title" class="live-strip-title">Since your earlier save, as the crew book saved them:</p>
+<ul id="live-strip-items" class="live-strip" aria-labelledby="live-strip-title"></ul>
+</div>
 <div id="live-match" class="panel crew-player" role="region" aria-labelledby="live-match-title">
 <h3 id="live-match-title">Latest match</h3>
+<div id="live-card" class="live-card" hidden>
+<p id="live-banner" class="live-banner"></p>
+<p id="live-result" hidden></p>
+<p id="live-where" class="live-where"></p>
+<p id="live-you"></p>
+<p id="live-crew-words" hidden></p>
+<ul id="live-foes" class="live-foes" aria-label="Who you fought"></ul>
+</div>
+<details id="live-text"><summary>As text</summary>
 <ul id="live-match-lines" class="crew-lines"></ul>
+</details>
 </div>
 <div id="live-session" class="panel crew-player" role="region" aria-labelledby="live-session-title">
 <h3 id="live-session-title">Your last save, against an earlier one your backups hold</h3>
@@ -576,7 +590,7 @@
 </aside>
 </div>
 <details class="about"><summary>About this data</summary>
-<p class="intro">What every file in your game folder is, who writes it, and whether wowlab may change it. Reading never changes anything. Fifteen commands can change game files; each shows a plan and runs only when you confirm, after a snapshot.</p>
+<p class="intro">What every file in your game folder is, who writes it, and whether wowlab may change it. Reading never changes anything. Sixteen commands can change game files; each shows a plan and runs only when you confirm, after a snapshot.</p>
 </details>
 </section>
 <section id="gaps-view" role="tabpanel" aria-labelledby="tab-gaps" hidden>
@@ -612,7 +626,7 @@
 </section>
 </div>
 <details class="about"><summary>About this data</summary>
-<p class="intro">Runs the commands of the <code>wowlab</code> you started, on this machine only. Reading never changes anything. Fifteen commands can change game files; each shows a plan and runs only when you confirm, after a snapshot. They are <code>snap restore</code>, <code>undo</code>, <code>profile apply</code>, <code>sv merge</code>, <code>macros fix</code>, <code>addon install</code>, <code>addon remove</code>, <code>crew forget</code>, <code>crew rate</code>, <code>crew note</code>, <code>crew send</code>, <code>addons disable</code>, <code>addons enable</code>, <code>cvar set</code> and <code>sv remove-orphans</code>, and <code>wowlab undo</code> reverses each of them. Eleven of them refuse to run when something changed after the plan: <code>undo</code>, when a newer change has been journaled; <code>sv merge</code>, <code>macros fix</code>, <code>crew rate</code>, <code>crew note</code>, <code>crew send</code>, <code>addons disable</code>, <code>addons enable</code> and <code>cvar set</code>, when the file they change changed; <code>sv remove-orphans</code>, when the files it removes changed; and <code>crew forget</code>, when the crew book's file or the game's backup of it changed. The others apply what is there when you confirm, after the snapshot that <code>wowlab undo</code> restores from. The plan changes nothing; press Confirm under it to run the command for real. <code>snap gc</code> and <code>doctor</code> also ask first (<code>--yes</code>) and change only wowlab's own store. The commands that only read, or save only to wowlab's own data (snapshots, profiles, saved looks, the db2 cache, pages, extracted game files), run directly.</p>
+<p class="intro">Runs the commands of the <code>wowlab</code> you started, on this machine only. Reading never changes anything. Sixteen commands can change game files; each shows a plan and runs only when you confirm, after a snapshot. They are <code>snap restore</code>, <code>undo</code>, <code>profile apply</code>, <code>sv merge</code>, <code>macros fix</code>, <code>addon install</code>, <code>addon remove</code>, <code>crew forget</code>, <code>crew rate</code>, <code>crew note</code>, <code>crew send</code>, <code>addons disable</code>, <code>addons enable</code>, <code>cvar set</code>, <code>sv remove-orphans</code> and <code>binds coach --apply</code>, which this page does not offer (here <code>binds coach</code> only reads), and <code>wowlab undo</code> reverses each of them. Twelve of them refuse to run when something changed after the plan: <code>undo</code>, when a newer change has been journaled; <code>sv merge</code>, <code>macros fix</code>, <code>binds coach --apply</code>, <code>crew rate</code>, <code>crew note</code>, <code>crew send</code>, <code>addons disable</code>, <code>addons enable</code> and <code>cvar set</code>, when the file they change changed; <code>sv remove-orphans</code>, when the files it removes changed; and <code>crew forget</code>, when the crew book's file or the game's backup of it changed. The others apply what is there when you confirm, after the snapshot that <code>wowlab undo</code> restores from. The plan changes nothing; press Confirm under it to run the command for real. <code>snap gc</code> and <code>doctor</code> also ask first (<code>--yes</code>) and change only wowlab's own store. The commands that only read, or save only to wowlab's own data (snapshots, profiles, saved looks, the db2 cache, pages, extracted game files), run directly.</p>
 </details>
 </section>
 <section id="looks-view" role="tabpanel" aria-labelledby="tab-looks" hidden>
