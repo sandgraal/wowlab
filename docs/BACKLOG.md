@@ -5055,21 +5055,21 @@ By default a list shows people met at least twice, or rated, noted or marked; a 
 
 ### Part 2 — Character depth
 
-## [ ] M25-12 — The twink gap panel on the paperdoll
+## [x] M25-12 — The twink gap panel on the paperdoll
 **Size:** M · **Depends on:** M25-06, M25-11
 
 "Show the gaps" (beside the bracket and weights selects) lights each paperdoll slot whose bracket list has a better item than the one worn, with the gap's size. Clicking a lit slot opens a side panel: the slot's suggestions from `char twink --json`, ranked, each with its icon, name, item level and required level, the stat differences against the worn item under the chosen weights, where it comes from (drop, vendor, quest, crafted, as far as the data says), and its Wowhead and planner links. The panel also says what is already best in slot. If `char twink --json` lacks a field the panel needs (source, required level), add it to the report from the data already loaded; no new outside source.
 
 **Acceptance:** UI tests for a slot with suggestions, a best-in-slot slot, an empty slot and a bracket change; CLI tests for any field added. Reviewed also by `domain-reviewer` (bracket and item data).
 
-## [ ] M25-13 — Progress and What changed as one timeline
+## [x] M25-13 — Progress and What changed as one timeline
 **Size:** M · **Depends on:** M25-11
 
 Merge the Progress chart and What changed into one timeline from `char history`: level and item level as lines, and markers for each save that changed something (new item with its icon, profession jump, level-up, a talent change). Hover shows the save's summary; click opens that save's diff in place. A range control (week, month, all). Like the current Progress chart (`drawProgress`), it works in both colour schemes and reflows at 320 px.
 
 **Acceptance:** UI tests on a constructed history with each kind of marker, an empty history and a single save; the diff view matches `char history`'s text for that save.
 
-## [ ] M25-14 — Practice: compare attempts and see the gaps
+## [x] M25-14 — Practice: compare attempts and see the gaps
 **Size:** M · **Depends on:** M25-11
 
 - **Compare:** pick two segments of one or two logs; casts per spell, GCD busy share, cooldown drift and buff uptime side by side, with the differences marked.
@@ -5097,7 +5097,7 @@ A small strip under the banner with what the files already say: rested XP where 
 
 **Acceptance:** UI tests for each item present and absent; CLI tests for `char note`; the note round-trips; the backup runs the same command the Commands tab would.
 
-## [ ] M25-16 — Vendor three.js and a model viewer (ADR-0034)
+## [x] M25-16 — Vendor three.js and a model viewer (ADR-0034)
 **Size:** M · **Depends on:** M25-11 · **Sources:** ADR-0034 (accepted 2026-10-19, not yet built)
 
 Vendor three.js as ADR-0034 sets out (pinned, hashed, no build step) and add a viewer element that shows a glTF with rotate and zoom, under the CSP and shell budget ADR-0034 sets.
@@ -5134,7 +5134,7 @@ A lossless writer for `bindings-cache.wtf` in `wtfconfig` (L4: only changed line
 
 **Acceptance:** round-trip tests on every real bindings and macros fixture (`make test-parser`); plan, apply and undo tests; refusal while the client runs. Reviewed also by `domain-reviewer` and `security-reviewer`.
 
-## [ ] M25-19 — The Keybinds tab: keyboard map and offline editing (F5)
+## [x] M25-19 — The Keybinds tab: keyboard map and offline editing (F5)
 **Size:** M · **Depends on:** M25-18, M25-11 · **Sources:** M16-46's bar-addon half when the owner's `GetBinding` check answers it
 
 Keybinds gets its own view (not the reused character view): a drawn keyboard with each key coloured by what is on it, modifier layers (Shift, Ctrl, Alt) as tabs, and the mouse buttons. Click a key to bind, unbind or swap; edit, create and remove macros in a side panel with the 255-character count. Every edit builds a proposal and goes through the validator and the confirm flow; nothing writes directly.
@@ -5166,6 +5166,8 @@ Replace the patch-day word list with a table: name, version, source (from `addon
 
 **Acceptance:** UI tests for each status and each action building the expected command; nothing new writes outside guard. Reviewed also by `security-reviewer` and `domain-reviewer`.
 
+*Note 2026-12-07 (conductor):* "install a missing dependency, until then a link to its page" links to the page of the addon that needs it (from WowUp or the CurseForge app's record), worded "What X needs": wowlab holds no address for an addon that is not installed and never builds one. Installing the dependency itself waits for M25-25.
+
 ## [x] M25-41 — Addon fix commands through guard
 **Size:** M
 
@@ -5173,7 +5175,7 @@ The write commands M25-21's buttons need, none of which exist today: `wowlab add
 
 **Acceptance:** round-trip tests on every real `AddOns.txt` and `Config.wtf` fixture; plan, apply, undo and refusal-while-running tests for each command. Reviewed also by `domain-reviewer` and `security-reviewer`.
 
-## [ ] M25-22 — Addon health: a static scan
+## [x] M25-22 — Addon health: a static scan
 **Size:** M · **Depends on:** M25-11 · **Sources:** LAB_IDEAS addon-audit
 
 Read-only scan of every installed addon's files (no Lua run, L3; a tokenizer, not an interpreter): `loadstring`/`RunScript` and similar, obfuscated or very long lines, encoded blobs, `SendAddonMessage` or chat sends from a timer, frames with `OnUpdate` doing heavy work every frame, calls to API that the client's own `Blizzard_APIDocumentation` (read through `casc` under ADR-0033) no longer lists, where that documentation is readable ([verify]; if it is not, this check is left out rather than replaced by a hand-kept list, L6), global namespace leaks, and a TOC that names files that are missing. Results are flags with file and line, never verdicts. `addons scan [--json]` and a column on the Addons page.
@@ -5187,12 +5189,14 @@ The lab-addon records Lua errors (message, stack, addon, count, first and last s
 
 **Acceptance:** addon tests with the stub client; a reader for the new schema graded on constructed records and an owner capture (L8 and ADR-0012); an owner `@live` check. Reviewed also by `domain-reviewer` and `security-reviewer`.
 
-## [ ] M25-42 — Crash files, tied to addons
+## [x] M25-42 — Crash files, tied to addons
 **Size:** M · **Depends on:** M25-11 · **Sources:** LAB_IDEAS crash-forensics
 
 A read-only parser for the client's `Errors/*.txt` crash reports: the error, the time, the loaded addons it names, and the module, shown on the Addons page beside each addon. A new external format, so it is graded on a real crash file captured through `scripts/lab_capture.py` with a provenance row (L8). Crash reports name the character, account, BattleTag, guild and home path: the scrub tool's rules are checked for each before the capture is committed, and anything it misses is reported (AGENTS.md "Stop and ask"). `docs/LAB_FORMATS.md` gains the grammar and `docs/LAB_FILE_MAP.md` the folder.
 
 **Acceptance:** the real capture with its provenance row; hostile-input tests on constructed, labelled files; a UI test. Reviewed also by `domain-reviewer` and `security-reviewer` (fixtures).
+
+*Amendment 2026-12-07 (owner decision in session, "Narrow it now, link later"):* the only reports on the owner's install were two `SIGTERM [HANG]` reports that name no addon and no module. Built as narrowed (#838): `scripts/lab_capture.py --crash` captures `Errors/*_Crash_*.txt` (only the proven line shapes; the home path rewritten; any other identifier refuses the report), a reader that keeps every line, `wowlab addons crashes`, and a Crashes list on the Addons page with no link to an addon. The link to addons is M25-55.
 
 ## [x] M25-24 — Addon source: GitHub releases (ADR-0043)
 **Size:** M
@@ -5252,7 +5256,7 @@ M12-07 as written in `docs/handoffs/M12-deferred.md`.
 
 **Acceptance:** as M12-07 states. Reviewed also by `domain-reviewer`.
 
-## [ ] M25-47 — Talents on the character page (M12-08, carried)
+## [x] M25-47 — Talents on the character page (M12-08, carried)
 **Size:** S · **Depends on:** M25-45, M25-46, M25-11
 
 M12-08's `talents page`, now a section of the character page: the character's tree and its loadout string.
@@ -5384,6 +5388,20 @@ The lab-addon keeps each crew player's `ChrRaces.ClientFileString` (from `GetPla
 
 **Acceptance:** a real capture with both fields read; an older book still reads.
 
+## [ ] M25-54 — The addon health scan on the Addons table
+**Size:** S · **Depends on:** M25-21, M25-22
+
+A status chip per addon from `addons scan`, through M25-21's `ADDON_EXTRA_CHIPS`, and the flags in the row's detail. The scan takes about 20 s on a large install, so it runs on a "Scan the addons" click, never on page load, and says how long it took.
+
+**Acceptance:** UI tests for an addon with flags, one without, and the scan not run until the click. Reviewed also by `domain-reviewer`.
+
+## [ ] M25-55 — Crash reports linked to addons
+**Size:** S · **Depends on:** M25-42 and a real crash report that names addons (owner capture)
+
+When a captured report names loaded addons or a module, `crashreport` lists them, and the Addons table shows "crashed N times" on each row named. Until such a report exists, nothing here is built (M25-42's owner decision).
+
+**Acceptance:** the real capture with its provenance row (the capture tool's line allowlist widened under `security-reviewer`); a UI test.
+
 ## [ ] M25-O1 — Owner: one batched in-game session for M25
 **Size:** S · **owner** · **Sources:** M19-07, M20-06/M24-O1, M21-O2, M22-O1, M24-review "owed", M12-11
 
@@ -5397,13 +5415,13 @@ The conductor writes one checklist (`docs/handoffs/M25-O1.md`) that folds in eve
 Gates M25-40. If the owner declines ADR-0049, M25-40 is closed as declined and M25-32 does not wait for it. *Done 2026-12-01:* the owner accepted ADR-0049 in session ("Accept ADR-0049").
 
 ## [ ] M25-51 — A new README, written from scratch
-**Size:** S · conductor lane (docs only) · **Depends on:** M25-01 to M25-31, M25-33 to M25-50, M25-52, M25-53, M25-17T
+**Size:** S · conductor lane (docs only) · **Depends on:** M25-01 to M25-31, M25-33 to M25-50, M25-52 to M25-54, M25-17T
 
 *Owner decision, 2026-12-01, in session:* "completely scrap the current readme and create a new one that is current … treat as new project and create an awesome readme that explains this project and how to use it." Replace `README.md` entirely; do not edit the old one. It explains what wowlab is for a player who has never heard of it, how to install it (PyPI and the GitHub release), and how to use it with `wowlab ui` as the main path (a short tour of each page as it ships after M25: characters, the character page, Crew, Practice, Addons, Keybinds, Live), then the CLI for those who want it, the safety model in plain words (reads never write, one write gate with undo, nothing uploaded, the opt-in network features and their switches), and where the guide (the wiki) and the docs live. It never mentions the Mac or Windows app (withdrawn, ADR-0031 amendment of 2026-11-30). It describes the release that ships M25, so it lands with that release, not before (owner rule of 2026-11-18). `tests/repo/test_readme.py` and the doc-example tests stay green or are updated with it.
 
 **Acceptance:** the old README is gone; every command shown runs as written; reviewed by `code-reviewer` and `domain-reviewer`; the owner approves the text before it merges.
 
 ## [ ] M25-32 — Wave review
-**Size:** S · **Depends on:** M25-01 to M25-31, M25-33 to M25-53, M25-17T, M25-O1
+**Size:** S · **Depends on:** M25-01 to M25-31, M25-33 to M25-54, M25-17T, M25-O1
 
 `docs/handoffs/M25-review.md`.

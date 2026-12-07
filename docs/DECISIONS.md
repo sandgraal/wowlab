@@ -365,6 +365,8 @@ The decision itself is unchanged. This amendment only stages it, so that the fir
 
 **Amended by (2026-12-01, ADR-0045; accepted the same day):** one keyless read-only route, `GET /site-icon/<site>.<png|ico>`, serves the shipped site icons. ADR-0046 (accepted the same day) adds one write route, `POST /api/art/add`, that runs `wowlab art add -` with the request body as standard input; it is the first route to pass a body to a command, and no other command may be given standard input this way without a new decision.
 
+*Dated note 2026-12-07 (conductor decision, owner informed in session; built in M25-19, #834):* `binds coach` and `macros fix` take a proposal as text (`--proposal TEXT`) besides a file (`--apply PATH`). The UI may drive a keybind or macro write only through the text form, run as a plan and then Confirm: the confirm token binds the argv that carries the text, and the plan's `target_sha256` pins the bytes. `apply` stays refused from the UI; no file path is ever taken from the page.
+
 ---
 
 ## ADR-0030 — Languages: one per purpose, each admitted by an ADR
@@ -539,6 +541,8 @@ The owner asked whether `Data/` could also be edited. The conductor recommended 
 - **The [verify] of decision 1, answered.** Chromium, Firefox and WebKit honour the hashes, so the CSP stays hash-only and the scoped `'self'` fallback is not used. WebKit applies the hash and import-map integrity checks only to modules the page imports itself, so the page imports all six files directly, each after the files it imports (`three/core` is added to the import map for that); a test keeps the order.
 - **Layout.** The files sit at `templates/vendor/three/` (the release's `build/` files at its top, `examples/jsm/` files under `addons/`), because the repository's `.gitignore` drops any `build/` folder; bytes and names are unchanged and `PROVENANCE.toml` maps each to its tarball path.
 - **Still closed:** a `.glb` with embedded textures is read through `blob:` addresses, which `connect-src 'self'` refuses; allowing it is a further amendment, for M25-43.
+
+**Amendment 2026-12-07, later (owner decision in session: "Yes, allow blob:"; for M25-43):** the viewer may read textures embedded in the `.glb` files the Lab writes. The CSP gains `blob:` in `connect-src` and `img-src` and nothing else: those are addresses the browser makes itself for bytes it already holds, so no request leaves the machine. Every other rule of this ADR holds: the viewer loads only what the Lab's server serves, the glTF is written by `wowlab_core.gltf`, and no model or texture is fetched from anywhere else. `security-reviewer` grades the CSP change in M25-43.
 
 ---
 
