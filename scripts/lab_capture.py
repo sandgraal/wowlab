@@ -48,6 +48,14 @@ install and scrubs identity from it per `docs/LAB_PLAN.md` §8:
   `WoWCombatLog[-MMDDYY_HHMMSS].txt` is captured, and a compressed, NUL-holding
   or non-UTF-8 log is refused. `--combat-log NAME` (repeatable) captures only
   the named logs instead of the newest;
+- a crash report (`Errors/<date>_<time>_Crash_<pid>.txt`, M25-42) is
+  captured only when `--crash NAME` names it; this machine's home folder on
+  its `App:` line becomes `/Volumes/Labdisk`, as `--file` writes it, and a
+  home folder anywhere else in it refuses the file, as does any other
+  identifier below; a compressed, NUL-holding or non-UTF-8 report is refused,
+  and so is one holding any line outside the shapes the real reports hold
+  (CRASH_LINE_RE), this machine's login or computer name, a `~name` or a
+  percent-encoded home path (crash_problems);
 - in `.build.info`, two country tokens of the `Tags` cell lose their letters:
   the geoip country (`geoip-<CC>?`, where the client was when it last
   updated) becomes `ZZ` and the account country (`acct-<CCC>?`) `ZZZ`; the
@@ -123,8 +131,12 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import contextlib
+import getpass
 import hashlib
 import importlib.util
+import platform
+import plistlib
 import re
 import secrets
 import stat
@@ -137,6 +149,7 @@ from dataclasses import replace as with_fields
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from types import ModuleType
+from xml.parsers.expat import ExpatError
 
 # ─── shared identifier patterns ──────────────────────────────────────────────
 
@@ -472,6 +485,36 @@ OLD_SUFFIX = ".old"
 # `WoWCombatLog.txt` or `WoWCombatLog-MMDDYY_HHMMSS.txt`, in this case. A
 # compressed, renamed or otherwise suffixed copy is never picked.
 COMBAT_LOG_NAME_RE = re.compile(r"WoWCombatLog(?:-[0-9]{6}_[0-9]{6})?\.txt")
+# A crash report in a flavor's `Errors/` (M25-42): `<YYYY-MM-DD>_<HH.MM.SS>_
+# Crash_<pid>.txt`, as Forever on macOS writes it (seen 2026-11-20).
+# `_Error_` is the marker docs/LAB_FILE_MAP.md recorded on 2026-09-28 and is
+# taken too. Captured only when `--crash` names it, never by default.
+CRASH_NAME_RE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}\.[0-9]{2}\.[0-9]{2}_(?:Crash|Error)_[0-9]+\.txt",
+    re.IGNORECASE,  # kind_of sees the folded name
+)
+CRASH_IDENTITY_LABEL = "identity in a crash report (only its App: home folder is rewritten)"
+CRASH_REWRITTEN = frozenset({"home-path"})
+# The one line of a crash report whose home folder is rewritten (to
+# OUTSIDE_HOME, as `--file` does): `App: <path to the client>`. A home folder
+# anywhere else in a report, this machine's or another, still refuses it.
+CRASH_APP_LINE_RE = re.compile(rb"^App: ([^\r\n]*)", re.MULTILINE)
+# The only line shapes a crash report may hold to be captured (M25-42
+# security review): the ones the two real reports hold. Any other line, a
+# `User:` or `Computer:` line or a module list among them, refuses the
+# report, whatever it says: no pattern here could vouch for it.
+CRASH_LINE_RE = re.compile(
+    rb"(?:App: [^\r\n]*|Exception: [^\r\n]*|ProcessID: [0-9]+|ThreadID: [0-9]+"
+    rb"|<Exception\.IssueType> [^\r\n]*|=+|-+|)\r?"
+)
+CRASH_SHAPE_LABEL = "crash-report line of a shape not proven safe to publish"
+# A second layer over what the shape lets through, on the scrubbed bytes:
+# this machine's login and computer names as whole words, a `~name` home
+# reference, and a percent-encoded home path. Counts only.
+CRASH_LOGIN_LABEL = "this computer's login name in a crash report"
+CRASH_HOST_LABEL = "this computer's name in a crash report"
+CRASH_TILDE_LABEL = "a ~name home reference in a crash report"
+_CRASH_TILDE_RE = re.compile(rb"~[A-Za-z0-9_]")
 CONFIG_NAMES = frozenset({"config.wtf", "config-cache.wtf"})
 # Blizzard's exported interface code is not a fixture (fixtures/README.md).
 EXPORTED_ADDON_PREFIX = "blizzard_"
@@ -2104,6 +2147,154 @@ def _log_content_refusals(data: bytes) -> list[str]:
     return problems
 
 
+def _crash_content_refusals(data: bytes) -> list[str]:
+    """Why these crash-report bytes are no plain UTF-8 text (nothing is scrubbed then)."""
+    problems: list[str] = []
+    if data.startswith(_COMPRESSED_SIGNATURES):
+        problems.append("crash report starts with a compressed-file signature")
+    if b"\x00" in data:
+        problems.append("crash report holds a NUL byte")
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        problems.append("crash report is not valid UTF-8")
+    return problems
+
+
+def _machine_logins() -> list[str]:
+    """This machine's login names: the home folder's name and the user name."""
+    names = {Path.home().name}
+    with contextlib.suppress(KeyError, OSError):
+        names.add(getpass.getuser())
+    return sorted(n for n in names if len(n) >= 2)
+
+
+# Where macOS keeps the computer's display name, the value `scutil --get
+# ComputerName` prints (System > System > ComputerName). Read as a file with
+# plistlib: this tool runs no other program (no subprocess; see its tests).
+SC_PREFERENCES = Path("/Library/Preferences/SystemConfiguration/preferences.plist")
+
+
+def _mac_computer_name(path: Path = SC_PREFERENCES) -> str | None:
+    """The macOS display name of this computer (such as "Alex's MacBook
+    Pro"), or None where the file is not there or holds none. Only reads."""
+    try:
+        data = plistlib.loads(path.read_bytes())
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        OverflowError,
+        ExpatError,
+        plistlib.InvalidFileException,
+    ):
+        return None
+    system = data.get("System") if isinstance(data, dict) else None
+    inner = system.get("System") if isinstance(system, dict) else None
+    name = inner.get("ComputerName") if isinstance(inner, dict) else None
+    return name.strip() or None if isinstance(name, str) else None
+
+
+def _machine_hosts() -> list[str]:
+    """This computer's names: as `platform.node()` gives it, its first
+    label, and on macOS its display name (`_mac_computer_name`)."""
+    node = platform.node()
+    names = {node, node.split(".", 1)[0]}
+    shown = _mac_computer_name()
+    if shown is not None:
+        names.add(shown)
+        # "Alex's MacBook Pro": the owner's first name, before the apostrophe.
+        first = re.split("[" + re.escape(APOSTROPHES) + "]", shown, maxsplit=1)[0].strip()
+        if len(first) >= 3 and first != shown:
+            names.update((first, first + "s"))
+    return sorted(n for n in names if len(n) >= 2)
+
+
+# Every apostrophe a name may be written with: straight, curly, modifier
+# letter, backtick. A display name typed with one is matched in any of them.
+APOSTROPHES = "'\u2019\u2018\u02bc`"
+# Optional: "Alexs MacBook Pro" drops it. A space also matches a hyphen, as
+# the network name spells the display name ("Alexs-MacBook-Pro").
+_APOSTROPHE_BYTES = b"(?:" + b"|".join(re.escape(a.encode("utf-8")) for a in APOSTROPHES) + b")?"
+_SPACE_BYTES = b"(?: |-)"
+
+
+def _spelled(value: str) -> bytes:
+    """`value` as a bytes pattern: each apostrophe matches any of APOSTROPHES
+    or none, and each space a space or a hyphen."""
+    return b"".join(
+        _APOSTROPHE_BYTES
+        if ch in APOSTROPHES
+        else _SPACE_BYTES
+        if ch == " "
+        else re.escape(ch.encode("utf-8"))
+        for ch in value
+    )
+
+
+def _whole_word(value: str) -> re.Pattern[bytes]:
+    """`value` as a whole word, in any casing, any apostrophe, and in both
+    Unicode normal forms (NFC and NFD)."""
+    forms = {
+        unicodedata.normalize(nf, cased)
+        for cased in (value, value.lower(), value.upper())
+        for nf in ("NFC", "NFD")
+    }
+    body = b"|".join(_spelled(form) for form in sorted(forms, key=len, reverse=True))
+    return re.compile(rb"(?<![A-Za-z0-9])(?:" + body + rb")(?![A-Za-z0-9])", re.IGNORECASE)
+
+
+def crash_problems(
+    original: bytes,
+    scrubbed: bytes,
+    logins: Sequence[str] | None = None,
+    hosts: Sequence[str] | None = None,
+) -> list[str]:
+    """Why a crash report is refused beyond the shared detectors: a line of
+    an unproven shape (in the original), and this machine's login or
+    computer name, a `~name` or a percent-encoded home path (in the
+    scrubbed bytes). Counts only: an offset would point at the name."""
+    problems: list[str] = []
+    pieces = original.split(b"\n")
+    if pieces and pieces[-1] == b"":
+        pieces.pop()
+    odd = sum(1 for piece in pieces if not CRASH_LINE_RE.fullmatch(piece))
+    if odd:
+        problems.append(f"{CRASH_SHAPE_LABEL} x{odd}")
+    for values, label in (
+        (_machine_logins() if logins is None else logins, CRASH_LOGIN_LABEL),
+        (_machine_hosts() if hosts is None else hosts, CRASH_HOST_LABEL),
+    ):
+        found = sum(len(_whole_word(v).findall(scrubbed)) for v in values if v)
+        if found:
+            problems.append(f"{label} x{found}")
+    if tilde := len(_CRASH_TILDE_RE.findall(scrubbed)):
+        problems.append(f"{CRASH_TILDE_LABEL} x{tilde}")
+    if percent := len(PERCENT_HOME_RE.findall(scrubbed)):
+        problems.append(f"{PERCENT_HOME_LABEL} x{percent}")
+    return problems
+
+
+def crash_home_edits(
+    data: bytes, home: str | None = None
+) -> tuple[tuple[int, int, bytes, str], ...]:
+    """This machine's home folder on a crash report's `App:` line, each
+    spelling with the stand-in `--file` uses (OUTSIDE_HOME), as byte-level
+    edits against the original. Nothing elsewhere in the report is touched:
+    a home folder left anywhere refuses the file (Identity.scrub)."""
+    end = _redact._HOME_END.encode("ascii")
+    pairs = _home_pairs(str(Path.home()) if home is None else home)
+    edits: list[tuple[int, int, bytes, str]] = []
+    for line in CRASH_APP_LINE_RE.finditer(data):
+        start, stop = line.span(1)
+        for real, stand_in in pairs:
+            for m in re.compile(re.escape(real) + end, re.IGNORECASE).finditer(data, start, stop):
+                edits.append((m.start(), m.end(), stand_in, "home-path"))
+    kept, _dropped = _no_overlaps(edits)  # longest spelling first; a shorter one is inside it
+    return tuple(kept)
+
+
 def _shifted_dest(dest: PurePosixPath, kind: str, shift: TimeShift | None) -> PurePosixPath | None:
     """`dest` with a combat log's file-name stamp moved; None if it cannot be."""
     if shift is None or kind != "combatlog":
@@ -2641,6 +2832,8 @@ def kind_of(name: str) -> str:
         return "toc"
     if lowered.startswith("wowcombatlog"):
         return "combatlog"
+    if CRASH_NAME_RE.fullmatch(name):
+        return "crash-report"
     if lowered.startswith("edit-mode-cache"):
         return "edit-mode-cache"
     return "other"
@@ -3109,6 +3302,7 @@ class Planner:
         self._character_misses: list[tuple[str, str]] = []  # (flavor folder, why)
         self._verdicts: dict[Path, Verdict | None] = {}
         self._combat_logs_found: set[str] = set()  # --combat-log names found in some flavor
+        self._crashes_found: set[str] = set()  # --crash names found in some flavor
 
     def add(
         self,
@@ -3226,6 +3420,27 @@ class Planner:
         self._plan_saved_variables(flavor, account, character)
         self._plan_tocs(flavor)
         self._plan_combat_logs(flavor)
+        self._plan_crash_reports(flavor)
+
+    def _plan_crash_reports(self, flavor: Flavor) -> None:
+        """Each `--crash` name found directly under this flavor's Errors/ (M25-42)."""
+        wanted = self.args.crash
+        if not wanted:
+            return
+        by_name = {p.name: p for p in files(child(flavor.folder, "Errors"))}
+        found = [name for name in dict.fromkeys(wanted) if name in by_name]
+        for name in found:
+            self.add(flavor, by_name[name], "crash report; requested with --crash")
+        self._crashes_found.update(found)
+
+    def check_crash_reports(self) -> None:
+        """After every flavor is planned: stop if a `--crash` name was found in none."""
+        for position, name in enumerate(self.args.crash or [], 1):
+            if name not in self._crashes_found:
+                raise CaptureError(
+                    f"the {_ordinal(position)} --crash: no such file directly under "
+                    "Errors/ in any captured flavor; nothing is captured"
+                )
 
     def _plan_combat_logs(self, flavor: Flavor) -> None:
         """The newest non-empty log, or with `--combat-log` each named one found here."""
@@ -3486,6 +3701,9 @@ def process(
         # Not a plain-text log: nothing below could scrub it, so nothing runs.
         problems = [*binary, *path_problems]
         return Outcome(item, dest, ScrubResult(b"", (), tuple(binary)), problems)
+    if kind == "crash-report" and (binary := _crash_content_refusals(original)):
+        problems = [*binary, *path_problems]
+        return Outcome(item, dest, ScrubResult(b"", (), tuple(binary)), problems)
     units = others.units(original, identity) if others is not None and kind == "combatlog" else None
     if units is None:
         # A lab-addon file (M20-13): another player's GUID, a crafter's in an
@@ -3504,11 +3722,18 @@ def process(
         country_tags=countries.edits if countries is not None else (),
         bare_guids=name == CHARACTER_LIST_NAME,
         honorbound=honorbound_scan(original) if name == MACROS_NAME else (),
+        outside=crash_home_edits(original) if kind == "crash-report" else (),
     )
     kept_whole: list[str] = []  # files an identity match refuses rather than rewrites
     if result.edits and (_third_party(item.rel) or kind == "addons-txt"):
         label = ADDON_LIST_LABEL if kind == "addons-txt" else THIRD_PARTY_LABEL
         kept_whole.append(f"{label} x{len(result.edits)}")  # no offset: see ADDON_TREE
+    elif kind == "crash-report" and (
+        named := [e for e in result.edits if e.reason not in CRASH_REWRITTEN]
+    ):
+        # Only the App: line's home folder is rewritten; a report that names
+        # the account or the owner's GUID is not captured. Count only.
+        kept_whole.append(f"{CRASH_IDENTITY_LABEL} x{len(named)}")
     elif result.edits and kind == "edit-mode-cache":
         kept_whole.append(
             _located_at(LAYOUT_NAME_LABEL, original, [e.offset for e in result.edits])
@@ -3548,6 +3773,8 @@ def process(
     if countries is not None:
         # Counts only: an offset would point at the country.
         kept_whole.extend(f"{label} x{count}" for label, count in countries.unplaced)
+    if kind == "crash-report":
+        kept_whole.extend(crash_problems(original, result.data))
     if name == MACROS_NAME and (unreplaced := honorbound_unreplaced(result.data)):
         # Count only: an offset would point at the hash.
         kept_whole.append(f"{HONORBOUND_UNREPLACED_LABEL} x{unreplaced}")
@@ -3612,6 +3839,7 @@ def provenance_row(outcome: Outcome, platform: str, captured_by: str, consent: s
         f"{label}: {result.count(reason)}"
         for reason, label in (
             ("identity", "identity-rewritten"),
+            ("home-path", "home-path-rewritten"),
             ("cvar", "cvars-blanked"),
             ("guid", "guids-rewritten"),
             ("unit-guid", "unit-guids-rewritten"),
@@ -4397,6 +4625,7 @@ _INSTALL_ONLY_OPTIONS = (
     ("confirm_free_text", "--confirm-free-text"),
     ("toc", "--toc"),
     ("combat_log", "--combat-log"),
+    ("crash", "--crash"),
     ("pseudonymise_other_players", "--pseudonymise-other-players"),
     ("kind", "--kind"),
 )
@@ -4565,6 +4794,14 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "WoWCombatLog) instead of only the newest; repeatable",
     )
     parser.add_argument(
+        "--crash",
+        action="append",
+        metavar="NAME",
+        help="also capture this crash report (an exact file name directly under a flavor's "
+        "Errors/, <date>_<time>_Crash_<pid>.txt); its App: line's home folder is rewritten; "
+        "repeatable",
+    )
+    parser.add_argument(
         "--pseudonymise-other-players",
         action="store_true",
         help="combat logs only: give other players invented GUIDs and names instead of "
@@ -4619,6 +4856,16 @@ def _kinds(args: argparse.Namespace, flavors: Sequence[Flavor]) -> dict[str, str
     if len(set(outputs)) != len(outputs):
         raise CaptureError("--kind: two flavor folders would be written to the same output folder")
     return kinds
+
+
+def _check_crash_names(names: Sequence[str]) -> None:
+    """A `--crash` name is a bare file name under Errors/ of CRASH_NAME_RE's shape."""
+    for position, name in enumerate(names, 1):
+        if any(bad in name for bad in ("/", "\\", "..", "\0")) or not CRASH_NAME_RE.fullmatch(name):
+            raise CaptureError(
+                f"the {_ordinal(position)} --crash: expected a file name directly under "
+                "Errors/ of the form YYYY-MM-DD_HH.MM.SS_Crash_<pid>.txt; nothing is captured"
+            )
 
 
 def _check_combat_log_names(names: Sequence[str]) -> None:
@@ -4711,6 +4958,7 @@ def run(args: argparse.Namespace) -> int:
         raise CaptureError("no flavor folder (a directory with .flavor.info) found under --root")
     kinds = _kinds(args, flavors)
     _check_combat_log_names(args.combat_log or [])
+    _check_crash_names(args.crash or [])
     check_free_text_svs(args.sv or [], args.confirm_free_text or [])
 
     identity = discover_identity(root, flavors, args)
@@ -4725,6 +4973,7 @@ def run(args: argparse.Namespace) -> int:
         planner.plan_flavor(flavor)
     planner.check_character()
     planner.check_combat_logs()
+    planner.check_crash_reports()
 
     mode = "DRY RUN, nothing will be written" if args.dry_run else f"writing under {out}"
     print(f"lab_capture: {len(planner.items)} files from {len(flavors)} flavor(s); {mode}")

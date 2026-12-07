@@ -157,6 +157,8 @@ SAMPLES: dict[str, tuple[str, str, filemap.Kind]] = {
     "addon-executable": ("flavor", "Interface/AddOns/Foo.app", "dir"),
     "blizzard-addon-export": ("flavor", "Interface/AddOns/Blizzard_Foo/Blizzard_Foo.toc", "file"),
     "combat-log": ("flavor", "Logs/WoWCombatLog-040126_021630.txt", "file"),
+    # M25-42: a real crash report from another capture (macos-71309), copied in.
+    "errors": ("flavor", "Errors/2026-11-20_11.17.07_Crash_25640.txt", "file"),
 }
 CHARACTER_WTF = ("config-cache.wtf", "bindings-cache.wtf", "macros-cache.txt")
 
@@ -249,6 +251,13 @@ def test_each_view_decodes_the_captured_file(root: Path, flavor: Path) -> None:
     client.mkdir()
     for name in ("Blizzard_SavedSets.lua", "Blizzard_SavedSets.lua.bak"):
         (client / name).write_bytes(b"SavedSetsSaved = {}\n")
+    # Cross-capture (M25-42): a real crash report from macos-71309.
+    crash = "2026-11-20_11.17.07_Crash_25640.txt"
+    (flavor / "Errors").mkdir()
+    shutil.copy2(
+        Path(__file__).resolve().parent / "fixtures/macos-71309/forever/Errors" / crash,
+        flavor / "Errors" / crash,
+    )
     paths = [
         ".build.info",
         FLAVOR,
@@ -267,6 +276,7 @@ def test_each_view_decodes_the_captured_file(root: Path, flavor: Path) -> None:
         "Interface/AddOns/DBM-Brawlers/DBM-Brawlers.toc",
         "Logs/WoWCombatLog-040126_021630.txt",
         f"WTF/Account/{ACCOUNT}/Labrealmb Partb Partc Partd/Labchard/AddOns.txt",
+        f"Errors/{crash}",
     ]
     seen = set()
     for path in paths:

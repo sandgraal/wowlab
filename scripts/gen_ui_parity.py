@@ -462,6 +462,7 @@ CONTROLS: tuple[Control, ...] = (
     Control(
         "Addons", "Where they came from", "sources", "where each addon came from", ("addons list",)
     ),
+    Control("Addons", "Crashes", "crashes", "crash reports", ("addons crashes",)),
     Control(
         "Addons", "Share strings: What is this?", "share-show", "share strings", ("share show",)
     ),
@@ -498,6 +499,7 @@ CONTROLS: tuple[Control, ...] = (
             "macros list",
             "addons list",
             "addons check",
+            "addons crashes",
             "log tail",
         ),
         explorer=True,
