@@ -122,6 +122,7 @@ _CHUNK = 1 << 20
 # Constructed share strings (M22-19, `_share_build.py`): an ElvUI profile
 # and a GRIP-EMS CVar profile, built here, copied from nowhere.
 _SHARE_PROFILE = _share_build.elvui({"general": {"fontSize": 12}}, "profile", "Sweep")
+_LOADOUT_STRING = "CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA"  # the macos-70058 capture's export
 _SHARE_CVARS = _share_build.grip_cvar({"lodObjectCullSize": 14}, label="Sweep")
 
 EXCLUDED: dict[str, str] = {
@@ -761,6 +762,9 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
     # M22-19: a pasted share string is read as data; nothing of the install.
     sweep.cli("share", "show", "--json", "--", _SHARE_PROFILE)
     sweep.cli("share", "diff", "--json", "--", _SHARE_PROFILE, _SHARE_PROFILE)
+    # M25-46: a loadout string (the macos-70058 capture's) read as data; no
+    # --tree, so no table and nothing of the install.
+    sweep.cli("talents", "decode", "--json", "--", _LOADOUT_STRING)
     sweep.cli("filemap", "gaps", "--json")
     sweep.cli("tree", "--install", "--json")
     sweep.hide_rows(_report(sweep.cli("char", "list", "--json")), "characters", "label")

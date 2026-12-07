@@ -758,7 +758,7 @@ specialization's nodes may be selected). As the code writes it:
 ```
 selected            1 bit   granted or purchased
   if selected:
-  purchased         1 bit   0: granted, read as rank 1 granted, nothing more for this node
+  purchased         1 bit   0: granted by the game, nothing more for this node
     if purchased:
     partially ranked  1 bit  ranks purchased differ from the node's max ranks
       if partially ranked:
@@ -796,6 +796,48 @@ live, and the button that copies an inspected player's loadout
 (`HasCopyButton` returns false). Whether a Forever player can export or
 import a loadout string in game at all, the serialization version, and the
 order `C_Traits.GetTreeNodes` gives on Forever are all unobserved.
+
+*Amended 2026-12-06 (M25-46, carrying M12-07; `wowlab_core.talentstring`):*
+the lab-addon records the client's own export string beside the class
+config (`talents.class.export`, from `C_Traits.GenerateImportString`), and
+eight are in the committed captures (`macos`, recorded by 1.60.1.70009,
+`macos-70058`, `macos-70425`, `macos-70450` twice, `macos-70888`,
+`macos-71139`; trees 1116 and 1112, specializations 1490 and 1482, 36 to 43
+characters). Read with the layout above and the record's node ids in
+ascending order, every one decodes to exactly the ranks and entries
+recorded beside it, its specialization is the recorded `spec.id`, and what
+is left after the last node is under one character of zero bits. Settled:
+**the serialization version on Forever is 2**; **the content is in
+ascending node id**, over every node the record lists for the tree; the bit
+order, the header and the selected, purchased, partially-ranked (6 bits)
+and choice bits are as above; a full-rank node carries no ranks field (a
+2-of-2 node at full, a 2-of-5 node partial). wowlab reports a granted node
+as granted, with no purchased rank (none is in a capture).
+
+**The tree hash and maximum ranks.** No string's hash is zero. Tree 1116's
+hash is `1aadfcfa379630fa406798e1f713b714` in every capture, from
+1.60.1.70009 to 1.60.1.71139, although its entry 130653 (node 105923) went
+from `MaxRanks` 5 (the tables of 1.60.1.70058, and the records up to that
+build) to 2 (the records from 1.60.1.70425 on). Tree 1112's hash did change,
+from `69a64ac0a7056f2c515b934061cd33ed` (1.60.1.70009, 54 nodes) to
+`878b894b508ad9bd488ce6a57bfd404c` (1.60.1.70450, 55 nodes). So the hash
+follows the tree's nodes and not, it seems, their maximum ranks; what it is
+computed from is **[verify]**. The consequence: the string does not name
+its build, and a full-rank node carries no rank, so importing one takes the
+maximum of the build that reads it (a string saved with 105923 at full rank,
+2, reads as 5 with the tables of 1.60.1.70058; in game, at the current
+maximum).
+
+Still **[verify]**: a granted node, a choice node and its entry index, and a
+tiered node (none in a capture; which nodes are which is read from
+`TraitNode.Type`, 1 tiered and 2 or 3 a choice, community documentation:
+node 110298 of tree 1188 has five one-rank entries and `Type` 1, the only
+`Type` other than 0 in the tables of 1.60.1.70058), and whether the game
+lets a player import or export a string at all on Forever (the addon calls
+the API; the talent frame's buttons stay hidden). wowlab refuses what the
+game may tolerate (a character outside the alphabet, a record cut by the
+end, more than a character of padding after the last node), since the game
+never writes one.
 
 ## 14. QuestieDB's data (third-party addon data; M22-08)
 
