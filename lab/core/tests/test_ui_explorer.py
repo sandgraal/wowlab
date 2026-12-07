@@ -369,6 +369,7 @@ def test_no_external_url_appears_in_the_page(server: Any) -> None:
         "/api/run",
         "/api/looks-page",
         "/api/live",  # M22-05: the Live view's poll
+        "/api/art/add",  # M25-04: Use my image, the picture as the body
     }
     for sink in (
         "XMLHttpRequest",
@@ -567,6 +568,11 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # M22-06: the Character tab's Twink panel runs the read `char twink`
         # on a click or a picker change; graded in test_ui_twink.py.
         ("char", "twink"),
+        # M25-20: Ask an assistant runs `char advise`, which writes only its
+        # packet into wowlab's data folder, and `char proposal`, which
+        # only reads, each on a click or a drop (graded in test_ui_advise.py).
+        ("char", "advise"),
+        ("char", "proposal"),
         # M22-20: the Practice tab runs the read `log practice`, and on a
         # click its one-time `db2 fetch SpellCooldowns` into wowlab's cache.
         ("log", "practice"),

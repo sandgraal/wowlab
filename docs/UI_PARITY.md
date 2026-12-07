@@ -86,6 +86,8 @@ it), *refused* (with the reason), or *not offered*.
 | `char history` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > All characters > Gains on each card; Characters > Character > History |
 | `char kept` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > A character kept only in a backup |
 | `char model` | `--character`, `--account`, `--out` (refused: from the UI the model goes only to its default place in wowlab's data folder), `--no-held`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: it makes a 3D model file for a model viewer; no panel draws a model |
+| `char advise` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: the packet to copy |
+| `char proposal` | `TEXT`, `--file` (refused: from the UI a proposal is dropped into the page, not read from a file), `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: drop or choose a proposal file |
 | `char link set` | `ADDRESS`, `--character`, `--site`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Saved addresses: save, forget |
 | `char link list` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the Character tab shows the character's saved addresses, from char gear; addresses kept for a character folder that is gone are listed only here |
 | `char link forget` | `--character`, `--site`, `--kind`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Saved addresses: save, forget |
@@ -107,13 +109,14 @@ it), *refused* (with the reason), or *not offered*.
 | `blizzard status` | `--json` (always given) | Characters > Crew > Fetch portraits for this page |
 | `blizzard login` | `--client-id`, `--json` | Command line only: the API client's secret is typed in a terminal, not into a page |
 | `blizzard logout` | `--json` | Command line only: removing the API client is offered on the command line only |
-| `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Fetch portraits for this page; Characters > Crew > Blizzard profile |
-| `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Blizzard profile; Characters > Crew > Blizzard profile |
+| `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Fetch from Blizzard (the saved profile: portrait, gear differences); Characters > Crew > Fetch portraits for this page; Characters > Crew > Blizzard profile |
+| `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Fetch from Blizzard (the saved profile: portrait, gear differences); Characters > Crew > Blizzard profile |
 | `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Art on each card (class, race and spec icons); Characters > Character > Banner: its art, its mark (crest or class icon) and the background |
 | `art icons` | `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Enemies or Friends list: class and race icons |
 | `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--choices`, `--page`, `--json` (always given) | Characters > Character > Banner: its art, its mark (crest or class icon) and the background; Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
 | `art choices` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
 | `art pin` | `IMAGE`, `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art: Pin for this character, Pin for its side |
+| `art add` | `IMAGE`, `--slot`, `--character`, `--account`, `--root`, `--flavor`, `--json` | Command line only: the page sends the picture itself, from Choose art: Use my image, never a file's path |
 | `art unpin` | `--slot`, `--character`, `--faction`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Choose art: Unpin for this character, Unpin for its side |
 | `art level` | `LEVEL`, `--json` (always given) | Characters > Character > Choose art: Art level |
 | `art list` | `--json` (always given) | Commands form only: the page shows art, fills it and chooses it with Choose art; listing and clearing the art folder are reached from the form |
@@ -129,6 +132,7 @@ it), *refused* (with the reason), or *not offered*.
 | `talents show` | `NAME`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
 | `talents compare` | `A`, `B`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
 | `talents import-char` | `NAME`, `--character`, `--account`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
+| `talents decode` | `STRING`, `--tree`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
 | `mcp log` | `--last`, `--json` (always given) | Commands form only: the log of what your Claude Code asked wowlab mcp for has no panel yet |
 | `mcp allow` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
 | `mcp deny` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
@@ -160,10 +164,12 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | A character kept only in a backup | `char-kept` | `char kept` |
 | Characters > Character | Saved addresses: save, forget | `char-saved-address` | `char link set`, `char link forget` |
 | Characters > Character | Copy for WoWSims, Open in WoWSims | `char-sim-button` | `char sim-export` |
+| Characters > Character | Ask an assistant: the packet to copy | `char-advise-button` | `char advise` |
+| Characters > Character | Ask an assistant: drop or choose a proposal file | `char-advise-drop` | `char proposal` |
 | Characters > Character | Open my talents: download the talent tables | `char-talents-fetch` | `db2 fetch`, `char gear` |
 | Characters > Character | Twink | `char-twink-panel` | `char twink` |
 | Characters > Character | History | `char-history-panel` | `char history` |
-| Characters > Character | Blizzard profile | `bnet-char-panel` | `blizzard show`, `blizzard fetch` |
+| Characters > Character | Fetch from Blizzard (the saved profile: portrait, gear differences) | `bnet-char-fetch` | `blizzard show`, `blizzard fetch` |
 | Keybinds | Keys | `char-keys-panel` | `char binds` |
 | Keybinds | Macros | `char-macros-panel` | `char macros` |
 | Characters > Crew | Everyone in the crew book (the table) | `crew-table` | `crew list` |
@@ -201,4 +207,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (102) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (105) |

@@ -213,6 +213,20 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > Character",
+        "Ask an assistant: the packet to copy",
+        "char-advise-button",
+        "Ask an assistant",
+        ("char advise",),
+    ),
+    Control(
+        "Characters > Character",
+        "Ask an assistant: drop or choose a proposal file",
+        "char-advise-drop",
+        "Ask an assistant",
+        ("char proposal",),
+    ),
+    Control(
+        "Characters > Character",
         "Open my talents: download the talent tables",
         "char-talents-fetch",
         "Open my talents",
@@ -228,11 +242,13 @@ CONTROLS: tuple[Control, ...] = (
         "the history panel",
         ("char history",),
     ),
+    # M25-07: no panel; the saved profile is read after the pick's other
+    # reads (portrait, the gear line), and Fetch sits beside the links.
     Control(
         "Characters > Character",
-        "Blizzard profile",
-        "bnet-char-panel",
-        "armory profiles",
+        "Fetch from Blizzard (the saved profile: portrait, gear differences)",
+        "bnet-char-fetch",
+        "the character's saved armory profile",
         ("blizzard show", "blizzard fetch"),
     ),
     Control("Keybinds", "Keys", "char-keys-panel", "keys", ("char binds",)),
@@ -476,6 +492,7 @@ FORM_ONLY: Mapping[str, str] = {
     "talents show": _TALENTS,
     "talents compare": _TALENTS,
     "talents import-char": _TALENTS,
+    "talents decode": _TALENTS,
     "char show": "the Character tab's panels draw what this record holds",
     "char model": "it makes a 3D model file for a model viewer; no panel draws a model",
     "char link list": (

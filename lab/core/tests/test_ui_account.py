@@ -365,6 +365,7 @@ def test_opening_a_card_opens_the_character_tab_on_it_constructed(
             }
             for c in PICK_READS
         ],
+        {"command": char_tab.ARMORY, "params": {"flavor": FOREVER, "name": WARLOCK.split("/")[1]}},
     ]
     assert opened["char"]["options"][int(opened["picker"])]["text"].startswith("Sandgraal-Rizzen")
     # Focus goes to the picker, which names the character.
@@ -376,6 +377,7 @@ def test_opening_a_card_opens_the_character_tab_on_it_constructed(
             {"command": list(c), "params": {"character": FIRST, "account": ACCOUNT, "flavor": BETA}}
             for c in PICK_READS
         ],
+        {"command": char_tab.ARMORY, "params": {"flavor": BETA, "name": FIRST.split("/")[1]}},
     ]
     assert again["char"]["options"][int(again["picker"])]["text"].startswith("Labchard-Labrealmg")
     # The hub was read once, whatever was opened.

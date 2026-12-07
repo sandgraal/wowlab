@@ -4832,6 +4832,10 @@ Reviewed by `security-reviewer`. User-facing: yes.
 
 *Amendment 2026-12-06 (owner decision in session):* the JS budget is raised from 20,000 to 40,000 bytes of growth over the same baseline (d3fa8125), for M25's page rework. CSS stays at 6,000.
 
+*Amendment 2026-12-06, later (owner decision in session):* both budgets raised for the rest of M25's page work, over the same baseline: JS to 80,000 bytes of growth, CSS to 12,000. Main had gone 126 bytes over the CSS budget when #816 and #822 merged, each fitting alone.
+
+*Amendment 2026-12-06, last (owner decision in session):* the two size budgets are dropped ("i dont care if the page isnt small"; UI tickets are built in full, not trimmed). The no-image-bytes tests stay, in `lab/core/tests/test_ui_shell_no_images.py`; the budget tests and the M23-15 review probe of their message are removed.
+
 User-facing: no.
 
 ---

@@ -463,6 +463,12 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         # left out and the line says how to get them.
         ["char", "sim-export"],
         ["char", "sim-export", "--notes"],
+        # M25-20: the packet is written into the sandbox's data folder.
+        ["char", "advise"],
+        ["char", "advise", "--notes"],
+        # A proposal written here (constructed): refused, every reason said.
+        ["char", "proposal", 'character = "Nobody-Here"\n[[change]]\nop = "unbind"\nkey = "?"\n'],
+        ["char", "proposal", 'character = "Nobody-Here"', "--notes"],
         # M21-03: nothing saved in the sandbox, so it says so.
         ["char", "link", "list"],
         *[
@@ -594,6 +600,20 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["talents", "show", "--build", TALENT_BUILD],
         ["talents", "show", "gated", "--build", TALENT_BUILD, "--notes"],
         ["talents", "compare", "typed", "gated", "--build", TALENT_BUILD, "--notes"],
+        # M25-46: the 70058 capture's real export string, without and with
+        # the tree, and a constructed string that is refused.
+        ["talents", "decode", "CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA", "--notes"],
+        [
+            "talents",
+            "decode",
+            "CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA",
+            "--tree",
+            "1116",
+            "--build",
+            TALENT_BUILD,
+            "--notes",
+        ],
+        ["talents", "decode", "CIdBa0K!"],
         # M22-11: the sandbox keeps no Blizzard API client, so each says how to
         # add one and asks Blizzard nothing (test_cli_blizzard.py runs them
         # on constructed replies); login, given no input, saves nothing.
@@ -612,6 +632,24 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["art", "unpin", "--faction", "horde"],
         ["art", "level"],
         ["art", "level", "install"],
+        # M25-04: one of the project's own images added and pinned, then one
+        # refused (a file that is not a picture: the test module itself).
+        [
+            "art",
+            "add",
+            str(FIXTURES / "images" / "lab-gradient-48x32.sips.png"),
+            "--slot",
+            "hero",
+            "--character",
+            next(
+                c
+                for c in chars
+                if (
+                    flavor / "WTF" / "Account" / ACCOUNT / c / "SavedVariables" / "WowLab.lua"
+                ).is_file()
+            ),
+        ],
+        ["art", "add", __file__, "--slot", "hero"],
         ["art", "list"],
         # M25-08: every class and race icon; the sandbox has no game
         # tables, so it says what to download.
@@ -721,8 +759,11 @@ def test_read_output_is_player_copy(
     install_says = Install.of(root)
     problems: list[str] = []
     ran: set[tuple[str, ...]] = set()
+    added: list[tuple[int, str]] = []
     for args, result in run_read_commands(root, tmp_path):
         ran.add(_leaf(args))
+        if args[:2] == ["art", "add"]:
+            added.append((result.exit_code, result.stdout + result.stderr))
         if result.exception is not None and not isinstance(result.exception, SystemExit):
             problems.append(f"wowlab {' '.join(args)}: raised {result.exception!r}")
         for stream, text in (("stdout", result.stdout), ("stderr", result.stderr)):
@@ -730,6 +771,10 @@ def test_read_output_is_player_copy(
                 f"wowlab {' '.join(args)} ({stream}): {h}" for h in hits(text, install_says)
             ]
     assert problems == [], "\n".join(problems)
+    # M25-04: the picture was added and pinned, and the file that is not one refused.
+    (ok_code, ok_text), (no_code, no_text) = added
+    assert ok_code == 0 and "Pinned it to hero for character:" in ok_text, ok_text
+    assert no_code == 1 and "not added: the file is not a picture wowlab takes" in no_text
     leaves = {p for p, c in COMMANDS if p and not hasattr(c, "commands")}
     assert leaves - ran - set(NOT_RUN) == set(), "a leaf is neither run nor named in NOT_RUN"
 

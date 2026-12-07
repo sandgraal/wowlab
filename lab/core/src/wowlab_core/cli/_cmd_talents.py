@@ -1,5 +1,6 @@
-"""`wowlab talents`: trees, tree, save, show, compare and import-char
-(docs/LAB_PLAN.md §14.3; M12-06, carried as M25-45).
+"""`wowlab talents`: trees, tree, save, show, compare, import-char and
+decode (docs/LAB_PLAN.md §14.3; M12-06 and M12-07, carried as M25-45 and
+M25-46).
 
 A plan is data: the tables of one build check it (`talents.check`), and a
 plan is saved under the user data directory (`talentstore`), never in an
@@ -7,7 +8,7 @@ install. Nothing here reaches the game: the client keeps talents on the
 server, so the player applies a plan in the game."""
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Literal, NamedTuple
 
@@ -22,6 +23,7 @@ from wowlab_core import (
     labaddon,
     talents,
     talentstore,
+    talentstring,
 )
 from wowlab_core.cli._cmd_char import (
     _picked_words,
@@ -1549,3 +1551,359 @@ def talents_import_char(
         )
     if path is None:
         raise CliError(f"plan {name} is refused by build {version}'s tables; nothing was saved")
+
+
+# ─── decode ──────────────────────────────────────────────────────────────────
+
+_TALENTS_DECODE_HASH = (
+    "The string's tree hash is shown, not checked: the game refuses a string whose hash is "
+    "not zero and does not match its tree, but wowlab cannot compute the hash, so a string "
+    "made for another build of the tree may decode here to other talents than the game "
+    "would read."
+)
+_TALENTS_DECODE_CLASS = (
+    "The class is the one the build's specialization table gives the string's "
+    "specialization {spec}."
+)
+_TALENTS_DECODE_ORDER = "Talents are read in the order of build {version}'s tree, by node id."
+_TALENTS_DECODE_UNSEEN = "{what} has not been seen in a loadout string yet [verify]."
+_TALENTS_DECODE_FULL = (
+    "A talent at full rank carries no rank in the string, and the string does not name its "
+    "game version (its tree hash does not cover maximum ranks either): the rank shown is "
+    "build {version}'s maximum."
+)
+_TALENTS_DECODE_TREE_UNKNOWN = (
+    "wowlab cannot tell whether tree {tree} belongs to specialization {spec}'s class; if it "
+    "does not, the talents below are wrong."
+)
+_TALENTS_DECODE_TREE_SEEN = (
+    "Tree {tree} is the class tree {who} records with specialization {other}, of the same class."
+)
+_TALENTS_DECODE_TIERED = (
+    "{name} has several entries and is a tiered talent in the tables, its ranks spread over "
+    "them [verify]; the plan check reads a talent of several entries as a choice of one, so "
+    "its verdict on this talent may be wrong."
+)
+_TALENTS_DECODE_PLAN = "loadout string"
+# Longer than this, a pasted string is handed on unstripped: the decoder
+# refuses it by its length before reading a character.
+_TALENTS_DECODE_STRIP = talentstring.MAX_CHARS * 4
+
+
+class TalentsDecodeReport(_Out):
+    """`wowlab talents decode STRING --json`. The header always; with
+    `--tree`, the build whose tables placed the talents, each selected node
+    with its rank (`nodes`; `full` when the string gave no rank and the
+    build's maximum is shown), the string read as a plan and checked
+    (`plan`; granted nodes are not in it), and `tree_check`: `seen` when a
+    character of the install records the tree with a specialization of the
+    string's class, `unknown` when nothing tells (`tree_check_words` says
+    so). Without `--tree` those are None and `nodes` is empty. `records` are
+    the selected positions as the string holds them (`position` 0 is the
+    tree's first node in its order)."""
+
+    version: int
+    spec_id: int
+    tree_hash: str
+    hash_zero: bool
+    positions: int
+    records: list[talentstring.Record]
+    tree: int | None
+    build: str | None
+    class_id: int | None
+    class_name: str | None
+    tree_check: Literal["seen", "unknown"] | None
+    tree_check_words: str | None
+    nodes: list[talentstring.AppliedNode]
+    plan: TalentPlanReport | None
+    remarks: list[str]
+
+
+def _decoded_record_words(record: talentstring.Record) -> str:
+    if not record.purchased:
+        rank = "granted by the game, not counted"
+    elif record.ranks is None:
+        rank = "full rank"
+    else:
+        rank = f"rank {record.ranks}"
+    entry = f", entry {record.entry_index + 1}" if record.entry_index is not None else ""
+    return f"position {record.position + 1}: {rank}{entry}"
+
+
+def _recorded_class_trees(root: Path | None, flavor: str | None) -> list[tuple[str, int, int]]:
+    """Each character of the install whose lab-addon record holds a spec
+    and a class talent config of one tree: its label, spec and tree. Empty
+    when no install or flavor is found; never raises for a record."""
+    try:
+        _, _, lay = _open(root, flavor)
+        rows = labaddon.read_all(lay)
+    except (CliError, OSError, install.InstallNotFoundError):
+        return []
+    out: list[tuple[str, int, int]] = []
+    for row in rows:
+        record = row.record
+        if record is None:
+            continue
+        spec = record.spec
+        section = record.talents.class_ if record.talents is not None else None
+        if not isinstance(spec, labaddon.Spec) or spec.id is None:
+            continue
+        if not isinstance(section, labaddon.ClassTalents):
+            continue
+        config = section.config
+        if isinstance(config, labaddon.TraitConfig) and len(config.trees) == 1:
+            out.append((f"{row.realm_folder}/{row.label}", spec.id, config.trees[0].id))
+    return out
+
+
+def _check_tree_class(
+    data: gamedata.GameData,
+    version: str,
+    spec_id: int,
+    class_id: int | None,
+    tree_id: int,
+    recorded: Sequence[tuple[str, int, int]],
+) -> tuple[Literal["seen", "unknown"], str]:
+    """Whether the install's records tie `tree_id` to the string's class:
+    `seen` and the line saying so; `unknown` and the warning; a CliError
+    when a record of the same class has another tree, or one of another
+    class has this one."""
+    classes: dict[int, int | None] = {}
+
+    def class_of(spec: int) -> int | None:
+        if spec not in classes:
+            classes[spec] = _spec_class(data, version, spec)[0]
+        return classes[spec]
+
+    def same(spec: int) -> bool:
+        return spec == spec_id or (class_id is not None and class_of(spec) == class_id)
+
+    for who, spec, tree in recorded:
+        if tree == tree_id and same(spec):
+            return "seen", _TALENTS_DECODE_TREE_SEEN.format(tree=tree_id, who=who, other=spec)
+    for who, spec, tree in recorded:
+        if tree != tree_id and same(spec):
+            raise CliError(
+                f"tree {tree_id} is not the string's class tree: {who} records tree {tree} "
+                f"with specialization {spec}, of the same class (--tree {tree} reads it)"
+            )
+        other = class_of(spec) if class_id is not None else None
+        if tree == tree_id and other is not None and other != class_id:
+            raise CliError(
+                f"tree {tree_id} is another class's: {who} records it with specialization "
+                f"{spec} (class {other}), and the string's specialization {spec_id} is "
+                f"class {class_id}"
+            )
+    return "unknown", _TALENTS_DECODE_TREE_UNKNOWN.format(tree=tree_id, spec=spec_id)
+
+
+def _unseen_kinds(
+    slots: Sequence[talentstring.SlotNode], applied: Sequence[talentstring.AppliedNode]
+) -> str | None:
+    """The `[verify]` sentence for the kinds of node no captured string has
+    held, when this tree or string has one."""
+    kinds: list[str] = []
+    if any(s.choice for s in slots):
+        kinds.append("a choice talent")
+    if any(s.tiered for s in slots):
+        kinds.append("a talent of several ranks spread over entries")
+    if any(n.granted for n in applied):
+        kinds.append("a talent the game grants")
+    if not kinds:
+        return None
+    what = kinds[0] if len(kinds) == 1 else ", ".join(kinds[:-1]) + " or " + kinds[-1]
+    return _TALENTS_DECODE_UNSEEN.format(what=what[0].upper() + what[1:])
+
+
+def _say_decoded(
+    report: TalentsDecodeReport,
+    plan: TalentPlanReport,
+    words: _TalentWords,
+    standing: Sequence[str],
+    maxima: Mapping[int, int | None],
+) -> None:
+    """The --tree text. `maxima` is each node's maximum as the decoder
+    reads it (a tiered node's is the sum of its entries'), not the plan
+    check's."""
+    tree = plan.tree_label or f"tree {plan.tree}"
+    _say(f"Tree: {tree} (build {plan.build})")
+    if report.tree_check_words is not None:
+        _say(_player_copy(report.tree_check_words))
+    _say(f"Talents selected: {len(report.nodes)}")
+    for n in report.nodes:
+        name = words.names.get(n.node)
+        label = f"{name} (node {n.node})" if name else f"node {n.node}"
+        if n.granted:
+            _say(f"  {label}: granted by the game, not counted")
+            continue
+        most = maxima.get(n.node)
+        if n.full:
+            _say(f"  {label}: rank {n.rank}/{n.rank} (full: build {plan.build}'s maximum)")
+        else:
+            shown = f"/{most}" if most is not None else ""
+            _say(f"  {label}: rank {n.rank}{shown}")
+    pool = f" of {plan.pool}" if plan.pool is not None else ""
+    sides = (
+        " (" + " / ".join(f"{p.spent} {p.label}" for p in plan.classic_points) + ")"
+        if plan.classic_points
+        else ""
+    )
+    _say(f"Points: {plan.spent}{pool} spent{sides}")
+    verdict = (
+        f"refused ({_plural(len(plan.refusals), 'reason')})" if plan.refused else "not refused"
+    )
+    _say(f"Verdict: {verdict}, {_plural(len(plan.notes), 'note')}")
+    _say_findings(plan.refusals, plan.notes, words, "  ")
+    for remark in report.remarks:
+        if remark not in standing:
+            _say(_player_copy(remark))
+
+
+@talents_app.command("decode", short_help="Read a talent loadout string.")
+@_handled
+def talents_decode(
+    string: Annotated[
+        str,
+        typer.Argument(metavar="STRING", help="The loadout string, as the game exports it."),
+    ],
+    tree_id: Annotated[
+        str | None,
+        typer.Option(
+            "--tree",
+            metavar="ID",
+            help="The class's talent tree (talents trees lists them): names each talent "
+            "the string selects and checks the result like a plan.",
+        ),
+    ] = None,
+    build: TalentsBuildOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes: NotesOpt = False,
+) -> None:
+    """Read a talent loadout string: its format version, its specialization
+    and, with --tree, each talent it selects at its rank, checked against the
+    tables like a saved plan. A tree that a character of the install records
+    for another class, or a character of the same class records instead, is
+    refused. Nothing is saved and nothing reaches the game. A string that is
+    not a loadout string wowlab can read is refused with the reason (exit 1).
+
+    \f
+    JSON: TalentsDecodeReport."""
+    pasted = string if len(string) > _TALENTS_DECODE_STRIP else string.strip()
+    try:
+        loadout = talentstring.decode(pasted)
+    except talentstring.LoadoutStringError as exc:
+        raise CliError(f"not read as a loadout string: {exc}") from None
+    wanted: int | None = None
+    if tree_id is not None:
+        try:
+            wanted = int(tree_id)
+        except ValueError:
+            raise CliError(
+                f"{tree_id!r} is not a tree id (a number, as talents trees lists)", EXIT_USAGE
+            ) from None
+    head = loadout.header
+    standing = [_TALENTS_DECODE_HASH]
+    remarks: list[str] = []
+    applied: list[talentstring.AppliedNode] = []
+    plan_report: TalentPlanReport | None = None
+    version: str | None = None
+    tree: talents.TalentTree | None = None
+    model: talents.TalentData | None = None
+    class_id: int | None = None
+    class_name: str | None = None
+    tree_check: Literal["seen", "unknown"] | None = None
+    tree_words: str | None = None
+    maxima: dict[int, int | None] = {}
+    if wanted is not None:
+        with _open_gamedata() as data:
+            version, remarks = _talents_build(data, build, root, flavor)
+            model = _talent_data(data, version)
+            class_id, class_name, class_absent = _spec_class(data, version, head.spec_id)
+            tree = _tree_or_fail(model, str(wanted))
+            tree_check, tree_words = _check_tree_class(
+                data,
+                version,
+                head.spec_id,
+                class_id,
+                tree.id,
+                _recorded_class_trees(root, flavor),
+            )
+        slots = talentstring.nodes_from_tables(tree)
+        maxima = {slot.id: slot.max_ranks for slot in slots}
+        try:
+            applied = talentstring.apply(loadout, slots)
+        except talentstring.LoadoutStringError as exc:
+            raise CliError(
+                f"the string does not fit tree {tree.id} of build {version}: {exc}"
+            ) from None
+        if class_absent is not None:
+            remarks.append(class_absent)
+        else:
+            standing.append(_TALENTS_DECODE_CLASS.format(spec=head.spec_id))
+        if any(n.full for n in applied):
+            remarks.append(_TALENTS_DECODE_FULL.format(version=version))
+        by_slot = {s.id: s for s in slots}
+        names = {n.id: n.name for n in tree.nodes}
+        for n in applied:
+            if n.rank > 0 and by_slot[n.node].tiered:
+                remarks.append(
+                    _TALENTS_DECODE_TIERED.format(name=names.get(n.node) or f"node {n.node}")
+                )
+        standing.append(_TALENTS_DECODE_ORDER.format(version=version))
+        unseen = _unseen_kinds(slots, applied)
+        if unseen is not None:
+            standing.append(unseen)
+        plan = talents.Plan(
+            name=_TALENTS_DECODE_PLAN,
+            tree=tree.id,
+            build=version,
+            nodes=tuple(
+                talents.PlanNode(node=n.node, rank=n.rank, entry=n.entry)
+                for n in applied
+                if n.rank > 0
+            ),
+        )
+        saved = talentstore.SavedPlan(saved_build=version, recorded_client_build=None, plan=plan)
+        plan_report = _plan_report(model, saved, None, [*remarks, *standing])
+    report = TalentsDecodeReport(
+        version=head.version,
+        spec_id=head.spec_id,
+        tree_hash=head.tree_hash,
+        hash_zero=head.hash_zero,
+        positions=loadout.positions,
+        records=list(loadout.records),
+        tree=tree.id if tree is not None else None,
+        build=version,
+        class_id=class_id,
+        class_name=class_name,
+        tree_check=tree_check,
+        tree_check_words=tree_words,
+        nodes=applied,
+        plan=plan_report,
+        remarks=[*remarks, *standing],
+    )
+    if json_out:
+        _emit(report)
+        return
+    _say(f"Loadout string: format version {head.version}, specialization {head.spec_id}")
+    if class_id is not None:
+        _say(f"Class: {class_name or 'unnamed'} ({class_id}), from the string's specialization")
+    zero = " (all zero: the game skips its tree check)" if head.hash_zero else ""
+    _say(f"Tree hash: {head.tree_hash}{zero}")
+    if plan_report is None or model is None or version is None:
+        _say(f"Talents selected: {len(loadout.records)}")
+        for record in loadout.records:
+            _say(f"  {_decoded_record_words(record)}")
+        _say("--tree ID names them (talents trees lists the trees).")
+        _say_notes(standing, notes)
+        return
+    words = _words_for(model, plan_report.tree)
+    _say_decoded(report, plan_report, words, standing, maxima)
+    _say_notes(
+        _standing_notes(
+            plan_report.notes, version, standing, classic=bool(plan_report.classic_points)
+        ),
+        notes,
+    )

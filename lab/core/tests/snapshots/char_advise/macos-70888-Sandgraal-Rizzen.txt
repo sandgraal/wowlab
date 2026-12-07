@@ -1,0 +1,499 @@
+# wowlab advice packet (format 1)
+
+Character: Sandgraal-Rizzen (realm folder 1)
+Game version: 1.60.1.70888
+
+This packet describes one World of Warcraft character as wowlab read it from the player's own game folder. Read it, then answer with one proposal in the grammar at the end. wowlab checks the proposal against this character's data, and the player sees the plan and confirms it before anything is written.
+
+## Gear
+
+Character: level 13, race id 5, WARLOCK
+Average item level: equipped 8.1875, overall 8.1875, PvP 8.1875
+- Shirt: Brown Linen Shirt (item 4344, item level 7, Common)
+- Chest: Barbaric Linen Vest (item 2578, item level 14, Uncommon)
+- Waist: Aboriginal Sash of the Sorcerer (item 14113, item level 15, Uncommon)
+- Legs: Handstitched Linen Britches (item 4309, item level 14, Uncommon)
+- Feet: Willow Boots of the Owl (item 6537, item level 15, Uncommon)
+- Wrist: Willow Bracers of the Owl (item 6543, item level 15, Uncommon)
+- Hands: Willow Gloves of the Sorcerer (item 6541, item level 16, Uncommon)
+- Back: Reinforced Linen Cape (item 2580, item level 12, Uncommon)
+- Main Hand: Curved Dagger of Magic (item 2632, item level 14, Uncommon)
+- Off Hand: Native Branch of the Owl (item 15970, item level 15, Uncommon)
+- Ranged: Lesser Magic Wand (item 11287, item level 15, Uncommon)
+Empty: Head, Neck, Shoulder, Finger 1, Finger 2, Trinket 1, Trinket 2, Tabard
+
+## Keys
+
+Each key, the binding command it runs, and what that does for this character:
+- 1: ACTIONBUTTON1: Action Button 1 (Action Bar): casts Corruption (Rank 1, spell 172)
+- 2: ACTIONBUTTON2: Action Button 2 (Action Bar): casts Bane of Agony (Rank 1, spell 980)
+- 3: ACTIONBUTTON3: Action Button 3 (Action Bar): casts Immolate (Rank 2, spell 707)
+- 4: ACTIONBUTTON4: Action Button 4 (Action Bar): casts Drain Soul (Rank 1, spell 1120)
+- 5: ACTIONBUTTON5: Action Button 5 (Action Bar): casts Shadow Bolt (Rank 2, spell 695)
+- 6: ACTIONBUTTON6: Action Button 6 (Action Bar): casts Shoot (spell 5019)
+- 7: ACTIONBUTTON7: Action Button 7 (Action Bar): casts Life Tap (Rank 1, spell 1454)
+- 8: ACTIONBUTTON8: Action Button 8 (Action Bar): casts Cannibalize (Racial, spell 20577)
+- 9: ACTIONBUTTON9: Action Button 9 (Action Bar): empty slot (nothing recorded in it)
+- 0: ACTIONBUTTON10: Action Button 10 (Action Bar): uses item 1251
+- -: ACTIONBUTTON11: Action Button 11 (Action Bar): casts Create Healthstone (Rank 1, spell 6201)
+- =: ACTIONBUTTON12: Action Button 12 (Action Bar): uses item 5512
+- Q: MULTIACTIONBAR1BUTTON1: Action Bar 2 Button 1: casts Will of the Forsaken (Racial, spell 7744)
+- BUTTON3: MULTIACTIONBAR1BUTTON2: Action Bar 2 Button 2: casts Curse of Weakness (Rank 2, spell 1108)
+- E: MULTIACTIONBAR1BUTTON3: Action Bar 2 Button 3: casts Fear (Rank 1, spell 5782)
+- SHIFT-1: ACTIONPAGE1: Action Page 1 (Action Bar): shows main-bar page 1
+- SHIFT-2: ACTIONPAGE2: Action Page 2 (Action Bar): shows main-bar page 2
+- SHIFT-3: ACTIONPAGE3: Action Page 3 (Action Bar): shows main-bar page 3
+- SHIFT-4: ACTIONPAGE4: Action Page 4 (Action Bar): shows main-bar page 4
+- SHIFT-5: ACTIONPAGE5: Action Page 5 (Action Bar): shows main-bar page 5
+- SHIFT-6: ACTIONPAGE6: Action Page 6 (Action Bar): shows main-bar page 6
+- CTRL-V: ALLNAMEPLATES: Show All Nameplates (Targeting)
+- F: ASSISTTARGET: Assist Target (Targeting)
+- T: ATTACKTARGET: Attack Target (Targeting)
+- CTRL-1: BONUSACTIONBUTTON1: Pet Action Button 1 (Action Bar): pet bar button 1 (not followed) (not yet confirmed)
+- CTRL-0: BONUSACTIONBUTTON10: Pet Action Button 10 (Action Bar): pet bar button 10 (not followed) (not yet confirmed)
+- CTRL-2: BONUSACTIONBUTTON2: Pet Action Button 2 (Action Bar): pet bar button 2 (not followed) (not yet confirmed)
+- CTRL-3: BONUSACTIONBUTTON3: Pet Action Button 3 (Action Bar): pet bar button 3 (not followed) (not yet confirmed)
+- CTRL-4: BONUSACTIONBUTTON4: Pet Action Button 4 (Action Bar): pet bar button 4 (not followed) (not yet confirmed)
+- CTRL-5: BONUSACTIONBUTTON5: Pet Action Button 5 (Action Bar): pet bar button 5 (not followed) (not yet confirmed)
+- CTRL-6: BONUSACTIONBUTTON6: Pet Action Button 6 (Action Bar): pet bar button 6 (not followed) (not yet confirmed)
+- CTRL-7: BONUSACTIONBUTTON7: Pet Action Button 7 (Action Bar): pet bar button 7 (not followed) (not yet confirmed)
+- CTRL-8: BONUSACTIONBUTTON8: Pet Action Button 8 (Action Bar): pet bar button 8 (not followed) (not yet confirmed)
+- CTRL-9: BONUSACTIONBUTTON9: Pet Action Button 9 (Action Bar): pet bar button 9 (not followed) (not yet confirmed)
+- MOUSEWHEELUP: CAMERAZOOMIN: Zoom In (Camera)
+- MOUSEWHEELDOWN: CAMERAZOOMOUT: Zoom Out (Camera)
+- SHIFT-PAGEDOWN: CHATBOTTOM: Chat Bottom
+- PAGEDOWN: CHATPAGEDOWN: Chat Page Down
+- PAGEUP: CHATPAGEUP: Chat Page Up
+- CTRL-SHIFT-PAGEDOWN: COMBATLOGBOTTOM: Combat Log Bottom (Chat)
+- CTRL-PAGEDOWN: COMBATLOGPAGEDOWN: Combat Log Page Down (Chat)
+- CTRL-PAGEUP: COMBATLOGPAGEUP: Combat Log Page Up (Chat)
+- SHIFT-V: FRIENDNAMEPLATES: Show Friendly Nameplates (Targeting)
+- SHIFT-C: ITEMCOMPARISONCYCLING: Item Comparison Cycling (Miscellaneous)
+- ALT-I: ITEMTREE_OPEN: an addon's key binding: the game's own interface has no such command (interface code 1.60.1.71037, strings 1.60.1.70938)
+- CTRL-F12: ITEMTREE_OPEN: an addon's key binding: the game's own interface has no such command (interface code 1.60.1.71037, strings 1.60.1.70938)
+- NUMPAD0: JUMP: Jump (Movement Keys)
+- SPACE: JUMP: Jump (Movement Keys)
+- CTRL--: MASTERVOLUMEDOWN: Master Volume Down (Miscellaneous)
+- CTRL-=: MASTERVOLUMEUP: Master Volume Up (Miscellaneous)
+- DOWN: MOVEBACKWARD: Move Backward (Movement Keys)
+- S: MOVEBACKWARD: Move Backward (Movement Keys)
+- UP: MOVEFORWARD: Move Forward (Movement Keys)
+- W: MOVEFORWARD: Move Forward (Movement Keys)
+- V: NAMEPLATES: Show Enemy Nameplates (Targeting)
+- SHIFT-DOWN: NEXTACTIONPAGE: Next Action Bar (Action Bar)
+- SHIFT-MOUSEWHEELDOWN: NEXTACTIONPAGE: Next Action Bar (Action Bar)
+- END: NEXTVIEW: Next View (Camera)
+- BUTTON5: NONE: clears the key (NONE) (not yet confirmed)
+- NUMPADMINUS: NONE: clears the key (NONE) (not yet confirmed)
+- NUMPADPLUS: NONE: clears the key (NONE) (not yet confirmed)
+- SHIFT-B: OPENALLBAGS: Open All Bags (Interface Panel)
+- ENTER: OPENCHAT: Open Chat (Chat)
+- /: OPENCHATSLASH: Open Chat Slash (Chat)
+- SHIFT-T: PETATTACK: Pet Attack (Targeting)
+- DELETE: PITCHDOWN: Pitch Down (Movement Keys)
+- INSERT: PITCHUP: Pitch Up (Movement Keys)
+- SHIFT-MOUSEWHEELUP: PREVIOUSACTIONPAGE: Previous Action Bar (Action Bar)
+- SHIFT-UP: PREVIOUSACTIONPAGE: Previous Action Bar (Action Bar)
+- HOME: PREVVIEW: Previous View (Camera)
+- ;: QUESTIE_TOGGLE_JOURNEY: an addon's key binding: the game's own interface has no such command (interface code 1.60.1.71037, strings 1.60.1.70938)
+- R: REPLY: Chat Reply
+- SHIFT-R: REPLY2: Re-Whisper (Chat)
+- PRINTSCREEN: SCREENSHOT: Screen Shot (Miscellaneous)
+- CTRL-F1: SHAPESHIFTBUTTON1: Special Action Button 1 (Action Bar): stance bar button 1 (not followed) (not yet confirmed)
+- CTRL-F10: SHAPESHIFTBUTTON10: Special Action Button 10 (Action Bar): stance bar button 10 (not followed) (not yet confirmed)
+- CTRL-F2: SHAPESHIFTBUTTON2: Special Action Button 2 (Action Bar): stance bar button 2 (not followed) (not yet confirmed)
+- CTRL-F3: SHAPESHIFTBUTTON3: Special Action Button 3 (Action Bar): stance bar button 3 (not followed) (not yet confirmed)
+- CTRL-F4: SHAPESHIFTBUTTON4: Special Action Button 4 (Action Bar): stance bar button 4 (not followed) (not yet confirmed)
+- CTRL-F5: SHAPESHIFTBUTTON5: Special Action Button 5 (Action Bar): stance bar button 5 (not followed) (not yet confirmed)
+- CTRL-F6: SHAPESHIFTBUTTON6: Special Action Button 6 (Action Bar): stance bar button 6 (not followed) (not yet confirmed)
+- CTRL-F7: SHAPESHIFTBUTTON7: Special Action Button 7 (Action Bar): stance bar button 7 (not followed) (not yet confirmed)
+- CTRL-F8: SHAPESHIFTBUTTON8: Special Action Button 8 (Action Bar): stance bar button 8 (not followed) (not yet confirmed)
+- CTRL-F9: SHAPESHIFTBUTTON9: Special Action Button 9 (Action Bar): stance bar button 9 (not followed) (not yet confirmed)
+- X: SITORSTAND: Sit/Move Down (Movement Keys)
+- A: STRAFELEFT: Strafe Left (Movement Keys)
+- D: STRAFERIGHT: Strafe Right (Movement Keys)
+- G: TARGETLASTHOSTILE: Target Last Hostile (Targeting)
+- TAB: TARGETNEARESTENEMY: Target Nearest Enemy (Targeting)
+- CTRL-TAB: TARGETNEARESTFRIEND: Target Nearest Friend (Targeting)
+- F2: TARGETPARTYMEMBER1: Target Party Member 1 (Targeting)
+- F3: TARGETPARTYMEMBER2: Target Party Member 2 (Targeting)
+- F4: TARGETPARTYMEMBER3: Target Party Member 3 (Targeting)
+- F5: TARGETPARTYMEMBER4: Target Party Member 4 (Targeting)
+- SHIFT-F2: TARGETPARTYPET1: Target Party Pet 1 (Targeting)
+- SHIFT-F3: TARGETPARTYPET2: Target Party Pet 2 (Targeting)
+- SHIFT-F4: TARGETPARTYPET3: Target Party Pet 3 (Targeting)
+- SHIFT-F5: TARGETPARTYPET4: Target Party Pet 4 (Targeting)
+- SHIFT-F1: TARGETPET: Target Pet (Targeting)
+- SHIFT-TAB: TARGETPREVIOUSENEMY: Target Previous Enemy (Targeting)
+- CTRL-SHIFT-TAB: TARGETPREVIOUSFRIEND: Target Previous Friend (Targeting)
+- F1: TARGETSELF: Target Self (Targeting)
+- BUTTON4: TOGGLEAUTORUN: Toggle Autorun (Movement Keys)
+- NUMLOCK: TOGGLEAUTORUN: Toggle Autorun (Movement Keys)
+- B: TOGGLEBACKPACK: Toggle Backpack (Interface Panel)
+- F12: TOGGLEBACKPACK: Toggle Backpack (Interface Panel)
+- F8: TOGGLEBAG1: Toggle Bag 1 (Interface Panel)
+- F9: TOGGLEBAG2: Toggle Bag 2 (Interface Panel)
+- F10: TOGGLEBAG3: Toggle Bag 3 (Interface Panel)
+- F11: TOGGLEBAG4: Toggle Bag 4 (Interface Panel)
+- SHIFT-M: TOGGLEBATTLEFIELDMINIMAP: Toggle Zone Map (Interface Panel)
+- C: TOGGLECHARACTER0: Toggle Character Pane (Interface Panel)
+- U: TOGGLECHARACTER2: Toggle Reputation Pane (Interface Panel)
+- H: TOGGLECHARACTER4: Toggle PVP Pane (Interface Panel)
+- SHIFT-P: TOGGLECOLLECTIONS: Toggle Collections (Interface Panel)
+- CTRL-R: TOGGLEFPS: Toggle Framerate Display (Miscellaneous)
+- ESCAPE: TOGGLEGAMEMENU: Toggle Game Menu (Interface Panel)
+- I: TOGGLEGROUPFINDER: Toggle Group Finder (Interface Panel)
+- J: TOGGLEGUILDTAB: Toggle Guild & Communities (Interface Panel)
+- Y: TOGGLELEGACYSYSTEM: Toggle Legacy Pane (Interface Panel)
+- CTRL-M: TOGGLEMUSIC: Toggle Music (Miscellaneous)
+- SHIFT-I: TOGGLEPETBOOK: Toggle Pet Spellbook (Interface Panel)
+- K: TOGGLEPROFESSIONBOOK: Toggle Profession Book (Interface Panel)
+- L: TOGGLEQUESTLOG: Toggle Quest Log (Interface Panel)
+- NUMPADDIVIDE: TOGGLERUN: Toggle Run/Walk (Movement Keys)
+- Z: TOGGLESHEATH: Sheath/Unsheath Weapon (Movement Keys)
+- O: TOGGLESOCIAL: Toggle Social Pane (Interface Panel)
+- CTRL-S: TOGGLESOUND: Toggle Sound (Miscellaneous)
+- P: TOGGLESPELLBOOK: Toggle Spellbook (Interface Panel)
+- N: TOGGLETALENTS: Toggle Talent Pane (Interface Panel)
+- ALT-Z: TOGGLEUI: Toggle User Interface (Miscellaneous)
+- M: TOGGLEWORLDMAP: Toggle World Map Pane (Interface Panel)
+- SHIFT-SPACE: TOGGLEWORLDSTATESCORES: Toggle Score Screen (Interface Panel)
+- LEFT: TURNLEFT: Turn Left (Movement Keys)
+- RIGHT: TURNRIGHT: Turn Right (Movement Keys)
+- NUMPAD5: VEHICLEEXIT: Exit Vehicle (Vehicle Controls)
+
+Filled action slots no key reaches:
+- slot 49: casts Shoot (spell 5019)
+- slot 53: holds summonmount 3111
+- slot 66: runs macro 149 (a macro index (not yet confirmed)); the record keeps no macro name or body
+- slot 67: runs macro 147 (a macro index (not yet confirmed)); the record keeps no macro name or body
+- slot 68: runs macro 1 (a macro index (not yet confirmed)); the record keeps no macro name or body
+- slot 69: casts Demon Skin (Rank 2, spell 696)
+- slot 70: holds summonpet
+- slot 71: casts Summon Voidwalker (Summon, spell 697)
+- slot 72: casts Summon Imp (Summon, spell 688)
+
+Left out of the bindings record, counted with no list: 0 commands not named in plain upper case (a key bound straight to a spell, macro, item or click may be one), and 0 keys not printable ASCII.
+
+Binding commands a bind may use (the ones this character's record lists): ACTIONBUTTON1, ACTIONBUTTON10, ACTIONBUTTON11, ACTIONBUTTON12, ACTIONBUTTON2, ACTIONBUTTON3, ACTIONBUTTON4, ACTIONBUTTON5, ACTIONBUTTON6, ACTIONBUTTON7, ACTIONBUTTON8, ACTIONBUTTON9, ACTIONPAGE1, ACTIONPAGE2, ACTIONPAGE3, ACTIONPAGE4, ACTIONPAGE5, ACTIONPAGE6, ALLNAMEPLATES, ASSISTTARGET, ATTACKTARGET, BONUSACTIONBUTTON1, BONUSACTIONBUTTON10, BONUSACTIONBUTTON2, BONUSACTIONBUTTON3, BONUSACTIONBUTTON4, BONUSACTIONBUTTON5, BONUSACTIONBUTTON6, BONUSACTIONBUTTON7, BONUSACTIONBUTTON8, BONUSACTIONBUTTON9, CAMERAZOOMIN, CAMERAZOOMOUT, CHATBOTTOM, CHATPAGEDOWN, CHATPAGEUP, COMBATLOGBOTTOM, COMBATLOGPAGEDOWN, COMBATLOGPAGEUP, FRIENDNAMEPLATES, ITEMCOMPARISONCYCLING, ITEMTREE_OPEN, JUMP, MASTERVOLUMEDOWN, MASTERVOLUMEUP, MOVEBACKWARD, MOVEFORWARD, MULTIACTIONBAR1BUTTON1, MULTIACTIONBAR1BUTTON2, MULTIACTIONBAR1BUTTON3, NAMEPLATES, NEXTACTIONPAGE, NEXTVIEW, OPENALLBAGS, OPENCHAT, OPENCHATSLASH, PETATTACK, PITCHDOWN, PITCHUP, PREVIOUSACTIONPAGE, PREVVIEW, QUESTIE_TOGGLE_JOURNEY, REPLY, REPLY2, SCREENSHOT, SHAPESHIFTBUTTON1, SHAPESHIFTBUTTON10, SHAPESHIFTBUTTON2, SHAPESHIFTBUTTON3, SHAPESHIFTBUTTON4, SHAPESHIFTBUTTON5, SHAPESHIFTBUTTON6, SHAPESHIFTBUTTON7, SHAPESHIFTBUTTON8, SHAPESHIFTBUTTON9, SITORSTAND, STRAFELEFT, STRAFERIGHT, TARGETLASTHOSTILE, TARGETNEARESTENEMY, TARGETNEARESTFRIEND, TARGETPARTYMEMBER1, TARGETPARTYMEMBER2, TARGETPARTYMEMBER3, TARGETPARTYMEMBER4, TARGETPARTYPET1, TARGETPARTYPET2, TARGETPARTYPET3, TARGETPARTYPET4, TARGETPET, TARGETPREVIOUSENEMY, TARGETPREVIOUSFRIEND, TARGETSELF, TOGGLEAUTORUN, TOGGLEBACKPACK, TOGGLEBAG1, TOGGLEBAG2, TOGGLEBAG3, TOGGLEBAG4, TOGGLEBATTLEFIELDMINIMAP, TOGGLECHARACTER0, TOGGLECHARACTER2, TOGGLECHARACTER4, TOGGLECOLLECTIONS, TOGGLEFPS, TOGGLEGAMEMENU, TOGGLEGROUPFINDER, TOGGLEGUILDTAB, TOGGLELEGACYSYSTEM, TOGGLEMUSIC, TOGGLEPETBOOK, TOGGLEPROFESSIONBOOK, TOGGLEQUESTLOG, TOGGLERUN, TOGGLESHEATH, TOGGLESOCIAL, TOGGLESOUND, TOGGLESPELLBOOK, TOGGLETALENTS, TOGGLEUI, TOGGLEWORLDMAP, TOGGLEWORLDSTATESCORES, TURNLEFT, TURNRIGHT, VEHICLEEXIT
+
+## Macros
+
+Each macro by [scope id], its name in quotes, and its length against the limit of 255; then its body, one line per | line; then what the macro check found.
+
+[character 010000000000001D] " ": 50 of 255 characters
+  | #showtooltip Summon Succubus
+  | /cast Summon Succubus
+  found (body line 1): spell-not-in-spellbook: 'Summon Succubus' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Summon Succubus' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000002] " ": 78 of 255 characters
+  | #showtooltip Corruption
+  | /cast [@mouseover,harm,nodead][harm,nodead] Corruption
+
+[character 0100000000000003] " ": 84 of 255 characters
+  | #showtooltip Bane of Agony
+  | /cast [@mouseover,harm,nodead][harm,nodead] Bane of Agony
+
+[character 0100000000000004] " ": 66 of 255 characters
+  | #showtooltip Fear
+  | /cast [@mouseover,harm,nodead][harm,nodead] Fear
+
+[character 0100000000000005] " ": 74 of 255 characters
+  | #showtooltip Immolate
+  | /cast [@mouseover,harm,nodead][harm,nodead] Immolate
+
+[character 0100000000000006] " ": 36 of 255 characters
+  | #showtooltip Life Tap
+  | /cast Life Tap
+
+[character 0100000000000007] " ": 92 of 255 characters
+  | #showtooltip Curse of Weakness
+  | /cast [@mouseover,harm,nodead][harm,nodead] Curse of Weakness
+
+[character 0100000000000008] " ": 78 of 255 characters
+  | #showtooltip Drain Soul
+  | /cast [@mouseover,harm,nodead][harm,nodead] Drain Soul
+
+[character 010000000000000C] " ": 54 of 255 characters
+  | #showtooltip Summon Voidwalker
+  | /cast Summon Voidwalker
+
+[character 010000000000000D] " ": 46 of 255 characters
+  | #showtooltip Health Funnel
+  | /cast Health Funnel
+  found (body line 1): spell-not-in-spellbook: 'Health Funnel' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Health Funnel' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 010000000000000E] " ": 78 of 255 characters
+  | #showtooltip Drain Life
+  | /cast [@mouseover,harm,nodead][harm,nodead] Drain Life
+  found (body line 1): spell-not-in-spellbook: 'Drain Life' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Drain Life' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 010000000000000F] " ": 48 of 255 characters
+  | #showtooltip Howl of Terror
+  | /cast Howl of Terror
+  found (body line 1): spell-not-in-spellbook: 'Howl of Terror' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Howl of Terror' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000010] " ": 78 of 255 characters
+  | #showtooltip Death Coil
+  | /cast [@mouseover,harm,nodead][harm,nodead] Death Coil
+  found (body line 1): spell-not-in-spellbook: 'Death Coil' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Death Coil' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000011] " ": 70 of 255 characters
+  | #showtooltip Banish
+  | /cast [@mouseover,harm,nodead][harm,nodead] Banish
+  found (body line 1): spell-not-in-spellbook: 'Banish' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Banish' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000012] " ": 41 of 255 characters
+  | #showtooltip Shadow Ward
+  | /use Shadow Ward
+  found (body line 1): spell-not-in-spellbook: 'Shadow Ward' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000013] " ": 100 of 255 characters
+  | #showtooltip Curse of Recklessness
+  | /cast [@mouseover,harm,nodead][harm,nodead] Curse of Recklessness
+  found (body line 1): spell-not-in-spellbook: 'Curse of Recklessness' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Curse of Recklessness' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000014] " ": 82 of 255 characters
+  | #showtooltip Searing Pain
+  | /cast [@mouseover,harm,nodead][harm,nodead] Searing Pain
+  found (body line 1): spell-not-in-spellbook: 'Searing Pain' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Searing Pain' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000015] " ": 100 of 255 characters
+  | #showtooltip Curse of the Elements
+  | /cast [@mouseover,harm,nodead][harm,nodead] Curse of the Elements
+  found (body line 1): spell-not-in-spellbook: 'Curse of the Elements' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Curse of the Elements' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000016] " ": 78 of 255 characters
+  | #showtooltip Shadowburn
+  | /cast [@mouseover,harm,nodead][harm,nodead] Shadowburn
+  found (body line 1): spell-not-in-spellbook: 'Shadowburn' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Shadowburn' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000017] " ": 105 of 255 characters
+  | #showtooltip Unending Breath
+  | /cast [@mouseover,help,nodead][@target,help,nodead][@player] Unending Breath
+  found (body line 1): spell-not-in-spellbook: 'Unending Breath' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Unending Breath' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000018] " ": 52 of 255 characters
+  | #showtooltip Create Soulstone
+  | /cast Create Soulstone
+  found (body line 1): spell-not-in-spellbook: 'Create Soulstone' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Create Soulstone' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000019] " ": 42 of 255 characters
+  | #showtooltip Demon Armor
+  | /cast Demon Armor
+  found (body line 1): spell-not-in-spellbook: 'Demon Armor' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Demon Armor' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 010000000000001A] " ": 44 of 255 characters
+  | #showtooltip Rain of Fire
+  | /cast Rain of Fire
+  found (body line 1): spell-not-in-spellbook: 'Rain of Fire' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Rain of Fire' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 010000000000001B] " ": 58 of 255 characters
+  | #showtooltip Ritual of Summoning
+  | /cast Ritual of Summoning
+  found (body line 1): spell-not-in-spellbook: 'Ritual of Summoning' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Ritual of Summoning' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 010000000000001C] " ": 48 of 255 characters
+  | #showtooltip Summon Incubus
+  | /cast Summon Incubus
+  found (body line 1): spell-not-in-spellbook: 'Summon Incubus' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+  found (body line 2): spell-not-in-spellbook: 'Summon Incubus' is not in the spellbook record (it may be an item, a pet, mount or toy spell, or a spell learned after the record was saved)
+
+[character 0100000000000001] " ": 80 of 255 characters
+  | #showtooltip Shadow Bolt
+  | /cast [@mouseover,harm,nodead][harm,nodead] Shadow Bolt
+
+[character 0100000000000020] "aa wowlab two": 6 of 255 characters
+  | /kneel
+
+[character 010000000000001E] "HonorBound Save": 165 of 255 characters
+  | #HonorBound save data. Do not edit or delete this macro: a changed line is ignored and your pledge may be lost.
+  | #HB3 l=1;s=282;p=43863;u=553;n=392;h=0000000000000000
+
+[character 010000000000001F] "zz wowlab one": 6 of 255 characters
+  | /dance
+
+The macro check could not judge, for every macro:
+- not-on-action-bar: the record has 3 macro slot(s) on 1/Sandgraal-Rizzen's action bars (slots 1 to 180), and how a slot's macro index maps to the ids in macros-cache.txt is (not yet confirmed); at least 26 of the 29 macros are on none of 1/Sandgraal-Rizzen's action bars
+
+## Key coach
+
+Combat log: none read, so nothing about casts can be judged.
+- cannot judge frequent-on-high-cost, cast-without-bind, bound-never-cast: no combat log under Logs/ (the client creates one when combat logging is turned on, by /combatlog or by an addon). Casts are counted only from a combat log, which the client writes only while combat logging is on: type /combatlog in game before you play (whether it stays on after logout has not been checked).
+
+## Key costs
+
+What a key costs to press (higher is harder), from the shipped default, an opinion that assumes a QWERTY keyboard.
+High cost: 4 or more. A spell is cast often from 5% of the casts and 5 casts up. A key not listed costs 5.
+Modifiers add: ALT 2, CTRL 2, META 2, SHIFT 1
+Keys: 1 1, 2 1, 3 1, 4 1, A 1, BUTTON4 1, BUTTON5 1, D 1, E 1, F 1, Q 1, R 1, S 1, W 1, 5 2, BUTTON3 2, C 2, G 2, MOUSEWHEELDOWN 2, MOUSEWHEELUP 2, SPACE 2, T 2, TAB 2, V 2, X 2, Z 2, 6 3, B 3, CAPSLOCK 3, F1 3, F2 3, F3 3, F4 3, H 3, Y 3, ` 3, 7 4, F5 4, F6 4, J 4, M 4, N 4, U 4
+
+## How to answer: a proposal
+
+Answer with one proposal: a small TOML document, and nothing else in it.
+wowlab checks every change against this character's own data before
+anything is planned, refuses the whole proposal with every reason when one
+change fails, and shows the player the plan before anything is written. A
+proposal is data: nothing in it is run.
+
+The shape:
+
+  character = "Sandgraal-Rizzen"
+
+  [[change]]
+  op = "..."
+  (the fields of that op, below)
+
+Each change is one [[change]] table with op and exactly the fields of that
+op, each a TOML string; no other key is allowed, anywhere.
+
+  op = "bind"  key, command: put a binding command on a key (the key's old command goes)
+  op = "unbind"  key: clear the key
+  op = "macro set"  scope, id, body: replace the body of one existing macro
+  op = "macro add"  scope ("account" or "character"), name, body: a new macro
+  op = "macro remove"  scope, id: delete one existing macro
+  op = "patch"  addon, file, version, sha256, diff: change one text file of one installed addon (never the wowlab addon)
+
+Macros are addressed by scope and id, never by name. scope is "account" or
+"character"; id is the macro's id exactly as its VER line writes it, which
+is the id shown in brackets in the Macros section above. The game allows
+blank and repeated macro names, so a name says nothing about which macro
+it is, and a macro add may repeat a name.
+
+A body is the macro's text with its lines joined by a line feed. Write it
+as a TOML literal string ('''...''') so that a backslash stays a
+backslash; a line feed right after the opening ''' is not part of it.
+
+Keys and modifiers: modifiers first, each at most once and in this order:
+ALT-, CTRL-, SHIFT-, META- (each also as LALT-, RALT- and so on); then one
+key: a single printable character or an upper-case name such as F12,
+BUTTON3, NUMPAD1 or MOUSEWHEELUP. Write a key the way the Keys section
+writes it.
+
+Binding commands: a bind's command must be one this character's record
+lists, written exactly as listed in the Keys section.
+
+Spells: a new or changed /cast, /castsequence, /castrandom, #show or
+#showtooltip line may name only a spell in this character's spellbook
+(compared without case). A line kept byte for byte from the same macro is
+the player's own and is not checked again.
+
+Code lines: a new or changed line may not run code or a console command:
+/run, /script, /console, /dump, /tinspect, in any spelling or language the
+game has, and /click. Such a line is refused unless it is already, byte
+for byte, a line of the same macro; it cannot be copied into another macro.
+
+No | anywhere in a new or changed line: the game reads it as the start of
+an escape sequence.
+
+Patches: diff is one plain unified diff of that one file: a --- line and a
++++ line naming it (an a/ or b/ prefix is allowed), then its @@ hunks, and
+nothing else. Git's extended headers (diff --git, index, rename, copy,
+mode, new file, deleted file, similarity) and binary patches are refused,
+and so are a second file, a creation and a deletion. Each hunk must match
+the file's current lines exactly where it says (no offset, no fuzz), and
+sha256 is the lower-case hex SHA-256 of the file before the change.
+
+What the checker answers, by reason code:
+
+  toml: the proposal is not readable as TOML (the line is given)
+  format: readable, but not this shape: an unknown key, a missing field, a value that is not text, or a diff that is not one plain unified diff of one file
+  size: over 1048576 bytes or over 500 changes
+  character: the proposal names another character than the one it is checked against
+  conflict: one key, one macro or one file is changed twice in one proposal
+  key: not a key name the game writes (see Keys and modifiers above)
+  command: a binding command this character's record does not list
+  macro-name: a new macro's name: 1 to 16 characters, no control character, no double quote
+  macro-body: a control character in a body, or a line the macro file would read as END or VER
+  macro-length: a body over 255 characters
+  macro-missing: no macro of this scope has this id
+  macro-address: two macros of this scope share this id, so it names neither
+  unbalanced-brackets: a command line whose [ and ] do not pair up
+  spell: a spell name this character's spellbook does not carry
+  code: a line that runs code or a console command (see Code lines above)
+  escape: a | in a new or changed line
+  patch-path: the addon is not one plain folder name, or the file not one plain path to a text file in it, or the diff's --- and +++ lines name another file
+  patch-addon: the wowlab addon, or no installed addon of that name
+  patch-version: the version is not one the addon's TOC files give
+  patch-hash: sha256 is not the file's current digest (the file changed since)
+  patch-apply: a hunk's old lines are not the file's lines exactly where it says
+  patch-text: a character in the diff that a screen does not show as itself
+
+## Three worked examples
+
+The keys, commands, macro ids, spells and addon below show the shape only;
+an answer uses the ones this packet lists.
+
+Example 1: move a button to an easier key and clear the old one.
+
+  character = "Sandgraal-Rizzen"
+
+  [[change]]
+  op = "bind"
+  key = "SHIFT-2"
+  command = "ACTIONBUTTON8"
+
+  [[change]]
+  op = "unbind"
+  key = "CTRL-F"
+
+Example 2: change one macro, found by scope and id, and add a new one.
+
+  character = "Sandgraal-Rizzen"
+
+  [[change]]
+  op = "macro set"
+  scope = "character"
+  id = "0100000000000002"
+  body = '''
+  #showtooltip Corruption
+  /cast [@mouseover,harm,nodead][harm,nodead] Corruption'''
+
+  [[change]]
+  op = "macro add"
+  scope = "character"
+  name = "Pet attack"
+  body = '''/petattack'''
+
+Example 3: remove a macro, and patch one line of an addon's file.
+
+  character = "Sandgraal-Rizzen"
+
+  # This id is a made-up shape, not one of this character's macros: a real
+  # answer names an id from the macros above.
+  [[change]]
+  op = "macro remove"
+  scope = "account"
+  id = "0000000000000001"
+
+  [[change]]
+  op = "patch"
+  addon = "SomeAddon"
+  file = "Core.lua"
+  version = "1.2.3"
+  sha256 = "<the 64 hex digits of Core.lua before the change>"
+  diff = '''
+  --- a/Core.lua
+  +++ b/Core.lua
+  @@ -10,1 +10,1 @@
+  -local delay = 5
+  +local delay = 2
+  '''
+
+In a real proposal each line starts at the left margin: the two spaces
+here only set the examples apart.

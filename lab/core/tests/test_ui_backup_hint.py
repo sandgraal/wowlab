@@ -49,7 +49,8 @@ _STEPS = r"""
         button.fire("click"); await tick();
         out.steps.push({ char: charView(), characterHidden: ids["character-view"].hidden,
           kept: ids["char-kept"].textContent, keptHidden: ids["char-kept"].hidden,
-          barHidden: ids["char-bar-panel"].hidden, newRequests: requests.slice(before) });
+          // M25-07: the page has no action bar to hide.
+          barGone: !ids["char-bar-panel"], newRequests: requests.slice(before) });
 """
 
 _ANCHOR = hub_tab._ANCHOR
@@ -148,7 +149,7 @@ def test_the_hint_opens_the_backups_page_and_restores_nothing_constructed(
         r"nothing\.",
         step["kept"],
     ), step["kept"]
-    assert step["barHidden"] is True
+    assert step["barGone"] is True
     char = step["char"]
     assert char["hero"]["name"] == "Sangraal-Sett"
     assert char["hero"]["tile"] == "15"

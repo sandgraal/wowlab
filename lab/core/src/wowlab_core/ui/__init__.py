@@ -62,7 +62,10 @@ arguments after `--`, flags given or not, never through a shell. Refused
 that declares `--yes` (read from the tree) whose plan run has none of the
 three shapes below (none on 2026-10-19), `ui` itself, `log tail` with
 `follow` (a run must end), `looks page` with `out` (it can create a file
-anywhere outside an install), `casc cat` with `out` in either form, a path
+anywhere outside an install), `char proposal` with `file` (from the
+UI the page reads a dropped proposal itself and passes its text as the
+command's argument, as `share show` takes a pasted string; M25-20; no body
+reaches the command's standard input), `casc cat` with `out` in either form, a path
 or `-` for its output (from the UI an extracted file goes only to its
 default place under the user data directory; §17.1, M15-06), `char
 sim-export` with `out` (from the UI the export is shown to copy, M21-08),
@@ -132,6 +135,22 @@ kind's answers 404. An image the index does not list, a file that is gone
 (during a repair too), damaged, a link, a folder or a file with another hard
 link, and a store the server cannot read all answer 404 `not_found`, which
 names no path.
+
+The upload route (ADR-0046, M25-04). `POST /api/art/add` is the one write
+route that passes a body to a command, and the only route that reads a
+body other than `/api/run`'s JSON. It needs the session key and passes the
+Host and Origin checks like any other request, before its body is read.
+The body, at most `MAX_ART_ADD_BYTES` (6 MiB; 413 `too_large` past it, with
+nothing read), is the picture, and the query (`_art_add_params`) holds only
+`slot`, one of the art store's slots, and the `character`, `account` and
+`flavor` the art picker names, each at most once, plus the token if it is
+sent there; anything else answers 400 `bad_request` and runs nothing. The
+server runs `wowlab art add --slot=... [--character=...] --json -- -` as
+any other leaf runs (`_build`, the run slots, timeout and output cap), with
+the body written to the run's standard input by a thread of its own; the
+command does the sniffing, the store and the pin. `art add` itself is
+excluded from `/api/run`, where its FILE could name any file on this
+machine.
 
 The confirm step (ADR-0029 "Writes", §16.1, M14-02, M14-03). A leaf that
 declares `--yes` is never run with `--yes` from a form: its `yes` (and
@@ -227,13 +246,14 @@ import urllib.parse
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any, override
+from typing import IO, Any, get_args, override
 
 from wowlab_core.ui import _winjob
 
 __all__ = [
     "DEFAULT_OUTPUT_CAP_BYTES",
     "DEFAULT_TIMEOUT_S",
+    "MAX_ART_ADD_BYTES",
     "MAX_BODY_BYTES",
     "MAX_CONCURRENT_RUNS",
     "MAX_PENDING_CONFIRMS",
@@ -251,11 +271,20 @@ DEFAULT_OUTPUT_CAP_BYTES: int = 16 * 1024 * 1024
 MAX_BODY_BYTES: int = 64 * 1024
 """The largest POST body the server reads."""
 
+MAX_ART_ADD_BYTES: int = 6 * 1024 * 1024
+"""The largest picture `POST /api/art/add` reads (ADR-0046 (2): 6 MiB)."""
+
 MAX_CONCURRENT_RUNS: int = 4
 """Runs in progress at once; one more is refused with 503 `busy`."""
 
 # The leaf the server runs one at a time (M24-04): a fill may ask SteamGridDB.
 _ART_FILL: tuple[str, ...] = ("art", "fill")
+# The leaf `POST /api/art/add` runs, with the body as its standard input
+# (M25-04), and the query fields it takes: the slot, and who the picture is
+# for, as the art picker's `art pin` names them. The picture is always `-`.
+_ART_ADD_LEAF: tuple[str, ...] = ("art", "add")
+_ART_ADD_FIELDS = frozenset({"slot", "character", "account", "flavor"})
+_ART_ADD_TEXT_MAX = 200
 
 _LOOPBACK = "127.0.0.1"
 _READ_CHUNK = 64 * 1024
@@ -305,6 +334,13 @@ _EXCLUDED_LEAVES: dict[tuple[str, ...], str] = {
     # the SteamGridDB key is; removing it is the command line's too.
     ("addons", "key", "set"): "an addon site's key is typed in a terminal, not into a page",
     ("addons", "key", "remove"): "removing an addon site's key is offered on the command line only",
+    # M25-04 (ADR-0046 (2)): the page sends a picture's bytes to its own
+    # route, `POST /api/art/add`, which runs `art add -`; a form never names
+    # a file on this machine for the server to read.
+    (
+        "art",
+        "add",
+    ): "the page sends the picture itself, from Choose art: Use my image, never a file's path",
     # M25-40 (ADR-0049): what `wowlab mcp` may hand the player's Claude Code
     # is set only in a terminal, never from a page. `wowlab mcp` itself is
     # the group's callback, not a leaf, so no run reaches it.
@@ -385,6 +421,11 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
     },
     ("share", "save"): {
         "file": (False, "from the UI a share string is pasted, not read from a file")
+    },
+    # M25-20: `char proposal --file PATH` reads any file it is named;
+    # from the UI the page reads the dropped file itself and passes its text.
+    ("char", "proposal"): {
+        "file": (False, "from the UI a proposal is dropped into the page, not read from a file")
     },
     # M25-18 (security review): `--apply PROPOSAL` reads any file it is
     # named; from the UI no proposal file is read (a later ticket brings the
@@ -1591,6 +1632,49 @@ def _linger(sock: socket.socket) -> None:
         return
 
 
+def _feed(pipe: IO[bytes], data: bytes) -> None:
+    """Write `data` to a run's standard input, then close it. A run that
+    ended or was killed first closes the pipe: the write stops there."""
+    try:
+        pipe.write(data)
+    except OSError:
+        pass
+    finally:
+        with contextlib.suppress(OSError):
+            pipe.close()
+
+
+def _art_add_params(query: str) -> dict[str, object]:
+    """The `art add` parameters of a `POST /api/art/add` query: `slot`, one
+    of the art store's slots, and `character`, `account` and `flavor` as
+    the art picker names them, each at most once, as text of at most
+    `_ART_ADD_TEXT_MAX` characters with no control character; `token` may
+    be there too and is not a parameter. The picture is always `-`, the
+    body; anything else answers 400 `bad_request`."""
+    from wowlab_core.artstore import Slot
+
+    try:
+        pairs = urllib.parse.parse_qsl(
+            query, keep_blank_values=True, strict_parsing=bool(query), max_num_fields=8
+        )
+    except ValueError:
+        raise _RefusedError(400, "bad_request") from None
+    params: dict[str, object] = {"image": "-"}
+    for name, value in pairs:
+        if name == "token":
+            continue
+        if name not in _ART_ADD_FIELDS or name in params:
+            raise _RefusedError(400, "bad_request")
+        if not value or len(value) > _ART_ADD_TEXT_MAX or value.startswith("-"):
+            raise _RefusedError(400, "bad_request")
+        if any(ord(ch) < 0x20 or 0x7F <= ord(ch) < 0xA0 for ch in value):
+            raise _RefusedError(400, "bad_request")
+        params[name] = value
+    if params.get("slot") not in get_args(Slot):
+        raise _RefusedError(400, "bad_request")
+    return params
+
+
 class UiServer(http.server.ThreadingHTTPServer):
     """The `wowlab ui` server. Built by `make_server`, bound and not yet
     serving."""
@@ -1842,6 +1926,22 @@ class UiServer(http.server.ThreadingHTTPServer):
         run.outcome = _outcome(run, "confirmed")
         return run
 
+    def run_art_add(self, params: Mapping[str, object], picture: bytes) -> _Run:
+        """`POST /api/art/add`'s run (ADR-0046 (2), M25-04): `art add -`
+        with the request's checked parameters, its argv built as any leaf's
+        (`_build`, `--json` added), and `picture` as its standard input. The
+        leaf is excluded from `/api/run`, which could name a file; here the
+        picture is always `-`. The command sniffs, stores and pins; the
+        server writes nothing."""
+        leaf = self.leaves.get(_ART_ADD_LEAF)
+        if leaf is None:
+            raise _RefusedError(404, "not_found")
+        argv = _build(dataclasses.replace(leaf, excluded=None), params).plan()
+        with self._slot():
+            run = self._start(argv, stdin=picture)
+        run.outcome = _outcome(run, None)
+        return run
+
     def _mint(self, plan: Sequence[str], confirmed: Sequence[str]) -> str:
         """A one-time token for `confirmed`, bound to the plan it was shown as."""
         token = secrets.token_urlsafe(32)
@@ -1857,7 +1957,10 @@ class UiServer(http.server.ThreadingHTTPServer):
         with self._confirms_lock:
             return self._confirms.pop(token, None)
 
-    def _start(self, argv: list[str]) -> _Run:
+    def _start(self, argv: list[str], stdin: bytes | None = None) -> _Run:
+        """One run. Its standard input is empty, or, for `POST /api/art/add`
+        alone, `stdin`: written by a thread of its own, so a run that stops
+        reading (or is killed) never holds the server, then closed."""
         capture = _Capture(self.output_cap_bytes)
         tree = _Tree()
         env = dict(os.environ)
@@ -1881,8 +1984,11 @@ class UiServer(http.server.ThreadingHTTPServer):
                     **tree.popen_kwargs(),
                 )
                 assert process.stdin is not None
-                with contextlib.suppress(OSError):
-                    process.stdin.close()
+                if stdin is None:
+                    with contextlib.suppress(OSError):
+                        process.stdin.close()
+                else:
+                    threading.Thread(target=_feed, args=(process.stdin, stdin), daemon=True).start()
                 self._runs.add(process.pid)
             try:
                 tree.started(process)
@@ -1953,6 +2059,8 @@ _LIVE = "/api/live"
 # its hash and the extension of its recorded kind; it needs no session key.
 _ART_PREFIX = "/api/art/"
 _ART_ROUTE = re.compile(r"/api/art/([0-9a-f]{64})\.(png|jpg|webp)")
+# The one route that passes a body to a command (M25-04, ADR-0046 (2)).
+_ART_ADD = "/api/art/add"
 # An image's recorded kind -> its Content-Type.
 _ART_TYPES: dict[str, str] = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}
 
@@ -2154,7 +2262,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._live()
         elif _ART_ROUTE.fullmatch(path):
             self._art(path)
-        elif path == "/api/run":
+        elif path in ("/api/run", _ART_ADD):
             self._error(405, "method_not_allowed")
         else:
             self._error(404, "not_found")
@@ -2230,6 +2338,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         path = self._checked()
         if path is None:
             return
+        if path == _ART_ADD:
+            self._art_add()
+            return
         if path != "/api/run":
             if (
                 path in static_files()
@@ -2256,6 +2367,32 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         except OSError:
             self._error(500, "run_failed")
             return
+        self._run_reply(run)
+
+    def _art_add(self) -> None:
+        """`POST /api/art/add` (ADR-0046 (2), M25-04), after the Host,
+        Origin and session checks: the body, at most `MAX_ART_ADD_BYTES`,
+        is the picture; the query names the slot and who it is for
+        (`_art_add_params`). The body is read before the query is judged,
+        so a refusal is not lost to a reset while the picture still
+        arrives. Answers as `/api/run` does."""
+        body = self._body(MAX_ART_ADD_BYTES)
+        if body is None:
+            return
+        query = self.path.partition("?")[2]
+        try:
+            if "#" in query:
+                raise _RefusedError(400, "bad_request")
+            run = self.server.run_art_add(_art_add_params(query), body)
+        except _RefusedError as refused:
+            self._error(refused.status, refused.code)
+            return
+        except OSError:
+            self._error(500, "run_failed")
+            return
+        self._run_reply(run)
+
+    def _run_reply(self, run: _Run) -> None:
         pieces = run.response()
         self.close_connection = True
         self.send_response(200)
@@ -2266,8 +2403,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         for piece in pieces:
             self.wfile.write(piece)
 
-    def _body(self) -> bytes | None:
-        """The POST body, read only once it is known to be small enough."""
+    def _body(self, limit: int = MAX_BODY_BYTES) -> bytes | None:
+        """The POST body, read only once it is known to be at most `limit`."""
         if self.headers.get_all("Transfer-Encoding"):
             self._error(400, "bad_request")
             return None
@@ -2276,7 +2413,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._error(411 if not lengths else 400, "bad_request")
             return None
         digits = lengths[0].strip()
-        if len(digits) > 12 or int(digits) > MAX_BODY_BYTES:
+        if len(digits) > 12 or int(digits) > limit:
             self._error(413, "too_large")
             return None
         length = int(digits)

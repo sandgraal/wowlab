@@ -98,6 +98,12 @@ EXCLUDED: Mapping[tuple[str, ...], str] = {
     # M25-24: an addon site's key, as the SteamGridDB key.
     ("addons", "key", "set"): "an addon site's key is typed in a terminal, not into a page",
     ("addons", "key", "remove"): "removing an addon site's key is offered on the command line only",
+    # M25-04 (ADR-0046 (2)): the picture's bytes go to `POST /api/art/add`,
+    # which runs `art add -`; from `/api/run` its FILE could name any file.
+    (
+        "art",
+        "add",
+    ): "the page sends the picture itself, from Choose art: Use my image, never a file's path",
     # M25-40 (ADR-0049): what `wowlab mcp` may hand the player's Claude Code
     # is set only in a terminal; `wowlab mcp` itself is no leaf.
     ("mcp", "allow"): "what wowlab mcp may hand your Claude Code is set in a terminal only",
@@ -141,6 +147,10 @@ REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, str]] = {
     ("share", "show"): {"file": "from the UI a share string is pasted, not read from a file"},
     ("share", "diff"): {"file": "from the UI a share string is pasted, not read from a file"},
     ("share", "save"): {"file": "from the UI a share string is pasted, not read from a file"},
+    # M25-20: from the UI a proposal is dropped into the page, never read from a file.
+    ("char", "proposal"): {
+        "file": "from the UI a proposal is dropped into the page, not read from a file"
+    },
     # M25-18 (security review): no proposal file is read from the UI.
     ("binds", "coach"): {"apply": "from the UI a proposal file is not read"},
     ("macros", "fix"): {"apply": "from the UI a proposal file is not read"},
@@ -931,6 +941,10 @@ ART_LEAVES = {
 ART_KEY_LEAVES = (("art", "key", "set"), ("art", "key", "remove"))
 """M23-06: the key's leaves, refused whole in the UI."""
 
+ART_ADD_LEAF = ("art", "add")
+"""M25-04: refused on `/api/run`; the page runs it only through `POST
+/api/art/add` (`test_ui_art_add.py`)."""
+
 
 def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
     """M23-08: every `art` leaf is in the UI, declares `--json`, is neither
@@ -940,9 +954,9 @@ def test_every_art_leaf_runs_from_the_ui(real: _Served) -> None:
     parameters a form sends. M23-06 adds `art key set` and `art key
     remove`, refused."""
     leaves = {path: cmd for path, cmd in _leaves(_real_tree()) if path[0] == "art"}
-    assert set(leaves) == set(ART_LEAVES) | set(ART_KEY_LEAVES)
+    assert set(leaves) == set(ART_LEAVES) | set(ART_KEY_LEAVES) | {ART_ADD_LEAF}
     listed = real.commands()
-    for path in ART_KEY_LEAVES:
+    for path in (*ART_KEY_LEAVES, ART_ADD_LEAF):
         assert _declares_json(leaves[path]), path
         assert listed[path]["excluded"] == EXCLUDED[path], path
         assert real.run(path, {}) == (403, {"error": "excluded"}), path
