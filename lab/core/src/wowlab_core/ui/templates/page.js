@@ -3301,12 +3301,20 @@
     button.disabled = false;
     button.setAttribute("aria-expanded", "false");
     byId("char-advise").hidden = true;
-    byId("char-advise-status").textContent = "";
+    adviseStatus("", false);
     byId("char-advise-text").textContent = "";
     byId("char-advise-text").hidden = true;
     byId("char-advise-copy").replaceChildren();
     byId("char-advise-drop").hidden = true;
     byId("char-advise-result").replaceChildren();
+  }
+
+  // The packet's status line: an error is styled as one (M25-52). Not a
+  // live region: the tab's one status line is char-status (M14-08).
+  function adviseStatus(text, isError) {
+    const node = byId("char-advise-status");
+    node.textContent = text;
+    node.classList.toggle("error", Boolean(isError));
   }
 
   async function loadAdvise() {
@@ -3322,18 +3330,19 @@
     byId("char-advise-copy").replaceChildren();
     byId("char-advise-drop").hidden = true;
     byId("char-advise-result").replaceChildren();
-    const status = byId("char-advise-status");
-    status.textContent = "Writing the packet…";
+    adviseStatus("Writing the packet…", false);
     const reply = await runJson(["char", "advise"], params);
     if (seq !== character.seq || mine !== character.adviseSeq) return;
     button.disabled = false;
     const report = reply.data;
     if (reply.error || !report || typeof report !== "object" || typeof report.text !== "string" || !report.text) {
-      status.textContent = reply.error ? shown(reply.error) : "wowlab char advise printed something this page does not know.";
+      adviseStatus(reply.error ? shown(reply.error) : "wowlab char advise printed something this page does not know.", true);
       return;
     }
-    status.textContent =
-      "Copy this packet and give it to the assistant you use; wowlab sends it nowhere. Then drop the proposal it writes below.";
+    adviseStatus(
+      "Copy this packet and give it to the assistant you use; wowlab sends it nowhere. Then drop the proposal it writes below.",
+      false,
+    );
     const text = byId("char-advise-text");
     // Line by line: its line feeds are the packet's own; anything else unseen shows as a code.
     text.textContent = report.text.split("\n").map(visible).join("\n");
