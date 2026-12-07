@@ -27,7 +27,7 @@ from typing import Any, get_args
 import pytest
 from typer.testing import CliRunner
 
-from wowlab_core import cli, crewbook
+from wowlab_core import cli, crewbook, crewdb, nemesis
 from wowlab_core.cli import _cmd_crew
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "parser"))
@@ -272,9 +272,45 @@ def test_the_page_lines_and_help_are_player_copy_constructed(big: Book) -> None:
         ("--min-met", "2", "--limit", "5", "--offset", "5", "--notes"),
         ("--offset", str(N + 1)),
         ("--class", "mage", "--min-level", "20", "--max-level", "21", "--limit", "3"),
+        ("--seen-since", "2020-01-01", "--limit", "3"),
         ("--help",),
     ):
         result = big.run(*args)
         assert result.exit_code == 0, result.output
         problems += [f"{' '.join(args)}: {h}" for h in hits(result.stdout + result.stderr, says)]
     assert problems == []
+
+
+# ─── --seen-since, and how a meeting is counted ──────────────────────────────
+
+
+def test_seen_since_keeps_those_last_seen_on_or_after_the_day_constructed(big: Book) -> None:
+    assert big.json("--seen-since", "2020-01-01", "--limit", "1")["matched"] == N
+    late = big.json("--seen-since", "2030-01-01")
+    assert late["matched"] == 0 and late["seen_since"] == "2030-01-01"
+    bad = big.run("--seen-since", "yesterday")
+    assert bad.exit_code == 2 and "--seen-since 'yesterday' is not a date" in bad.output
+
+
+def _row(**more: Any) -> crewdb.CrewRow:
+    return crewdb.CrewRow(key=KEYS[0], **more)
+
+
+def test_last_seen_counts_spy_and_the_open_world_constructed() -> None:
+    assert _cmd_crew._last_seen(_row()) == -1
+    assert _cmd_crew._last_seen(_row(last=T0, world_last=T0 + 5)) == T0 + 5
+    spied = _row(last=T0, spy=crewdb.CrewSpy(last_seen=T0 + 9, sightings=1))
+    assert _cmd_crew._last_seen(spied) == T0 + 9
+
+
+def test_a_sighting_and_a_fight_of_one_meeting_count_once_constructed() -> None:
+    fought = nemesis.Record(fights=1, sources={"spy": 1})
+    once = _row(record=fought, spy=crewdb.CrewSpy(sightings=1, fights=1))
+    assert _cmd_crew._meetings(once) == 1
+    in_match = _row(faced=1, spy=crewdb.CrewSpy(sightings=1))
+    assert _cmd_crew._meetings(in_match) == 1
+    # Spy saw them more often than they were fought: the sightings count.
+    seen = _row(record=fought, spy=crewdb.CrewSpy(sightings=3))
+    assert _cmd_crew._meetings(seen) == 3
+    # Groups are met on your side, apart from the meetings against you.
+    assert _cmd_crew._meetings(_row(met=2, spy=crewdb.CrewSpy(sightings=1))) == 3

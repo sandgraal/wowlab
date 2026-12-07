@@ -263,7 +263,14 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > Crew",
-        "Class and level filters",
+        "Fetch portraits for this page",
+        "crew-portraits",
+        "the crew book",
+        ("blizzard status", "blizzard fetch"),
+    ),
+    Control(
+        "Characters > Crew",
+        "Last seen, class and level filters",
         "crew-class",
         "the crew book",
         ("crew list",),
@@ -477,7 +484,6 @@ FORM_ONLY: Mapping[str, str] = {
     ),
     "casc stat": _GAME_TABLES,
     "casc cat": _GAME_TABLES,
-    "blizzard status": "the Blizzard profile panels say whether a client is kept, and how to add one, from blizzard show",
     "art list": _ART,
     "art clear": _ART,
     "addons updates": (

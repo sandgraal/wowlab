@@ -42,9 +42,10 @@ def test_the_first_view_of_a_big_book_reads_one_page_constructed(
         {"crew_set": "crew-min-level", "value": "28"},
         {"crew_set": "crew-max-level", "value": "28"},
         {"crew_click": "crew-seen-once"},
+        {"crew_set": "crew-seen-since", "value": "2030-01-01"},
     ]
     out = _drive(crew, tmp_path / "node", steps)
-    first, second, back, everyone, klass, low, high, again = out["steps"]
+    first, second, back, everyone, klass, low, high, again, late = out["steps"]
     for view in out["steps"]:
         _inert(view)
     often = paging.N - ONCE
@@ -96,3 +97,7 @@ def test_the_first_view_of_a_big_book_reads_one_page_constructed(
     assert _bodies(again)[0]["params"]["min_met"] == 2
     kept = {k for k in want if "rating" in paging.ENTRIES[k] or "note" in paging.ENTRIES[k]}
     assert kept and {r[0] for r in again["rows"]} == kept
+    # Last seen since: the command's --seen-since, from the first page.
+    assert _bodies(late)[0]["params"]["seen_since"] == "2030-01-01"
+    assert "offset" not in _bodies(late)[0]["params"]
+    assert late["rows"] == [] and late["status"] == "No player matches."

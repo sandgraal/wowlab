@@ -722,7 +722,8 @@ def _crew(sweep: Sweep, ac: tuple[str, ...], where: str) -> None:
         "list",
         *ac,
         *("--min-met", "2", "--limit", "100", "--offset", "100", "--sort", "seen"),
-        *("--class", "mage", "--min-level", "1", "--max-level", "80", "--json"),
+        *("--class", "mage", "--min-level", "1", "--max-level", "80", "--seen-since", "2020-01-01"),
+        "--json",
     )
     sweep.cli("crew", "matches", *ac, "--json")
     sweep.cli("crew", "prices", *ac, "--json")

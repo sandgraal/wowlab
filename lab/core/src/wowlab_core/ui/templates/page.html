@@ -306,6 +306,7 @@
 <label>to <input id="crew-max-level" type="number" min="1" max="999" inputmode="numeric"></label>
 <label>Map <input id="crew-map" type="search" placeholder="part of a map's name" autocomplete="off" spellcheck="false"></label>
 <label>Since <input id="crew-since" type="date"></label>
+<label>Last seen since <input id="crew-seen-since" type="date"></label>
 <button id="crew-matches-show" type="button">Show the match history</button>
 <button id="crew-world-show" type="button">Show the open-world fights</button>
 <button id="crew-scan-log" type="button">Read the combat logs not read before</button>
@@ -315,7 +316,7 @@
 </div>
 <p id="crew-rule" class="crew-words" hidden></p>
 <p id="crew-status" role="status"></p>
-<p id="crew-pages" class="crew-words" hidden><button id="crew-prev" type="button">Previous page</button> <button id="crew-next" type="button">Next page</button> <button id="crew-seen-once" type="button" hidden></button></p>
+<p id="crew-pages" class="crew-words" hidden><button id="crew-prev" type="button">Previous page</button> <button id="crew-next" type="button">Next page</button> <button id="crew-seen-once" type="button" hidden></button> <button id="crew-portraits" type="button">Fetch portraits for this page</button> <span id="crew-portraits-note" class="names-note">This asks Blizzard, with your own API client, for each player on this page: one request each, naming your region and their names.</span></p>
 <div id="crew-home" class="crew-home" hidden>
 <section id="crew-enemies" class="panel crew-card" aria-labelledby="crew-enemies-title">
 <h3 id="crew-enemies-title">Enemies</h3>

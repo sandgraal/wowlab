@@ -5792,8 +5792,44 @@
     byId("crew-next").hidden = !report || at + n >= (hubNum(report.matched) || 0);
     once.textContent = crew.everyone ? "Hide those seen once" : "Seen once (" + grouped(below) + ")";
     once.hidden = !report || (!crew.everyone && below === 0);
-    byId("crew-pages").hidden = byId("crew-prev").hidden && byId("crew-next").hidden && once.hidden;
+    byId("crew-pages").hidden = n === 0;
   }
+
+  // "Fetch portraits for this page" (owner, 2026-12-06): on that click only,
+  // one `blizzard fetch` per player the page lists, with the player's own
+  // API client; `blizzard status` first, which asks Blizzard nothing, so
+  // without a client nothing is asked. Then the page is read again: a
+  // portrait is the one `crew list` gives from a saved profile, and a fetch
+  // that was refused or found no profile leaves its row as it was.
+  async function crewPortraits() {
+    const report = crew.report;
+    const keys = (report && Array.isArray(report.players) ? report.players : [])
+      .filter((p) => p && typeof p.key === "string").map((p) => p.key);
+    const button = byId("crew-portraits");
+    if (!keys.length || button.disabled) return;
+    const status = (await runJson(["blizzard", "status"], {}, false, true)).data;
+    if (!status || status.configured !== true) {
+      crewSay(hubStr(status && status.setup) ? visible(status.setup) : "No Blizzard API client is kept, so nothing was asked.", true);
+      return;
+    }
+    button.disabled = true;
+    const flavor = hubStr(report.flavor_folder) ? { flavor: report.flavor_folder } : {};
+    let got = 0;
+    let asked = 0;
+    for (const key of keys) {
+      // Another page, filter or flavor: the rest of this page is not asked for.
+      if (crew.report !== report) break;
+      crewSay("Asking the armory for " + visible(key) + " (" + (asked + 1) + " of " + keys.length + ")…", false);
+      const reply = await runJson(["blizzard", "fetch"], Object.assign({ name: key }, flavor), true);
+      asked += 1;
+      if (!reply.error) got += 1;
+    }
+    button.disabled = false;
+    if (crew.report !== report) return;
+    await loadCrew();
+    crewSay("Asked the armory for " + pluralWord(asked, " player") + " on this page; " + got + " answered.", false);
+  }
+  byId("crew-portraits").addEventListener("click", () => crewPortraits());
 
   function crewPage(offset, everyone) {
     crew.offset = Math.max(0, offset);
@@ -5824,6 +5860,8 @@
     if (map.trim() !== "") params.map_text = map;
     const since = byId("crew-since").value;
     if (since) params.since = since;
+    const seen = byId("crew-seen-since").value;
+    if (seen) params.seen_since = seen;
     const klass = byId("crew-class").value;
     if (klass) params.class_text = klass;
     for (const k of ["min_level", "max_level"]) {
@@ -5881,7 +5919,7 @@
       crewPage(0, crew.everyone);
     }, 300);
   });
-  for (const id of ["rated", "sort", "since", "class", "min-level", "max-level"]) {
+  for (const id of ["rated", "sort", "since", "seen-since", "class", "min-level", "max-level"]) {
     byId("crew-" + id).addEventListener("change", () => crewPage(0, crew.everyone));
   }
   byId("crew-pvp").addEventListener("change", () => {
@@ -6533,7 +6571,8 @@
     const sides = {};
     byId("crew-home").hidden = !on || crew.side !== null;
     const narrowed = (on && Object.keys(crewFilters()).some((k) => k !== "sort") ? ", as filtered above" : "") +
-      (on && hubNum(report.matched) > players.length ? ", on this page" : "");
+      (on && hubNum(report.matched) > players.length ? ", on this page" : "") +
+      (on && hubNum(report.below_min_met) > 0 ? ", leaving out " + grouped(report.below_min_met) + " seen once" : "");
     for (const side of Object.keys(CREW_SIDES)) {
       const list = (sides[side] = players.filter((p) => crewSidesOf(p)[side]));
       const words = CREW_SIDES[side];

@@ -256,13 +256,16 @@ class CrewReport(_Out):
     # `meetings` order counts them), or rated, noted or marked (a nemesis,
     # a rival team, on Spy's kill-on-sight list); `below_min_met` counts the
     # players every other filter passes whom `min_met` leaves out (0
-    # without it). `class_token`, `min_level` and `max_level` are the class
-    # and level filters as given.
+    # without it). `seen_since`, `class_token`, `min_level` and `max_level`
+    # are the last-seen, class and level filters as given (`seen_since`:
+    # last seen anywhere on or after that date, YYYY-MM-DD, as the `seen`
+    # order counts it).
     matched: int = 0
     offset: int = 0
     limit: int | None = None
     min_met: int | None = None
     below_min_met: int = 0
+    seen_since: str | None = None
     class_token: str | None = None
     min_level: int | None = None
     max_level: int | None = None
@@ -853,18 +856,17 @@ def _unread_lines(book: crewbook.CrewBook) -> list[str]:
     return lines
 
 
-def _since(text: str | None) -> int | None:
-    """`--since DATE` as the time() of that day's start in this computer's
-    time zone; None without it. Anything but YYYY-MM-DD is refused."""
+def _since(text: str | None, flag: str = "--since") -> int | None:
+    """`--since DATE` (or `flag`) as the time() of that day's start in this
+    computer's time zone; None without it. Anything but YYYY-MM-DD is
+    refused."""
     if text is None:
         return None
     try:
         day = time.strptime(text, "%Y-%m-%d")
         return int(time.mktime(day))
     except (ValueError, OverflowError) as exc:
-        raise CliError(
-            f"--since {text!r} is not a date; give it as YYYY-MM-DD", EXIT_USAGE
-        ) from exc
+        raise CliError(f"{flag} {text!r} is not a date; give it as YYYY-MM-DD", EXIT_USAGE) from exc
 
 
 def _latest_meeting(p: crewdb.CrewRow) -> int:
@@ -899,13 +901,16 @@ def _sorted(players: Sequence[crewdb.CrewRow], by: CrewSort) -> list[crewdb.Crew
 def _meetings(p: crewdb.CrewRow) -> int:
     """How many times the player was met, as `--min-met` and the `meetings`
     order count it: groups (or matches on your side, whichever is more) and
-    open-world fights on your side; fights against them (or, with no fight
-    kept, matches and open-world encounters against you); and the Spy
-    addon's sightings. The Crew tab's cards count each side the same way."""
+    open-world fights on your side, plus the meetings against you. Those
+    are counted two ways that can describe the same meeting: fights (or,
+    with no fight kept, matches and open-world encounters against you), and
+    the Spy addon's sightings, which a fight Spy recorded or a match it saw
+    them in is counted in too; so the larger of the two is taken, never
+    their sum."""
     friends = max(p.met or 0, p.allied) + p.world_allied
     fights = p.record.fights if p.record is not None else 0
-    enemies = fights or p.faced + p.world_faced
-    return friends + enemies + (p.spy.sightings if p.spy is not None else 0)
+    against = fights or p.faced + p.world_faced
+    return friends + max(against, p.spy.sightings if p.spy is not None else 0)
 
 
 def _last_seen(p: crewdb.CrewRow) -> int:
@@ -1058,6 +1063,15 @@ def crew_list(
             help="Only players the Spy addon saw, latest seen first unless --sort says otherwise.",
         ),
     ] = False,
+    seen_since: Annotated[
+        str | None,
+        typer.Option(
+            "--seen-since",
+            metavar="DATE",
+            help="Only players last seen on or after this date (YYYY-MM-DD, this computer's "
+            "time zone): in a group, a match, an open-world fight or by the Spy addon.",
+        ),
+    ] = None,
     class_text: Annotated[
         str | None,
         typer.Option(
@@ -1121,6 +1135,7 @@ def crew_list(
     if map_text is not None and not map_text.strip():
         raise CliError("--map is empty; give some letters of a map's name", EXIT_USAGE)
     since_at = _since(since)
+    seen_at = _since(seen_since, "--seen-since")
     want_class = crewbook.fold(class_text) if class_text is not None else None
     if want_class == "":
         raise CliError("--class is empty; give a class, such as Mage", EXIT_USAGE)
@@ -1151,6 +1166,7 @@ def crew_list(
         and (not allied or p.allied > 0)
         and (on_map is None or p.key in on_map)
         and (since_at is None or _latest_meeting(p) >= since_at)
+        and (seen_at is None or _last_seen(p) >= seen_at)
         and (not world or p.world_faced > 0 or p.world_allied > 0)
         and (not nemeses or (p.record is not None and p.record.personal.nemesis))
         and (not rivals or (p.record is not None and p.record.team.rival))
@@ -1216,6 +1232,7 @@ def crew_list(
         limit=limit,
         min_met=min_met,
         below_min_met=below,
+        seen_since=seen_since,
         class_token=class_text,
         min_level=min_level,
         max_level=max_level,
@@ -1241,6 +1258,7 @@ def crew_list(
         or nemeses
         or rivals
         or spied
+        or seen_since is not None
         or class_text is not None
         or min_level is not None
         or max_level is not None
