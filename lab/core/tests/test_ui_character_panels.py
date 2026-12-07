@@ -1046,7 +1046,11 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # buttons and its level and slot pickers, which run `art choices`,
     # `art fill`, `art pin`, `art unpin` and `art level`, changing only
     # wowlab's art folder (test_ui_art_picker.py); since M23-17 its More,
-    # which runs `art fill --choices` the same way.
+    # which runs `art fill --choices` the same way. Since M25-20, Ask an
+    # assistant, which runs `char advise` (it writes only its packet under
+    # wowlab's user data directory), and the proposal file picker, whose
+    # file's text is only checked by `char proposal`, which plans and writes
+    # nothing (test_ui_advise.py). Neither edits anything in the game folder.
     assert named == [
         ("button", "art-more", "button"),
         ("button", "art-open", "button"),
@@ -1056,6 +1060,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "art-unpin-side", "button"),
         ("button", "bnet-char-fetch", "button"),
         ("button", "bnet-char-show", "button"),
+        ("button", "char-advise-button", "button"),
         ("button", "char-back", "button"),
         ("button", "char-saved-confirm", "button"),
         ("button", "char-saved-ft-build-forget", "button"),
@@ -1065,6 +1070,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "char-sim-button", "button"),
         ("button", "char-talents-fetch", "button"),
         ("button", "char-twink-show", "button"),
+        ("input", "char-advise-file", "file"),
         ("input", "char-keys-disagree", "checkbox"),
         ("input", "char-keys-filter", "search"),
         ("input", "char-macros-findings", "checkbox"),

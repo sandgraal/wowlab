@@ -81,6 +81,7 @@ function adviseView() {
     expanded: button.getAttribute("aria-expanded"),
     boxHidden: ids["char-advise"].hidden,
     status: ids["char-advise-status"].textContent,
+    charStatus: ids["char-status"].textContent,
     textHidden: ids["char-advise-text"].hidden,
     text: ids["char-advise-text"].textContent,
     copies: ids["char-advise-copy"].all().filter((e) => e.tagName === "button").length,
@@ -145,7 +146,9 @@ def test_the_button_and_drop_target_are_static_markup() -> None:
     ) in page
     assert '<div id="char-advise-drop" class="advise-drop" hidden>' in page
     assert '<input id="char-advise-file" type="file" accept=".toml,.txt,text/plain">' in page
-    assert '<div id="char-advise-result" class="advise-result" aria-live="polite"></div>' in page
+    # Not a live region: the verdict's first line is said on the tab's
+    # status line, the tab's only one (test_ui_character_panels).
+    assert '<div id="char-advise-result" class="advise-result"></div>' in page
     # No form: the file never leaves the page but as a run's text argument.
     assert not re.search(r"<form\b", page)
 
@@ -229,6 +232,8 @@ def test_a_dropped_proposal_is_checked_as_text_and_passes(
     assert sent == [{"command": CHECK, "params": {"text": GOOD, **PARAMS}}]
     assert "file" not in sent[0]["params"]
     assert dropped["lead"] == ["plan.toml passes: 1 change. Nothing is planned or written yet."]
+    # Said on the tab's one status line too; the panel is not a live region.
+    assert dropped["charStatus"] == dropped["lead"][0]
     assert dropped["items"] == ["bind: key SHIFT-9, command ACTIONBUTTON8"]
     assert not out["traps"]
 

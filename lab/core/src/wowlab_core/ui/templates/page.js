@@ -3223,7 +3223,11 @@
     byId("char-advise-drop").hidden = false;
   }
 
+  // The verdict is drawn in the panel and its first line said on the tab's
+  // one status line (the tab has no other live region, M14-08); Copy
+  // reports on the page's shared copy status, as every Copy does.
   function adviseSay(lead, items) {
+    charSay(lead, false);
     const box = byId("char-advise-result");
     const nodes = [make("p", lead)];
     if (items && items.length) {

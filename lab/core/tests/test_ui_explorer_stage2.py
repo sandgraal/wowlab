@@ -967,8 +967,30 @@ def test_a_refused_command_is_never_offered_constructed(
         for i in tree["items"]
         if i["kind"] != "file" and i["explained"] and i["path"] not in ("", ".")
     )
-    assert len(files) >= len(refused), (len(files), len(refused))
-    rels = files[: len(refused)]
+    # M25-20: and when they outnumber both (42 to 41, with `char proposal`'s
+    # refused `--file`), they are shown in batches, each pane one view.
+    assert files, "the capture explains something"
+    whole = {tuple(v["command"]) for v in refused if not v["params"]}
+    by_param = {(tuple(v["command"]), name) for v in refused for name in v["params"]}
+    for first in range(0, len(refused), len(files)):
+        batch = refused[first : first + len(files)]
+        _check_refused_batch(
+            server, files[: len(batch)], batch, whole, by_param, tmp_path / f"node{first}"
+        )
+
+
+def _check_refused_batch(
+    server: Any,
+    rels: list[str],
+    refused: list[dict[str, Any]],
+    whole: set[tuple[str, ...]],
+    by_param: set[tuple[tuple[str, ...], str]],
+    node: Path,
+) -> None:
+    """One batch of `test_a_refused_command_is_never_offered_constructed`:
+    each of `refused` put as the only view of one of `rels`, after the
+    control, every control used, and no refused run made."""
+    control = "WTF/Config.wtf"
     every = [control, *rels]
     steps = [s for r in every for s in ({"click": r}, {"activate": True})]
     # Then every control the page drew anywhere, tree rows included
@@ -981,7 +1003,7 @@ def test_a_refused_command_is_never_offered_constructed(
         report["views"] = [view]
         report["hints"] = []
         _set_explain(scenario, rel, report)
-    out = _drive(tmp_path / "node", scenario)
+    out = _drive(node, scenario)
     _clean(out["steps"][0])
     assert out["steps"][0]["previewButtons"] == 1, "the control's view is offered"
     assert out["steps"][1]["newRequests"], "and used, it runs"
@@ -1002,9 +1024,8 @@ def test_a_refused_command_is_never_offered_constructed(
     # So is the roster's install dialog (M25-02): opening it posts `addon
     # install` for the lab-addon, with `name` "lab" and at most a `flavor`,
     # and no token: the plan run, which writes nothing. Any token, any other
-    # name or any other parameter is still refused here.
-    whole = {tuple(v["command"]) for v in refused if not v["params"]}
-    by_param = {(tuple(v["command"]), name) for v in refused for name in v["params"]}
+    # name or any other parameter is still refused here. `whole` and
+    # `by_param` are every batch's, so no batch runs another's refused view.
     held_plan = ("crew", "sync")
     install_plan = ("addon", "install")
     for request in out["requests"]:

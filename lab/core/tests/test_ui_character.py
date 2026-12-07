@@ -84,6 +84,12 @@ READS = {
     # M22-06: the Twink panel, on Show the gaps or a picker change; it reads,
     # and downloads only into wowlab's own game-table cache.
     ("char", "twink"),
+    # M25-20: the advice packet, on a click of Ask an assistant. It reads the
+    # install as `char gear`, `binds`, `macros` and `binds coach` do, and
+    # writes only its packet under wowlab's user data directory, never the
+    # game folder (test_cli_char_advise.py, the L1 sweep). It runs no confirm
+    # step and takes no --yes, which the check below still holds it to.
+    ("char", "advise"),
 }
 # M21-03: the saved-links panel's buttons run the plan of `char link set`
 # or `char link forget` (a dry run); a confirmed run needs the server's token.
