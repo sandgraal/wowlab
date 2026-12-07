@@ -2229,6 +2229,15 @@ def talents_char(
             # The side-by-side and tables-only remarks are `_standing_notes`'.
             said = (_TALENTS_CLASSIC, _TALENTS_EXPORTED_ONLY.format(version=version))
             standing.extend(s for s in drawn.standing if s not in standing and s not in said)
+    # Every standing remark the text output keeps for --notes, in the report
+    # too: the panel shows them all (the tables-only, in-game and
+    # side-by-side remarks, and what each note leaves unconfirmed).
+    said_all = _standing_notes(
+        drawn.plan.notes if drawn.plan is not None else [],
+        version,
+        standing,
+        classic=bool(drawn.tree is not None and drawn.tree.classic_trees),
+    )
     report = TalentsCharReport(
         flavor_folder=chosen.folder,
         account=acct.folder,
@@ -2255,7 +2264,7 @@ def talents_char(
         plan=drawn.plan,
         plans=drawn.plans,
         damaged=damaged,
-        remarks=[*remarks, *standing],
+        remarks=[*remarks, *said_all],
     )
     if json_out:
         _emit(report)
@@ -2266,15 +2275,7 @@ def talents_char(
         _say_char_talents(report, model)
         for remark in remarks:
             _say(_player_copy(remark))
-        _say_notes(
-            _standing_notes(
-                report.plan.notes if report.plan is not None else [],
-                version,
-                standing,
-                classic=bool(report.tree is not None and report.tree.classic_trees),
-            ),
-            notes,
-        )
+        _say_notes(said_all, notes)
     for bad in damaged:
         _note("wowlab: damaged talent plan file {}: {}", bad.file, bad.error)
 

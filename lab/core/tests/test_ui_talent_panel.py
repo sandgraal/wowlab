@@ -367,6 +367,40 @@ def test_without_the_tables_the_download_button_runs_fetch(
     assert len(fetched["dots"]) == 52 and fetched["fetchHidden"] is True
 
 
+def test_the_standing_remarks_and_a_note_s_unconfirmed_part_are_shown_constructed(
+    server: Any, install: Path, tmp_path: Path
+) -> None:
+    """The real report's standing remarks (the tables-only one among them);
+    `constructed`: one note added to the recorded talents' check, with the
+    part the tables do not confirm, and a remark holding the spec's tag."""
+    _cache_tables()
+    printed = _stdout(server, TALENTS, _params())
+    report = json.loads(printed)
+    exported = f"Checked against build {BUILD}'s exported tables only"
+    assert any(r.startswith(exported) for r in report["remarks"])
+    report["plan"]["notes"].append(
+        {
+            "kind": "gate_unmet",
+            "node": RANKED,
+            "entry": None,
+            "message": "a gate asks 5 points [verify]",
+            "unverified": "that a gate counts its own tree's points",
+        }
+    )
+    steps = [{"char_tab": True}, {"pick": 0}, {"talent_show": True}]
+    scenario = _scenario(server, steps, printed)
+    _set_talents(scenario, report)
+    view = _drive(tmp_path / "node", scenario)["steps"][-1]
+    assert view["notes"][0] == "The game tables do not refuse the recorded talents (1 note)."
+    assert view["notes"][1] == (
+        "a gate asks 5 points (not yet confirmed) The tables do not confirm that a gate "
+        "counts its own tree's points."
+    )
+    assert any(n.startswith(exported) for n in view["notes"])
+    assert any("talent window" in n for n in view["notes"])
+    assert not any("[verify]" in n for n in view["notes"])
+
+
 def test_with_only_the_names_missing_the_tree_draws_and_download_is_offered(
     server: Any, install: Path, tmp_path: Path
 ) -> None:

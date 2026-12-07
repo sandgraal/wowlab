@@ -3778,7 +3778,7 @@
   // command reads one from the game folder), and Show the talents is off
   // until a character is picked.
   // `plan`: the index in the report's `plans` of the plan laid over, or null.
-  const talentTree = { seq: 0, report: null, picked: null, plan: null, buttons: new Map() };
+  const talentTree = { seq: 0, report: null, picked: null, plan: null, buttons: new Map(), unsure: false };
   // A dot's radius and the margin around the tree, in the tables' units
   // (neighbouring talents sit 600 apart).
   const TALENT_DOT = 200;
@@ -3870,6 +3870,18 @@
     return objects(talentTree.report.plans)[talentTree.plan] || null;
   }
 
+  // wowlab's own words in a talents report shown as the text output says
+  // them: the spec's "[verify]" as "(not yet confirmed)", once a report
+  // (`talentTree.unsure`), and left out after that.
+  const TALENT_VERIFY = /[ \t]?\(?\*{0,2}\[verify\]\*{0,2}\)?/gi;
+  function talentText(text) {
+    return text.replace(TALENT_VERIFY, (found) => {
+      if (talentTree.unsure) return "";
+      talentTree.unsure = true;
+      return (/^[ \t]/.test(found) ? " " : "") + "(not yet confirmed)";
+    });
+  }
+
   function talentName(node) {
     return typeof node.name === "string" && node.name ? visible(node.name) : "Talent " + node.id;
   }
@@ -3877,11 +3889,12 @@
   function drawTalentReport(report) {
     resetTalentView();
     talentTree.report = report;
+    talentTree.unsure = false;
     const nodes = talentNodes(report);
     const missing = texts(report.tables_missing);
     const absent = typeof report.absent === "string" && report.absent;
     if (absent) {
-      talentSay("No class talents: " + visible(report.absent) + ".", false);
+      talentSay("No class talents: " + talentText(visible(report.absent)) + ".", false);
     } else if (!nodes.length && missing.length) {
       talentSay("The talent tree needs the game's talent tables, which are not downloaded yet.", false);
     } else if (!nodes.length) {
@@ -3909,7 +3922,7 @@
     drawTalentShapes();
     const notes = byId("char-talent-notes");
     drawTalentVerdict(notes, charObj(report.plan));
-    for (const remark of texts(report.remarks)) notes.appendChild(make("li", shown(remark)));
+    for (const remark of texts(report.remarks)) notes.appendChild(make("li", talentText(shown(remark))));
     for (const bad of objects(report.damaged)) {
       notes.appendChild(make("li", "A saved plan file cannot be read: " + shown(String(bad.file)) + " (" + shown(String(bad.error)) + ")."));
     }
@@ -3927,8 +3940,14 @@
     const line = make("li", head);
     line.className = plan.refused ? "talent-verdict talent-refused" : "talent-verdict";
     notes.appendChild(line);
+    // Each finding in the report's words; a note says what the tables do
+    // not confirm, as the text output's notes do.
     for (const item of [...refusals, ...found]) {
-      if (typeof item.message === "string" && item.message) notes.appendChild(make("li", visible(item.message)));
+      if (typeof item.message !== "string" || !item.message) continue;
+      const unsure = typeof item.unverified === "string" && item.unverified
+        ? " The tables do not confirm " + visible(item.unverified) + "."
+        : "";
+      notes.appendChild(make("li", talentText(visible(item.message)) + unsure));
     }
   }
 
@@ -3945,7 +3964,7 @@
       line.append(word, code, " ", copyButton(report.loadout, "Copy the loadout string"));
       box.appendChild(line);
       if (typeof report.loadout_words === "string" && report.loadout_words) {
-        const check = make("p", visible(report.loadout_words));
+        const check = make("p", talentText(visible(report.loadout_words)));
         const kind = report.loadout_check === "agrees" || report.loadout_check === "differs" ? report.loadout_check : "unread";
         check.className = "talent-check talent-check-" + kind;
         box.appendChild(check);
