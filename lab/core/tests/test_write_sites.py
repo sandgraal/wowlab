@@ -70,6 +70,12 @@ _LOOKS_DIR = (
     "looks/ folder, which save() refuses before and after creating it when it or any "
     "folder above it holds .build.info or .flavor.info"
 )
+_TALENTSTORE = "lab/core/src/wowlab_core/talentstore.py"
+_PLANS_DIR = (
+    "saved talent plans (§14.3, M25-45): only inside PlanStore.root, the user data "
+    "directory's talents/ folder, which save() refuses before and after creating it when it "
+    "or any folder above it holds .build.info or .flavor.info"
+)
 _LINKSTORE = "lab/core/src/wowlab_core/linkstore.py"
 _LINKS_FILE = (
     "saved links (M21-03): only links.json in the user data directory (or the path a test "
@@ -468,6 +474,16 @@ ALLOWED: dict[tuple[str, str], str] = {
     (_LOOKSTORE, "tmp.replace(final)"): _LOOKS_DIR + "; the temp file onto <name>.json",
     (_LOOKSTORE, "tmp.unlink(missing_ok=True)"): _LOOKS_DIR + "; its own temp file",
     (_LOOKSTORE, "final.hardlink_to(tmp)"): _LOOKS_DIR + "; publishes without replacing",
+    (_TALENTSTORE, "from wowlab_core.snapshot import make_private_dirs"): _PLANS_DIR
+    + "; imports the folder maker for PlanStore.root only",
+    (_TALENTSTORE, "make_private_dirs(self._root)  # 0700 under the user data directory"): (
+        _PLANS_DIR + "; PlanStore.root and its missing parents (0700 under the user data "
+        "directory, the default mode elsewhere)"
+    ),
+    (_TALENTSTORE, 'with tmp.open("xb") as handle:'): _PLANS_DIR + "; a new temp name (x mode)",
+    (_TALENTSTORE, "tmp.replace(final)"): _PLANS_DIR + "; the temp file onto <name>.json",
+    (_TALENTSTORE, "tmp.unlink(missing_ok=True)"): _PLANS_DIR + "; its own temp file",
+    (_TALENTSTORE, "final.hardlink_to(tmp)"): _PLANS_DIR + "; publishes without replacing",
     (_LOOKSPAGE, 'with tmp.open("xb") as handle:'): _PAGE_FILE
     + "; a new temp name beside the page (x mode)",
     (_LOOKSPAGE, "tmp.replace(final)"): _PAGE_FILE + "; the temp file onto the page, whole",

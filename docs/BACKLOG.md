@@ -4830,6 +4830,8 @@ Reviewed by `security-reviewer`. User-facing: yes.
 
 *Amendment 2026-11-30 (owner decision in session):* the JS budget is raised from 15,000 to 20,000 bytes of growth, for M23-12's picker. CSS stays at 6,000.
 
+*Amendment 2026-12-06 (owner decision in session):* the JS budget is raised from 20,000 to 40,000 bytes of growth over the same baseline (d3fa8125), for M25's page rework. CSS stays at 6,000.
+
 User-facing: no.
 
 ---

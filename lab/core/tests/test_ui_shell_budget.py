@@ -10,9 +10,10 @@ Two things are pinned:
   `<image>`. Art reaches the page only through the art route, after first
   paint.
 - **The growth since the last wave.** `page.css` grows by at most 6,000
-  bytes and `page.js` by at most 20,000 over the baseline (M23's budgets:
+  bytes and `page.js` by at most 40,000 over the baseline (M23's budgets:
   the plan's "6 KB", read strictly, and its "15 KB" of JS raised to 20,000
-  by the owner on 2026-11-30 for M23-12's picker). The two files grew
+  by the owner on 2026-11-30 for M23-12's picker, then to 40,000 on
+  2026-12-06 for M25's page rework, the baseline kept). The two files grew
   4,458 and 18,415 bytes over 443aafff (M22-30's #777 included, 130 and
   574), the parent of M23's first change to
   either file (#754). At the wave's close (M23-15) the baseline moved to
@@ -49,10 +50,11 @@ TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
 BASE_COMMIT = "d3fa8125"
 BASE_CSS_BYTES = 65_353
 BASE_JS_BYTES = 392_575
-# The budgets in bytes, strictly: the plan's "at most 6 KB of CSS", and 20,000
-# of JS (the plan's 15 KB, raised by the owner on 2026-11-30 for M23-12).
+# The budgets in bytes, strictly: the plan's "at most 6 KB of CSS", and 40,000
+# of JS (the plan's 15 KB, raised by the owner to 20,000 on 2026-11-30 for
+# M23-12, and to 40,000 on 2026-12-06 for M25's page rework).
 CSS_BUDGET_BYTES = 6_000
-JS_BUDGET_BYTES = 20_000  # owner decision 2026-11-30: raised from 15,000 for M23-12's picker
+JS_BUDGET_BYTES = 40_000  # owner: 20,000 on 2026-11-30, 40,000 on 2026-12-06
 
 # The leading bytes of each raster kind, base64-encoded from the start of a
 # string (as a `data:` URL or a pasted blob would carry them).
@@ -131,7 +133,7 @@ def test_the_css_grows_by_at_most_6_kib_over_the_pre_m23_shell() -> None:
     assert grown <= CSS_BUDGET_BYTES, words
 
 
-def test_the_js_grows_by_at_most_20_kb_over_the_pre_m23_shell() -> None:
+def test_the_js_grows_by_at_most_40_kb_over_the_pre_m23_shell() -> None:
     grown, words = _grown("page.js", BASE_JS_BYTES, JS_BUDGET_BYTES)
     print(words)
     assert grown <= JS_BUDGET_BYTES, words
