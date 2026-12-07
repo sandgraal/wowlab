@@ -9151,7 +9151,7 @@
       return item;
     }
     const scroll = make("div");
-    scroll.className = "hub-table";
+    scroll.className = "addons-scroll";
     const table = make("table");
     table.className = "char-table addons-table";
     const caption = make("caption", "Addons in " + visible(read.flavor));

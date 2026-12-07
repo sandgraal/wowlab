@@ -887,7 +887,7 @@ span.gear-name { cursor: auto; }
 .addons-panel, .addons-act { padding: 20px var(--space-5); }
 .addons-panel h3, .addons-act h3 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 18px; line-height: 24px; font-weight: 600; }
 .addons-panel h4 { margin: var(--space-2) 0 var(--space-1); font-weight: 600; }
-.addons-panel .hub-table { padding: 0; }
+.addons-scroll { max-width: 100%; overflow-x: auto; }
 .addons-table th[scope="row"] { font-weight: 500; }
 .addons-table th[scope="row"] small { display: block; color: var(--muted); font-weight: 400; }
 .addons-all { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-2); }
