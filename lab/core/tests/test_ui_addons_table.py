@@ -950,7 +950,7 @@ def _too_long(report: dict[str, Any]) -> dict[str, Any]:
 
 
 _DISABLE_TEXT = (
-    f'wowlab addons disable DBM-Brawlers --character "{CHARACTER}" --account {ACCOUNT} '
+    f"wowlab addons disable DBM-Brawlers --character '{CHARACTER}' --account {ACCOUNT} "
     f"--flavor {BETA}"
 )
 

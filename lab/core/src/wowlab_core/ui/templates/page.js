@@ -9343,12 +9343,13 @@
     byId("addons-act-plan-heading").focus();
   }
 
-  // A value as a terminal takes it: bare when it is plain, else in double
-  // quotes with `"`, `\`, `$` and `` ` `` escaped (realm folders hold spaces).
+  // A value as a terminal takes it: bare when it is plain, else in single
+  // quotes, an embedded `'` written as `'\''` (realm folders hold spaces;
+  // inside double quotes an interactive shell would still expand `!`).
   function addonsQuote(value) {
     const text = String(value);
     if (/^[A-Za-z0-9_.,:\/=+@%][A-Za-z0-9_.,:\/=+@%#-]*$/.test(text)) return text;
-    return '"' + text.replace(/["\\$`]/g, (ch) => "\\" + ch) + '"';
+    return "'" + text.split("'").join("'\\''") + "'";
   }
 
   // The whole command a plan ran, as the player would type it: the command
