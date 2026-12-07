@@ -14,6 +14,7 @@ real install (ADR-0012).
 
 from __future__ import annotations
 
+import plistlib
 from pathlib import Path
 
 import pytest
@@ -99,6 +100,9 @@ def test_constructed_error_marker_is_taken_too(install: Path, tmp_path: Path) ->
     assert capture(install, out, "--flavor", "_retail_", "--crash", name) == 0
     assert f"macos/_retail_/Errors/{name}" in outputs(out)
     assert lab_capture.kind_of(name.casefold()) == "crash-report"
+
+
+REAL_MACHINE_HOSTS = lab_capture._machine_hosts  # before the fixture below replaces it
 
 
 @pytest.fixture(autouse=True)
@@ -215,3 +219,36 @@ def test_crash_home_edits_touch_only_the_app_line() -> None:
     start, end, new, reason = edits[0]
     assert data[start:end] == home.encode() and new == b"/Volumes/Labdisk"
     assert reason == "home-path" and start == len(b"App: ")
+
+
+SHOWN = "Lab Tester's MacBook Pro"  # an invented display name
+
+
+def test_constructed_mac_display_name_is_read_from_its_plist(tmp_path: Path) -> None:
+    plist = tmp_path / "preferences.plist"
+    plist.write_bytes(plistlib.dumps({"System": {"System": {"ComputerName": SHOWN}}}))
+    assert lab_capture._mac_computer_name(plist) == SHOWN
+    assert lab_capture._mac_computer_name(tmp_path / "absent.plist") is None
+    (tmp_path / "junk.plist").write_bytes(b"not a plist")
+    assert lab_capture._mac_computer_name(tmp_path / "junk.plist") is None
+    plist.write_bytes(plistlib.dumps({"System": {}}))
+    assert lab_capture._mac_computer_name(plist) is None
+
+
+def test_constructed_mac_display_name_is_one_of_the_host_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(lab_capture, "_mac_computer_name", lambda: SHOWN)
+    assert SHOWN in REAL_MACHINE_HOSTS()
+    monkeypatch.setattr(lab_capture, "_mac_computer_name", lambda: None)
+    assert SHOWN not in REAL_MACHINE_HOSTS()
+
+
+@pytest.mark.parametrize("spelling", [SHOWN, SHOWN.upper(), SHOWN.lower()])
+def test_constructed_mac_display_name_in_any_casing_is_refused(spelling: str) -> None:
+    data = report(f"/Volumes/{spelling}/x.app")
+    labels = lab_capture.crash_problems(data, data, [], [SHOWN])
+    assert labels == [f"{lab_capture.CRASH_HOST_LABEL} x1"]
+    # A word that merely contains it does not count (whole words only).
+    longer = report(f"/Volumes/{SHOWN}s/x.app")
+    assert lab_capture.crash_problems(longer, longer, [], [SHOWN]) == []

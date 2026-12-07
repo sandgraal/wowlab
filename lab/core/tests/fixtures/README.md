@@ -355,8 +355,7 @@ the client:
   run of that build to commit install files, kept in the `macos-71309/`
   root beside M25-22's derived file: the two crash reports the client had
   left in `_forever_/Errors/`, both written on 2026-11-20 (file times 11:17
-  and 11:50, as their names say). A report names no build, and the build
-  config of the build that wrote them is no longer in `Data/config/`. The
+  and 11:50, as their names say). A report names no build. The
   `macos-71037/` capture of 2026-11-23 shows the install was still at
   1.60.1.71037 three days later, so the reports were written by 1.60.1.71037
   or earlier; the exact build is unknown. `client_version` is the install's

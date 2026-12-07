@@ -9284,10 +9284,12 @@
     let what;
     if (text) {
       const pid = hubNum(text.process_id) !== null ? text.process_id : hubNum(report.name_process_id);
-      const other = (hubNum(text.unclassified) || 0) + (hubNum(text.tail_lines) || 0);
+      const odd = hubNum(text.unclassified) || 0;
+      const past = hubNum(text.tail_lines) || 0;
       what = (hubStr(text.exception) ? visible(text.exception) : "no Exception line") +
         (pid === null ? "" : ", process " + pid) +
-        (other ? ", " + grouped(other) + " other line" + (other === 1 ? "" : "s") + " not read" : "");
+        (odd ? ", " + grouped(odd) + " line" + (odd === 1 ? "" : "s") + " wowlab does not recognise" : "") +
+        (past ? ", " + grouped(past) + " more line" + (past === 1 ? "" : "s") + " past wowlab's limit, not read" : "");
     } else {
       what = CRASH_STATES[report.state] || "not read";
       if (hubStr(report.detail)) what += " (" + visible(report.detail) + ")";

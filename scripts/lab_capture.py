@@ -136,6 +136,7 @@ import getpass
 import hashlib
 import importlib.util
 import platform
+import plistlib
 import re
 import secrets
 import stat
@@ -2167,10 +2168,33 @@ def _machine_logins() -> list[str]:
     return sorted(n for n in names if len(n) >= 2)
 
 
+# Where macOS keeps the computer's display name, the value `scutil --get
+# ComputerName` prints (System > System > ComputerName). Read as a file with
+# plistlib: this tool runs no other program (no subprocess; see its tests).
+SC_PREFERENCES = Path("/Library/Preferences/SystemConfiguration/preferences.plist")
+
+
+def _mac_computer_name(path: Path = SC_PREFERENCES) -> str | None:
+    """The macOS display name of this computer (such as "Alex's MacBook
+    Pro"), or None where the file is not there or holds none. Only reads."""
+    try:
+        data = plistlib.loads(path.read_bytes())
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return None
+    system = data.get("System") if isinstance(data, dict) else None
+    inner = system.get("System") if isinstance(system, dict) else None
+    name = inner.get("ComputerName") if isinstance(inner, dict) else None
+    return name.strip() or None if isinstance(name, str) else None
+
+
 def _machine_hosts() -> list[str]:
-    """This computer's names: as `platform.node()` gives it, and its first label."""
+    """This computer's names: as `platform.node()` gives it, its first
+    label, and on macOS its display name (`_mac_computer_name`)."""
     node = platform.node()
     names = {node, node.split(".", 1)[0]}
+    shown = _mac_computer_name()
+    if shown is not None:
+        names.add(shown)
     return sorted(n for n in names if len(n) >= 2)
 
 

@@ -52,6 +52,12 @@ MAX_OTHER_FILES = 200
 """The most other names in the folder listed; the rest are counted."""
 MAX_LINES = 10_000
 """The most lines of one report split and classified; the rest is `tail`."""
+MAX_BODY_LINES = 20_000
+"""With `lines`, the most lines given out from one folder, all reports
+together; a report whose lines would go past it gets none (`body_left_out`)."""
+MAX_BODY_BYTES = 1024 * 1024
+"""With `lines`, the most report bytes given out as lines from one folder;
+as `MAX_BODY_LINES`, so the output stays far under any page's limit."""
 
 NAME_RE = re.compile(
     r"(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})_(?P<time>[0-9]{2}\.[0-9]{2}\.[0-9]{2})"
@@ -126,7 +132,9 @@ class CrashReport(_Model):
     zone), ISO 8601, or None when the name holds no real date. `name_process_id`
     is the id in the name. `state` says whether the text was read; `detail`
     says why not, in words. `text` is what it says, None when not read;
-    `body` its lines, only when they were asked for."""
+    `body` its lines, only when they were asked for; `body_left_out` is
+    true when they were asked for and not given, because the folder's bound
+    on lines given out (`MAX_BODY_LINES`, `MAX_BODY_BYTES`) was reached."""
 
     file: str
     marker: str
@@ -137,13 +145,15 @@ class CrashReport(_Model):
     detail: str | None
     text: CrashFields | None
     body: CrashText | None
+    body_left_out: bool
 
 
 class CrashReports(_Model):
     """What `Errors/` of one flavor folder holds. `reports` newest first (by
     the time in the name, then the name); `left_out` counts reports past
     `MAX_REPORTS`; `not_read` counts reports listed but not read because the
-    folder's byte bound was reached. `other_files` are the names in the
+    folder's byte bound was reached; `body_left_out` counts reports whose
+    lines were asked for and left out. `other_files` are the names in the
     folder that are not of a crash report's shape, at most `MAX_OTHER_FILES`
     (`other_left_out` counts the rest); they are listed, not read."""
 
@@ -153,6 +163,7 @@ class CrashReports(_Model):
     reports: list[CrashReport]
     left_out: int
     not_read: int
+    body_left_out: int
     other_files: list[str]
     other_left_out: int
 
@@ -185,27 +196,35 @@ def _kind(piece: str, found: dict[str, str]) -> LineKind:
     return "other"
 
 
-def parse(data: bytes, max_lines: int = MAX_LINES) -> CrashText:
-    """A report's bytes as lines, each kept as written (L4); past
-    `max_lines` lines the rest is kept whole as `tail`. Raises
-    `CrashReportError` for bytes that are not UTF-8."""
+def _decode(data: bytes) -> str:
     try:
-        text = data.decode("utf-8")
+        return data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise CrashReportError(f"not UTF-8 text (byte {exc.start})") from exc
+
+
+def _scan(text: str, max_lines: int) -> tuple[CrashFields, list[CrashLine], str]:
+    """Split and classify up to `max_lines` lines."""
     bom = text.startswith(_BOM)
     at = len(_BOM) if bom else 0
     lines: list[CrashLine] = []
     found: dict[str, str] = {}
-    while at < len(text) and len(lines) < max_lines:
+    count = 0
+    other = 0
+    size = len(text)
+    while at < size and count < max_lines:
         stop = text.find("\n", at)
         if stop < 0:
-            piece, end, at = text[at:], "", len(text)
+            piece, end, at = text[at:], "", size
         else:
             piece, end, at = text[at:stop], "\n", stop + 1
             if piece.endswith("\r"):
                 piece, end = piece[:-1], "\r\n"
-        lines.append(CrashLine(kind=_kind(piece, found), text=piece, end=end))
+        kind = _kind(piece, found)
+        count += 1
+        if kind == "other":
+            other += 1
+        lines.append(CrashLine(kind=kind, text=piece, end=end))
     tail = text[at:]
     tail_lines = tail.count("\n") + (0 if tail == "" or tail.endswith("\n") else 1)
     fields = CrashFields(
@@ -215,11 +234,66 @@ def parse(data: bytes, max_lines: int = MAX_LINES) -> CrashText:
         process_id=_whole(found.get("process_id")),
         thread_id=_whole(found.get("thread_id")),
         issue_type=found.get("issue_type"),
-        lines=len(lines),
-        unclassified=sum(1 for line in lines if line.kind == "other"),
+        lines=count,
+        unclassified=other,
         tail_lines=tail_lines,
     )
+    return fields, lines, tail
+
+
+def parse(data: bytes, max_lines: int = MAX_LINES) -> CrashText:
+    """A report's bytes as lines, each kept as written (L4); past
+    `max_lines` lines the rest is kept whole as `tail`. Raises
+    `CrashReportError` for bytes that are not UTF-8."""
+    fields, lines, tail = _scan(_decode(data), max_lines)
     return CrashText(fields=fields, lines=lines, tail=tail)
+
+
+_KEY_START_RE = re.compile(
+    r"(?m)^(?:App: |Exception: |ProcessID: |ThreadID: |<Exception\.IssueType> )"
+)
+_RULE_LINE_RE = re.compile(r"(?m)^(?:=+|-+)(?:\r(?=\n))?(?=\n|\Z)")
+_BLANK_LINE_RE = re.compile(r"(?m)^(?:\r(?=\n))?(?=\n)")
+_KEY_VALUE_RES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (kind, re.compile(r"(?m)^" + re.escape(key) + r"(.*?)(?:\r(?=\n))?$")) for key, kind in _KEYED
+)
+
+
+def read_fields(data: bytes, max_lines: int = MAX_LINES) -> CrashFields:
+    """What `parse` would give as `fields`, counted by patterns over the
+    text instead of line by line, with no line object built: a folder of
+    reports read without `lines` costs a few passes over each report."""
+    text = _decode(data)
+    bom = text.startswith(_BOM)
+    at = len(_BOM) if bom else 0
+    if max_lines <= 0:
+        stop = at
+    else:
+        cut = re.compile(rf"(?:[^\n]*\n){{{max_lines}}}").match(text, at)
+        stop = cut.end() if cut is not None else len(text)
+    region = text[at:stop]
+    count = region.count("\n") + (1 if region and not region.endswith("\n") else 0)
+    keyed = len(_KEY_START_RE.findall(region))
+    rules = len(_RULE_LINE_RE.findall(region))
+    blanks = len(_BLANK_LINE_RE.findall(region))
+    found: dict[str, str] = {}
+    for kind, pattern in _KEY_VALUE_RES:
+        match = pattern.search(region)
+        if match is not None:
+            found[kind] = match.group(1)
+    tail = text[stop:]
+    tail_lines = tail.count("\n") + (0 if tail == "" or tail.endswith("\n") else 1)
+    return CrashFields(
+        bom=bom,
+        app=found.get("app"),
+        exception=found.get("exception"),
+        process_id=_whole(found.get("process_id")),
+        thread_id=_whole(found.get("thread_id")),
+        issue_type=found.get("issue_type"),
+        lines=count,
+        unclassified=count - keyed - rules - blanks,
+        tail_lines=tail_lines,
+    )
 
 
 def serialize(parsed: CrashText) -> bytes:
@@ -275,19 +349,28 @@ def _read(path: Path, limit: int) -> tuple[ReportState, str | None, int | None, 
     return "read", None, len(data), data
 
 
-def _report(path: Path, match: re.Match[str], limit: int, lines: bool) -> tuple[CrashReport, int]:
-    """One report, and the bytes read for it."""
+def _report(
+    path: Path, match: re.Match[str], limit: int, room: tuple[int, int] | None
+) -> tuple[CrashReport, int, int]:
+    """One report, the bytes read for it and the lines given out. `room`:
+    with lines asked for, the (lines, bytes) still allowed out; None without."""
     state, detail, size, data = _read(path, limit)
     fields: CrashFields | None = None
     body: CrashText | None = None
+    left_out = False
+    given = 0
     if data is not None:
+        fits = room is not None and len(data) <= room[1] and data.count(b"\n") + 1 <= room[0]
         try:
-            parsed = parse(data)
+            if fits:
+                body = parse(data)
+                fields = body.fields
+                given = len(body.lines) + body.fields.tail_lines
+            else:
+                fields = read_fields(data)
+                left_out = room is not None
         except CrashReportError as exc:
             state, detail = "not_text", str(exc)
-        else:
-            fields = parsed.fields
-            body = parsed if lines else None
     report = CrashReport(
         file=path.name,
         marker=match["marker"],
@@ -298,8 +381,9 @@ def _report(path: Path, match: re.Match[str], limit: int, lines: bool) -> tuple[
         detail=detail,
         text=fields,
         body=body,
+        body_left_out=left_out,
     )
-    return report, len(data) if data is not None else 0
+    return report, len(data) if data is not None else 0, given
 
 
 def read_report(path: Path, limit: int = MAX_REPORT_BYTES, *, lines: bool = False) -> CrashReport:
@@ -307,7 +391,8 @@ def read_report(path: Path, limit: int = MAX_REPORT_BYTES, *, lines: bool = Fals
     match = NAME_RE.fullmatch(path.name)
     if match is None:
         raise ValueError(f"{path.name!r} is not a crash report's name")
-    return _report(path, match, limit, lines)[0]
+    room = (MAX_BODY_LINES, MAX_BODY_BYTES) if lines else None
+    return _report(path, match, limit, room)[0]
 
 
 def read_folder(
@@ -317,6 +402,8 @@ def read_folder(
     max_reports: int = MAX_REPORTS,
     max_bytes: int = MAX_FOLDER_BYTES,
     lines: bool = False,
+    max_body_lines: int = MAX_BODY_LINES,
+    max_body_bytes: int = MAX_BODY_BYTES,
 ) -> CrashReports:
     """Every crash report in `<flavor_path>/Errors/`, newest first. `lines`:
     also each report's lines as written (`CrashReport.body`)."""
@@ -330,6 +417,7 @@ def read_folder(
             reports=[],
             left_out=0,
             not_read=0,
+            body_left_out=0,
             other_files=[],
             other_left_out=0,
         )
@@ -361,13 +449,18 @@ def read_folder(
     reports: list[CrashReport] = []
     spent = 0
     not_read = 0
+    lines_left, bytes_left = max_body_lines, max_body_bytes
     for _, name, match in named[:max_reports]:
         budget = min(limit, max_bytes - spent)
         if budget <= 0:
             not_read += 1
             reports.append(_unread(name, match))
             continue
-        report, used = _report(folder / name, match, budget, lines)
+        room = (lines_left, bytes_left) if lines else None
+        report, used, given = _report(folder / name, match, budget, room)
+        if report.body is not None:
+            lines_left -= given
+            bytes_left -= used
         if report.state == "too_large" and budget < limit:
             if (report.size or 0) <= limit:
                 not_read += 1
@@ -383,6 +476,7 @@ def read_folder(
         reports=reports,
         left_out=max(0, len(named) - max_reports),
         not_read=not_read,
+        body_left_out=sum(1 for r in reports if r.body_left_out),
         other_files=others[:MAX_OTHER_FILES],
         other_left_out=max(0, len(others) - MAX_OTHER_FILES),
     )
@@ -400,4 +494,5 @@ def _unread(name: str, match: re.Match[str], size: int | None = None) -> CrashRe
         detail="wowlab's limit on what it reads from this folder was reached",
         text=None,
         body=None,
+        body_left_out=False,
     )

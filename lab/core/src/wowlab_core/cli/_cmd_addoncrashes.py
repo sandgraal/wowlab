@@ -74,9 +74,10 @@ def _crash_line(report: crashreport.CrashReport) -> str:
         bits.append(text.exception or "no Exception line")
         pid = text.process_id if text.process_id is not None else report.name_process_id
         bits.append(f"process {pid}")
-        other = text.unclassified + text.tail_lines
-        if other:
-            bits.append(f"{_plural(other, 'other line')} not read")
+        if text.unclassified:
+            bits.append(f"{_plural(text.unclassified, 'line')} wowlab does not recognise")
+        if text.tail_lines:
+            bits.append(f"{_plural(text.tail_lines, 'more line')} past wowlab's limit, not read")
     bits.append(report.file)
     return "  ".join(bits)
 
@@ -123,8 +124,13 @@ def addons_crashes(
             if report.body is not None:
                 for line in report.body.lines:
                     _say("    " + line.text)
-                if report.body.fields.tail_lines:
-                    _say(f"    and {_plural(report.body.fields.tail_lines, 'more line')}")
+                for rest in report.body.tail.splitlines():
+                    _say("    " + rest)
+        if crashes.body_left_out:
+            _say(
+                f"  Lines left out for {_plural(crashes.body_left_out, 'report')}: wowlab's "
+                "limit on lines it prints from this folder was reached"
+            )
         if crashes.not_read:
             _say(
                 f"  {_plural(crashes.not_read, 'report')} not read: wowlab's limit on what it "

@@ -179,7 +179,7 @@ def test_a_failed_run_is_said_in_its_block_constructed(
     assert blocks[BETA]["errors"] == []
 
 
-def test_other_lines_are_counted_as_not_read_constructed(
+def test_unrecognised_and_unread_lines_are_counted_apart_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
     _reports(both)
@@ -191,8 +191,10 @@ def test_other_lines_are_counted_as_not_read_constructed(
     run["stdout"] = json.dumps(report)
     out = _drive(tmp_path / "node", scenario)
     first, second = _blocks(out["steps"][0]["crashes"])[FOREVER]["items"]
-    assert "process 43169, 2 other lines not read" in first
-    assert "process 25640, 1 other line not read" in second
+    assert "process 43169, 2 lines wowlab does not recognise" in first
+    assert "past wowlab's limit" not in first
+    assert "process 25640, 1 more line past wowlab's limit, not read" in second
+    assert "does not recognise" not in second
 
 
 def test_hostile_report_text_is_shown_not_applied_constructed(

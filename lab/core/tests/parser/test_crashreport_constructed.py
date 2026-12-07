@@ -264,3 +264,27 @@ def test_constructed_a_report_over_the_report_bound_stays_too_large_under_a_budg
     [report] = found.reports
     assert report.state == "too_large" and report.detail == f"larger than {len(SHAPE)} bytes"
     assert found.not_read == 0
+
+
+@pytest.mark.parser
+@pytest.mark.parametrize("data", list(CASES.values()), ids=[f"constructed-{k}" for k in CASES])
+@pytest.mark.parametrize("max_lines", [0, 2, crashreport.MAX_LINES])
+def test_constructed_fields_alone_match_the_parse(data: bytes, max_lines: int) -> None:
+    assert crashreport.read_fields(data, max_lines) == crashreport.parse(data, max_lines).fields
+
+
+@pytest.mark.parser
+def test_constructed_lines_past_the_folder_line_bound_are_left_out(tmp_path: Path) -> None:
+    errors = _folder(tmp_path)
+    for i in range(4):
+        (errors / f"2026-11-20_11.17.{i:02d}_Crash_{i}.txt").write_bytes(SHAPE)
+    per = SHAPE.count(b"\n") + 1
+    found = crashreport.read_folder(errors.parent, lines=True, max_body_lines=per * 2)
+    assert [r.body is not None for r in found.reports] == [True, True, False, False]
+    assert [r.body_left_out for r in found.reports] == [False, False, True, True]
+    assert found.body_left_out == 2
+    assert all(r.text is not None for r in found.reports)  # the fields still come
+    by_bytes = crashreport.read_folder(errors.parent, lines=True, max_body_bytes=len(SHAPE))
+    assert [r.body is not None for r in by_bytes.reports] == [True, False, False, False]
+    plain = crashreport.read_folder(errors.parent)
+    assert plain.body_left_out == 0 and not any(r.body_left_out for r in plain.reports)
