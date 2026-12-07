@@ -1893,7 +1893,18 @@
     tile.setAttribute("role", "img");
     tile.setAttribute("aria-label", slotLabel(slot) + ", empty");
     li.append(tile, gearTip([gearSlotLine(slot), empty]));
+    tipKeys(li, null);
     return li;
+  }
+
+  // Escape on a row: `close` its open detail (true when it did), else hide
+  // the tip until the pointer or focus leaves the row.
+  function tipKeys(li, close) {
+    li.addEventListener("keydown", (ev) => {
+      if (!ev || ev.key !== "Escape") return;
+      if (!close || !close()) li.classList.add("tip-off");
+    });
+    for (const ev of ["mouseleave", "focusout"]) li.addEventListener(ev, () => li.classList.remove("tip-off"));
   }
 
   // A filled slot: its square is the button that opens its detail, drawn
@@ -1941,13 +1952,12 @@
       set(opening);
       if (opening) open.shut = close;
     });
-    li.addEventListener("keydown", (ev) => {
-      if (!ev || ev.key !== "Escape") return;
-      if (detail.hidden) return li.classList.add("tip-off");
+    tipKeys(li, () => {
+      if (detail.hidden) return false;
       close();
       tile.focus();
+      return true;
     });
-    for (const ev of ["mouseleave", "focusout"]) li.addEventListener(ev, () => li.classList.remove("tip-off"));
     li.append(tile, gearTip(lines), detail);
     return li;
   }
