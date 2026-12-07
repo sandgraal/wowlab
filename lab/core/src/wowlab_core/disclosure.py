@@ -41,6 +41,8 @@ ROWS: tuple[str, ...] = (
     "with the four tables wowlab finds the art in your game folder through. "
     "`wowlab char model` downloads the tables it needs for your installed version, once, and "
     "`wowlab char twink` the item tables it scores with and the item icon tables, once. "
+    "`wowlab talents` downloads the talent tables for the version it reads, your installed "
+    "one or the one you give with `--build`, once. "
     "`wowlab lookup --fetch` downloads the item and zone tables (ItemSparse and AreaTable) "
     "for your installed version, only the ones not already downloaded; without `--fetch`, "
     "`wowlab lookup` makes no network request. In `wowlab ui`, the Character tab's "
