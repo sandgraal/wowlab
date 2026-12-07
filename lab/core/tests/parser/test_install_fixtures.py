@@ -313,6 +313,61 @@ EXPECTED["macos-71139"] = {
 }
 
 
+# M25-42: the crash-report capture run of 2026-12-07.
+_MACOS_71309_BUILD_KEY = _cell("macos-71309", 2)
+_MACOS_71309_CDN_KEY = _cell("macos-71309", 3)
+EXPECTED["macos-71309"] = {
+    "flavors": [
+        {
+            "folder": "_forever_",
+            "product": "wowf",
+            "version": "1.60.1.71309",
+            "build": 71309,
+            "build_key": _MACOS_71309_BUILD_KEY,
+            "matching_rows": 1,
+        }
+    ],
+    "rows": [
+        {
+            "product": "wowf",
+            "version": "1.60.1.71309",
+            "build_key": _MACOS_71309_BUILD_KEY,
+            "branch": "us",
+            "active": "1",
+            "tags": (
+                "OSX x86_64 US? acct-ZZZ? geoip-ZZ? enUS speech?:"
+                "OSX x86_64 US? acct-ZZZ? geoip-ZZ? enUS text?"
+            ),
+            "extra": (
+                ("CDN Key", _MACOS_71309_CDN_KEY),
+                ("Install Key", ""),
+                ("IM Size", ""),
+                ("CDN Path", "tpr/wow"),
+                ("CDN Hosts", "level3.blizzard.com us.cdn.blizzard.com"),
+                (
+                    "CDN Servers",
+                    "http://level3.blizzard.com/?maxhosts=8 "
+                    "http://us.cdn.blizzard.com/?maxhosts=4&fallback=1 "
+                    "https://level3.ssl.blizzard.com/?maxhosts=4&fallback=1 "
+                    "https://us.cdn.blizzard.com/?maxhosts=4&fallback=1",
+                ),
+                ("Armadillo", ""),
+                ("Last Activated", ""),
+                ("KeyRing", ""),
+            ),
+        }
+    ],
+}
+
+
+@pytest.mark.parser
+def test_hand_split_keys_of_the_71309_run_are_the_keys() -> None:
+    for key in (_MACOS_71309_BUILD_KEY, _MACOS_71309_CDN_KEY):
+        assert re.fullmatch(r"[0-9a-f]{32}", key), "cell positions moved; fix _cell() calls"
+    assert _MACOS_71309_BUILD_KEY != _MACOS_71309_CDN_KEY
+    assert _MACOS_71309_BUILD_KEY != _MACOS_71139_BUILD_KEY
+
+
 @pytest.mark.parser
 def test_hand_split_keys_of_the_71139_run_are_the_keys() -> None:
     for key in (_MACOS_71139_BUILD_KEY, _MACOS_71139_CDN_KEY):
