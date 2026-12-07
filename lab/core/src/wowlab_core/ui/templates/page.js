@@ -6228,7 +6228,7 @@
 
   // "Fetch portraits for this page" (owner, 2026-12-06): on that click only,
   // one `blizzard fetch` per player the page lists, with the player's own
-  // API client; `blizzard status` first, which asks Blizzard nothing, so
+  // API client; `blizzard status` first, which asks the armory nothing, so
   // without a client nothing is asked. Then the page is read again: a
   // portrait is the one `crew list` gives from a saved profile, and a fetch
   // that was refused or found no profile leaves its row as it was.
@@ -6243,7 +6243,7 @@
     try {
       const status = (await runJson(["blizzard", "status"], {}, false, true)).data;
       if (!status || status.configured !== true) {
-        crewSay(hubStr(status && status.setup) ? visible(status.setup) : "No Blizzard API client is kept, so nothing was asked.", true);
+        crewSay(hubStr(status && status.setup) ? visible(status.setup) : "No API client for the armory is kept, so nothing was asked.", true);
         return;
       }
       const flavor = hubStr(report.flavor_folder) ? { flavor: report.flavor_folder } : {};
@@ -6258,9 +6258,9 @@
         const reply = await runJson(["blizzard", "fetch"], Object.assign({ name: key }, flavor), true);
         const data = reply.data && typeof reply.data === "object" ? reply.data : null;
         // A profile report (`configured`, even with no profile: no such
-        // character) goes on to the next. A name Blizzard's addresses cannot
+        // character) goes on to the next. A name the armory's addresses cannot
         // take (`BnetNameError`) is skipped. Any other error object, or no
-        // report at all (the client refused, Blizzard asked to slow down or
+        // report at all (the client refused, the armory asked to slow down or
         // could not be reached), stops the run.
         if (data && typeof data.configured === "boolean") {
           asked += 1;
@@ -6276,7 +6276,7 @@
       if (crew.report !== report) return;
       await loadCrew();
       const said = "Asked the armory for " + pluralWord(asked, " player") + " on this page; " + got + " answered." +
-        (skipped ? " Not asked, as Blizzard's addresses cannot take the name: " + skipped + "." : "");
+        (skipped ? " Not asked, as the armory's addresses cannot take the name: " + skipped + "." : "");
       crewSay(stopped === null ? said : said + " Stopped there: " + stopped, stopped !== null);
     } finally {
       button.disabled = false;

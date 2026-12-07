@@ -350,7 +350,7 @@ def test_a_slow_down_or_no_report_stops_and_a_bad_name_is_skipped_constructed(
     assert names == [KEY_A, KEY_B, KEY_C]
     assert fetched["status"] == (
         "Asked the armory for 2 players on this page; 0 answered. "
-        "Not asked, as Blizzard's addresses cannot take the name: 1. "
+        "Not asked, as the armory's addresses cannot take the name: 1. "
         "Stopped there: " + stop["stderr"].strip()
     )
     assert _side(fetched) == _side(opened)
@@ -376,6 +376,6 @@ def test_bad_names_are_skipped_and_the_run_goes_on_constructed(
     assert len(fetches) == 100
     assert fetched["status"] == (
         "Asked the armory for 98 players on this page; 0 answered. "
-        "Not asked, as Blizzard's addresses cannot take the name: 2."
+        "Not asked, as the armory's addresses cannot take the name: 2."
     )
     assert _side(fetched) == _side(opened)
