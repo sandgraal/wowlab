@@ -2649,7 +2649,6 @@
     if (side != null) Object.assign(params, { slot: byId("art-slot").value }, side ? { faction: w.c.faction } : w.p);
     const got = await runJson(command, params, false, true);
     byId("art-note").textContent = visible(got.error);
-    // The Crew tab's icons follow the art level (M25-08): read again.
     if (command[1] === "level") crew.icons = new Map();
     art.asked = null;
     artLoadAll();
@@ -5701,11 +5700,7 @@
     const keys = Array.isArray(profiles) ? profiles.filter((p) => p && typeof p.key === "string").map((p) => p.key) : [];
     return keys.map((key) => {
       const item = make("li");
-      const open = make("button", visible(key));
-      open.type = "button";
-      open.className = "hub-open";
-      open.addEventListener("click", () => openCrewPlayer(key));
-      item.appendChild(open);
+      item.appendChild(crewOpen(key));
       return item;
     });
   }
@@ -6132,41 +6127,26 @@
   }
 
   // ─── Enemies and Friends (M25-08) ───
-  // The landing's two cards and the list each opens, drawn from the players
-  // the list read gave (its search and filters apply here too). Which side
-  // a player is on is the page's reading of what `crew list --json` gives:
-  // an enemy was against you in a match or the open world, or the Spy
-  // addon saw them as an enemy; a friend grouped with you or was on your
-  // side. One player can be both. Nemesis and Rival team are Python's
-  // verdicts. The class and race icons are the install's own, every class
-  // and race, from one `art icons` a flavor: a class by its file name (the
-  // book's class token), a race by the name the game shows (which the book
-  // records), the male icon since the book keeps no body type; a class or
-  // race with none, or art off, shows its name instead. A list is drawn
-  // from the players given to it, so a page of a long list draws the same way.
+  // Two cards and their lists, from the players `crew list` gave (filters
+  // apply). One player can be on both sides. Icons: one `art icons` a
+  // flavor, a class by its token, a race by its name; else the word.
   const CREW_SIDES = {
     enemies: { title: "Enemies", one: " enemy", many: " enemies" },
     friends: { title: "Friends", one: " friend", many: " friends" },
   };
-  crew.side = null; // the side whose list is open, or null for the cards
-  crew.icons = new Map(); // a flavor: its icons, { class: Map, race: Map }, or null while read
+  crew.side = null; // the open list's side, or null
+  crew.icons = new Map(); // a flavor: { class: Map, race: Map }, null while read
   const crewN = (v) => hubNum(v) || 0;
   const crewObj = (v) => (v && typeof v === "object" ? v : null);
 
-  function crewSidesOf(p) {
-    const r = crewObj(p.record);
-    const spy = crewObj(p.spy);
-    return {
-      enemies: crewN(p.faced) > 0 || p.pvp_side === "against" || crewN(p.world_faced) > 0 ||
-        Boolean(r && crewN(r.fights) > 0) || Boolean(spy && (spy.kos === true || spy.is_enemy === true)),
-      friends: crewN(p.met) > 0 || crewN(p.allied) > 0 || p.pvp_side === "with" || crewN(p.world_allied) > 0,
-    };
-  }
+  const crewKos = (p) => Boolean(crewObj(p.spy) && p.spy.kos === true);
+  const crewSidesOf = (p) => ({
+    enemies: crewTimes(p, "enemies") > 0 || p.pvp_side === "against" || crewKos(p) || Boolean(crewObj(p.spy) && p.spy.is_enemy === true),
+    friends: crewTimes(p, "friends") > 0 || p.pvp_side === "with",
+  });
 
-  // How often you met them on that side: an enemy's fights (the record's,
-  // else matches against you and open-world fights), Spy's sightings kept
-  // apart; a friend's groups (a battleground on your side is usually one of
-  // them, so the larger of the two) and open-world fights beside you.
+  // An enemy's fights (Spy's sightings apart); a friend's groups or matches
+  // on your side, the larger (a match is usually a group), and world fights.
   function crewTimes(p, side) {
     if (side !== "enemies") return Math.max(crewN(p.met), crewN(p.allied)) + crewN(p.world_allied);
     const r = crewObj(p.record);
@@ -6174,25 +6154,21 @@
   }
   const crewSeen = (p) => (crewObj(p.spy) ? crewN(p.spy.sightings) : 0);
 
-  const crewNemesis = (p) => Boolean(crewObj(p.record) && crewObj(p.record.personal) && p.record.personal.nemesis === true);
-  const crewRival = (p) => Boolean(crewObj(p.record) && crewObj(p.record.team) && p.record.team.rival === true);
+  const crewNemesis = (p) => crewObj(crewObj(p.record) && p.record.personal) && p.record.personal.nemesis === true;
+  const crewRival = (p) => crewObj(crewObj(p.record) && p.record.team) && p.record.team.rival === true;
 
   function crewMarks(p) {
     const marks = [];
-    const add = (text) => {
-      const badge = make("span", text);
-      marks.push(badge);
-      return badge;
-    };
+    const add = (text) => marks[marks.push(make("span", text)) - 1];
     if (crewNemesis(p)) add("Nemesis").className = "badge badge-nemesis";
     if (crewRival(p)) add("Rival team").className = "badge badge-rival";
-    if (crewObj(p.spy) && p.spy.kos === true) add("Kill on sight").className = "badge badge-kos";
+    if (crewKos(p)) add("Kill on sight").className = "badge badge-kos";
     if (p.rating === "good") add("Rated good").className = "badge badge-good";
     if (p.rating === "bad") add("Rated bad").className = "badge badge-bad";
     return marks;
   }
 
-  // "4 fights, 1-3": the fights, then your killing blows on them to theirs on you.
+  // "4 fights, 1-3": your killing blows on them, then theirs on you.
   function crewScore(p, side) {
     const r = crewObj(p.record);
     const me = r && crewObj(r.personal) ? r.personal : {};
@@ -6202,19 +6178,18 @@
     const parts = [];
     const met = crewN(p.met);
     const allied = crewN(p.allied);
-    const matches = allied === 1 ? "1 a match on your side" : allied + " matches on your side";
-    // A match on your side is one of the groups when there are as many groups.
-    if (met) parts.push(pluralWord(met, " group") + (allied && allied <= met ? " (" + matches + ")" : ""));
-    if (allied && allied > met) parts.push((allied === 1 ? "1 match" : allied + " matches") + " on your side");
+    const matches = (allied === 1 ? "1 match" : allied + " matches") + " on your side";
+    // Matches on your side within the groups, or said apart.
+    if (met) parts.push(pluralWord(met, " group") + (allied && allied <= met ? " (" + matches.replace("1 m", "1 a m") + ")" : ""));
+    if (allied > met) parts.push(matches);
     if (crewN(p.world_allied)) parts.push(pluralWord(crewN(p.world_allied), " fight") + " beside you");
     if (record) parts.push(record + " against you");
     return parts.join(" · ") || "no group kept";
   }
 
-  // The latest time anything placed them, and where.
   function crewLastSeen(p) {
     const spy = crewObj(p.spy) || {};
-    const spyWhere = [spy.zone, spy.sub_zone].filter((x) => hubStr(x)).join(", ");
+    const spyWhere = [spy.zone, spy.sub_zone].filter(hubStr).join(", ");
     const seen = [
       [p.last, p.where, "grouped"], [p.pvp_last, p.pvp_map, "in a match"],
       [p.world_last, p.world_zone, "fought"], [spy.last_seen, spyWhere, "seen by Spy"],
@@ -6223,12 +6198,10 @@
     const [t, where, how] = seen[0];
     const said = "last " + how + " " + (crewDay(t) || NOT_RECORDED);
     if (!hubStr(where)) return said;
-    // Spy records where your character stood, not where they did.
+    // Spy keeps where you stood.
     return said + (how === "seen by Spy" ? ", you were in " : " in ") + visible(where);
   }
 
-  // The install's icon for a class (by its file name) or race (by its name)
-  // in the book's flavor, as `art icons` gave it, or null.
   function crewArtFor(kind, value) {
     const flavor = crew.report ? hubStr(crew.report.flavor_folder) : null;
     const icons = flavor ? crew.icons.get(flavor) : null;
@@ -6236,14 +6209,12 @@
     return found && artAddress(found) ? found : null;
   }
 
-  // An icon's box: the picture when the install's art has one, else the word.
   function crewIcon(kind, value, word) {
     if (!word) return null;
-    const box = make("span");
     const found = crewArtFor(kind, value);
+    const box = make("span", found ? "" : word);
     if (!found) {
       box.className = "crew-glyph";
-      box.textContent = word;
       return box;
     }
     box.className = "art-icon crew-icon";
@@ -6254,11 +6225,10 @@
 
   function crewWho(p) {
     const spy = crewObj(p.spy) || {};
-    const token = hubStr(p.class_token) || hubStr(spy.class_token);
-    return {
-      token: token, klass: crewClass(token), race: hubStr(p.race) || hubStr(spy.race),
-      level: hubNum(p.level) !== null ? p.level : hubNum(spy.level), guild: hubStr(p.guild) || hubStr(spy.guild),
-    };
+    const pick = (k) => hubStr(p[k]) || hubStr(spy[k]);
+    const token = pick("class_token");
+    return { token: token, klass: crewClass(token), race: pick("race"), guild: pick("guild"),
+      level: hubNum(p.level) !== null ? p.level : hubNum(spy.level) };
   }
 
   function crewOpen(key) {
@@ -6277,25 +6247,21 @@
     li.className = "crew-row";
     const pics = make("span");
     pics.className = "crew-pics";
-    // The portrait a saved character profile holds, else the class icon.
     const portrait = typeof p.portrait === "string" ? picture(p.portrait, "portrait") : null;
     pics.append(...[portrait, crewIcon("class", who.token, who.klass),
       crewIcon("race", who.race, who.race ? visible(who.race) : null)].filter(Boolean));
     const body = make("div");
     body.className = "crew-row-body";
-    const head = make("div");
+    const head = body.appendChild(make("div"));
     head.className = "crew-row-head";
     head.append(crewOpen(p.key), ...crewMarks(p));
-    const facts = [who.level === null ? null : "level " + who.level, who.guild ? visible(who.guild) : null].filter(Boolean);
-    const line = make("p", [facts.join(", "), crewScore(p, side), crewLastSeen(p)].filter(Boolean).join(" · "));
-    line.className = "crew-row-facts";
-    body.append(head, line);
+    const facts = [who.level === null ? "" : "level " + who.level, who.guild ? visible(who.guild) : ""].filter(Boolean);
+    body.appendChild(make("p", [facts.join(", "), crewScore(p, side), crewLastSeen(p)].filter(Boolean).join(" · "))).className = "crew-row-facts";
     const acts = make("div");
     acts.className = "crew-row-acts";
     for (const [text, act] of CREW_ROW_ACTS) {
       const button = make("button", text);
       button.type = "button";
-      // Which player the button is for, said to a screen reader.
       button.appendChild(make("span", " " + visible(p.key))).className = "unseen";
       button.addEventListener("click", () => crewRowAct(p.key, act));
       acts.appendChild(button);
@@ -6304,23 +6270,16 @@
     return li;
   }
 
-  // A row's action: the player's panel opens, then the change's plan runs
-  // through the confirm step as from the panel (rate, forget), or the
-  // panel's note box or first profile link takes the focus.
+  // Opens the player's panel, then plans (rate, forget) or moves the focus.
   async function crewRowAct(key, act) {
     await openCrewPlayer(key);
     if (crew.key !== key || byId("crew-actions").hidden) return;
     if (act === "good" || act === "bad") {
       byId("crew-rate-value").value = act;
       await crewPlan(["crew", "rate"], { rating: act });
-    } else if (act === "forget") {
-      await crewPlan(["crew", "forget"], {});
-    } else if (act === "note") {
-      byId("crew-note-text").focus();
-    } else {
-      const link = ["armory", "raiderio", "journey"].map((s) => byId("crew-profile-" + s)).find((a) => !a.hidden);
-      (link || byId("crew-player-title")).focus();
-    }
+    } else if (act === "forget") await crewPlan(["crew", "forget"], {});
+    else if (act === "note") byId("crew-note-text").focus();
+    else (["armory", "raiderio", "journey"].map((s) => byId("crew-profile-" + s)).find((a) => !a.hidden) || byId("crew-player-title")).focus();
   }
 
   function crewTop(players, side) {
@@ -6331,14 +6290,10 @@
       const said = side === "enemies"
         ? [times ? "fought " + pluralWord(times, " time") : "", seen(p) ? "seen " + pluralWord(seen(p), " time") + " by Spy" : ""]
         : ["with you " + pluralWord(times, " time")];
-      // An enemy with no fight and no sighting kept is one for another reason.
-      if (!said.some(Boolean)) {
-        if (crewObj(p.spy) && p.spy.kos === true) said.push("on Spy's kill-on-sight list");
-        else if (p.pvp_side === "against") said.push("against you in the latest match");
-        else if (crewObj(p.spy) && p.spy.is_enemy === true) said.push("an enemy to Spy");
-      }
+      // No fight, no sighting: say why they are an enemy.
+      const why = crewKos(p) ? "on Spy's kill-on-sight list" : p.pvp_side === "against" ? "against you in the latest match" : "an enemy to Spy";
       const li = make("li");
-      li.append(crewOpen(p.key), " " + said.filter(Boolean).join(", "));
+      li.append(crewOpen(p.key), " " + (said.filter(Boolean).join(", ") || why));
       return li;
     });
   }
@@ -6347,23 +6302,16 @@
     const report = crew.report;
     const on = Boolean(report) && report.state !== "not_turned_on";
     const players = on && Array.isArray(report.players) ? report.players.filter((p) => p && typeof p.key === "string") : [];
-    const sides = { enemies: [], friends: [] };
-    for (const p of players) {
-      const of = crewSidesOf(p);
-      for (const side of Object.keys(sides)) if (of[side]) sides[side].push(p);
-    }
+    const sides = {};
     byId("crew-home").hidden = !on || crew.side !== null;
-    // The search and filters above narrow the cards and lists too: said so.
     const narrowed = on && Object.keys(crewFilters()).some((k) => k !== "sort") ? ", as filtered above" : "";
-    for (const side of Object.keys(sides)) {
-      const list = sides[side];
+    for (const side of Object.keys(CREW_SIDES)) {
+      const list = (sides[side] = players.filter((p) => crewSidesOf(p)[side]));
       const words = CREW_SIDES[side];
       byId("crew-" + side + "-count").textContent = (list.length === 1 ? "1" + words.one : grouped(list.length) + words.many) + narrowed;
       const named = (test) => list.filter(test).map((p) => visible(p.key)).join(", ");
-      const nemeses = named(crewNemesis);
-      const rivals = named(crewRival);
-      byId("crew-" + side + "-marks").textContent =
-        [nemeses ? "Nemesis: " + nemeses + "." : "", rivals ? "Rivals: " + rivals + "." : ""].filter(Boolean).join(" ");
+      byId("crew-" + side + "-marks").textContent = [["Nemesis: ", named(crewNemesis)], ["Rivals: ", named(crewRival)]]
+        .filter(([, n]) => n).map(([w, n]) => w + n + ".").join(" ");
       byId("crew-" + side + "-top").replaceChildren(...crewTop(list, side));
       byId("crew-" + side + "-open").disabled = list.length === 0;
     }
@@ -6378,33 +6326,26 @@
   function openCrewSide(side) {
     crew.side = side;
     drawCrewSides();
-    byId("crew-side-title").focus();
+    byId(side ? "crew-side-title" : "crew-enemies-open").focus();
   }
 
   for (const side of Object.keys(CREW_SIDES)) {
     const open = byId("crew-" + side + "-open");
     open.addEventListener("click", () => openCrewSide(side));
-    // A click anywhere on the card but on a button opens the list too.
     byId("crew-" + side).addEventListener("click", (e) => {
       if (!open.disabled && !(e.target && e.target.closest && e.target.closest("button"))) openCrewSide(side);
     });
   }
-  byId("crew-side-back").addEventListener("click", () => {
-    crew.side = null;
-    drawCrewSides();
-    byId("crew-enemies-open").focus();
-  });
+  byId("crew-side-back").addEventListener("click", () => openCrewSide(null));
 
-  // Every class's and race's icon for the book's flavor: one `art icons` a
-  // flavor, which reads them from the game folder into wowlab's art folder
-  // the first time. A read that fails is tried again with the next list read.
+  // A failed read is tried again with the next list read.
   async function crewArt() {
     const flavor = crew.report ? hubStr(crew.report.flavor_folder) : null;
-    if (!flavor || crew.icons.has(flavor) || !offeredCommands.some((c) => c && samePath(c.path, ["art", "icons"]) && !c.excluded)) return;
+    if (!flavor || crew.icons.has(flavor) || !offered({ command: ["art", "icons"], params: { flavor: flavor } })) return;
     crew.icons.set(flavor, null);
     const asked = crew.icons;
     const data = (await runJson(["art", "icons"], { flavor: flavor }, true, true)).data;
-    // Cleared while it ran (the art level changed, names arrived): a newer read decides.
+    // Cleared while it ran: read again.
     if (crew.icons !== asked) {
       if (crew.icons.size === 0) crewArt();
       return;
@@ -6413,10 +6354,10 @@
       crew.icons.delete(flavor);
       return;
     }
-    const icon = (i) => (i.image && typeof i.image === "object" ? Object.assign({ state: "ready" }, i.image) : null);
+    const icon = (i) => crewObj(i.image) && Object.assign({ state: "ready" }, i.image);
     const got = { class: new Map(), race: new Map() };
     for (const i of objects(data.classes)) if (hubStr(i.key) && icon(i)) got.class.set(i.key, icon(i));
-    // The male icon first, the female one where the male is missing.
+    // Male first, female where the male is missing.
     for (const sex of ["male", "female"]) {
       for (const i of objects(data.races)) {
         if (i.sex === sex && hubStr(i.name) && icon(i) && !got.race.has(i.name)) got.race.set(i.name, icon(i));
@@ -6916,7 +6857,6 @@
       drawNamesOffer();
       return;
     }
-    // The game tables the Crew tab's icons need may have just arrived (M25-08).
     crew.icons = new Map();
     namesSay("Names downloaded.", false);
     hub.asked = null;
