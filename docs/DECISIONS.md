@@ -281,6 +281,8 @@ When all three hold, the record keeps the command, the action slot number and th
 
 **Supersedes:** ADR-0027, in part: its "no server" clause, for `wowlab ui` only. Every other page stays a static file.
 
+**Amended by:** ADR-0046 (2026-12-01): one write route, `POST /api/art/add`, the first to pass a body to a command (built in M25-04, #823).
+
 **Context:** On 2026-09-30 the owner asked for a UI over everything the Lab does, and for every new feature to reach it. They chose a local app over a static console page, and scheduled it as Wave 4, after M12. A static page (ADR-0027) can show everything but cannot run anything. The owner wants the write commands (`snap restore`, `undo`, `profile apply`, `addon install|remove lab`, `sv merge`) to be usable from the UI too.
 
 The constraints that shape it:
@@ -941,6 +943,8 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 - ADR-0029 gains an "Amended by" line: one write route, the first to pass a body to a command.
 - `security-reviewer` reviews the route and the command.
 - Ticket: M25-04.
+
+*Dated note 2026-12-07 (conductor, from M25-04's code review):* as built (#823), the route checks the query's parameters by shape (there is no list of the page's known values to check against), and it also accepts `--account` and `--flavor`, never `--root`.
 
 ## ADR-0047 — The lab-addon may record addon errors and per-addon resource use
 
