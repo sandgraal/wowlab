@@ -22,10 +22,10 @@ it), *refused* (with the reason), or *not offered*.
 | `doctor` | `--root`, `--check-builds`, `--offline` (hidden), `--yes` (the plan and Confirm), `--flavor`, `--json` (always given), `--redact`, `--redact-name`, `--notes` | Commands form only: a whole-setup report with no panel of its own; its first-run question is the form's plan and Confirm |
 | `tree` | `PATH`, `--explain`, `--install`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > The install tree |
 | `explain` | `PATH`, `--root`, `--flavor`, `--verbose`, `--json` (always given) | Advanced > Explorer > A path's details |
-| `undo` | `--yes` (the plan and Confirm), `--expect` (the plan and Confirm), `--json` (always given) | Backups > Undo the last change… (opens its form) |
+| `undo` | `--yes` (the plan and Confirm), `--expect` (the plan and Confirm), `--json` (always given) | Characters > All characters > Install the wowlab addon (a dialog on the roster: plan, Install, Undo); Backups > Undo the last change… (opens its form) |
 | `lookup` | `QUERY`, `--kind`, `--limit`, `--fetch`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Look up > Search |
 | `ui` | none | Command line only: the UI itself |
-| `install show` | `--root`, `--json` (always given) | Advanced > Explorer > Preview |
+| `install show` | `--root`, `--json` (always given) | Characters > All characters > Install the wowlab addon (a dialog on the roster: plan, Install, Undo); Advanced > Explorer > Preview |
 | `filemap gaps` | `--root`, `--json` (always given) | Advanced > Gaps > Gaps |
 | `sv list` | `--account`, `--character`, `--orphans`, `--unreadable`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Patch day |
 | `sv dump` | `FILE`, `--path`, `--install-only` (always given), `--account`, `--character`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
@@ -46,7 +46,7 @@ it), *refused* (with the reason), or *not offered*.
 | `addons updates` | `FOLDERS`, `--all`, `--repo`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Addons table's Check for updates button comes with that table; until then the form asks GitHub about the addons named |
 | `addons key set` | `SOURCE`, `--json` | Command line only: an addon site's key is typed in a terminal, not into a page |
 | `addons key remove` | `SOURCE`, `--json` | Command line only: removing an addon site's key is offered on the command line only |
-| `addon install` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Install the wowlab addon (opens its form) |
+| `addon install` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Install the wowlab addon (a dialog on the roster: plan, Install, Undo) |
 | `addon remove` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Commands form only: the Characters home offers installing the lab-addon; removing it is the form's plan and Confirm |
 | `db2 builds` | `--product`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `db2 fetch` | `TABLE`, `--build`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Open my talents: download the talent tables; Characters > Crew > Download the map table; Characters > Practice > Download spell timings |
@@ -141,7 +141,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > All characters | Download names | `names-fetch` | `names fetch` |
 | Characters > All characters | Gains on each card | `card-gain` | `char history` |
 | Characters > All characters | Art on each card (class, race and spec icons) | `art-icon` | `art show` |
-| Characters > All characters | Install the wowlab addon (opens its form) | `Install the wowlab addon` | `addon install` |
+| Characters > All characters | Install the wowlab addon (a dialog on the roster: plan, Install, Undo) | `Install the wowlab addon` | `install show`, `addon install`, `undo` |
 | Characters > All characters | Back up now (backup card) | `home-backup-now` | `snap create`, `snap diff` |
 | Characters > All characters | Restore (backup card, opens its form) | `home-restore` | `snap restore` |
 | Characters > Character | Character picker | `char-picker` | `char list` |

@@ -498,8 +498,14 @@ def test_the_script_holds_no_file_map_logic() -> None:
     the level of a badge and its words come from the CLI's JSON."""
     script = _script()
     loaded = filemap.load()
+    # M25-02: the install dialog names `addon install` as a command array,
+    # whose first word is also a file-map row's id. That one array is a
+    # command, not a row, and is the only one let through.
+    command = 'const ADDON_INSTALL = ["addon", "install"];'
+    assert script.count(command) == 1
+    ids_free = script.replace(command, "")
     for entry in loaded.entries:
-        assert f'"{entry.id}"' not in script, entry.id
+        assert f'"{entry.id}"' not in ids_free, entry.id
         assert entry.what not in script, entry.id
         if len(entry.written_by) >= 12:
             assert entry.written_by not in script, entry.id

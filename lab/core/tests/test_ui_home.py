@@ -384,7 +384,7 @@ def test_a_card_opens_the_character_page_constructed(
     ]
 
 
-def test_the_missing_card_opens_the_install_plan_and_runs_nothing_constructed(
+def test_the_missing_card_opens_the_install_dialog_in_place_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
     out = _drive(tmp_path / "node", _scenario(server, [{"home_click": "link-button"}]))
@@ -394,12 +394,11 @@ def test_the_missing_card_opens_the_install_plan_and_runs_nothing_constructed(
     assert missing["cls"] == "char-card card-missing"
     assert missing["buttons"] == ["link-button: Install the wowlab addon"]
     assert "Log in with it once and log out." in missing["text"]
-    # The Commands view on `addon install`, its addon named; the plan is
-    # the player's to ask for, so nothing ran.
-    assert step["shown"] == ["commands-view"]
-    assert step["title"] == "wowlab addon install"
-    assert {"id": "param-name", "value": "lab"} in step["fields"]
-    assert hub_tab._bodies(step["newRequests"]) == []
+    # M25-02: the dialog on the roster, not the Commands tab. It looks for
+    # the game first (this harness holds no reply for it, so it stops
+    # there); the dialog itself is graded in test_ui_addon_install_dialog.py.
+    assert step["shown"] == ["account-view"]
+    assert hub_tab._bodies(step["newRequests"]) == [{"command": ["install", "show"], "params": {}}]
 
 
 # ─── the gains ───────────────────────────────────────────────────────────────
