@@ -2251,13 +2251,25 @@ if TYPE_CHECKING:
         _NO_LOG as _NO_LOG,
     )
     from wowlab_core.cli._cmd_log import (
+        _PRACTICE_COMPARE as _PRACTICE_COMPARE,
+    )
+    from wowlab_core.cli._cmd_log import (
         _PRACTICE_FALLBACK as _PRACTICE_FALLBACK,
     )
     from wowlab_core.cli._cmd_log import (
         _PRACTICE_NOTES as _PRACTICE_NOTES,
     )
     from wowlab_core.cli._cmd_log import (
+        _PRACTICE_TIMELINE as _PRACTICE_TIMELINE,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _PRACTICE_WINDOW as _PRACTICE_WINDOW,
+    )
+    from wowlab_core.cli._cmd_log import (
         _STILL_WRITING as _STILL_WRITING,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _TIMELINE_SHOWN as _TIMELINE_SHOWN,
     )
     from wowlab_core.cli._cmd_log import (
         MAX_GAP_SECONDS as MAX_GAP_SECONDS,
@@ -2281,13 +2293,37 @@ if TYPE_CHECKING:
         PracticeReport as PracticeReport,
     )
     from wowlab_core.cli._cmd_log import (
+        _builds_differ as _builds_differ,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _builds_words as _builds_words,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _compared_text as _compared_text,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _compared_value as _compared_value,
+    )
+    from wowlab_core.cli._cmd_log import (
         _follow_log as _follow_log,
     )
     from wowlab_core.cli._cmd_log import (
         _follow_sleep as _follow_sleep,
     )
     from wowlab_core.cli._cmd_log import (
+        _idle_inside as _idle_inside,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _idle_names as _idle_names,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _idle_words as _idle_words,
+    )
+    from wowlab_core.cli._cmd_log import (
         _logs_dir as _logs_dir,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _patch_of as _patch_of,
     )
     from wowlab_core.cli._cmd_log import (
         _practice_clock as _practice_clock,
@@ -2311,10 +2347,16 @@ if TYPE_CHECKING:
         _rel as _rel,
     )
     from wowlab_core.cli._cmd_log import (
+        _say_compare as _say_compare,
+    )
+    from wowlab_core.cli._cmd_log import (
         _say_practice as _say_practice,
     )
     from wowlab_core.cli._cmd_log import (
         _say_segments as _say_segments,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _say_timeline as _say_timeline,
     )
     from wowlab_core.cli._cmd_log import (
         log_practice as log_practice,

@@ -65,7 +65,7 @@ it), *refused* (with the reason), or *not offered*.
 | `snap import` | `FILE`, `--json` (always given) | Commands form only: it reads a snapshot file named by its path, which no panel picks |
 | `snap restore` | `SNAPSHOT_ID`, `--paths`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--into-flavor`, `--into-root`, `--map-account`, `--json` (always given) | Characters > All characters > Restore (backup card, opens its form); Backups > Restore this backup… (opens its form) |
 | `log tail` | `--follow` (refused: a run must end), `--lines`, `--root`, `--flavor`, `--json` (always given) | Advanced > Explorer > Preview |
-| `log practice` | `--file`, `--segment`, `--gap`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Practice > Practice log |
+| `log practice` | `--file`, `--segment`, `--gap`, `--with`, `--with-file`, `--since`, `--until`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Practice > Practice log; Characters > Practice > Compare other segments with this one, then a segment's Compare; Live > Practice: what you cast in this match |
 | `profile save` | `NAME`, `--preset`, `--subtree`, `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: Save a copy, Save a copy of all addons |
 | `profile list` | `--json` (always given) | Addons > Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm |
 | `profile show` | `NAME`, `--json` (always given) | Addons > Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm |
@@ -197,6 +197,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Crew | Seen by Spy | `spy-panel` | `spy list`, `spy show` |
 | Characters > Look up | Search | `lookup-query` | `lookup` |
 | Characters > Practice | Practice log | `practice-log` | `log practice` |
+| Characters > Practice | Compare other segments with this one, then a segment's Compare | `practice-pin` | `log practice` |
 | Characters > Practice | Download spell timings | `practice-fetch` | `db2 fetch` |
 | Backups | Take a backup now | `backup-now` | `snap create`, `snap diff` |
 | Backups | Restore this backup… (opens its form) | `backup-restore` | `snap restore` |
@@ -214,6 +215,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Addons | Share strings: Compare with my game settings | `share-config` | `share diff` |
 | Addons | Share strings: Keep a copy | `share-save` | `share save` |
 | Live | Latest match, last save | `live-view` | `live recap` |
+| Live | Practice: what you cast in this match | `live-practice` | `log practice` |
 | Advanced > Explorer | The install tree | `tree` | `tree` |
 | Advanced > Explorer | A path's details | `explain-path` | `explain` |
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `addons crashes`, `log tail` |

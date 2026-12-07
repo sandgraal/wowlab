@@ -5576,6 +5576,50 @@
   // The chart's drawing box, in its own units: the SVG scales to the panel.
   const CHART = { width: 360, height: 110, left: 10, right: 10, top: 10, bottom: 12 };
 
+  // Shapes for a chart drawn from numbers only (M25-14, the Practice
+  // timeline): every coordinate goes through `svgNum`, so nothing but a
+  // number reaches an attribute; the class is the caller's literal.
+  function svgNum(n) {
+    const v = Number(n);
+    return Number.isFinite(v) ? String(Math.round(v * 10) / 10) : "0";
+  }
+
+  function svgChart(width, height) {
+    const chart = document.createElementNS(SVG_NS, "svg");
+    chart.setAttribute("viewBox", "0 0 " + svgNum(width) + " " + svgNum(height));
+    chart.setAttribute("aria-hidden", "true");
+    chart.classList.add("history-svg");
+    return chart;
+  }
+
+  function svgLine(chart, points, kind) {
+    const line = document.createElementNS(SVG_NS, "polyline");
+    line.setAttribute("points", points.map(([x, y]) => svgNum(x) + "," + svgNum(y)).join(" "));
+    line.classList.add(kind);
+    chart.appendChild(line);
+    return line;
+  }
+
+  function svgDot(chart, x, y, r, kind) {
+    const dot = document.createElementNS(SVG_NS, "circle");
+    dot.setAttribute("cx", svgNum(x));
+    dot.setAttribute("cy", svgNum(y));
+    dot.setAttribute("r", svgNum(r));
+    dot.classList.add(kind);
+    chart.appendChild(dot);
+    return dot;
+  }
+
+  function svgLabel(chart, x, y, text, kind) {
+    const label = document.createElementNS(SVG_NS, "text");
+    label.setAttribute("x", svgNum(x));
+    label.setAttribute("y", svgNum(y));
+    label.textContent = String(text);
+    label.classList.add(kind);
+    chart.appendChild(label);
+    return label;
+  }
+
   const HISTORY_FEW =
     "History appears once there are two different saves of this character (the file in the game " +
     "folder counts as one). The game saves it when you log out or type /reload; take a backup after " +
@@ -7300,6 +7344,7 @@
     seconds: 3,
     started: false, // whether the view is polling
     card: null, // the match the card shows, so a new one slides in
+    match: null, // the recap's match on the card, for its Practice button (M25-14)
   };
 
   function liveKey(watch) {
@@ -7400,6 +7445,12 @@
     const card = byId("live-card");
     card.hidden = !m;
     liveStrip(data);
+    // M25-14: the match opens on the Practice tab as a window on its log,
+    // from its start to its last line; with no line but its zone line
+    // (the log was off) there is nothing to read.
+    liveState.match = m;
+    byId("live-practice").hidden = !(m && typeof m.log === "string" && typeof m.start === "number" &&
+      typeof m.end === "number" && m.logged !== 0);
     if (!m) return;
     const result = m.result === "won" || m.result === "lost" ? m.result : "open";
     const key = [m.log, m.start, m.zone].join("|");
@@ -12789,14 +12840,27 @@
   // they reach the page only as text, through `visible()`, never in an
   // attribute, a class or an id. The view adds itself to the tab lists
   // above, so those lists and `showTab` stay as they were.
+  // M25-14: a summary's timeline is drawn as a strip (each cast and the time
+  // it kept you busy, and each idle stretch of a global cooldown or more),
+  // with the idle stretches as a table. "Compare other segments with this
+  // one" keeps the segment shown as the base; a segment row's Compare then
+  // runs `--segment N --with M --with-file F` and draws the two side by
+  // side, the differences marked. The Live card's match opens here as a
+  // window (`--since`, `--until`) on its log. The strip's shapes go through
+  // the number-only SVG helpers; no log text reaches them.
   const practiceView = {
     seq: 0, // the latest read; an earlier one draws nothing
     report: null, // the PracticeReport on show
     filled: false, // the log picker holds the report's logs
+    base: null, // the segment others are compared with: { file, index }
+    window: null, // a match from the Live card: { file, since, until, zone }
   };
   SECTIONS.characters.push("practice");
   TABS.push("practice");
   VIEWS.push("practice");
+
+  // The timeline strip's drawing box, in its own units.
+  const PRACTICE_STRIP = { width: 1000, height: 50, left: 8, right: 8, busy: 12, idle: 26, axis: 36 };
 
   function practiceSay(text, isError) {
     const node = byId("practice-status");
@@ -12818,8 +12882,14 @@
     return time.split(".")[0];
   }
 
-  // A table from rows of cell texts; every cell is text.
-  function practiceTable(caption, heads, rows) {
+  // The file name of a report's log (`file` is relative to the flavor folder).
+  function practiceFile(report) {
+    return report && typeof report.file === "string" ? report.file.split("/").pop() : "";
+  }
+
+  // A table from rows of cell texts; every cell is text. `marked`: the
+  // indexes of the rows drawn as marked (M25-14).
+  function practiceTable(caption, heads, rows, marked) {
     const table = make("table");
     table.appendChild(make("caption", caption));
     const head = make("tr");
@@ -12828,8 +12898,9 @@
     thead.appendChild(head);
     table.appendChild(thead);
     const body = make("tbody");
-    for (const cells of rows) {
+    rows.forEach((cells, i) => {
       const tr = make("tr");
+      if (marked && marked.includes(i)) tr.classList.add("practice-marked");
       for (const cell of cells) {
         const td = make("td");
         if (cell !== null && typeof cell === "object") td.appendChild(cell);
@@ -12837,7 +12908,7 @@
         tr.appendChild(td);
       }
       body.appendChild(tr);
-    }
+    });
     table.appendChild(body);
     return table;
   }
@@ -12845,7 +12916,7 @@
   function fillPracticeLogs(report) {
     const select = byId("practice-log");
     const logs = listOf(report.logs).filter((name) => typeof name === "string");
-    const chosen = typeof report.file === "string" ? report.file.split("/").pop() : "";
+    const chosen = practiceFile(report);
     select.replaceChildren();
     for (const name of logs.slice().reverse()) {
       const option = make("option", visible(name));
@@ -12853,6 +12924,7 @@
       if (name === chosen) option.selected = true;
       select.appendChild(option);
     }
+    if (logs.includes(chosen)) select.value = chosen;
     practiceView.filled = true;
   }
 
@@ -12861,13 +12933,25 @@
     box.replaceChildren();
     const segments = listOf(report.segments);
     if (!segments.length) {
-      box.appendChild(make("p", report.file ? "Nothing you cast or hit is in this log." : "No combat log yet."));
+      const between = practiceView.window ? " between the match's start and end" : "";
+      box.appendChild(make("p", report.file ? "Nothing you cast or hit is in this log" + between + "." : "No combat log yet."));
       return;
     }
+    const base = practiceView.base;
+    const file = practiceFile(report);
     const rows = segments.map((seg) => {
+      const actions = make("span");
       const button = make("button", "Show");
       button.type = "button";
       button.addEventListener("click", () => loadPractice(seg.index));
+      actions.appendChild(button);
+      const same = base && !practiceView.window && base.file === file && base.index === seg.index;
+      if (base && !same) {
+        const compare = make("button", "Compare");
+        compare.type = "button";
+        compare.addEventListener("click", () => loadPractice(seg.index, { compare: true }));
+        actions.appendChild(compare);
+      }
       return [
         String(seg.index),
         practiceClock(seg.start) + " to " + practiceClock(seg.end),
@@ -12875,14 +12959,91 @@
         grouped(seg.casts),
         grouped(seg.damage),
         listOf(seg.targets).join(", "),
-        button,
+        actions,
       ];
     });
     box.appendChild(practiceTable("Segments", ["#", "When", "Length", "Casts", "Damage", "Hit", ""], rows));
-    if (typeof report.gap === "number") {
+    if (practiceView.window) {
+      box.appendChild(make("p", "Between the match's start and end, what you cast and hit is one segment, " +
+        "however long the pauses; a new log header splits it. A battleground's match holds the wait before " +
+        "the gates open, your deaths and the waits at the graveyard: idle time there was not yours to use, " +
+        "and the idle stretches below name the deaths and the debuffs on you."));
+    } else if (typeof report.gap === "number") {
       box.appendChild(make("p", "A segment ends after " + report.gap + " s with no cast of yours and no hit by " +
         "you or your pets; your pets' hits keep it open."));
     }
+  }
+
+  // A segment's timeline (M25-14): the strip, hidden from screen readers,
+  // then the same idle stretches as a table, which is what one reads.
+  function practiceTimeline(s, caption) {
+    const box = make("div");
+    box.className = "practice-timeline";
+    const t = s && s.timeline && typeof s.timeline === "object" ? s.timeline : null;
+    if (!t || typeof t.seconds !== "number") {
+      box.appendChild(make("p", visible(caption + ": no timeline.")));
+      return box;
+    }
+    const castList = listOf(t.casts).filter((c) => c && typeof c === "object");
+    const idle = listOf(t.idle).filter((i) => i && typeof i === "object");
+    const idleWords = idle.length
+      ? "idle for a global cooldown or more " + pluralWord(idle.length, " time") + ", " +
+        pluralWord(t.idle_gcds || 0, " global cooldown") + " in all (" + practiceSeconds(t.idle_seconds) + ")"
+      : "never idle for a global cooldown or more";
+    box.appendChild(make("p", visible(caption + ": " + pluralWord(castList.length, " cast") + " in " +
+      practiceSeconds(t.seconds) + ", " + idleWords + ".")));
+    const k = PRACTICE_STRIP;
+    const span = t.seconds > 0 ? t.seconds : 1;
+    const across = k.width - k.left - k.right;
+    const x = (v) => k.left + (across * Math.min(Math.max(Number(v) || 0, 0), span)) / span;
+    const chart = svgChart(k.width, k.height);
+    svgLine(chart, [[k.left, k.axis], [k.width - k.right, k.axis]], "history-axis");
+    for (const c of castList) {
+      if (c.end > c.start) svgLine(chart, [[x(c.start), k.busy], [x(c.end), k.busy]], "practice-busy");
+    }
+    // A cast that failed while being cast was busy until it failed (D1).
+    for (const f of listOf(t.fails).filter((v) => v && typeof v === "object")) {
+      if (f.at > f.start) svgLine(chart, [[x(f.start), k.busy], [x(f.at), k.busy]], "practice-failed");
+    }
+    for (const i of idle) svgLine(chart, [[x(i.start), k.idle], [x(i.end), k.idle]], "practice-idle");
+    for (const c of castList) svgDot(chart, x(c.at), k.busy, 3, "practice-cast");
+    svgLabel(chart, k.left, k.height - 2, "0 s", "practice-tick");
+    svgLabel(chart, k.width - k.right, k.height - 2, practiceSeconds(t.seconds), "practice-tick-end");
+    box.appendChild(chart);
+    const key = make("p", "On the strip: busy casting or on the global cooldown on top (a cast that failed " +
+      "while being cast in the lighter shade), a dot at each cast, idle for a global cooldown or more below it.");
+    key.className = "practice-key";
+    box.appendChild(key);
+    if (idle.length) {
+      box.appendChild(practiceTable("Idle stretches",
+        ["At", "Idle", "Global cooldowns", "After", "Before", "What the log shows in it"],
+        idle.map((i) => [practiceSeconds(i.start), practiceSeconds(i.seconds), grouped(i.gcds),
+          typeof i.after === "string" ? i.after : "", typeof i.before === "string" ? i.before : "",
+          practiceIdleInside(i)])));
+    }
+    return box;
+  }
+
+  // What the log shows inside an idle stretch (D1, D2), so lost time is
+  // told from time you could not act: your death, a cast that failed and
+  // why, debuffs put on you, a cast counted as taking no time, and a cast
+  // before it whose time is not known.
+  function practiceIdleNames(names, count) {
+    const shownNames = listOf(names).filter((n) => typeof n === "string");
+    const more = typeof count === "number" ? count - shownNames.length : 0;
+    return shownNames.join(", ") + (more > 0 ? " and " + grouped(more) + " more" : "");
+  }
+
+  function practiceIdleInside(i) {
+    const said = [];
+    if (i.died === true) said.push("you died");
+    if (listOf(i.failed).length) said.push("failed: " + practiceIdleNames(i.failed, i.failed_count));
+    if (listOf(i.debuffs).length) said.push("debuffs on you: " + practiceIdleNames(i.debuffs, i.debuffs_count));
+    if (typeof i.casts_inside === "number" && i.casts_inside > 0) {
+      said.push(pluralWord(i.casts_inside, " cast") + " counted as taking no time");
+    }
+    if (i.after_no_row === true && typeof i.after === "string") said.push(i.after + " has no row in the spell table");
+    return said.join("; ");
   }
 
   function drawPracticeSummary(report) {
@@ -12890,7 +13051,7 @@
     const body = byId("practice-summary-body");
     const s = report.summary;
     body.replaceChildren();
-    if (!s || !s.segment) {
+    if (!s || !s.segment || report.comparison) {
       panel.hidden = true;
       return;
     }
@@ -12898,6 +13059,9 @@
     const who = typeof s.segment.name === "string" ? ", " + s.segment.name : "";
     byId("practice-summary-title").textContent = visible(
       "Segment " + s.segment.index + ": " + practiceSeconds(s.seconds) + who);
+    const base = practiceView.base;
+    byId("practice-pin").hidden = Boolean(practiceView.window) ||
+      Boolean(base && base.file === practiceFile(report) && base.index === s.segment.index);
     const d = s.damage || {};
     const sources = listOf(d.by_source).map((src) => [
       src.you ? "You" : src.name || src.guid, grouped(src.amount), practicePct(src.share)]);
@@ -12912,6 +13076,7 @@
       (g.no_gcd_data ? "; " + pluralWord(g.no_gcd_data, " cast") + " with no global cooldown in the spell table, " +
         "counted as none" : "") +
       (g.assumed ? ". Every cast, auto-repeat shots included, was taken as a 1.5 s global cooldown." : ".")));
+    body.appendChild(practiceTimeline(s, "Timeline"));
     body.appendChild(practiceTable("Casts per spell", ["Spell", "Casts", "A minute", "Every", "Global cooldown"],
       listOf(s.spells).map((sp) => [
         sp.spell_name, grouped(sp.casts), sp.per_minute,
@@ -12919,14 +13084,122 @@
         sp.gcd_ms === null || sp.gcd_ms === undefined ? "none in the table" : sp.gcd_ms / 1000 + " s",
       ])));
     if (listOf(s.cooldowns).length) {
-      body.appendChild(practiceTable("Cooldown use", ["Spell", "Cooldown", "Used", "At most", "Share"],
+      body.appendChild(practiceTable("Cooldown use",
+        ["Spell", "Cooldown", "Used", "At most", "Share", "First used at", "Late on average", "Ready and unused"],
         listOf(s.cooldowns).map((cd) => [
-          cd.spell_name, cd.cooldown_ms / 1000 + " s", grouped(cd.casts), grouped(cd.possible), practicePct(cd.share)])));
+          cd.spell_name, cd.cooldown_ms / 1000 + " s", grouped(cd.casts), grouped(cd.possible), practicePct(cd.share),
+          typeof cd.first_use === "number" ? practiceSeconds(cd.first_use) : "not used",
+          typeof cd.drift === "number" ? practiceSeconds(cd.drift) : "",
+          practiceSeconds(cd.ready_unused) + (typeof cd.ready_from === "number" && cd.ready_from > 0
+            ? " (ready " + practiceSeconds(cd.ready_from) + " in: still running from an earlier use)" : "")])));
     }
     if (listOf(s.buffs).length) {
       body.appendChild(practiceTable("Buffs on you", ["Buff", "Up", "Share"],
         listOf(s.buffs).map((b) => [b.spell_name, practiceSeconds(b.seconds), practicePct(b.share)])));
     }
+  }
+
+  // One compared number as the page shows it: `%` a share, `s` seconds,
+  // `n` a count, anything else a rate.
+  function practiceShown(value, unit) {
+    if (typeof value !== "number") return "none";
+    if (unit === "%") return practicePct(value);
+    if (unit === "s") return practiceSeconds(value);
+    if (unit === "n") return grouped(Math.round(value));
+    return String(Math.round(value * 10) / 10);
+  }
+
+  function practiceChange(c, unit) {
+    if (typeof c.change !== "number" || c.change === 0) return "";
+    const sign = c.change > 0 ? "+" : "−";
+    const size = Math.abs(c.change);
+    if (unit === "%") return sign + Math.round(size * 100) + " points";
+    if (unit === "s") return sign + size.toFixed(1) + " s";
+    if (unit === "n") return sign + grouped(Math.round(size));
+    return sign + String(Math.round(size * 10) / 10);
+  }
+
+  // One row of the comparison: a marked one says "Worth a look" in its own
+  // cell, so the mark is read as well as seen.
+  function practiceRow(label, compared, unit) {
+    const c = compared && typeof compared === "object" ? compared : {};
+    const marked = c.marked === true;
+    return {
+      marked,
+      cells: [label, practiceShown(c.base, unit), practiceShown(c.attempt, unit), practiceChange(c, unit),
+        marked ? "Worth a look" : ""],
+    };
+  }
+
+  function practiceCompareTable(caption, heads, rows) {
+    const marked = [];
+    rows.forEach((r, i) => {
+      if (r.marked) marked.push(i);
+    });
+    return practiceTable(caption, heads, rows.map((r) => r.cells), marked);
+  }
+
+  function drawPracticeCompare(report) {
+    const panel = byId("practice-compare");
+    const body = byId("practice-compare-body");
+    body.replaceChildren();
+    const c = report.comparison;
+    const s = report.summary;
+    const o = report.other;
+    if (!c || typeof c !== "object" || !s || !s.segment || !o || !o.segment) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    const file = practiceFile(report);
+    const otherFile = typeof report.other_file === "string" ? report.other_file.split("/").pop() : "";
+    const baseHead = "Segment " + o.segment.index + " (base" + (otherFile !== file ? ", " + otherFile : "") + ")";
+    const head = "Segment " + s.segment.index;
+    byId("practice-compare-title").textContent = visible(
+      "Segment " + o.segment.index + " of " + otherFile + " (base) → segment " + s.segment.index + " of " + file);
+    const heads = ["", visible(baseHead), visible(head), "Change", ""];
+    body.appendChild(make("p", pluralWord(c.marked || 0, " difference") + " marked worth a look: a share that moved " +
+      "5 points or more, a rate a tenth of the base or more and at least 0.5, a time a second or more. " +
+      "Counts are compared " +
+      "a minute or as a share, so segments of different lengths compare."));
+    if (typeof report.builds_words === "string") body.appendChild(make("p", visible(report.builds_words)));
+    body.appendChild(practiceCompareTable("Overall", heads, [
+      practiceRow("Length", c.seconds, "s"),
+      practiceRow("Damage a second", c.dps, "r"),
+      practiceRow("Busy casting or on the global cooldown", c.gcd_busy, "%"),
+      practiceRow("Pauses over 3 s a minute", c.pauses_per_minute, "r"),
+      practiceRow("Longest idle", c.longest_pause, "s"),
+      practiceRow("Share idle for a global cooldown or more", c.idle_share, "%"),
+      practiceRow("Casts of spells with no row in the spell table (counted as taking no time)", c.no_gcd_data, "n"),
+    ]));
+    const spells = listOf(c.spells).filter((r) => r && typeof r === "object");
+    if (spells.length) {
+      body.appendChild(practiceCompareTable("Casts a minute", heads, spells.map((r) =>
+        practiceRow(String(r.spell_name) + " (" + grouped(r.base_casts) + " and " + grouped(r.attempt_casts) + " casts)",
+          r.per_minute, "r"))));
+    }
+    const cds = listOf(c.cooldowns).filter((r) => r && typeof r === "object");
+    if (cds.length) {
+      const rows = [];
+      for (const r of cds) {
+        const name = String(r.spell_name);
+        rows.push(practiceRow(name + ": used of what the segment allowed", r.use, "%"));
+        // Neither side cast it: no lateness, and no time ready to compare (D4).
+        if (r.drift && typeof r.drift === "object") rows.push(practiceRow(name + ": late on average", r.drift, "s"));
+        if (r.ready_unused && typeof r.ready_unused === "object") {
+          rows.push(practiceRow(name + ": ready and unused, of the segment", r.ready_unused, "%"));
+        }
+      }
+      body.appendChild(practiceCompareTable("Cooldowns", heads, rows));
+    }
+    const buffs = listOf(c.buffs).filter((r) => r && typeof r === "object");
+    if (buffs.length) {
+      body.appendChild(practiceCompareTable("Buffs on you", heads, buffs.map((r) =>
+        practiceRow(String(r.spell_name) + (r.on_before_log === true ? " (on you when logging began)" : ""),
+          r.uptime, "%"))));
+    }
+    body.appendChild(practiceTimeline(o, baseHead));
+    body.appendChild(practiceTimeline(s, head));
   }
 
   function drawPracticeNotes(report) {
@@ -12937,6 +13210,27 @@
     }
     const missing = report.timings === "missing" && Array.isArray(report.fetch);
     byId("practice-offer").hidden = !missing;
+  }
+
+  // The base and the window, each said with the button that drops it.
+  function drawPracticeBase() {
+    const base = practiceView.base;
+    byId("practice-base").hidden = !base;
+    byId("practice-base-said").textContent = base
+      ? visible("Comparing with segment " + base.index + " of " + base.file + ": choose Compare on another segment.")
+      : "";
+  }
+
+  function drawPracticeWindow() {
+    const w = practiceView.window;
+    byId("practice-window").hidden = !w;
+    if (!w) {
+      byId("practice-window-said").textContent = "";
+      return;
+    }
+    const at = (seconds) => new Date(seconds * 1000).toLocaleTimeString();
+    byId("practice-window-said").textContent = visible("Showing only the match" + (w.zone ? " in " + w.zone : "") +
+      " from the Live card, " + at(w.since) + " to " + at(w.until) + ", in " + w.file + ".");
   }
 
   // `log practice`'s refusal of a `--file` that is not a log under Logs/.
@@ -12953,33 +13247,61 @@
   function resetPractice() {
     practiceView.seq += 1;
     practiceView.report = null;
+    practiceView.base = null;
+    practiceView.window = null;
     forgetPracticeLog();
     byId("practice-segments").replaceChildren();
     byId("practice-summary").hidden = true;
     byId("practice-summary-body").replaceChildren();
+    byId("practice-compare").hidden = true;
+    byId("practice-compare-body").replaceChildren();
     byId("practice-notes").replaceChildren();
     byId("practice-offer").hidden = true;
+    drawPracticeBase();
+    drawPracticeWindow();
     practiceSay("", false);
     if (tabShown === "practice") loadPractice(null);
   }
 
-  async function loadPractice(segment, retried) {
+  // `how`: `retried` (the picked log was gone and the newest is read),
+  // `compare` (compare `segment` with the base), `opening` (the Live card's
+  // match: its one segment is shown at once).
+  async function loadPractice(segment, how) {
+    const opts = how || {};
     const seq = ++practiceView.seq;
     const params = {};
-    const picked = practiceView.filled ? byId("practice-log").value : "";
+    const w = practiceView.window;
+    const picked = w ? w.file : practiceView.filled ? byId("practice-log").value : "";
     if (picked) params.file = picked;
+    if (w) {
+      params.since = w.since;
+      params.until = w.until;
+    }
     if (segment) params.segment = segment;
-    practiceSay(segment ? "Reading segment " + segment + "…" : "Reading the combat log…", false);
+    const base = opts.compare ? practiceView.base : null;
+    if (base) {
+      params.with_segment = base.index;
+      params.with_file = base.file;
+    }
+    practiceSay(base ? "Comparing segment " + segment + " with segment " + base.index + "…"
+      : segment ? "Reading segment " + segment + "…" : "Reading the combat log…", false);
     const reply = await runJson(["log", "practice"], params);
     if (seq !== practiceView.seq) return;
     const report = reply.data;
     if (reply.error || !report || !Array.isArray(report.segments)) {
-      if (picked && !retried && PRACTICE_LOG_GONE.test(String(reply.error || ""))) {
+      const said = String(reply.error || "");
+      const gone = PRACTICE_LOG_GONE.test(said);
+      if (base && gone && said.includes("'" + base.file + "'")) {
+        // The log compared with is gone: nothing is compared with it now.
+        practiceView.base = null;
+        drawPracticeBase();
+        if (practiceView.report) drawPracticeSegments(practiceView.report);
+      } else if (picked && !w && !opts.retried && gone) {
         // The command says the log picked is gone (the client removed or
         // renamed it): drop the pick and read the newest, which fills the
         // picker again. Any other failure keeps the pick and is said.
         forgetPracticeLog();
-        await loadPractice(null, true);
+        await loadPractice(null, { retried: true });
         return;
       }
       practiceSay(reply.error ? shown(reply.error) : "wowlab log practice printed something this page does not know.", true);
@@ -12987,11 +13309,18 @@
     }
     practiceView.report = report;
     fillPracticeLogs(report);
+    drawPracticeWindow();
     drawPracticeSegments(report);
     drawPracticeSummary(report);
+    drawPracticeCompare(report);
     drawPracticeNotes(report);
     practiceSay("", false);
-    if (segment) byId("practice-summary-title").focus();
+    if (opts.opening && !segment && listOf(report.segments).length === 1) {
+      await loadPractice(1);
+      return;
+    }
+    if (report.comparison) byId("practice-compare-title").focus();
+    else if (segment) byId("practice-summary-title").focus();
   }
 
   async function fetchPracticeTimings() {
@@ -13007,15 +13336,55 @@
       return;
     }
     const shownSegment = report.summary && report.summary.segment ? report.summary.segment.index : null;
-    await loadPractice(shownSegment);
+    await loadPractice(shownSegment, { compare: Boolean(report.comparison) });
+  }
+
+  // "Compare other segments with this one": the segment shown becomes the
+  // base. Not offered for the Live card's match: `--with` is numbered as
+  // the log lists without a window.
+  function pinPractice() {
+    const report = practiceView.report;
+    const s = report && report.summary;
+    if (!s || !s.segment || practiceView.window || report.comparison) return;
+    practiceView.base = { file: practiceFile(report), index: s.segment.index };
+    drawPracticeBase();
+    drawPracticeSegments(report);
+    byId("practice-pin").hidden = true;
+  }
+
+  function unpinPractice() {
+    practiceView.base = null;
+    drawPracticeBase();
+    if (practiceView.report) drawPracticeSegments(practiceView.report);
+  }
+
+  // The Live card's match (M25-10): its log, from its start to its last
+  // line, as one segment.
+  function openPracticeMatch() {
+    const m = liveState.match;
+    if (!m || typeof m.log !== "string" || typeof m.start !== "number" || typeof m.end !== "number") return;
+    practiceView.window = { file: m.log, since: m.start, until: m.end, zone: typeof m.zone === "string" ? m.zone : "" };
+    drawPracticeWindow();
+    showTab("practice");
+    loadPractice(null, { opening: true });
   }
 
   byId("tab-practice").addEventListener("click", () => {
     showTab("practice");
     if (!practiceView.report) loadPractice(null);
   });
-  byId("practice-read").addEventListener("click", () => loadPractice(null));
+  byId("practice-read").addEventListener("click", () => {
+    practiceView.window = null;
+    loadPractice(null);
+  });
   byId("practice-fetch").addEventListener("click", () => fetchPracticeTimings());
+  byId("practice-pin").addEventListener("click", () => pinPractice());
+  byId("practice-unpin").addEventListener("click", () => unpinPractice());
+  byId("practice-window-clear").addEventListener("click", () => {
+    practiceView.window = null;
+    loadPractice(null);
+  });
+  byId("live-practice").addEventListener("click", () => openPracticeMatch());
 
   load();
 })();
