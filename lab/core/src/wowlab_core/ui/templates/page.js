@@ -4552,12 +4552,11 @@
     return box;
   }
 
-  // The range buttons, the one picked pressed.
+  // The range buttons, the one picked pressed. Plain buttons in a row: the
+  // page promises no composite-widget keyboard, so the row has no role.
   function timelineRanges() {
     const bar = make("div");
     bar.className = "timeline-ranges";
-    bar.setAttribute("role", "group");
-    bar.setAttribute("aria-label", "Range");
     for (const [key, word] of TIMELINE_RANGES) {
       const button = make("button", word);
       button.type = "button";
@@ -4626,9 +4625,10 @@
       );
       if (chart) drawing.appendChild(chart);
     }
+    // The hover line is for the eye only and is no live region: a marker's
+    // own name (its aria-label) is the same summary, read when it is focused.
     const hover = make("p");
     hover.className = "timeline-hover";
-    hover.setAttribute("role", "status");
     const strip = make("ol");
     strip.className = "timeline-marks";
     strip.setAttribute("aria-label", "Each save, oldest first");

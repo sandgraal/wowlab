@@ -6448,8 +6448,9 @@ else a glyph for a level change, a profession's skill or cap rising (or
 one learned), a spec switch or talent change, or a restore. A restored
 save (`same_bytes_as_ns`) is marked as a restore first, and what changed
 with it is said to be as in the save it repeats, never an upgrade or a
-level change. Hovering or focusing a marker writes its summary into a
-status line; clicking it opens that save's changes in place as `char
+level change. A marker is named by its summary (its `aria-label`), and
+hovering or focusing it writes the summary into a line under the strip
+(for the eye; no live region); clicking it opens that save's changes in place as `char
 history`'s text output prints them (the report's `texts`), and a second
 click or Close shuts it. `char history --json` gains, per row,
 `profession_changes`, `professions_not_compared`, `talents_changed`,

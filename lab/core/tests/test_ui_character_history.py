@@ -565,7 +565,8 @@ def test_each_save_that_changed_something_has_a_marker_cross_capture(
     out = _drive(tmp_path / "node-hover", _scenario(server, several, hovers))
     for step, (at, slot) in zip(out["steps"][2:], marked, strict=False):
         [hover] = step["hover"]
-        assert hover["role"] == "status" and hover["text"] == slot["title"]
+        # No live region (the marker's own name says it when focused).
+        assert hover["role"] is None and hover["text"] == slot["title"]
         row = rows[at]
         ups = [g for g in row["gear_changes"] if _upgrade(g)]
         named = [g for g in (ups or row["gear_changes"]) if g["after"] is not None][:3]
