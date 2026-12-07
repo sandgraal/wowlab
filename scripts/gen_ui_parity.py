@@ -395,6 +395,13 @@ CONTROLS: tuple[Control, ...] = (
     Control("Characters > Practice", "Practice log", "practice-log", "practice", ("log practice",)),
     Control(
         "Characters > Practice",
+        "Compare other segments with this one, then a segment's Compare",
+        "practice-pin",
+        "practice",
+        ("log practice",),
+    ),
+    Control(
+        "Characters > Practice",
         "Download spell timings",
         "practice-fetch",
         "practice",
@@ -445,6 +452,13 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control("Addons", "Share strings: Keep a copy", "share-save", "share strings", ("share save",)),
     Control("Live", "Latest match, last save", "live-view", "the Live view", ("live recap",)),
+    Control(
+        "Live",
+        "Practice: what you cast in this match",
+        "live-practice",
+        "practice",
+        ("log practice",),
+    ),
     Control("Advanced > Explorer", "The install tree", "tree", "the explorer", ("tree",)),
     Control(
         "Advanced > Explorer", "A path's details", "explain-path", "the detail pane", ("explain",)
