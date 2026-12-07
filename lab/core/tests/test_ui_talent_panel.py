@@ -371,8 +371,8 @@ def test_the_standing_remarks_and_a_note_s_unconfirmed_part_are_shown_constructe
     server: Any, install: Path, tmp_path: Path
 ) -> None:
     """The real report's standing remarks (the tables-only one among them);
-    `constructed`: one note added to the recorded talents' check, with the
-    part the tables do not confirm, and a remark holding the spec's tag."""
+    `constructed`: one note added to the recorded talents' check, holding the spec's
+    tag, and the remark the CLI makes of what it leaves unconfirmed."""
     _cache_tables()
     printed = _stdout(server, TALENTS, _params())
     report = json.loads(printed)
@@ -387,15 +387,17 @@ def test_the_standing_remarks_and_a_note_s_unconfirmed_part_are_shown_constructe
             "unverified": "that a gate counts its own tree's points",
         }
     )
+    # As the CLI does: what a note leaves unconfirmed is a remark, said once.
+    unconfirmed = "The tables do not confirm that a gate counts its own tree's points."
+    report["remarks"].insert(0, unconfirmed)
     steps = [{"char_tab": True}, {"pick": 0}, {"talent_show": True}]
     scenario = _scenario(server, steps, printed)
     _set_talents(scenario, report)
     view = _drive(tmp_path / "node", scenario)["steps"][-1]
     assert view["notes"][0] == "The game tables do not refuse the recorded talents (1 note)."
-    assert view["notes"][1] == (
-        "a gate asks 5 points (not yet confirmed) The tables do not confirm that a gate "
-        "counts its own tree's points."
-    )
+    assert view["notes"][1] == "a gate asks 5 points (not yet confirmed)"
+    assert view["notes"].count(unconfirmed) == 1
+    assert sum("do not confirm" in n for n in view["notes"]) == 1
     assert any(n.startswith(exported) for n in view["notes"])
     assert any("talent window" in n for n in view["notes"])
     assert not any("[verify]" in n for n in view["notes"])

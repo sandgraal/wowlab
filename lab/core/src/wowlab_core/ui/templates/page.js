@@ -3940,14 +3940,10 @@
     const line = make("li", head);
     line.className = plan.refused ? "talent-verdict talent-refused" : "talent-verdict";
     notes.appendChild(line);
-    // Each finding in the report's words; a note says what the tables do
-    // not confirm, as the text output's notes do.
+    // Each finding in the report's words. What a note leaves unconfirmed is
+    // said once, in the report's remarks ("The tables do not confirm …").
     for (const item of [...refusals, ...found]) {
-      if (typeof item.message !== "string" || !item.message) continue;
-      const unsure = typeof item.unverified === "string" && item.unverified
-        ? " The tables do not confirm " + visible(item.unverified) + "."
-        : "";
-      notes.appendChild(make("li", talentText(visible(item.message)) + unsure));
+      if (typeof item.message === "string" && item.message) notes.appendChild(make("li", talentText(visible(item.message))));
     }
   }
 
