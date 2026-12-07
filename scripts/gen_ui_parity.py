@@ -267,8 +267,24 @@ CONTROLS: tuple[Control, ...] = (
         "the character's saved armory profile",
         ("blizzard show", "blizzard fetch"),
     ),
-    Control("Keybinds", "Keys", "char-keys-panel", "keys", ("char binds",)),
+    Control(
+        "Keybinds",
+        "Keys: the keyboard map and every key's line",
+        "char-keys-panel",
+        "keys",
+        ("char binds",),
+    ),
     Control("Keybinds", "Macros", "char-macros-panel", "macros", ("char macros",)),
+    # M25-19: bind, unbind, swap and the macro edits are lines of Your
+    # changes; Check and show the plan checks them as one proposal, then
+    # runs its plan through Confirm, as `--proposal` text.
+    Control(
+        "Keybinds",
+        "Your changes: Check and show the plan, then Confirm",
+        "kb-review",
+        "Keybinds: your changes",
+        ("char proposal", "binds coach", "macros fix"),
+    ),
     # M25-08: the Crew landing is two cards, Enemies and Friends, each opening
     # its list; the table that was the landing is "Everyone in the crew book".
     Control(
@@ -431,8 +447,8 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Addons",
-        "Your addons: Back up, Back up all addons",
-        "Back up all addons",
+        "Your addons: Save a copy, Save a copy of all addons",
+        "Save a copy of all addons",
         "the addons table",
         ("sv list", "profile save"),
     ),
@@ -517,9 +533,7 @@ FORM_ONLY: Mapping[str, str] = {
     "doctor": "a whole-setup report with no panel of its own; its first-run question is the form's plan and Confirm",
     "sv merge": "an expert's change between two addon data files, by key path; the form shows its plan before Confirm",
     "cvar get": "one setting by name; the Explorer's Preview of a config file lists every setting in it",
-    "binds coach": "the key-binding coach has no panel yet",
     "macros check": "the macro checks have no panel yet",
-    "macros fix": _WRITE,
     "addon remove": "the Characters home offers installing the lab-addon; removing it is the form's plan and Confirm",
     "db2 builds": _GAME_TABLES,
     "db2 head": _GAME_TABLES,
@@ -726,6 +740,15 @@ DYNAMIC_RUNS: Mapping[tuple[str, str], str] = {
     ),
     ("the addons table", "postRun({ command: plan.command"): (
         "Confirm posts the command of the plan `planAddons` ran"
+    ),
+    # M25-19: the plan is `binds coach` or `macros fix`, each a literal array
+    # in the same line, picked by whether a key changes.
+    ("Keybinds: your changes", "postRun({ command: command"): (
+        "`kbReview` posts `binds coach` when a key changes, else `macros fix`, each named "
+        "as a literal array where it is picked"
+    ),
+    ("Keybinds: your changes", "postRun({ command: plan.command"): (
+        "Confirm posts the command of the plan `kbReview` ran"
     ),
 }
 """The runs whose command is not a literal array in the call, each pinned by

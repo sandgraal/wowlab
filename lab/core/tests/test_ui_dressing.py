@@ -212,9 +212,12 @@ def test_the_link_is_static_markup_with_no_href(server: Any) -> None:
             for panel in ("crew", "spy")
             for slot in _PROFILE_SLOTS
         ),
+        # M25-21: the Addons page's link to the page of an addon that needs
+        # one not installed, graded in test_ui_addons_table.py.
+        static("addons-act-link"),
     ]
     body = _page(server).body.decode("utf-8")
-    assert body.count('target="_blank" rel="noopener noreferrer"') == 41
+    assert body.count('target="_blank" rel="noopener noreferrer"') == 42
     assert '<span class="unseen">See it dressed on Wowhead</span></a>' in body
 
 

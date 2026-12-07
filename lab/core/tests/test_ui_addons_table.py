@@ -297,7 +297,7 @@ def test_the_table_lists_every_addon_with_its_columns_constructed(
             "Actions",
         ]
         assert [r["name"] for r in block["rows"]] == [a["name"] for a in check["addons"]]
-        assert block["all"] == ["Back up all addons", "Restore all addons…"]
+        assert block["all"] == ["Save a copy of all addons", "Restore all addons…"]
         sizes = {s["folder"]: s for s in listed["sizes"]}
         for row in block["rows"]:
             size = sizes[row["name"]]
@@ -307,7 +307,7 @@ def test_the_table_lists_every_addon_with_its_columns_constructed(
             assert re.fullmatch(r"[0-9.]+ (KB|MB|GB)|[0-9,]+ bytes?", row["cells"][3])
             assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["cells"][4])
             assert row["titles"][4].startswith("Newest file time on disk: " + row["cells"][4] + " ")
-            assert [a[0] for a in row["actions"]] == ["On or off…", "Back up", "Restore…"]
+            assert [a[0] for a in row["actions"]] == ["On or off…", "Save a copy", "Restore…"]
         # The version is the one its TOC gives: a counted TOC's first.
         for addon in check["addons"]:
             counted = [t for t in addon["tocs"] if t["file"] in addon["counted_tocs"]]
@@ -584,7 +584,7 @@ def test_a_record_on_another_site_gets_no_link_constructed(
 def test_backing_up_one_addon_saves_its_folder_and_saved_data_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
-    scenario = _scenario(server, [{"addons_do": "Back up", "row": "DBM-Challenges"}])
+    scenario = _scenario(server, [{"addons_do": "Save a copy", "row": "DBM-Challenges"}])
     sv = hub_tab._run_of(server, SV_LIST, {"flavor": BETA})
     scenario["runs"].append(sv)
     saved = {"profile": {"name": "addon-DBM-Challenges-x", "files": 3}}
@@ -613,7 +613,7 @@ def test_backing_up_one_addon_saves_its_folder_and_saved_data_constructed(
 def test_backing_up_all_addons_saves_the_addons_preset_constructed(
     server: Any, both: Path, tmp_path: Path
 ) -> None:
-    scenario = _scenario(server, [{"addons_do": "Back up all addons"}])
+    scenario = _scenario(server, [{"addons_do": "Save a copy of all addons"}])
     _hold(scenario, SAVE, None, _ran({}, {"profile": {"name": "addons-x", "files": 9}}))
     out = _drive(tmp_path / "node", scenario)
     [save] = _bodies(out["steps"][1])
@@ -770,7 +770,7 @@ def test_the_page_holds_the_table_and_the_panel(server: Any) -> None:
     assert '<h3 id="addons-table-heading">Your addons</h3>' in view
     assert (
         '<a id="addons-act-link" class="dressing-link" target="_blank" '
-        'rel="noopener noreferrer"></a>'
+        'rel="noopener noreferrer" hidden></a>'
     ) in view
     assert '<p id="addons-act-status" role="status"></p>' in view
 

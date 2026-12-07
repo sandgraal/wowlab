@@ -39,11 +39,19 @@ repos:
         # docs/*.md has its own 4 MB ceiling (owner decision 2026-11-20:
         # the 512 KB one forced LAB_PLAN's appendix out on 2026-11-19 and was
         # about to bite again; the cap exists to stop captures, not prose).
-        exclude: '^lab/core/tests/fixtures/|^docs/[^/]+\.md$'
+        # The UI's page.js has its own 1 MB ceiling (M25-21: the owner's
+        # 2026-12-06 rule that page size does not matter and a page is built
+        # whole, #827; with the Addons table it passed 512 KB). It is
+        # template text, not a capture.
+        exclude: '^lab/core/tests/fixtures/|^docs/[^/]+\.md$|^lab/core/src/wowlab_core/ui/templates/page\.js$'
       - id: check-added-large-files
         name: check for added large files (docs, 4 MB)
         args: [--maxkb=4096, --enforce-all]
         files: '^docs/[^/]+\.md$'
+      - id: check-added-large-files
+        name: check for added large files (page.js, 1 MB)
+        args: [--maxkb=1024, --enforce-all]
+        files: '^lab/core/src/wowlab_core/ui/templates/page\.js$'
       - id: check-added-large-files
         name: check for added large files (fixtures, 16 MB)
         args: [--maxkb=16384, --enforce-all]

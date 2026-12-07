@@ -1035,7 +1035,7 @@ def test_the_panels_request_only_read_commands_cross_capture(
 def _character_section() -> str:
     html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
     found = re.search(
-        r'<section id="character-view".*?\n</section>\n(?=<section id="crew-view")', html, re.S
+        r'<section id="character-view".*?\n</section>\n(?=<section id="keybinds-view")', html, re.S
     )
     assert found is not None
     return found.group(0)
@@ -1043,8 +1043,8 @@ def _character_section() -> str:
 
 def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     section = _character_section()
-    # The four controls: the picker, the text filter and the two checkboxes;
-    # and, since M18-05, the button back to All characters, which edits nothing;
+    # The picker (since M25-19 the text filter and the two checkboxes are
+    # the Keybinds view's); and, since M18-05, the button back to All characters, which edits nothing;
     # and, since M21-08, Copy for WoWSims, which runs the read `char sim-export`.
     controls = re.findall(r"<(input|select|textarea|button)\b([^>]*)>", section)
     named = []
@@ -1103,9 +1103,6 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "char-twink-show", "button"),
         ("input", "art-file", "file"),
         ("input", "char-advise-file", "file"),
-        ("input", "char-keys-disagree", "checkbox"),
-        ("input", "char-keys-filter", "search"),
-        ("input", "char-macros-findings", "checkbox"),
         ("input", "char-saved-address", "text"),
         ("select", "art-level", ""),
         ("select", "art-slot", ""),
@@ -1115,13 +1112,11 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("select", "char-twink-weights", ""),
     ]
     assert "<form" not in section and "contenteditable" not in section
-    # A read-only note under each of the two panels (§16.5).
+    # M25-19: the keys and the macros, and their filters, are the Keybinds
+    # view's (test_ui_keybinds.py), where an edit goes through the plan and
+    # Confirm; none of them is on the character page.
     for panel in ("char-keys-panel", "char-macros-panel"):
-        body = re.search(rf'<section id="{panel}".*?</section>', section, re.S)
-        assert body is not None, panel
-        notes = re.findall(r'<p class="char-read-only">([^<]*)</p>\n</section>$', body.group(0))
-        assert len(notes) == 1, panel
-        assert notes[0].startswith("Read only in this version") and "later wave" in notes[0]
+        assert f'id="{panel}"' not in section, panel
     # M25-07: the disclosure is Where this comes from, as the roster's: one
     # sentence and the page's source list, naming no command.
     intro = re.search(
