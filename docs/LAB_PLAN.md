@@ -6456,6 +6456,7 @@ click or Close shuts it. `char history --json` gains, per row,
 `talents_not_compared`, `spec_changed_from` and `spec_changed_from_name`,
 and per report `texts`, `item_icons` and `icons_absent`. A talent change
 is a different export string between two saves of the same client build
+and spec (the string's header holds the spec id)
 (a patch that reshapes a tree changes the string with no choice made),
 else a different set of purchased nodes of the active class config by
 tree and node. The table of every save and the changes, newest first,

@@ -163,7 +163,7 @@ class HistoryRow(_Model):
     class talents differ from the row before, None when they could not be
     compared, with `talents_not_compared` saying why. The talent export
     string is compared only when both records were written by the same
-    client build: a patch that reshapes a tree (a node added, a node's
+    client build in the same spec (its header holds the spec id): a patch that reshapes a tree (a node added, a node's
     maximum rank changed) rewrites the string's bits without any choice of
     the player's. Across builds, and when a record holds no string, the
     purchased nodes of the active class config are compared, by tree and
@@ -355,15 +355,22 @@ def _talent_change(before: _Read, after: _Read) -> tuple[bool | None, str | None
     if before.no_talents is not None:
         return None, f"the record before: {before.no_talents}"
     same_build = before.build is not None and before.build == after.build
-    if same_build and before.talent_export is not None and after.talent_export is not None:
+    # The string's header holds the spec id, so a spec switch changes it
+    # with no talent chosen: strings are compared only within one spec.
+    same_spec = before.spec.id is not None and before.spec.id == after.spec.id
+    strings = before.talent_export is not None and after.talent_export is not None
+    if same_build and same_spec and strings:
         return before.talent_export != after.talent_export, None
     if before.talent_nodes is not None and after.talent_nodes is not None:
         return before.talent_nodes != after.talent_nodes, None
-    if not same_build and before.talent_export is not None and after.talent_export is not None:
-        return None, (
-            "the two saves are from different client builds and one holds no class talent "
-            "config to compare by"
-        )
+    if strings:
+        if before.build is None or after.build is None:
+            why = "the saves do not say which client build wrote them"
+        elif not same_build:
+            why = "the two saves are from different client builds"
+        else:
+            why = "the spec changed between the two saves"
+        return None, f"{why}, and one holds no class talent config to compare by"
     return None, "the two records hold the class talents in different forms"
 
 

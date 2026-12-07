@@ -855,12 +855,21 @@ def test_constructed_the_same_string_change_within_one_build_is_a_talent_change(
 def test_constructed_a_spec_switch_is_named_on_the_talent_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Constructed: R1 with another spec id: `spec_changed_from` names the
-    spec before, and the text says the switch."""
-    later = _later(lambda d: d.replace(b'["id"] = 1490,', b'["id"] = 1491,', 1))
+    """Constructed: R1 from the same build with another spec id and its
+    export string changed (the string's header holds the spec), and the
+    same purchased nodes: `spec_changed_from` names the spec before, the
+    talents did not change, and the text says the switch alone."""
+    later = _later(
+        lambda d: d.replace(b'["id"] = 1490,', b'["id"] = 1491,', 1).replace(
+            b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA", b"CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAAYeA"
+        )
+    )
     row = _r1_then(tmp_path, monkeypatch, later)
     assert row["spec"]["id"] == 1491 and row["spec_changed_from"] == 1490
-    assert "  talents: spec id 1490 to id 1491" in _run().stdout
+    assert row["talents_changed"] is False and row["talents_not_compared"] is None
+    lines = _run().stdout.splitlines()
+    assert "  talents: spec id 1490 to id 1491" in lines
+    assert not any("differ with it" in line for line in lines)
 
 
 def test_constructed_a_cap_rise_alone_is_a_profession_change(

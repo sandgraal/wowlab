@@ -3405,9 +3405,10 @@ _HISTORY_NOTES = [
     "shown.",
     "A profession change is a skill or a skill cap that differs from the save before, by "
     "its skill line. A talent change is a class talent export string that differs between "
-    "two saves of the same client build; across builds (a patch can reshape a tree and so "
-    "the string) or when a save holds no string, it is the purchased talents of the active "
-    "class config, by tree and node. A spec switch is named on its own talent line.",
+    "two saves of the same client build and spec; across builds or specs (a patch can "
+    "reshape a tree, and the string names the spec) or when a save holds no string, it is "
+    "the purchased talents of the active class config, by tree and node. A spec switch is "
+    "named on its own talent line.",
 ]
 
 
