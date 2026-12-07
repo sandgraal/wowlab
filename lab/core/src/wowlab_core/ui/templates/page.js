@@ -10545,9 +10545,131 @@
 
   // Further status chips, beside the ones below: each a function of the
   // flavor's read and one addon of `addons check`, giving null or
-  // { kind, text, title }. None yet; a later check of each addon's files
-  // adds its chip here, and the row draws it with the others.
-  const ADDON_EXTRA_CHIPS = [];
+  // { kind, text, title }. The row draws them after the others; OK is
+  // decided by `addons check` alone.
+  const ADDON_EXTRA_CHIPS = [addonScanChip];
+
+  // The scan of each addon's files (`addons scan`, M25-54): every Lua file
+  // and TOC read as text, never run, each thing worth a look flagged with
+  // its file and line. It runs only when the player clicks Scan the addons,
+  // never when the page opens: a whole scan took about 20 seconds on the
+  // owner's install. Per flavor: { busy, report }; a restore of a backup
+  // drops them, as it may change the files.
+  const ADDONS_SCAN = ["addons", "scan"];
+  const addonScans = new Map();
+  // Each kind of flag in words, as the command's text output says it.
+  const ADDON_FLAG_WORDS = {
+    runs_text_as_code: "runs text as code",
+    long_line: "very long lines",
+    escaped_text: "escaped text",
+    encoded_blob: "packed data",
+    send_from_timer: "sends from a timer",
+    onupdate_every_frame: "works every frame",
+    sets_global: "sets globals",
+    toc_file_missing: "TOC names a missing file",
+    api_not_documented: "API not in the documentation",
+  };
+
+  const addonFlagWord = (kind) =>
+    Object.prototype.hasOwnProperty.call(ADDON_FLAG_WORDS, kind) ? ADDON_FLAG_WORDS[kind] : visible(String(kind));
+
+  // The scan's entry for one addon of the flavor's read, once it is in.
+  function addonScanOf(read, addon) {
+    const scan = addonScans.get(read.flavor);
+    if (!scan || !scan.report) return null;
+    const all = objects(scan.report.scan.addons);
+    return all.find((a) => a.name === addon.name) ||
+      all.find((a) => patchDayFold(a.name) === patchDayFold(addon.name)) || null;
+  }
+
+  // Every flag the scan found in one addon, by kind: [kind, count].
+  function addonFlagCounts(health) {
+    const counts = health && health.counts && typeof health.counts === "object" ? health.counts : {};
+    return Object.entries(counts).filter(([, n]) => hubNum(n) !== null && n > 0);
+  }
+
+  const addonFlagTotal = (health) => addonFlagCounts(health).reduce((sum, [, n]) => sum + n, 0);
+
+  function addonScanChip(read, addon) {
+    const health = addonScanOf(read, addon);
+    if (!health) return null;
+    const counts = addonFlagCounts(health);
+    const total = addonFlagTotal(health);
+    const skipped = objects(health.not_scanned).length;
+    const unseen = skipped ? "; " + pluralWord(skipped, " file") + " could not be scanned" : "";
+    if (!total) {
+      return { kind: "clean", text: "No flags",
+        title: "The scan read " + pluralWord(hubNum(health.files_scanned) || 0, " Lua file") + " and flagged nothing" + unseen };
+    }
+    return { kind: "flagged", text: pluralWord(total, " flag"),
+      title: "Worth a look, not a verdict: " + counts.map(([k, n]) => addonFlagWord(k) + " " + grouped(n)).join(", ") + unseen };
+  }
+
+  // The row's detail: what the scan flagged, each with its file and line,
+  // and the files it could not scan.
+  function addonScanDetail(read, addon) {
+    const health = addonScanOf(read, addon);
+    if (!health) return null;
+    const flags = objects(health.flags);
+    const skipped = objects(health.not_scanned);
+    if (!flags.length && !skipped.length) return null;
+    const box = make("details");
+    box.className = "addon-flags";
+    box.appendChild(make("summary", flags.length ? "What the scan flagged" : "Files not scanned"));
+    const list = make("ul");
+    for (const flag of flags) {
+      const line = hubNum(flag.line);
+      list.appendChild(make("li", addonFlagWord(flag.kind) + ": " + visible(String(flag.file)) +
+        (line === null ? "" : ":" + line) + ", " + visible(String(flag.detail))));
+    }
+    const total = addonFlagTotal(health);
+    if (total > flags.length) list.appendChild(make("li", "and " + grouped(total - flags.length) + " more of the same kinds"));
+    for (const file of skipped) {
+      list.appendChild(make("li", "Not scanned: " + visible(String(file.file)) + ", " + visible(String(file.reason))));
+    }
+    box.appendChild(list);
+    return box;
+  }
+
+  // "19 seconds", from milliseconds; "less than a second" below one.
+  function addonScanTime(ms) {
+    const seconds = Math.round(ms / 1000);
+    return seconds < 1 ? "less than a second" : pluralWord(seconds, " second");
+  }
+
+  // The click: one scan of a flavor's addons at a time, its time measured
+  // here, around the run.
+  async function scanAddons(opener, flavor, several) {
+    const held = addonScans.get(flavor);
+    if (held && held.busy) return;
+    const scan = { busy: true, report: null };
+    addonScans.set(flavor, scan);
+    opener.disabled = true;
+    const where = several ? " of " + visible(flavor) : "";
+    addonsTableSay("Scanning the addons" + where + "… It reads every Lua file, so it can take a minute.", false);
+    const started = Date.now();
+    const got = await runJson(ADDONS_SCAN, { flavor: flavor }, false, true);
+    const took = Date.now() - started;
+    if (addonScans.get(flavor) !== scan) return;
+    scan.busy = false;
+    const data = got.data;
+    if (got.error || !data || !data.scan || !Array.isArray(data.scan.addons)) {
+      addonScans.delete(flavor);
+      addonsTableSay(got.error ? shown(got.error) : ADDONS_SAID, true);
+      drawAddonsTable();
+      return;
+    }
+    scan.report = data;
+    drawAddonsTable();
+    const addons = objects(data.scan.addons);
+    const flagged = addons.filter((a) => addonFlagTotal(a) > 0).length;
+    // The one caveat: the report's first note (the API check left out, or
+    // what a flag is).
+    const notes = texts(data.notes);
+    addonsTableSay("Scanned " + pluralWord(addons.length, " addon") + where + " in " + addonScanTime(took) + ": " +
+      (flagged ? pluralWord(flagged, " addon") + " with flags." : "nothing flagged.") +
+      (notes.length ? " " + shown(notes[0]) : ""), false);
+  }
 
   const addonsAct = {
     seq: 0, // the latest plan or read; an earlier one draws nothing
@@ -10635,13 +10757,13 @@
         title: read.interface === null ? "wowlab cannot work out this game's interface version"
           : "Its TOC file gives no interface wowlab could compare" });
     }
-    for (const more of ADDON_EXTRA_CHIPS) {
-      const chip = more(read, addon);
-      if (chip && typeof chip.text === "string" && chip.text) chips.push(chip);
-    }
     if (!chips.length) {
       chips.push({ kind: "ok", text: "OK",
         title: "Its TOC matches this game's interface, and every addon it requires is installed" });
+    }
+    for (const more of ADDON_EXTRA_CHIPS) {
+      const chip = more(read, addon);
+      if (chip && typeof chip.text === "string" && chip.text) chips.push(chip);
     }
     return chips;
   }
@@ -10785,6 +10907,8 @@
     const status = make("td");
     status.className = "addons-status";
     status.append(...addonChips(read, addon).map(addonChip));
+    const flags = addonScanDetail(read, addon);
+    if (flags) status.appendChild(flags);
     tr.appendChild(status);
     const size = addonSizeOf(listed, addon.name);
     const sizeCell = make("td", size && hubNum(size.bytes) !== null ? addonSize(size.bytes) + (size.complete === false ? " or more" : "")
@@ -10823,6 +10947,14 @@
       (b) => backUpAll(b, read.flavor)));
     all.appendChild(addonButton("Restore all addons…", "Put back a copy of every addon you kept",
       (b) => openRestore(b, read.flavor, null)));
+    if (read.addons.length) {
+      const scan = addonButton("Scan the addons", "Read every addon's Lua and TOC files, without running them, " +
+        "and flag what is worth a look, with its file and line. It can take a minute.",
+        (b) => scanAddons(b, read.flavor, several));
+      const held = addonScans.get(read.flavor);
+      if (held && held.busy) scan.disabled = true;
+      all.appendChild(scan);
+    }
     item.appendChild(all);
     if (!read.addons.length) {
       item.appendChild(make("p", "No addons are installed."));
@@ -11081,7 +11213,11 @@
     said.textContent = shown(text);
     said.hidden = !text;
     byId("addons-act-status").focus();
-    if (result.exit_code === 0) readAddonsAgain();
+    if (result.exit_code === 0) {
+      // A restore may change an addon's files: its scan is dropped.
+      if (plan.command === ADDONS_APPLY) addonScans.clear();
+      readAddonsAgain();
+    }
   }
 
   // While a confirmed run or a backup is in flight, nothing else starts:
