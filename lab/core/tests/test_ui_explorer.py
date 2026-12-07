@@ -620,6 +620,11 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # fetch`, which writes only into wowlab's own game-table cache, on a
         # click; graded in test_ui_talents.py.
         ("db2", "fetch"),
+        # M25-47: the Character page's Talents panel runs `talents char`, which
+        # reads; with `fetch` (its Download the talent tables, on a click) it
+        # writes only into wowlab's game-table cache and table database
+        # (graded in test_ui_talent_panel.py).
+        ("talents", "char"),
         # M18-06: a character kept only in a backup opens from the read
         # `char kept`; graded in test_ui_kept.py.
         ("char", "kept"),
