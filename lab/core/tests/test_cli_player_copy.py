@@ -446,6 +446,10 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["addons", "list"],
         ["addons", "check"],
         ["addons", "check", "--notes"],
+        # M25-22: the static scan; the capture has no game-data archives, so
+        # the API check is left out and the answer says so.
+        ["addons", "scan"],
+        ["addons", "scan", "--notes"],
         ["log", "tail"],
         ["log", "practice"],
         ["log", "practice", "--segment", "1", "--notes"],

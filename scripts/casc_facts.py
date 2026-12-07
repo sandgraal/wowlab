@@ -3,7 +3,8 @@
 archive records and BLTE (M15-04, `--blte`), or of its encoding and root
 files and reads by file data id (M15-05, `--files`), or of a few models
 and their skins (M15-08, `--m2`), or of its textures as `blp` decodes them
-(M15-07, `--blp`) (ADR-0033).
+(M15-07, `--blp`), or of the client's API documentation as `apidocs` reads
+it (M25-22, `--api-docs`) (ADR-0033).
 
     uv run python scripts/casc_facts.py --flavor FOLDER --out PATH [--root INSTALL]
     uv run python scripts/casc_facts.py --blte --flavor FOLDER --out PATH [--root INSTALL]
@@ -12,6 +13,7 @@ and their skins (M15-08, `--m2`), or of its textures as `blp` decodes them
     uv run python scripts/casc_facts.py --m2 --model NAME=FDID [--model …] --flavor FOLDER
         --out PATH [--root INSTALL]
     uv run python scripts/casc_facts.py --blp --flavor FOLDER --out PATH [--root INSTALL]
+    uv run python scripts/casc_facts.py --api-docs --flavor FOLDER --out PATH [--root INSTALL]
 
 Opens one flavor's build in the install's `Data/` through `wowlab_core.casc`
 (read-only: every file is read into memory and closed; `shmem` and
@@ -88,6 +90,16 @@ rules' answers, the format, the computed mip 0 size, the MD5 of the
 decoded RGBA or the refusal, the decode time) and the first 1024 x 1024
 DXT1 met, timed best of five. Never a byte of a file or of its pixels.
 
+With `--api-docs` (M25-22) the record is of the client's API documentation
+(`wowlab_core.apidocs`, through `casc.open_source` and the root's name
+hashes): for the documentation's TOC and the first and last file it lists,
+the path, its name hash as `casc.name_hash` computes it, the file data ids
+the root names for it, and the decoded size and MD5 (the content hash); the
+count of files the TOC lists and of those read; the namespaces and
+functions found, `C_Timer`'s functions and the first five of `C_AddOns`;
+and the time of the read. Names, ids, sizes and hashes only, never a byte
+of a file.
+
 The install is `--root`, else `WOWLAB_WOW_ROOT`, else the platform default
 (`wowlab_core.install.discover`). Never print or commit its path: the JSON
 holds none.
@@ -114,7 +126,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from wowlab_core import blp, casc, gamedata, m2
+from wowlab_core import apidocs, blp, casc, gamedata, m2, toc
 from wowlab_core.gamedata import GameDataError
 from wowlab_core.install import InstallError, discover
 
@@ -1143,6 +1155,63 @@ def blp_facts(install_root: str | None, flavor_folder: str, captured: str) -> di
     }
 
 
+# ─── --api-docs: the client's API documentation (M25-22) ────────────────────
+
+
+def _named_row(source: casc.CascSource, path: str) -> dict[str, Any]:
+    ids = source.root.find_named(path)
+    row: dict[str, Any] = {
+        "path": path,
+        "name_hash": f"{casc.name_hash(path):016x}",
+        "fdids": ids,
+    }
+    if ids:
+        data = source.read(ids[0])
+        row["size"] = len(data)
+        row["md5"] = hashlib.md5(data, usedforsecurity=False).hexdigest()
+    return row
+
+
+def api_docs_facts(install_root: str | None, flavor_folder: str, captured: str) -> dict[str, Any]:
+    """The derived record of the client's API documentation (M25-22): what
+    `apidocs.read_api_docs` read, and the name-hash lookups it rests on."""
+    source = casc.open_source(discover(install_root), flavor_folder)
+    report = source.report
+    toc_path = f"{apidocs.DOCS_FOLDER}/{apidocs.DOCS_FOLDER.rsplit('/', 1)[1]}.toc"
+    toc_row = _named_row(source, toc_path)
+    listed = [f.path for f in toc.parse_toc(bytes(source.read(toc_row["fdids"][0]))).files]
+    started = time.perf_counter()
+    docs = apidocs.read_api_docs(source)
+    seconds = round(time.perf_counter() - started, 3)
+    return {
+        "schema": SCHEMA,
+        "kind": "api-docs-derived",
+        "made_by": "scripts/casc_facts.py --api-docs",
+        "captured": captured,
+        "flavor": flavor_folder,
+        "product": report.index.product,
+        "version": report.index.version,
+        "build": report.index.build,
+        "locale": report.locale,
+        "platform": report.platform,
+        "root": {"total_files": report.root.total_files, "named_files": report.root.named_files},
+        "named": [
+            toc_row,
+            _named_row(source, f"{apidocs.DOCS_FOLDER}/{listed[0]}"),
+            _named_row(source, f"{apidocs.DOCS_FOLDER}/{listed[-1]}"),
+        ],
+        "files_listed": docs.files,
+        "files_unread": len(docs.unread),
+        "namespaces": len(docs.namespaces),
+        "functions": docs.functions,
+        "sample": {
+            "C_Timer": sorted(docs.namespaces.get("C_Timer", ())),
+            "C_AddOns": sorted(docs.namespaces.get("C_AddOns", ()))[:5],
+        },
+        "read_seconds": seconds,
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     parser.add_argument("--flavor", required=True, help="the flavor folder, as on disk")
@@ -1174,6 +1243,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     mode.add_argument(
         "--blp", action="store_true", help="write the texture record decoded by blp (M15-07)"
     )
+    mode.add_argument(
+        "--api-docs",
+        action="store_true",
+        help="write the record of the client's API documentation (M25-22)",
+    )
     parser.add_argument(
         "--model-table",
         type=Path,
@@ -1196,6 +1270,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             record = m2_facts(args.root, args.flavor, args.captured, args.model)
         elif args.blp:
             record = blp_facts(args.root, args.flavor, args.captured)
+        elif args.api_docs:
+            record = api_docs_facts(args.root, args.flavor, args.captured)
         else:
             storage = casc.open_storage(discover(args.root), args.flavor)
             make = blte_facts if args.blte else facts
@@ -1203,7 +1279,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         text = json.dumps(record, indent=2) + "\n"
         with out.open("x", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-    except (FactsError, casc.CascError, m2.M2Error, InstallError, GameDataError, OSError) as exc:
+    except (
+        FactsError,
+        casc.CascError,
+        m2.M2Error,
+        apidocs.ApiDocsUnavailable,
+        InstallError,
+        GameDataError,
+        OSError,
+    ) as exc:
         print(f"casc_facts: {exc}", file=sys.stderr)
         return 1
     if args.m2:
@@ -1222,6 +1306,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"open {timings['open_seconds']} s, {timings['reads']['files']} reads in "
             f"{timings['reads']['seconds']} s, peak RSS {record['memory']['peak_rss_mb_after_reads']} MB; "
             f"ModelFileData sample {record['model_file_data']['states']}"
+        )
+        return 0
+    if args.api_docs:
+        print(
+            f"wrote {out}: {record['product']} {record['version']}, {record['files_listed']} "
+            f"files, {record['namespaces']} namespaces, {record['functions']} functions"
         )
         return 0
     if args.blp:

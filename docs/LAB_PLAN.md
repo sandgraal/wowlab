@@ -1607,6 +1607,36 @@ wowlab sv remove-orphans [--addon NAME] [--account A] [--character C] [--expect 
   `before` hashes and rolls back on a difference. JSON:
   `SvRemoveOrphansReport`.
 
+*Amended 2026-12-07 (M25-22, addon health, the first slice of §18.1's
+addon-audit):* a read command.
+
+```
+wowlab addons scan [FOLDERS…] [--json] [--notes]
+```
+
+- It reads every `.lua` file below each addon folder (or the folders named)
+  as text, bounded, links never followed, and never runs it (L3: a
+  tokenizer, `luatokens`, not an interpreter), and each TOC the client may
+  read. It flags, with file and line, never as a verdict: a global
+  `loadstring`/`load`/`loadfile`/`dofile`/`RunScript`; lines over 2,000
+  bytes; strings of escaped printable characters and long `string.char`
+  calls; long strings in a packed, base64-like form; addon and chat sends
+  inside a function handed to a timer or an `OnUpdate` script; `OnUpdate`
+  scripts with a loop or heavy calls that never read the time passed;
+  globals set (except declared saved variables, `SLASH_*`, `BINDING_*` and
+  names holding the addon's folder name); TOC file lines whose file is
+  missing; and calls `Namespace.Function()` whose namespace the client's
+  own API documentation lists and whose function it does not.
+- The documentation is the client's `Blizzard_APIDocumentationGenerated`
+  addon in the archives (ADR-0033), found by the root's name hashes and read
+  from tokens (`apidocs`; LAB_FORMATS §10, amendment of 2026-12-07). When
+  it cannot be read (no archives, another build's layout), the check is
+  left out and the answer says so; no hand-kept list stands in for it (L6).
+- `addonhealth` holds the checks; JSON: `AddonsScanReport` (`scan.addons`,
+  each with `counts` per kind, at most 50 `flags` per kind, `not_scanned`;
+  `scan.api`, whether the documentation was read and why not). The Addons
+  page's column follows in a later change (M25-21 leaves room for it).
+
 `--flavor` selects a flavor when more than one is installed; with exactly one
 it is implied. Every command that prints data has `--json`. Exit codes:
 0 ok, 1 error, 2 usage, 3 refused by guard.

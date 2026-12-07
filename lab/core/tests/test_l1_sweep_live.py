@@ -828,6 +828,9 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         _offline_tables(f, sweep)
         sweep.cli("addons", "list", *fl, "--json")
         sweep.cli("addons", "check", *fl, "--json")
+        # Reads every addon's Lua files and the game's API documentation in
+        # the archives (M25-22).
+        sweep.cli("addons", "scan", *fl, "--json")
         # Reads the flavor's QuestieDB and the cached item and zone tables
         # (M22-08); never `--fetch`, so it never goes online. Exit 1 where
         # there is nothing to search.
@@ -1026,6 +1029,7 @@ def run_ui(inst: install.Install, sweep: Sweep) -> None:
                 (["tree"], fl),
                 (["addons", "list"], fl),
                 (["addons", "check"], fl),
+                (["addons", "scan"], fl),
                 (["cvar", "list"], fl),
                 (["sv", "list"], fl),
                 (["char", "list"], {**fl, "summary": True}),
