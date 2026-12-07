@@ -1866,6 +1866,47 @@ def read(
         conn.close()
 
 
+def pending_faced(
+    flavor_folder: str, account: str, book: crewbook.CrewBook
+) -> dict[str, tuple[int, int]]:
+    """For each player of `book` with match counters, the `faced` and
+    `faced_won` the next sync would store (M25-10): the database's totals
+    plus what the saved file added since the last sync, by the rule a sync
+    adds counters by (`_added`), so a view between two syncs shows the
+    count the book already holds. A book that is not the one last synced
+    (another start or account) adds its whole counts. A book put back by
+    `snap restore`, `undo` or `sv merge`, whose sync waits for the player,
+    is counted as the usual case, so until that held sync is confirmed this
+    can count more than the sync then stores (it takes the larger of the
+    two). That is on purpose: telling a put-back book needs the guard's
+    journal, which a read for the Live view does not open. A player the
+    database does not hold yet: the book's counts.
+    Reads only; empty when there is no database (the caller takes the
+    book's own counts then)."""
+
+    def use(conn: sqlite3.Connection) -> dict[str, tuple[int, int]]:
+        rows = _rows(conn)
+        meta = _meta(conn)
+        other = "install_root" in meta and (meta.get("book_started"), meta.get("account")) != (
+            book.started,
+            account,
+        )
+        mode: Mode = "new_book" if other else "normal"
+        out: dict[str, tuple[int, int]] = {}
+        for p in book.players:
+            pvp = book.pvp.get(p.key) or crewbook.CrewPvp()
+            faced, won = pvp.faced or 0, pvp.faced_won or 0
+            row = rows.get(p.key)
+            if row is not None:
+                faced = _added(row.faced, row.faced_seen, faced, mode)
+                won = _added(row.faced_won, row.faced_won_seen, won, mode)
+            out[p.key] = (faced, won)
+        return out
+
+    got = _read_with(flavor_folder, account, use)
+    return got if isinstance(got, dict) else {}
+
+
 def _read_with(
     flavor_folder: str, account: str, use: Callable[[sqlite3.Connection], object]
 ) -> object:
@@ -6483,6 +6524,7 @@ __all__ = [
     "marks",
     "match_problems",
     "matches",
+    "pending_faced",
     "read",
     "recheck_world",
     "record_world",

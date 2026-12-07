@@ -571,7 +571,7 @@ def _addons_folder(lay: layout.Layout) -> Path | None:
     return at
 
 
-def _proposal_character(
+def _proposal_checked_character(
     lay: layout.Layout, acct: layout.Account, who: str
 ) -> tuple[proposal.Character, Path | None]:
     """What a proposal for the character `who` (`realm/character`) of
@@ -632,7 +632,7 @@ def char_proposal(
     target, _, _ = _lab_char_file(acct, files, character)
     realm, folder = target.realm_folder or "", target.character_folder or ""
     who = f"{realm}/{folder}"
-    checked, addons = _proposal_character(lay, acct, who)
+    checked, addons = _proposal_checked_character(lay, acct, who)
     verdict = proposal.validate(data, checked, addons=addons)
     report = ProposalCheckReport(
         flavor_folder=chosen.folder,

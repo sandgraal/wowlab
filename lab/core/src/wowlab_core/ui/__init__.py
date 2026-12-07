@@ -394,6 +394,11 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
     ("char", "proposal"): {
         "file": (False, "from the UI a proposal is dropped into the page, not read from a file")
     },
+    # M25-18 (security review): `--apply PROPOSAL` reads any file it is
+    # named; from the UI no proposal file is read (a later ticket brings the
+    # proposal in through the page itself).
+    ("binds", "coach"): {"apply": (False, "from the UI a proposal file is not read")},
+    ("macros", "fix"): {"apply": (False, "from the UI a proposal file is not read")},
     # M23-08 (security review): `art clear --pins` drops every pin at once,
     # with no plan and no confirm step.
     ("art", "clear"): {"pins": (True, "dropping every pin is offered on the command line only")},

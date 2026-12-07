@@ -480,12 +480,12 @@ def test_a_patch_is_read_from_the_flavors_addons_and_git_headers_are_refused_con
 
 
 def test_the_shared_proposal_character_is_the_records_and_the_macros(flavor: Path) -> None:
-    """`_proposal_character`, the one builder every checker uses: the
+    """`_proposal_checked_character`, the one builder every checker uses: the
     record's binding commands, its learned spells (never a FutureSpell),
     both macro files, no frame, and the flavor's AddOns folder."""
     _, _, lay = cli._open_char(None, None, None)
     acct = cli._select_account(lay, None)
-    checked, addons = cli._proposal_character(lay, acct, WHO)
+    checked, addons = cli._proposal_checked_character(lay, acct, WHO)
     assert checked.name == NAME and checked.frames == frozenset()
     assert "ACTIONBUTTON8" in checked.binding_commands
     assert checked.spells and checked.macros

@@ -967,54 +967,39 @@ def test_a_refused_command_is_never_offered_constructed(
         for i in tree["items"]
         if i["kind"] != "file" and i["explained"] and i["path"] not in ("", ".")
     )
-    # M25-20: and when they outnumber both (42 to 41, with `char proposal`'s
-    # refused `--file`), they are shown in batches, each pane one view.
-    assert files, "the capture explains something"
-    whole = {tuple(v["command"]) for v in refused if not v["params"]}
-    by_param = {(tuple(v["command"]), name) for v in refused for name in v["params"]}
-    for first in range(0, len(refused), len(files)):
-        batch = refused[first : first + len(files)]
-        _check_refused_batch(
-            server, files[: len(batch)], batch, whole, by_param, tmp_path / f"node{first}"
-        )
-
-
-def _check_refused_batch(
-    server: Any,
-    rels: list[str],
-    refused: list[dict[str, Any]],
-    whole: set[tuple[str, ...]],
-    by_param: set[tuple[tuple[str, ...], str]],
-    node: Path,
-) -> None:
-    """One batch of `test_a_refused_command_is_never_offered_constructed`:
-    each of `refused` put as the only view of one of `rels`, after the
-    control, every control used, and no refused run made."""
-    control = "WTF/Config.wtf"
-    every = [control, *rels]
-    steps = [s for r in every for s in ({"click": r}, {"activate": True})]
-    # Then every control the page drew anywhere, tree rows included
-    # (security review, round 2 on #226).
-    steps.append({"activate": "everywhere"})
-    scenario, _ = _scenario(server, every, steps)
-    assert _explain(scenario, control)["views"], control
-    for rel, view in zip(rels, refused, strict=True):
-        report = _explain(scenario, rel)
-        report["views"] = [view]
-        report["hints"] = []
-        _set_explain(scenario, rel, report)
-    out = _drive(node, scenario)
-    _clean(out["steps"][0])
-    assert out["steps"][0]["previewButtons"] == 1, "the control's view is offered"
-    assert out["steps"][1]["newRequests"], "and used, it runs"
-    for n, view in enumerate(refused, start=1):
-        pane, used = out["steps"][2 * n], out["steps"][2 * n + 1]
-        _clean(pane)
-        assert pane["previewButtons"] == 0, view
-        # Every control in the pane, used: none of them is another way in
-        # (security review, round 1 on #226).
-        _only_copy_and_preview(used)
-        assert used["newRequests"] == [], (view, used["newRequests"])
+    # M25-18: the refused views now outnumber every explained path too (44
+    # to 41), so they are driven in batches, one view per path in each, with
+    # a fresh page per batch; every view and every request is still checked.
+    assert files, "the capture explains some paths"
+    requests: list[Any] = []
+    for start in range(0, len(refused), len(files)):
+        batch = refused[start : start + len(files)]
+        rels = files[: len(batch)]
+        every = [control, *rels]
+        steps = [s for r in every for s in ({"click": r}, {"activate": True})]
+        # Then every control the page drew anywhere, tree rows included
+        # (security review, round 2 on #226).
+        steps.append({"activate": "everywhere"})
+        scenario, _ = _scenario(server, every, steps)
+        assert _explain(scenario, control)["views"], control
+        for rel, view in zip(rels, batch, strict=True):
+            report = _explain(scenario, rel)
+            report["views"] = [view]
+            report["hints"] = []
+            _set_explain(scenario, rel, report)
+        out = _drive(tmp_path / f"node-{start}", scenario)
+        _clean(out["steps"][0])
+        assert out["steps"][0]["previewButtons"] == 1, "the control's view is offered"
+        assert out["steps"][1]["newRequests"], "and used, it runs"
+        for n, view in enumerate(batch, start=1):
+            pane, used = out["steps"][2 * n], out["steps"][2 * n + 1]
+            _clean(pane)
+            assert pane["previewButtons"] == 0, view
+            # Every control in the pane, used: none of them is another way in
+            # (security review, round 1 on #226).
+            _only_copy_and_preview(used)
+            assert used["newRequests"] == [], (view, used["newRequests"])
+        requests.extend(out["requests"])
     # A command refused whole is never run; one refused for a parameter
     # (`looks page --out`, `log tail --follow`) is never run with it. The
     # Looks tab's own `looks page` (M14-04), with no parameter, is allowed.
@@ -1024,11 +1009,12 @@ def _check_refused_batch(
     # So is the roster's install dialog (M25-02): opening it posts `addon
     # install` for the lab-addon, with `name` "lab" and at most a `flavor`,
     # and no token: the plan run, which writes nothing. Any token, any other
-    # name or any other parameter is still refused here. `whole` and
-    # `by_param` are every batch's, so no batch runs another's refused view.
+    # name or any other parameter is still refused here.
+    whole = {tuple(v["command"]) for v in refused if not v["params"]}
+    by_param = {(tuple(v["command"]), name) for v in refused for name in v["params"]}
     held_plan = ("crew", "sync")
     install_plan = ("addon", "install")
-    for request in out["requests"]:
+    for request in requests:
         if request["body"] is not None:
             command = tuple(request["body"]["command"])
             body = request["body"]

@@ -33,7 +33,7 @@ from wowlab_core import (
     proposal,
     redact,
 )
-from wowlab_core.cli._cmd_charadvise import _proposal_character
+from wowlab_core.cli._cmd_charadvise import _proposal_checked_character
 from wowlab_core.cli._common import (
     EXIT_USAGE,
     CliError,
@@ -75,7 +75,7 @@ def _mcp_redactor(root: Path | None) -> redact.Redactor:
 
 def _mcp_character_reader(root: Path | None, server_flavor: str | None) -> mcp.CharacterFor:
     """What the proposal tool validates against: `char proposal`'s own
-    `_proposal_character` (M25-20), so the two check a proposal alike: the
+    `_proposal_checked_character` (M25-20), so the two check a proposal alike: the
     character folder, the binding commands and learned spell names its
     lab-addon record lists (never a spell not yet learned), the account's
     and the character's macros, and the flavor's `Interface/AddOns` folder
@@ -87,7 +87,7 @@ def _mcp_character_reader(root: Path | None, server_flavor: str | None) -> mcp.C
         _, _, lay = _open(root, flavor if flavor is not None else server_flavor)
         acct = _select_account(lay, None)
         char = _select_character(acct, character)
-        return _proposal_character(lay, acct, f"{char.realm_folder}/{char.folder}")
+        return _proposal_checked_character(lay, acct, f"{char.realm_folder}/{char.folder}")
 
     return read
 

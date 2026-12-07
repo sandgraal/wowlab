@@ -17,6 +17,10 @@ from wowlab_core import (
     snapshot,
     wtfconfig,
 )
+from wowlab_core.cli._cmd_binds import (
+    ApplyOpt,
+    _apply_proposal,
+)
 from wowlab_core.cli._cmd_cvar import (
     _MACRO_SYNC,
     _no_file,
@@ -462,15 +466,18 @@ def macros_fix(
             help="Write only if the file still has the SHA-256 TARGET and the fix would "
             "write bytes with the SHA-256 FIXED (target_sha256 and fixed_sha256 in an "
             "earlier run's --json): else refused, exit 3, nothing written. For a plan "
-            "shown by one run and confirmed by another.",
+            "shown by one run and confirmed by another. With --apply, TARGET pins the "
+            "proposal and every file it was checked against, FIXED every file it writes.",
         ),
     ] = None,
+    apply: ApplyOpt = None,
     account: AccountOpt = None,
     character: CharacterOpt = None,
     yes: YesOpt = False,
     root: RootOpt = None,
     flavor: FlavorOpt = None,
     json_out: JsonOpt = False,
+    notes_out: NotesOpt = False,
 ) -> None:
     """Fix the account's macros, or one character's with --character, where
     macros check finds a #showtooltip (or #show) line that is not the first
@@ -484,8 +491,26 @@ def macros_fix(
     in two tests on one game version; account macros, other game versions and
     server-synced macros were not tested.
 
+    With --apply PROPOSAL, applies a proposal file instead: macro set, add and remove
+    changes (and any bind or unbind in it), each checked against the character's
+    lab-addon record and macros first, as binds coach --apply does.
+
     \f
-    JSON: MacrosFixReport."""
+    JSON: MacrosFixReport; with --apply, ProposalApplyReport."""
+    if apply is not None:
+        _apply_proposal(
+            "macros fix",
+            apply,
+            account=account,
+            character=character,
+            yes=yes,
+            expect=expect,
+            root=root,
+            flavor=flavor,
+            json_out=json_out,
+            notes_out=notes_out,
+        )
+        return
     expect_target, expect_fixed = _fix_expect(expect)
     store = snapshot.SnapshotStore()
     _, chosen, lay = _open(root, flavor)
