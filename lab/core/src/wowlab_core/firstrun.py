@@ -256,7 +256,8 @@ def intro_lines(*, store_path: Path) -> list[str]:
         "  - It reads your install and writes nothing there: no temporary, cache or lock "
         "file. If a sync service (OneDrive, Dropbox, iCloud Drive) keeps some of your "
         "files online-only, reading one makes the service download it.",
-        "  - Only snap restore, undo, profile apply, sv merge, macros fix, addon install, "
+        "  - Only snap restore, undo, profile apply, sv merge, macros fix, binds coach "
+        "--apply, addon install, "
         "addon remove, crew forget, crew rate, crew note, crew send, addons disable, addons "
         "enable, cvar set and sv remove-orphans change files in your install. Each one shows "
         "what it will change and asks first "

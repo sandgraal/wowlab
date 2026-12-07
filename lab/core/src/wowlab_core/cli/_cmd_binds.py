@@ -1,8 +1,10 @@
 """`wowlab binds list` and `binds coach` (M16-111)."""
 
+import hashlib
 import re
+import tomllib
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -11,10 +13,17 @@ import typer
 from wowlab_core import (
     bindscoach,
     combatlog,
+    guard,
     labaddon,
     layout,
     luadata,
+    macrocheck,
+    macroplace,
+    proposal,
+    proposalwrite,
+    snapshot,
     wtfconfig,
+    wtfedit,
 )
 from wowlab_core.cli._cmd_cvar import (
     _ACCOUNT_BINDINGS,
@@ -27,7 +36,9 @@ from wowlab_core.cli._cmd_log import (
     _logs_dir,
     _rel,
 )
+from wowlab_core.cli._cmd_sv import _SHA256
 from wowlab_core.cli._common import (
+    EXIT_REFUSED,
     EXIT_USAGE,
     AccountOpt,
     CharacterOpt,
@@ -38,7 +49,9 @@ from wowlab_core.cli._common import (
     RootOpt,
     Scope,
     _account_words,
+    _bytes,
     _chosen_lab_file,
+    _confirm,
     _emit,
     _handled,
     _home_words,
@@ -50,6 +63,7 @@ from wowlab_core.cli._common import (
     _player_copy,
     _plural,
     _say,
+    _say_err,
     _say_note,
     _say_notes,
     _say_prose,
@@ -561,6 +575,31 @@ LogNameOpt = Annotated[
 ]
 
 
+ApplyOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "--apply",
+        metavar="PROPOSAL",
+        help="A proposal file (TOML: bind, unbind, macro set, macro add, macro remove) to "
+        "check against the character's own data and write, asking first.",
+    ),
+]
+ApplyYesOpt = Annotated[
+    bool, typer.Option("--yes", "-y", help="With --apply: do not ask before changing files.")
+]
+ApplyExpectOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--expect",
+        metavar="TARGET:FIXED",
+        help="With --apply: write only if the proposal and the files it was checked against "
+        "still have the SHA-256 TARGET and the plan would write what FIXED pins "
+        "(target_sha256 and fixed_sha256 in an earlier run's --json): else refused, exit 3, "
+        "nothing written. For a plan shown by one run and confirmed by another.",
+    ),
+]
+
+
 @binds_app.command(
     "coach", short_help="Spells you cast often on costly keys, and keys you never use."
 )
@@ -569,6 +608,9 @@ def binds_coach(
     account: AccountOpt = None,
     character: CharacterOpt = None,
     log: LogNameOpt = None,
+    apply: ApplyOpt = None,
+    yes: ApplyYesOpt = False,
+    expect: ApplyExpectOpt = None,
     root: RootOpt = None,
     flavor: FlavorOpt = None,
     json_out: JsonOpt = False,
@@ -583,8 +625,35 @@ def binds_coach(
     must be on (/combatlog) for a log to exist. What a key costs is an opinion, from a
     table you can override. Reads only.
 
+    With --apply PROPOSAL, changes key bindings and macros instead: the proposal file
+    (yours, or one an assistant wrote) names the character and lists bind, unbind and
+    macro changes. Each is checked against that character's lab-addon record and
+    macros; a proposal with any problem is refused with every reason and nothing is
+    changed. Shows the plan and asks first, then writes through the write gate: the
+    game must be closed, a snapshot is taken first, and `wowlab undo` puts every file
+    back.
+
     \f
-    JSON: BindsCoachReport."""
+    JSON: BindsCoachReport; with --apply, ProposalApplyReport."""
+    if apply is None:
+        if yes or expect is not None:
+            raise CliError("--yes and --expect go with --apply PROPOSAL", EXIT_USAGE)
+    else:
+        if log is not None:
+            raise CliError("--log does not go with --apply", EXIT_USAGE)
+        _apply_proposal(
+            "binds coach",
+            apply,
+            account=account,
+            character=character,
+            yes=yes,
+            expect=expect,
+            root=root,
+            flavor=flavor,
+            json_out=json_out,
+            notes_out=notes_out,
+        )
+        return
     _, chosen, lay = _open(root, flavor)
     acct = _select_account(lay, account)
     how: Literal["--character", "newest schema"] | None
@@ -832,3 +901,415 @@ def _say_coach(
             "replaces the shipped one."
         )
     _say_notes(standing, show_notes, caveats[0] if caveats else None)
+
+
+# ─── binds coach --apply and macros fix --apply (M25-18) ─────────────────────
+
+# What was tested (docs/LAB_FORMATS.md §6 and §7, 2026-11-12): one key of a
+# character's bindings-cache.wtf moved to another key, with binding sync on
+# and off, and a character macro's body changed, each kept after login on one
+# client build. Adding, removing and clearing were not tested. No build
+# number or flavor name here (L6).
+_APPLY_BINDS_KEPT = (
+    "In tests on one game version, a character's key binding moved to another key with the "
+    "game closed was kept after login, with binding sync on and off. Adding a key, clearing "
+    "one, and the account's bindings file were not tested."
+)
+_APPLY_MACROS_KEPT = (
+    "In two tests on one game version, a character macro whose text was changed with the game "
+    "closed was still changed after logging in. Adding and removing macros, account macros, "
+    "other game versions, and servers that keep their own copy of your macros were not tested."
+)
+_APPLY_UNDO = "`wowlab undo` puts every file this changes back, in one step."
+_APPLY_RENUMBERED = (
+    "A new macro can take another macro's place: the game sorts macros by name when it next "
+    "saves them, and a new macro added where one was removed takes the removed one's place. "
+    "An action button holds a macro by its place, so a button may show a different macro "
+    "[verify]. Check your action bars after logging in, and again after your next logout and "
+    "login."
+)
+_APPLY_ADDED = (
+    "A new macro goes at the end of its file with the icon the game gave a new macro in a "
+    "capture (134400, believed to be the question mark [verify])."
+)
+_APPLY_UNBIND = (
+    "An unbound key is written as NONE, as the game writes a cleared key; this may not "
+    "clear the game's own default for that key [verify]."
+)
+_APPLY_NO_BINDING_SET = (
+    "the lab-addon record does not say whether this character uses its own key bindings or "
+    "the account's: log in once on the character with the current lab-addon installed (`wowlab addon "
+    "install lab` updates it), log out, and try again"
+)
+# Shown with the plan whether or not --notes is given.
+_APPLY_ALWAYS = (_APPLY_RENUMBERED, _APPLY_UNBIND, _APPLY_BINDS_KEPT, _APPLY_MACROS_KEPT)
+_APPLY_NO_RECORD = (
+    "checking a proposal needs the character's lab-addon record (its binding commands and "
+    "spellbook)"
+)
+
+
+class ProposalApplyReport(_Out):
+    """`wowlab binds coach --apply --json` and `wowlab macros fix --apply
+    --json`: the proposal's verdict, and what it writes or would write."""
+
+    flavor_folder: str
+    account: str
+    character: str | None  # "<realm folder>/<character folder>"; None when none was found
+    proposal_sha256: str
+    ok: bool  # False: refused with every reason, nothing planned
+    reasons: list[proposal.Reason]
+    record_file: str | None  # the character's WowLab.lua the proposal was checked against
+    bindings_file: str | None  # the bindings file a bind or unbind writes
+    bindings_file_because: str | None
+    binds: list[proposalwrite.BindPlanned]
+    macros: list[proposalwrite.MacroPlanned]
+    files: list[proposalwrite.PlannedFile]
+    written: bool
+    transaction: str | None  # the journal record of the write (`wowlab undo` reverses it)
+    # The pin (`--expect TARGET:FIXED`): what the plan was made from (the
+    # proposal, the record and the four bindings and macros files, each as
+    # read or absent) and what it writes (each path and its new bytes). None
+    # when refused; `fixed_sha256` is None when nothing would change.
+    target_sha256: str | None
+    fixed_sha256: str | None
+    notes: list[str]
+
+
+def _apply_expect(expect: str | None) -> tuple[str | None, str | None]:
+    if expect is None:
+        return None, None
+    target, sep, fixed = expect.partition(":")
+    if not sep or not _SHA256.fullmatch(target) or not _SHA256.fullmatch(fixed):
+        raise CliError(
+            f"--expect {expect!r} is not TARGET:FIXED, the two lowercase SHA-256s "
+            "target_sha256 and fixed_sha256 of an earlier run's --json",
+            EXIT_USAGE,
+        )
+    return target, fixed
+
+
+def _read_proposal(path: Path) -> bytes:
+    """The proposal file's bytes, at most one byte past the limit (the
+    validator refuses a larger one for its size). Read-only; it is the
+    player's own file, never one in the install."""
+    try:
+        with path.open("rb") as f:
+            return f.read(proposal.MAX_BYTES + 1)
+    except OSError as exc:
+        raise CliError(
+            f"cannot read the proposal {path}: {exc.strerror or exc}", EXIT_USAGE
+        ) from exc
+
+
+def _proposal_character(data: bytes) -> str | None:
+    """The `character` a proposal names, if it can be read at all; the
+    validator says why when it cannot."""
+    if len(data) > proposal.MAX_BYTES:
+        return None
+    try:
+        doc = tomllib.loads(data.decode("utf-8").removeprefix("﻿"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError, ValueError):
+        return None
+    name = doc.get("character")
+    return name if isinstance(name, str) and name else None
+
+
+def _wtf_path(acct: str, folder: tuple[str, str] | None, name: str) -> str:
+    """Where a WTF file of the account, or of a character folder, is."""
+    if folder is None:
+        return f"WTF/Account/{acct}/{name}"
+    return f"WTF/Account/{acct}/{folder[0]}/{folder[1]}/{name}"
+
+
+def _read_wtf(
+    lay: layout.Layout,
+    acct: layout.Account,
+    folder: tuple[str, str] | None,
+    name: str,
+    budget: wtfconfig.WtfBudget,
+) -> proposalwrite.FileRead:
+    scope: Scope = "account" if folder is None else "character"
+    spec = None if folder is None else f"{folder[0]}/{folder[1]}"
+    _, found = _wtf_file(lay, name, scope, acct.folder, spec)
+    if found is None:
+        return proposalwrite.FileRead(path=_wtf_path(acct.folder, folder, name))
+    data = _listed(snapshot.read_regular_file, lay, found.path, limit=budget.max_bytes)
+    return proposalwrite.FileRead(path=found.path, data=data)
+
+
+def _bindings_choice(
+    record: labaddon.CharDB,
+    account_file: proposalwrite.FileRead,
+    character_file: proposalwrite.FileRead,
+) -> tuple[proposalwrite.FileRead, str] | None:
+    """The bindings file the character uses: the one the record's binding
+    set names (the client's own `Enum.BindingSet`, read from the record, so
+    no number is assumed here). None when the record cannot say: the file is
+    never guessed."""
+    section = getattr(record, "bindings", None)
+    if isinstance(section, labaddon.BindingsV5) and section.binding_sets:
+        which = section.binding_set
+        if which is not None and section.binding_sets.get("Character") == which:
+            return character_file, "the character uses its own key bindings"
+        if which is not None and section.binding_sets.get("Account") == which:
+            return account_file, "the character uses the account's key bindings"
+    return None
+
+
+def _apply_macro_limits(record: labaddon.CharDB) -> dict[proposalwrite.MacroScope, int]:
+    """How many account macros the game holds, from the record's macro
+    section (the account's slots end just before the character's first
+    index); else the count the candidate numbering uses, 120 [verify]."""
+    section = getattr(record, "macros", None)
+    if isinstance(section, labaddon.Macros) and section.first_character_index > 1:
+        return {"account": section.first_character_index - 1}
+    return {"account": macroplace.ACCOUNT_MACROS}
+
+
+def _say_apply_notes(notes: Sequence[str], show: bool) -> None:
+    """The plan's notes: the ones about moved macros and cleared keys always,
+    the rest behind --notes."""
+    always = [n for n in notes if n in _APPLY_ALWAYS]
+    for note in always[:-1]:
+        _say_prose(_player_copy(note))
+    rest = [n for n in notes if n not in always[:-1]]
+    _say_notes(rest, show, always[-1] if always else (rest[0] if rest else None))
+
+
+def _apply_proposal(
+    command: str,
+    apply: Path,
+    *,
+    account: str | None,
+    character: str | None,
+    yes: bool,
+    expect: str | None,
+    root: Path | None,
+    flavor: str | None,
+    json_out: bool,
+    notes_out: bool,
+) -> None:
+    """`binds coach --apply` and `macros fix --apply`: validate the proposal
+    (`wowlab_core.proposal`), plan its writes (`proposalwrite`), show the plan
+    and ask, then write every file in one `guard` transaction."""
+    expect_target, expect_fixed = _apply_expect(expect)
+    data = _read_proposal(apply)
+    proposal_sha = hashlib.sha256(data).hexdigest()
+    store = snapshot.SnapshotStore()
+    _, chosen, lay = _open(root, flavor)
+    acct = _select_account(lay, account)
+    spec = character if character is not None else _proposal_character(data)
+
+    def report(**fields: object) -> ProposalApplyReport:
+        base: dict[str, object] = {
+            "flavor_folder": chosen.folder,
+            "account": acct.folder,
+            "character": None,
+            "proposal_sha256": proposal_sha,
+            "ok": False,
+            "reasons": [],
+            "record_file": None,
+            "bindings_file": None,
+            "bindings_file_because": None,
+            "binds": [],
+            "macros": [],
+            "files": [],
+            "written": False,
+            "transaction": None,
+            "target_sha256": None,
+            "fixed_sha256": None,
+            "notes": [],
+        }
+        base.update(fields)
+        return ProposalApplyReport.model_validate(base)
+
+    def refused(rep: ProposalApplyReport) -> None:
+        if json_out:
+            _emit(rep)
+        else:
+            _say("The proposal was refused, and nothing was planned:")
+            for r in rep.reasons:
+                where = "the proposal" if r.change is None else f"change {r.change + 1}"
+                line = "" if r.line is None else f", line {r.line}"
+                _say(f"  {where}{line} ({r.rule}): {r.detail}")
+        raise CliError(
+            f"the proposal {apply.name} was refused ({_plural(len(rep.reasons), 'reason')}); "
+            "nothing was written",
+            EXIT_REFUSED,
+        )
+
+    if spec is None:
+        verdict = proposal.validate(
+            data,
+            proposal.Character(name="", binding_commands=frozenset(), spells=frozenset()),
+        )
+        reasons = [r for r in verdict.reasons if r.rule != "character"]
+        if not reasons:
+            raise CliError(
+                "the proposal names no character wowlab can read; give one with --character",
+                EXIT_USAGE,
+            )
+        refused(report(reasons=reasons))
+        return
+    char = _select_character(acct, spec)
+    folder = (char.realm_folder, char.folder)
+    who = f"{char.realm_folder}/{char.folder}"
+    files = [f for f in lay.saved_variables() if f.account == acct.folder and _is_lab_file(f)]
+    try:
+        target, _, _ = _lab_char_file(acct, files, who)
+        record = _listed(labaddon.read_char, lay, target.path)
+        record_bytes = _listed(snapshot.read_regular_file, lay, target.path)
+    except (CliError, labaddon.LabAddonError, luadata.LuaDataError, OSError) as exc:
+        raise CliError(f"{_APPLY_NO_RECORD}: {exc}") from exc
+    reads = {
+        "account bindings": _read_wtf(
+            lay, acct, None, "bindings-cache.wtf", wtfconfig.BINDINGS_BUDGET
+        ),
+        "character bindings": _read_wtf(
+            lay, acct, folder, "bindings-cache.wtf", wtfconfig.BINDINGS_BUDGET
+        ),
+        "account": _read_wtf(lay, acct, None, "macros-cache.txt", wtfconfig.MACROS_BUDGET),
+        "character": _read_wtf(lay, acct, folder, "macros-cache.txt", wtfconfig.MACROS_BUDGET),
+    }
+    try:
+        sources = [
+            macrocheck.SourceMacro(scope=scope, file=reads[scope].path, macro=m)
+            for scope in ("account", "character")
+            for m in wtfconfig.parse_macros(reads[scope].data or b"").macros
+        ]
+    except ValueError as exc:
+        raise CliError(f"the macros could not be read: {exc}") from exc
+    checked = proposalwrite.character(char.folder, record, sources)
+    verdict = proposal.validate(data, checked)
+    record_read = proposalwrite.FileRead(path=target.path, data=record_bytes)
+    target_sha = proposalwrite.read_digest(data, [record_read, *reads.values()])
+    if not verdict.ok:
+        refused(report(character=who, reasons=list(verdict.reasons), record_file=target.path))
+        return
+    has_binds = any(
+        isinstance(c, proposal.BindChange | proposal.UnbindChange) for c in verdict.changes
+    )
+    chosen_file = _bindings_choice(record, reads["account bindings"], reads["character bindings"])
+    if has_binds and chosen_file is None:
+        raise CliError(_APPLY_NO_BINDING_SET, EXIT_REFUSED)
+    bindings_file, because = chosen_file if chosen_file is not None else (None, None)
+    try:
+        planned = proposalwrite.plan(
+            verdict.changes,
+            bindings=bindings_file if has_binds else None,
+            macros={"account": reads["account"], "character": reads["character"]},
+            limits=_apply_macro_limits(record),
+        )
+    except (proposalwrite.PlanError, ValueError) as exc:
+        raise CliError(f"the proposal cannot be written: {exc}", EXIT_REFUSED) from exc
+    fixed_sha = proposalwrite.write_digest(planned.files) if planned.files else None
+    notes: list[str] = []
+    if planned.binds:
+        notes.append(_APPLY_BINDS_KEPT)
+        if any(b.after == wtfedit.UNBOUND for b in planned.binds):
+            notes.append(_APPLY_UNBIND)
+    if planned.macros:
+        notes.append(_APPLY_MACROS_KEPT)
+    if any(m.op == "macro add" for m in planned.macros):
+        notes.append(_APPLY_ADDED)
+    if planned.renumbered:
+        notes.append(_APPLY_RENUMBERED)
+    if planned.files:
+        notes.append(_APPLY_UNDO)
+
+    def done(*, written: bool = False, transaction: str | None = None) -> ProposalApplyReport:
+        return report(
+            character=who,
+            ok=True,
+            record_file=target.path,
+            bindings_file=bindings_file.path if has_binds and bindings_file else None,
+            bindings_file_because=because if has_binds else None,
+            binds=planned.binds,
+            macros=planned.macros,
+            files=[f.shown() for f in planned.files],
+            written=written,
+            transaction=transaction,
+            target_sha256=target_sha,
+            fixed_sha256=fixed_sha,
+            notes=notes,
+        )
+
+    if expect_target is not None and expect_target != target_sha:
+        raise CliError(
+            "the proposal or a file it was checked against changed after the plan was made "
+            f"(SHA-256 {target_sha}, not the expected {expect_target}), so nothing was "
+            "written; run the command again to see the new plan",
+            EXIT_REFUSED,
+        )
+    if expect_fixed is not None and expect_fixed != fixed_sha:
+        if json_out:
+            _emit(done())
+        now = "changes nothing" if fixed_sha is None else f"would write SHA-256 {fixed_sha}"
+        raise CliError(
+            f"the plan {now}, not the expected {expect_fixed}, so nothing was written; run "
+            "the command again to see the new plan",
+            EXIT_REFUSED,
+        )
+    if not planned.files:
+        if json_out:
+            _emit(done())
+            return
+        _say(f"Nothing to change for {who}: the files already say what the proposal asks for.")
+        return
+    if not yes:
+        _print_apply(_say if not json_out else _say_err, done())
+        if not json_out:
+            _say_apply_notes(notes, notes_out)
+    try:
+        _confirm(f"Write {_plural(len(planned.files), 'file')}?", yes)
+    except typer.Exit:
+        if json_out:
+            _emit(done())
+        raise
+    with guard.transaction(chosen, label=f"{command} --apply {who}", store=store.path) as tx:
+        for fw in planned.files:
+            tx.write(fw.path, fw.data)
+        # Under the write gate's locks: raising here rolls every write back.
+        # Each file must still be the one the proposal was checked against.
+        for item, fw in zip(tx.plan, planned.files, strict=True):
+            if item.path != fw.path or item.before != fw.before_sha256:
+                raise CliError(
+                    f"{fw.path} changed after the proposal was checked (its SHA-256 is "
+                    f"{item.before}, not {fw.before_sha256}), so it was rolled back and "
+                    "nothing was written; run the command again",
+                    EXIT_REFUSED,
+                )
+    record_id = guard.history(store=store.path)[-1].id
+    rep = done(written=True, transaction=record_id)
+    if json_out:
+        _emit(rep)
+        return
+    if yes:
+        _print_apply(_say, rep)
+    _say(f"Wrote {_plural(len(rep.files), 'file')} for {who}. {_player_copy(_APPLY_UNDO)}")
+    if yes:
+        _say_apply_notes([n for n in notes if n != _APPLY_UNDO], notes_out)
+
+
+def _print_apply(show: Callable[[str], None], rep: ProposalApplyReport) -> None:
+    show(f"Proposal for {rep.character}, checked against its lab-addon record and macros:")
+    if rep.binds:
+        show(f"Key bindings in {rep.bindings_file} ({rep.bindings_file_because}):")
+        for b in rep.binds:
+            was = ", ".join(b.before) if b.before else "no line in this file"
+            show(f"  {b.key}: {was} -> {b.after}")
+    if rep.macros:
+        show("Macros:")
+    for m in rep.macros:
+        verb = {"macro set": "change", "macro add": "add", "macro remove": "remove"}[m.op]
+        show(f'  {verb} {m.scope} macro {m.id} "{m.name}" in {m.file}')
+        for label, body in (("before", m.before), ("after", m.after)):
+            if body is None:
+                continue
+            show(f"    {label}:")
+            for line in body:
+                show(f"      {line}")
+    for f in rep.files:
+        extra = "; its last line is given a line break" if f.added_break else ""
+        show(f"  replace  {f.path}  ({_bytes(f.size)}{extra})")
