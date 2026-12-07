@@ -10764,7 +10764,7 @@
     });
     box.appendChild(practiceTable("Segments", ["#", "When", "Length", "Casts", "Damage", "Hit", ""], rows));
     if (practiceView.window) {
-      box.appendChild(make("p", "Between the match's start and end, your casts and hits are one segment, " +
+      box.appendChild(make("p", "Between the match's start and end, what you cast and hit is one segment, " +
         "however long the pauses; a new log header splits it. A battleground's match holds the wait before " +
         "the gates open, your deaths and the waits at the graveyard: idle time there was not yours to use, " +
         "and the idle stretches below name the deaths and the debuffs on you."));
@@ -10784,13 +10784,13 @@
       box.appendChild(make("p", visible(caption + ": no timeline.")));
       return box;
     }
-    const casts = listOf(t.casts).filter((c) => c && typeof c === "object");
+    const castList = listOf(t.casts).filter((c) => c && typeof c === "object");
     const idle = listOf(t.idle).filter((i) => i && typeof i === "object");
     const idleWords = idle.length
       ? "idle for a global cooldown or more " + pluralWord(idle.length, " time") + ", " +
         pluralWord(t.idle_gcds || 0, " global cooldown") + " in all (" + practiceSeconds(t.idle_seconds) + ")"
       : "never idle for a global cooldown or more";
-    box.appendChild(make("p", visible(caption + ": " + pluralWord(casts.length, " cast") + " in " +
+    box.appendChild(make("p", visible(caption + ": " + pluralWord(castList.length, " cast") + " in " +
       practiceSeconds(t.seconds) + ", " + idleWords + ".")));
     const k = PRACTICE_STRIP;
     const span = t.seconds > 0 ? t.seconds : 1;
@@ -10798,7 +10798,7 @@
     const x = (v) => k.left + (across * Math.min(Math.max(Number(v) || 0, 0), span)) / span;
     const chart = svgChart(k.width, k.height);
     svgLine(chart, [[k.left, k.axis], [k.width - k.right, k.axis]], "history-axis");
-    for (const c of casts) {
+    for (const c of castList) {
       if (c.end > c.start) svgLine(chart, [[x(c.start), k.busy], [x(c.end), k.busy]], "practice-busy");
     }
     // A cast that failed while being cast was busy until it failed (D1).
@@ -10806,7 +10806,7 @@
       if (f.at > f.start) svgLine(chart, [[x(f.start), k.busy], [x(f.at), k.busy]], "practice-failed");
     }
     for (const i of idle) svgLine(chart, [[x(i.start), k.idle], [x(i.end), k.idle]], "practice-idle");
-    for (const c of casts) svgDot(chart, x(c.at), k.busy, 3, "practice-cast");
+    for (const c of castList) svgDot(chart, x(c.at), k.busy, 3, "practice-cast");
     svgLabel(chart, k.left, k.height - 2, "0 s", "practice-tick");
     svgLabel(chart, k.width - k.right, k.height - 2, practiceSeconds(t.seconds), "practice-tick-end");
     box.appendChild(chart);
@@ -10825,8 +10825,8 @@
   }
 
   // What the log shows inside an idle stretch (D1, D2), so lost time is
-  // told from time you could not act: your death, casts that failed and
-  // why, debuffs put on you, casts counted as taking no time, and a cast
+  // told from time you could not act: your death, a cast that failed and
+  // why, debuffs put on you, a cast counted as taking no time, and a cast
   // before it whose time is not known.
   function practiceIdleNames(names, count) {
     const shownNames = listOf(names).filter((n) => typeof n === "string");
