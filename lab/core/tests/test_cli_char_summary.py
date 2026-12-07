@@ -225,6 +225,33 @@ def test_names_come_from_tables_already_cached_constructed(both: Path, user_data
     # The launch flavor's version has no tables cached: ids only.
     assert rows[WARLOCK]["spec_name"] is None
     assert all(p["name"] is None for p in rows[WARLOCK]["professions"])
+    # Without ManifestInterfaceData cached, no profession has an icon (M25-07).
+    assert all(p["icon"] is None for p in first["professions"])
+
+
+def test_profession_icons_come_from_tables_already_cached_constructed(
+    both: Path, user_data: Path
+) -> None:
+    """M25-07: each profession's icon from `SkillLine.SpellIconFileID`
+    through `ManifestInterfaceData`, both recorded for 1.60.1.70058 and
+    placed under the beta flavor's version (constructed placement, as
+    above); nothing is fetched."""
+    folder = user_data / "gamedata" / "tables" / BETA_VERSION
+    folder.mkdir(parents=True)
+    shutil.copy2(WAGO / "SkillLine.1.60.1.70058.subset.csv", folder / "SkillLine.csv")
+    shutil.copy2(
+        WAGO / "ManifestInterfaceData.1.60.1.70058.subset.csv",
+        folder / "ManifestInterfaceData.csv",
+    )
+    rows = rows_by_path(summary()[1])
+    icons = "https://wow.zamimg.com/images/wow/icons/medium/"
+    assert {p["skill_line"]: p["icon"] for p in rows[FIRST]["professions"]} == {
+        182: icons + "trade_herbalism.jpg",
+        393: icons + "inv_misc_pelt_wolf_01.jpg",
+        129: icons + "spell_holy_sealofsacrifice.jpg",
+        185: icons + "inv_misc_food_15.jpg",
+    }
+    assert all(p["icon"] is None for p in rows[WARLOCK]["professions"])
 
 
 def test_a_file_that_cannot_be_read_is_a_row_and_exits_1_constructed(both: Path) -> None:

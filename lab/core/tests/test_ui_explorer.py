@@ -617,6 +617,10 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         ("art", "pin"),
         ("art", "unpin"),
         ("art", "level"),
+        # M25-08: the Crew tab's Enemies and Friends lists read every class
+        # and race icon with `art icons`, once a flavor; it writes only into
+        # wowlab's art store (graded in test_ui_crew_sides.py).
+        ("art", "icons"),
         # M22-22: and, when a read says the game's map table is missing,
         # "Download the game's map table" runs `db2 fetch` for `Map`, which
         # writes only into wowlab's own game-table cache, on a click

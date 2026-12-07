@@ -802,3 +802,107 @@ def test_constructed_a_slot_with_no_install_art_says_why(tmp_path: Path) -> None
     reader = _reader(tmp_path, FakeFiles({}))
     done = InstallFiller(reader).fill("crest", _facts(faction="horde"), [])
     assert done.state == "nothing" and "horde" in (done.detail or "")
+
+
+# ─── every class's and race's icon (M25-08) ──────────────────────────────────
+
+
+def _named_tables() -> dict[str, list[dict[str, str]]]:
+    """`_tables()` with the class file names and the names a game shows
+    (constructed), and a second Human row, as the real table has (race 23)."""
+    tables = _tables()
+    names = [("WARRIOR", "Warrior"), ("PALADIN", "Paladin"), ("HUNTER", "Hunter")]
+    tables["ChrClasses"] = [
+        dict(row, Filename=f, Name_lang=n)
+        for row, (f, n) in zip(tables["ChrClasses"], names, strict=True)
+    ]
+    races = ["Human", "Undead", "Harronir"]
+    tables["ChrRaces"] = [
+        dict(row, Name_lang=n) for row, n in zip(tables["ChrRaces"], races, strict=True)
+    ]
+    tables["ChrRaces"].append(
+        {"ID": "23", "ClientFileString": "Human", "Alliance": "0", "Name_lang": "Human"}
+    )
+    return tables
+
+
+def test_constructed_every_icon_reads_each_class_and_race_once(tmp_path: Path) -> None:
+    files = FakeFiles({100: DXT1, 500: ATLAS})
+    got = artinstall.every_icon(_reader(tmp_path, files, tables=_named_tables()))
+    assert got.reason is None
+    classes = [(i.id, i.key, i.name, i.image is not None) for i in got.classes]
+    assert classes == [
+        (1, "WARRIOR", "Warrior", True),
+        (2, "PALADIN", "Paladin", False),
+        (3, "HUNTER", "Hunter", False),
+    ]
+    assert "names no file" in (got.classes[1].reason or "")
+    assert "file 103" in (got.classes[2].reason or "")
+    # Each race once per name (race 23 is race 1's Human), both sexes; a
+    # client string art_install.toml does not list (Harronir) has none.
+    races = [(i.id, i.key, i.name, i.sex, i.image is not None) for i in got.races]
+    assert races == [
+        (1, "Human", "Human", "male", True),
+        (1, "Human", "Human", "female", True),
+        # The same file and crop as the Human male's, already held.
+        (5, "Scourge", "Undead", "male", True),
+        (5, "Scourge", "Undead", "female", False),
+    ]
+    assert got.races[2].image == got.races[0].image
+    assert "outside" in (got.races[3].reason or "")
+    # A second run reads no file: the store holds them.
+    again = FakeFiles({})
+    second = artinstall.every_icon(_reader(tmp_path, again, tables=_named_tables()))
+    assert again.reads == []
+    assert [i.image for i in second.classes] == [i.image for i in got.classes]
+    assert [i.image for i in second.races] == [i.image for i in got.races]
+
+
+def test_constructed_every_icon_without_fill_reads_no_file(tmp_path: Path) -> None:
+    files = FakeFiles({100: DXT1, 500: ATLAS})
+    got = artinstall.every_icon(_reader(tmp_path, files, tables=_named_tables()), fill=False)
+    assert files.reads == []
+    assert all(i.image is None for i in got.classes + got.races)
+    assert got.classes[0].reason == "not in wowlab's art folder yet"
+
+
+def test_constructed_a_game_store_that_will_not_open_stops_the_reading(tmp_path: Path) -> None:
+    opened: list[int] = []
+
+    def opener() -> FakeFiles:
+        opened.append(1)
+        raise casc.CascMissingError("no Data folder")
+
+    reader = ArtInstall(
+        product=PRODUCT,
+        version=VERSION,
+        files=opener,
+        tables=TableRows(lambda name: _named_tables()[name]),
+        store=ArtStore(tmp_path / "art"),
+        config=load_config(CONFIG),
+    )
+    got = artinstall.every_icon(reader)
+    assert opened == [1]
+    assert "your game folder's files could not be read" in (got.classes[0].reason or "")
+    assert all(i.image is None for i in got.classes + got.races)
+
+
+def test_constructed_no_icons_without_a_table_or_a_version(tmp_path: Path) -> None:
+    def read(name: str) -> Iterable[Mapping[str, str]]:
+        raise TableMissingError(f"the game table {name} is not downloaded")
+
+    reader = ArtInstall(
+        product=PRODUCT,
+        version=VERSION,
+        files=FakeFiles({}),
+        tables=TableRows(read),
+        store=ArtStore(tmp_path / "art"),
+        config=load_config(CONFIG),
+    )
+    got = artinstall.every_icon(reader)
+    assert (got.classes, got.races) == ([], [])
+    assert got.reason == "the game table ChrClasses is not downloaded"
+    unknown = artinstall.every_icon(_reader(tmp_path, FakeFiles({}), version=None))
+    assert unknown.reason is not None and "version is not known" in unknown.reason
+    other = artinstall.every_icon(_reader(tmp_path, FakeFiles({}), version="1.15.9.1"))
+    assert other.reason == "art_install.toml has no entry for version 1.15.9.1"

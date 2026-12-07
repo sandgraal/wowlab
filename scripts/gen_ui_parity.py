@@ -228,16 +228,47 @@ CONTROLS: tuple[Control, ...] = (
         "the history panel",
         ("char history",),
     ),
+    # M25-07: no panel; the saved profile is read after the pick's other
+    # reads (portrait, the gear line), and Fetch sits beside the links.
     Control(
         "Characters > Character",
-        "Blizzard profile",
-        "bnet-char-panel",
-        "armory profiles",
+        "Fetch from Blizzard (the saved profile: portrait, gear differences)",
+        "bnet-char-fetch",
+        "the character's saved armory profile",
         ("blizzard show", "blizzard fetch"),
     ),
     Control("Keybinds", "Keys", "char-keys-panel", "keys", ("char binds",)),
     Control("Keybinds", "Macros", "char-macros-panel", "macros", ("char macros",)),
-    Control("Characters > Crew", "Crew list", "crew-table", "the crew book", ("crew list",)),
+    # M25-08: the Crew landing is two cards, Enemies and Friends, each opening
+    # its list; the table that was the landing is "Everyone in the crew book".
+    Control(
+        "Characters > Crew",
+        "Everyone in the crew book (the table)",
+        "crew-table",
+        "the crew book",
+        ("crew list",),
+    ),
+    Control(
+        "Characters > Crew",
+        "Enemies and Friends cards",
+        "crew-home",
+        "the crew book",
+        ("crew list",),
+    ),
+    Control(
+        "Characters > Crew",
+        "Enemies or Friends list: class and race icons",
+        "crew-side",
+        "Enemies and Friends",
+        ("art icons",),
+    ),
+    Control(
+        "Characters > Crew",
+        "Enemies or Friends list: a row's Rate good, Rate bad, Forget",
+        "crew-side-rows",
+        "Enemies and Friends",
+        ("crew rate", "crew forget"),
+    ),
     Control("Characters > Crew", "Matches", "crew-matches", "the crew book", ("crew matches",)),
     Control(
         "Characters > Crew",
@@ -433,7 +464,10 @@ FORM_ONLY: Mapping[str, str] = {
     ),
     "casc stat": _GAME_TABLES,
     "casc cat": _GAME_TABLES,
-    "blizzard status": "the Blizzard profile panels say whether a client is kept, and how to add one, from blizzard show",
+    "blizzard status": (
+        "the crew player's Blizzard profile panel and the character page's Where this comes "
+        "from say whether a client is kept, and how to add one, from blizzard show"
+    ),
     "art list": _ART,
     "art clear": _ART,
     "addons updates": (

@@ -459,11 +459,41 @@ pre:empty { display: none; }
 .char-stat-word { color: var(--faint); font-size: 13px; }
 .char-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); align-items: start; }
 .char-side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-.gear-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); }
 .gear-col { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.gear-weapons { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--space-2) var(--space-4); padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .gear-row { min-width: 0; padding: var(--space-2) var(--space-3); background: var(--gear-ground); border: 1px solid var(--line); border-radius: var(--radius-row); }
 .gear-row-empty { border-style: dashed; border-color: var(--empty-slot); }
+/* the paperdoll (M25-06): a list first, each square beside its tip; from
+   40rem the columns stand round the figure, the tip and the detail float */
+.doll { display: grid; gap: var(--space-2) var(--space-3); }
+.doll-figure { display: none; }
+.doll .gear-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.doll .gear-tile { position: relative; flex: none; width: 48px; height: 48px; padding: 0; background: var(--bar); border: 2px solid; border-radius: var(--radius-sm); }
+.doll .gear-tile-empty { border: 2px dashed var(--empty-slot); background: none; }
+.gear-tile .pic { width: 100%; height: 100%; border: 0; background: none; }
+.gear-tile .gear-level { position: absolute; right: 0; bottom: 0; padding: 0 3px; font-size: 12px; line-height: 16px; color: var(--gear-text); background: var(--gear-ground); }
+.gear-tip { display: flex; flex-direction: column; flex: 1 1 10rem; min-width: 0; color: var(--gear-text); font-size: 14px; overflow-wrap: anywhere; }
+.doll .gear-detail { flex-basis: 100%; }
+@media (min-width: 40rem) {
+  .doll { grid-template-columns: max-content minmax(6rem, 1fr) max-content; grid-template-areas: "l f r" "w w w"; }
+  .doll-left { grid-area: l; }
+  .doll-right { grid-area: r; }
+  .doll .gear-weapons { grid-area: w; flex-direction: row; justify-content: center; }
+  .doll .doll-figure { display: block; grid-area: f; aspect-ratio: auto; border-radius: var(--radius-card); }
+  .doll-figure img { object-position: 50% 20%; }
+  .doll .gear-row { position: relative; padding: 0; border: 0; }
+  .doll .gear-tip, .doll .gear-detail {
+    position: absolute; z-index: 3; top: 0; left: 100%; width: max-content; max-width: min(20rem, 80vw); margin: 0;
+    padding: var(--space-2) var(--space-3); background: var(--gear-ground); border: 1px solid var(--line-strong); border-radius: var(--radius-row);
+  }
+  .doll .gear-detail { width: min(20rem, 80vw); }
+  .doll-right .gear-tip, .doll-right .gear-detail { left: auto; right: 100%; }
+  /* the weapons' tip and detail open above, centred on the square */
+  .doll .gear-weapons .gear-tip, .doll .gear-weapons .gear-detail { top: auto; bottom: 100%; left: 50%; translate: -50% 0; }
+  /* a tip is in the page for a screen reader, and seen on hover or focus */
+  .doll .gear-row:not(:hover) .gear-tile:not(:focus-visible) ~ .gear-tip, .doll .tip-off .gear-tip, .doll .gear-tile[aria-expanded="true"] ~ .gear-tip {
+    width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
 .gear-main { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .gear-words { display: flex; flex-direction: column; min-width: 0; }
 /* Pictures (M22-10): a box of fixed size whether or not its picture loads,
@@ -494,7 +524,8 @@ span.gear-name { cursor: auto; }
   color: var(--gear-muted); background: none; border: 1px solid var(--line); border-radius: var(--radius-row);
 }
 .gear-more:hover { background: var(--gear-detail); }
-.gear-more[aria-expanded="true"] { color: var(--gear-text); border-color: var(--line-strong); }
+/* an open square keeps its quality border; a ring marks it open */
+.gear-more[aria-expanded="true"] { outline: 2px solid var(--gear-text); outline-offset: 2px; }
 .gear-empty { color: var(--faint); font-size: 15px; line-height: 22px; }
 .gear-detail { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line); color: var(--gear-text); font-size: 14px; }
 .gear-detail dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); }
@@ -517,16 +548,23 @@ span.gear-name { cursor: auto; }
 .change { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-3); padding-left: var(--space-3); border-left: 2px solid var(--line-strong); }
 .change-when { color: var(--faint); font-size: 13px; line-height: 22px; white-space: nowrap; }
 .change-what { margin: 0; overflow-wrap: anywhere; }
-.char-profs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: var(--space-3) var(--space-5); font-size: 14px; }
-.char-bar { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); gap: var(--space-2); }
-.bar-key { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); background: var(--bar); border: 1px solid var(--line); border-radius: var(--radius-row); }
-.bar-cap {
-  flex: none; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
-  font-family: var(--font-display); font-weight: 700; color: var(--accent); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+/* professions as chips (M25-07): icon, name, skill/cap; a chip wraps
+   to the next line rather than widen the page */
+.char-profs, .card-profs { display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: 14px; }
+.card-profs { font-size: 13px; }
+.prof-chip {
+  display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; min-width: 0;
+  padding: 2px var(--space-2) 2px 2px; background: var(--bar); border: 1px solid var(--line); border-radius: 999px;
 }
-.bar-does { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
-.bar-key-empty .bar-does { color: var(--faint); }
-.char-bar-more { margin: var(--space-3) 0 0; color: var(--muted); font-size: 14px; }
+.prof-chip .pic { width: 20px; height: 20px; border-radius: 50%; }
+.prof-name { min-width: 0; overflow-wrap: anywhere; }
+/* the armory's gear against the files' (M25-07): one line, opened to the slots */
+.armory-diff { margin: var(--space-3) 0 0; font-size: 14px; color: var(--muted); }
+.armory-diff ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); }
+.armory-diff li { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.armory-note { margin: var(--space-1) 0 0; font-size: 13px; }
+.armory-source { margin: var(--space-1) 0 0 var(--space-5); overflow-wrap: anywhere; }
+.char-bnet .bnet-status { margin: 0; }
 .char-about h3 { margin: var(--space-4) 0 var(--space-2); font-family: var(--font-display); font-size: 16px; line-height: 22px; font-weight: 600; color: var(--text); }
 .char-about h4 { margin: var(--space-3) 0 var(--space-1); font-size: 15px; font-weight: 600; color: var(--text); }
 .char-about .char-facts { color: var(--text); }
@@ -536,7 +574,6 @@ span.gear-name { cursor: auto; }
   .char-banner > .art-hero { min-height: 0; }
 }
 @media (max-width: 40rem) {
-  .gear-grid { grid-template-columns: minmax(0, 1fr); }
   .char-hero { padding: var(--space-4); }
   .char-band { padding: var(--space-4) var(--space-3) var(--space-3); }
   .char-band .art-mark { width: 56px; height: 56px; font-size: 22px; }
@@ -731,6 +768,28 @@ span.gear-name { cursor: auto; }
 .crew-action input { width: 18rem; max-width: 60vw; }
 #crew-act-status { margin: var(--space-2) 0 0; }
 .crew-note-codes { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 14px; }
+/* Enemies and Friends (M25-08): two cards, then the list one opens. */
+.crew-home { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
+.crew-card, .crew-side { padding: var(--space-3) var(--space-4); }
+.crew-card { cursor: pointer; }
+.crew-card h3, .crew-side h3 { margin: 0 0 var(--space-1); font-family: var(--font-display); font-size: 18px; }
+.crew-card-hint { margin: 0 0 var(--space-2); color: var(--muted); font-size: 14px; }
+.crew-count { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 24px; font-weight: 600; }
+.crew-top { margin: 0 0 var(--space-3); padding-left: var(--space-4); }
+.crew-top li, .crew-row-facts { overflow-wrap: anywhere; unicode-bidi: isolate; }
+.crew-rows { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.crew-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.crew-pics { display: inline-flex; gap: var(--space-1); flex: none; }
+.crew-pics .pic-portrait { width: 40px; height: 40px; margin: 0; }
+.crew-glyph { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--space-2); font-size: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.crew-row-body { flex: 1 1 14rem; min-width: 0; }
+.crew-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.crew-row-facts { margin: var(--space-1) 0 0; color: var(--muted); font-size: 14px; }
+.crew-row-acts { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.crew-everyone { margin: var(--space-3) 0; }
+.crew-everyone > summary { cursor: pointer; font-weight: 500; }
+.badge-good { color: var(--order); background: var(--order-bg); border-color: var(--order-border); }
+.badge-bad { color: var(--blight); background: var(--blight-bg); border-color: var(--blight-border); border-style: dashed; }
 
 /* ─── Backups (M17-04): a line per game version, the prompt when the game
    updated, and what changed since the previous backup ─── */
@@ -898,13 +957,7 @@ span.gear-name { cursor: auto; }
 .card-ilvl { flex: none; display: flex; flex-direction: column; align-items: flex-end; }
 .card-ilvl-value { font-family: var(--font-display); font-weight: 600; font-size: 20px; line-height: 26px; }
 .card-ilvl-word { color: var(--muted); font-size: 12px; }
-.card-profs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; font-size: 13px; }
-.card-prof-head { display: flex; justify-content: space-between; gap: var(--space-2); }
-.card-prof-head span:first-child { overflow-wrap: anywhere; min-width: 0; }
 .card-prof-rank { color: var(--muted); }
-/* a bar holds no text: it is drawn as borders, never a ground */
-.bar-track { height: 0; border-top: 5px solid var(--line); border-radius: 3px; }
-.bar-fill { height: 0; margin-top: -5px; border-top: 5px solid var(--prof); border-radius: 3px; }
 .card-foot {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-3);
   padding-top: var(--space-3); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px;
@@ -940,8 +993,7 @@ span.gear-name { cursor: auto; }
   align-self: flex-start; min-height: 44px; padding: 0; cursor: pointer; font-weight: 500;
   color: var(--link); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px;
 }
-/* a character card in its class colour, and a profession bar's width in
-   five-percent steps (the page sets no style of its own) */
+/* a character card in its class colour (the page sets no style of its own) */
 .cls-warrior .card-stripe { border-top-color: var(--class-warrior); }
 .cls-warrior .card-level { color: var(--class-warrior); background: var(--class-warrior-tile); border-color: var(--class-warrior); }
 .cls-warrior .card-class { color: var(--class-warrior); }
@@ -981,27 +1033,6 @@ span.gear-name { cursor: auto; }
 .cls-evoker .card-stripe { border-top-color: var(--class-evoker); }
 .cls-evoker .card-level { color: var(--class-evoker-text); background: var(--class-evoker-tile); border-color: var(--class-evoker); }
 .cls-evoker .card-class { color: var(--class-evoker-text); }
-.fill-0 { width: 0%; }
-.fill-1 { width: 5%; }
-.fill-2 { width: 10%; }
-.fill-3 { width: 15%; }
-.fill-4 { width: 20%; }
-.fill-5 { width: 25%; }
-.fill-6 { width: 30%; }
-.fill-7 { width: 35%; }
-.fill-8 { width: 40%; }
-.fill-9 { width: 45%; }
-.fill-10 { width: 50%; }
-.fill-11 { width: 55%; }
-.fill-12 { width: 60%; }
-.fill-13 { width: 65%; }
-.fill-14 { width: 70%; }
-.fill-15 { width: 75%; }
-.fill-16 { width: 80%; }
-.fill-17 { width: 85%; }
-.fill-18 { width: 90%; }
-.fill-19 { width: 95%; }
-.fill-20 { width: 100%; }
 
 /* ─── art (COMPANION.md, Art): a fixed layer of two stacked pictures,
    crossfaded; text never sits on a picture, so no rule here sets a text

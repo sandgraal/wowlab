@@ -626,6 +626,9 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ],
         ["art", "add", __file__, "--slot", "hero"],
         ["art", "list"],
+        # M25-08: every class and race icon; the sandbox has no game
+        # tables, so it says what to download.
+        ["art", "icons"],
         ["art", "clear"],
         # M23-06: no key is kept in the sandbox; set, given no input, saves
         # nothing, and remove says none is kept.

@@ -884,6 +884,7 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         # M23-08: the art resolver reads wowlab's art folder and the cache only.
         sweep.cli("art", "show", *ch, "--json")
         sweep.cli("art", "show", "--all", *fl, "--json")
+        sweep.cli("art", "icons", *fl, "--json")
         sweep.cli("art", "choices", *ch, "--json")
         # M22-06: `char twink` downloads its game tables on a first run, so it
         # runs only when every one is already cached for this version.
