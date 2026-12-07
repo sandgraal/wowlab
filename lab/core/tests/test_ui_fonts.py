@@ -33,6 +33,7 @@ from typing import Any
 
 import pytest
 from _user_dirs import redirect_user_dirs
+from _viewer import viewer_script_sources
 
 from wowlab_core import lookspage, ui
 
@@ -294,7 +295,9 @@ def test_the_served_shell_carries_one_font_face_per_file_and_font_src_data(
             directives[words[0]] = words[1:]
     assert directives == {
         "default-src": ["'none'"],
-        "script-src": [_hash(scripts[0]), _hash(lookspage._SCRIPT)],
+        # M25-16 (ADR-0034): then the import map's hash and the vendored
+        # three.js files' (test_ui_viewer.py grades those).
+        "script-src": [_hash(scripts[0]), _hash(lookspage._SCRIPT), *viewer_script_sources()],
         "style-src": [_hash(style), _hash(lookspage._STYLE)],
         "font-src": ["data:"],
         "connect-src": ["'self'"],
