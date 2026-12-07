@@ -324,7 +324,8 @@ def test_a_file_changed_between_plan_and_confirm_is_refused_by_the_pin_construct
 
 # M22-05 adds the Live view's poll, `/api/live`; M23-09 the art route's
 # prefix, `/api/art/` (its full shape is a pattern, graded in test_ui_art.py);
-# M25-05 the site icons' prefix, `/site-icon/` (test_ui_site_icons.py).
+# M25-04 the upload route, `/api/art/add` (ADR-0046); M25-05 the site
+# icons' prefix, `/site-icon/` (test_ui_site_icons.py).
 _ROUTES = {
     "/",
     "/favicon.svg",
@@ -333,6 +334,7 @@ _ROUTES = {
     "/api/looks-page",
     "/api/live",
     "/api/art/",
+    "/api/art/add",
     "/site-icon/",
 }
 
@@ -357,6 +359,7 @@ def test_no_new_endpoint(crew_at: Any) -> None:
         "/api/commands",
         "/api/looks-page",
         "/api/live",
+        "/api/art/add",  # M25-04: Use my image
     }
     assert len(re.findall(r"\bfetch\(", script)) == len(re.findall(r'\bfetch\(api\("', script))
     crew = crew_at(_three())
