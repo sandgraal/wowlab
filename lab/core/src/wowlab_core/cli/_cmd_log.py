@@ -250,24 +250,54 @@ _PRACTICE_FALLBACK = (
 )
 
 
-def _practice_notes(gap: float, table: bool) -> list[str]:
-    """The standing notes of one run: the gap it used, and the timing note
-    that is true of it."""
+_PRACTICE_WINDOW = (
+    "Between the two times given, your casts and your and your pets' hits are one "
+    "segment, however long the pauses; a new log header, or another of your characters, "
+    "starts a new one."
+)
+_PRACTICE_COMPARE = (
+    "Two segments compare by casts a minute, so segments of different lengths compare. "
+    "A difference is marked when a share moved by 5 points or more, a rate by a tenth or "
+    "more, a time by a second or more, or a count by one or more."
+)
+_PRACTICE_TIMELINE = (
+    "Idle time is time off the global cooldown and not casting; a stretch counts in whole "
+    "global cooldowns of 1.5 s, as wowlab reads no haste."
+)
+
+
+def _practice_notes(
+    gap: float, table: bool, window: bool = False, compared: bool = False
+) -> list[str]:
+    """The standing notes of one run: the gap it used (or the window), the
+    timing note that is true of it, and the comparison's when it compared."""
     segment = (
-        f"A segment is a run of your casts and of your and your pets' hits with no pause "
-        f"longer than {gap:g} s; a new log header, or another of your characters, starts a "
-        "new one."
+        _PRACTICE_WINDOW
+        if window
+        else (
+            f"A segment is a run of your casts and of your and your pets' hits with no pause "
+            f"longer than {gap:g} s; a new log header, or another of your characters, starts "
+            "a new one."
+        )
     )
     notes = [_PRACTICE_NOTES[0], segment, *_PRACTICE_NOTES[1:]]
     if not table:
         notes[2] = _PRACTICE_FALLBACK
         notes.remove(_PRACTICE_NOTES[2])
+    notes.append(_PRACTICE_TIMELINE)
+    if compared:
+        notes.append(_PRACTICE_COMPARE)
     return notes
 
 
 class PracticeReport(_Out):
     """`wowlab log practice --json`: the segments of one combat log, and
-    with `--segment` the summary of one of them."""
+    with `--segment` the summary of one of them, its timeline included.
+    `since` and `until` are the window given (`--since`, `--until`), null
+    when none. With `--with`, `other_file` and `other` are the segment it is
+    compared against (of `--with-file`, or of the same log), and
+    `comparison` the two side by side (`summary` is the attempt, `other`
+    the base); all three are null without it."""
 
     file: str | None  # relative to the flavor folder; None when there is no combat log
     logs: list[str]  # every combat log's file name under Logs/, oldest first
@@ -275,6 +305,11 @@ class PracticeReport(_Out):
     segments: list[practice.PracticeSegment]
     segments_left_out: int = 0
     summary: practice.PracticeSummary | None = None
+    since: int | None = None
+    until: int | None = None
+    other_file: str | None = None
+    other: practice.PracticeSummary | None = None
+    comparison: practice.PracticeComparison | None = None
     # Whether the installed version's spell timing table is cached (`table`),
     # or not (`missing`: every global cooldown is assumed 1.5 s and no
     # cooldown use is given), the version looked for, and the wowlab
@@ -363,6 +398,106 @@ def _say_practice(report: PracticeReport, s: practice.PracticeSummary) -> None:
         _say("Buffs on you:")
         for b in s.buffs:
             _say(f"  {b.spell_name}: {_practice_pct(b.share)} ({b.seconds:.1f} s)")
+    _say_timeline(s)
+
+
+_TIMELINE_SHOWN = 5
+
+
+def _say_timeline(s: practice.PracticeSummary) -> None:
+    """The idle stretches of a summary's timeline, the longest five, in
+    order."""
+    line = s.timeline
+    if line is None:
+        return
+    if not line.idle:
+        _say("Idle for a global cooldown or more: never")
+        return
+    _say(
+        f"Idle for a global cooldown or more: {_practice_counted(len(line.idle), 'time')}, "
+        f"{_practice_counted(line.idle_gcds, 'global cooldown')} in all "
+        f"({line.idle_seconds:.1f} s)"
+    )
+    longest = sorted(line.idle, key=lambda i: (-i.seconds, i.start))[:_TIMELINE_SHOWN]
+    for idle in sorted(longest, key=lambda i: i.start):
+        around = []
+        if idle.after:
+            around.append(f"after {idle.after}")
+        if idle.before:
+            around.append(f"before {idle.before}")
+        where = f", {' and '.join(around)}" if around else ""
+        _say(f"  at {idle.start:.1f} s: {idle.seconds:.1f} s idle{where}")
+    if len(line.idle) > len(longest):
+        _say(f"  and {_practice_counted(len(line.idle) - len(longest), 'shorter one')}")
+
+
+def _compared_value(v: float | None, unit: str) -> str:
+    if v is None:
+        return "none"
+    if unit == "%":
+        return _practice_pct(v)
+    if unit == "s":
+        return f"{v:.1f} s"
+    if unit == "n":
+        return f"{v:,.0f}"
+    return f"{v:,.1f}"
+
+
+def _compared_text(c: practice.Compared, unit: str) -> str:
+    """`base → attempt (change)` for one compared number, `*` at the end
+    when it is marked. `unit`: `%` (a share), `s` (seconds), `n` (a count),
+    anything else a rate."""
+    text = f"{_compared_value(c.base, unit)} → {_compared_value(c.attempt, unit)}"
+    if c.change:
+        if unit == "%":
+            change = f"{c.change * 100:+.0f} points"
+        elif unit == "s":
+            change = f"{c.change:+.1f} s"
+        elif unit == "n":
+            change = f"{c.change:+,.0f}"
+        else:
+            change = f"{c.change:+,.1f}"
+        text += f" ({change})"
+    return text + (" *" if c.marked else "")
+
+
+def _say_compare(
+    report: PracticeReport,
+    s: practice.PracticeSummary,
+    o: practice.PracticeSummary,
+    c: practice.PracticeComparison,
+) -> None:
+    _say(
+        f"Segment {s.segment.index} of {report.file} against segment {o.segment.index} of "
+        f"{report.other_file}:"
+    )
+    _say(f"  Length: {_compared_text(c.seconds, 's')}")
+    _say(f"  Damage a second: {_compared_text(c.dps, 'r')}")
+    _say(f"  Casting or on the global cooldown: {_compared_text(c.gcd_busy, '%')}")
+    _say(f"  Pauses over {practice.PAUSE_SECONDS:.0f} s: {_compared_text(c.pauses, 'n')}")
+    _say(f"  Longest idle: {_compared_text(c.longest_pause, 's')}")
+    _say(f"  Idle global cooldowns: {_compared_text(c.idle_gcds, 'n')}")
+    if c.spells:
+        _say("Casts a minute:")
+        for sp in c.spells:
+            _say(
+                f"  {sp.spell_name}: {_compared_text(sp.per_minute, 'r')} "
+                f"({sp.base_casts:,} and {sp.attempt_casts:,} casts)"
+            )
+    if c.cooldowns:
+        _say("Cooldowns:")
+        for cd in c.cooldowns:
+            _say(
+                f"  {cd.spell_name} ({cd.cooldown_ms / 1000:g} s): used "
+                f"{_compared_text(cd.use, '%')}; late on average "
+                f"{_compared_text(cd.drift, 's')}; ready and unused "
+                f"{_compared_text(cd.ready_unused, 's')}"
+            )
+    if c.buffs:
+        _say("Buffs on you:")
+        for b in c.buffs:
+            _say(f"  {b.spell_name}: {_compared_text(b.uptime, '%')}")
+    _say(f"* marks a difference worth a look ({c.marked:,} marked).")
 
 
 @log_app.command(
@@ -393,6 +528,43 @@ def log_practice(
             help="Seconds without a cast or a hit of yours that end a segment.",
         ),
     ] = practice.DEFAULT_GAP_SECONDS,
+    with_segment: Annotated[
+        int | None,
+        typer.Option(
+            "--with",
+            min=1,
+            help="Compare --segment with this segment, by its number in the list of "
+            "--with-file's segments (or of the same log's), as listed without --since and "
+            "--until.",
+        ),
+    ] = None,
+    with_file: Annotated[
+        str | None,
+        typer.Option(
+            "--with-file",
+            help="The combat log's file name under Logs/ that --with is in. Default: the "
+            "same log as --segment.",
+        ),
+    ] = None,
+    since: Annotated[
+        int | None,
+        typer.Option(
+            "--since",
+            min=0,
+            help="Only your activity from this time on, in seconds since 1970 (as live "
+            "recap --json gives a match's start). Between --since and --until it is one "
+            "segment, however long the pauses.",
+        ),
+    ] = None,
+    until: Annotated[
+        int | None,
+        typer.Option(
+            "--until",
+            min=0,
+            help="Only your activity up to this time, in seconds since 1970 (as live "
+            "recap --json gives a match's end).",
+        ),
+    ] = None,
     root: RootOpt = None,
     flavor: FlavorOpt = None,
     json_out: JsonOpt = False,
@@ -400,20 +572,31 @@ def log_practice(
 ) -> None:
     """Your casts per spell, how busy your global cooldown kept you, how often
     you used each cooldown and how long each buff was on you, for one
-    stretch of play in a combat log, such as a session at a training dummy.
+    stretch of play in a combat log, such as a session at a training dummy,
+    and where you sat idle for a global cooldown or more.
 
     Without --segment, lists the log's segments: runs of your casts and of
-    your and your pets' damage. Reads the log only; nothing is written.
+    your and your pets' damage. With --with, compares two segments, of one
+    log or of two, side by side and marks the differences. Reads the log
+    only; nothing is written.
 
     \f
     JSON: PracticeReport."""
     _, chosen, lay = _open(root, flavor)
+    if with_segment is not None and segment is None:
+        raise CliError("--with compares with --segment: give --segment too", EXIT_USAGE)
+    if with_file is not None and with_segment is None:
+        raise CliError("--with-file names the log of --with: give --with too", EXIT_USAGE)
+    if since is not None and until is not None and until < since:
+        raise CliError("--until is before --since", EXIT_USAGE)
     logs_dir = _logs_dir(lay)
     logs = combatlog.find_logs(logs_dir) if logs_dir is not None else []
     names = [p.name for p in logs]
-    if file is not None and file not in names:
-        listed = ", ".join(names) or "none"
-        raise CliError(f"no combat log {file!r} under Logs/ (logs: {listed})", EXIT_USAGE)
+    for given in (file, with_file):
+        if given is not None and given not in names:
+            listed = ", ".join(names) or "none"
+            raise CliError(f"no combat log {given!r} under Logs/ (logs: {listed})", EXIT_USAGE)
+    windowed = since is not None or until is not None
     version = chosen.version
     timings = _practice_timings(version)
     fetch = (
@@ -433,6 +616,8 @@ def log_practice(
             timing_build=version,
             fetch=fetch,
             notes=[_NO_LOG],
+            since=since,
+            until=until,
         )
         if json_out:
             _emit(empty)
@@ -440,20 +625,49 @@ def log_practice(
         _say(_NO_LOG)
         return
     scan = practice.find_segments(
-        combatlog.read_log(path, events=practice.PRACTICE_EVENTS), gap=gap
+        combatlog.read_log(path, events=practice.PRACTICE_EVENTS),
+        gap=gap,
+        since=since,
+        until=until,
     )
     summary: practice.PracticeSummary | None = None
+    other: practice.PracticeSummary | None = None
+    other_path: Path | None = None
+    comparison: practice.PracticeComparison | None = None
     if segment is not None:
         if segment > len(scan.segments):
             raise CliError(
                 f"no segment {segment} in {path.name} ({_practice_counted(len(scan.segments), 'segment')})",
                 EXIT_USAGE,
             )
+        if with_segment is not None:
+            other_path = next(p for p in logs if p.name == with_file) if with_file else path
+            # `--with` is numbered as the log lists without a window.
+            other_scan = (
+                scan
+                if other_path == path and not windowed
+                else practice.find_segments(
+                    combatlog.read_log(other_path, events=practice.PRACTICE_EVENTS), gap=gap
+                )
+            )
+            if with_segment > len(other_scan.segments):
+                raise CliError(
+                    f"no segment {with_segment} in {other_path.name} "
+                    f"({_practice_counted(len(other_scan.segments), 'segment')})",
+                    EXIT_USAGE,
+                )
+            other = practice.summarize(
+                combatlog.read_log(other_path, events=practice.PRACTICE_EVENTS),
+                other_scan.segments[with_segment - 1],
+                timings,
+            )
         summary = practice.summarize(
             combatlog.read_log(path, events=practice.PRACTICE_EVENTS),
             scan.segments[segment - 1],
             timings,
         )
+        if other is not None:
+            comparison = practice.compare(other, summary)
     report = PracticeReport(
         file=_rel(lay, path),
         logs=names,
@@ -464,18 +678,30 @@ def log_practice(
         timings=have,
         timing_build=version,
         fetch=fetch,
-        notes=[_BATCHES, *_practice_notes(gap, timings is not None)],
+        notes=[
+            _BATCHES,
+            *_practice_notes(gap, timings is not None, windowed, comparison is not None),
+        ],
+        since=since,
+        until=until,
+        other_file=_rel(lay, other_path) if other_path is not None else None,
+        other=other,
+        comparison=comparison,
     )
     if json_out:
         _emit(report)
         return
     caveat: str | None = None
     if not scan.segments:
-        _say(f"No casts or damage of yours in {report.file}.")
+        between = " between those times" if windowed else ""
+        _say(f"No casts or damage of yours in {report.file}{between}.")
     elif summary is None:
         _say_segments(report)
     else:
-        _say_practice(report, summary)
+        if other is not None and comparison is not None:
+            _say_compare(report, summary, other, comparison)
+        else:
+            _say_practice(report, summary)
         if fetch is not None:
             caveat = (
                 "Every cast, auto-repeat shots included, was taken as a 1.5 s global "

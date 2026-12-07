@@ -449,6 +449,9 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["log", "tail"],
         ["log", "practice"],
         ["log", "practice", "--segment", "1", "--notes"],
+        # M25-14: the comparison and a window.
+        ["log", "practice", "--segment", "1", "--with", "1", "--notes"],
+        ["log", "practice", "--since", "0", "--until", "4000000000", "--notes"],
         ["char", "list"],
         ["char", "list", "--summary"],
         ["char", "list", "--summary", "--notes"],
