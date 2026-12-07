@@ -4,4 +4,7 @@ lab/core/tests/fixtures/** -text
 # The pinned font files and their licence texts are stored byte for byte, as
 # downloaded (ADR-0035): OFL-IBMPlexMono.txt has CRLF line endings.
 lab/core/src/wowlab_core/ui/templates/fonts/** -text
+# The vendored three.js files are stored byte for byte, as released (ADR-0034):
+# the CSP and the import map name their SHA-256.
+lab/core/src/wowlab_core/ui/templates/vendor/** -text
 uv.lock linguist-generated=true
