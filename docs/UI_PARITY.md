@@ -128,6 +128,7 @@ it), *refused* (with the reason), or *not offered*.
 | `talents show` | `NAME`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
 | `talents compare` | `A`, `B`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
 | `talents import-char` | `NAME`, `--character`, `--account`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
+| `talents decode` | `STRING`, `--tree`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the talent plans have no panel yet; their page comes in a later change |
 | `mcp log` | `--last`, `--json` (always given) | Commands form only: the log of what your Claude Code asked wowlab mcp for has no panel yet |
 | `mcp allow` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
 | `mcp deny` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
@@ -194,4 +195,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (101) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (102) |

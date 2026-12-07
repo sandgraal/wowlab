@@ -31,7 +31,15 @@ stays **[verify]**: the order on a tree whose node ids the record does not
 give (the tables' ids, ascending, are used), a granted node (none is in a
 capture), a choice node and its entry index (none in a capture), and a
 tiered node's maximum (the sum of its entries', as the format reference
-reads the import).
+reads the import). Which nodes are tiered and which are choices is read
+from `TraitNode.Type` (`NODE_TIERED`, `NODE_CHOICE`: community
+documentation, **[verify]**), not from how many entries a node has: node
+110298 (tree 1188) has five entries of one rank each and `Type` 1, tiered.
+
+**The string does not name its build,** and the tree hash does not cover
+maximum ranks (tree 1116's hash stayed the same while entry 130653's maximum
+went from 5 to 2; docs/LAB_FORMATS.md §13). A node at full rank carries no
+rank: it takes the maximum of the tables (or record) it is placed with.
 
 **Stricter than the game, on purpose.** The game skips a character outside
 the alphabet (probably, **[verify]**), raises a Lua error on a record cut
@@ -56,6 +64,8 @@ __all__ = [
     "ALPHABET",
     "HEADER_BITS",
     "MAX_CHARS",
+    "NODE_CHOICE",
+    "NODE_TIERED",
     "VERSIONS",
     "AppliedNode",
     "DecodedLoadout",
@@ -87,6 +97,15 @@ MAX_CHARS: Final = 512
 512 holds the header and 243 nodes each at its widest record (12 bits),
 four times the largest tree in the tables (54 nodes at 1.60.1.70058).
 A longer string is refused before a bit of it is read."""
+
+NODE_TIERED: Final = 1
+"""`TraitNode.Type` read as a tiered node: its ranks spread over its entries
+in order, its maximum their sum (community documentation, **[verify]**)."""
+
+NODE_CHOICE: Final = frozenset({2, 3})
+"""`TraitNode.Type` values read as a choice node (Selection and
+SubTreeSelection): one entry chosen, its maximum the chosen entry's
+(community documentation, **[verify]**). Neither is in the recorded tables."""
 
 _RANK_BITS: Final = 6
 _ENTRY_BITS: Final = 2
@@ -136,13 +155,25 @@ class DecodedLoadout(_Model):
 
 class SlotNode(_Model):
     """A node of the tree as `apply` needs it: its id, its maximum rank
-    (None when not known), its entry ids in order, and each entry's maximum
-    rank when known."""
+    (None when not known), its entry ids in order, each entry's maximum rank
+    and the node's `TraitNode.Type`, when known (the tables give both; a
+    record gives neither)."""
 
     id: int
     max_ranks: int | None
     entries: tuple[int, ...]
     entry_max_ranks: tuple[int, ...] | None = None
+    node_type: int | None = None
+
+    @property
+    def tiered(self) -> bool:
+        """Several entries and the tiered `Type` (**[verify]**)."""
+        return self.node_type == NODE_TIERED and len(self.entries) > 1
+
+    @property
+    def choice(self) -> bool:
+        """A choice node by its `Type` (**[verify]**)."""
+        return self.node_type in NODE_CHOICE
 
 
 class AppliedNode(_Model):
@@ -255,18 +286,25 @@ def nodes_from_record(tree: labaddon.TraitTree) -> list[SlotNode]:
 def nodes_from_tables(tree: talents.TalentTree) -> list[SlotNode]:
     """A tree's nodes from one build's tables in ascending id, the order the
     game's node list is read as (**[verify]** where no record gives the
-    ids). A node's maximum is its one entry's, or, for a node of several
-    entries, their sum (a tiered node; a choice node takes the chosen
-    entry's instead)."""
+    ids). A node's maximum is its one entry's, or, for a tiered node
+    (`NODE_TIERED`), the sum of its entries'; a node of several entries that
+    is not tiered has none of its own (a choice takes the chosen entry's)."""
     out: list[SlotNode] = []
     for n in sorted(tree.nodes, key=lambda n: n.id):
         maxima = tuple(e.max_ranks for e in n.entries)
+        if len(maxima) == 1:
+            most: int | None = maxima[0]
+        elif maxima and n.type == NODE_TIERED:
+            most = sum(maxima)
+        else:
+            most = None
         out.append(
             SlotNode(
                 id=n.id,
-                max_ranks=sum(maxima) if maxima else None,
+                max_ranks=most,
                 entries=tuple(e.id for e in n.entries),
                 entry_max_ranks=maxima,
+                node_type=n.type,
             )
         )
     return out

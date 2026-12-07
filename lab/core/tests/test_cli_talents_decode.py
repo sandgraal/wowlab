@@ -22,6 +22,7 @@ from test_cli_talents import (  # noqa: F401  (fixtures, used by name)
     _json,
     no_install,
     ok,
+    root,
     run,
     source,
     user_data,
@@ -30,6 +31,33 @@ from test_cli_talents import (  # noqa: F401  (fixtures, used by name)
 from wowlab_core import cli, labaddon
 
 STRING = "CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAA4EA"  # the capture's export string
+# Real: the macos-70425 capture's export (warlock, spec 1490): 105924 at full
+# rank (5, no rank in the string) and 105925 at rank 1.
+FULL_STRING = "CIdBa0K/6fjlwoPQnhZ43PxtUAAAAAAAAYeA"
+# Real: the macos capture's mage (Labcharb-Labrealmf, spec 1482, tree 1112).
+MAGE_STRING = "CocBpZqSAfaBvxSUbNJQh18MtDAAAAAAAAeA"
+
+
+def _bits_to_text(bits: str) -> str:
+    """Constructed: a string from stream-order bits, zero-padded."""
+    bits += "0" * (-len(bits) % 6)
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    return "".join(
+        alphabet[sum(int(b) << i for i, b in enumerate(bits[k : k + 6]))]
+        for k in range(0, len(bits), 6)
+    )
+
+
+def _header(spec: int = 1490) -> str:
+    def le(value: int, width: int) -> str:
+        return "".join(str((value >> i) & 1) for i in range(width))
+
+    return le(2, 8) + le(spec, 16) + "0" * 128
+
+
+def _position(tree: int, node: int) -> int:
+    report = _json(cli.TalentsTreeReport, "talents", "tree", str(tree), "--build", BUILD)
+    return sorted(n.id for n in report.nodes).index(node)
 
 
 def test_the_string_is_the_capture_s() -> None:
@@ -76,9 +104,17 @@ def test_decode_with_the_tree_gives_the_recorded_rank(request: pytest.FixtureReq
     assert "Class: Warlock" in text
     assert "not refused" in text
     assert "[verify]" not in text
+    # No install: nothing ties the tree to the string's class, and it says so
+    # without --notes.
+    assert report.tree_check == "unknown"
+    assert (
+        "wowlab cannot tell whether tree 1116 belongs to specialization 1490's class; if it "
+        "does not, the talents below are wrong." in text
+    )
+    assert "full:" not in text  # the string gives the rank
     notes = ok("talents", "decode", STRING, "--tree", str(TREE), "--build", BUILD, "--notes").stdout
     assert "tree hash is shown, not checked" in notes
-    assert notes.count("(not yet confirmed)") <= 1
+    assert " ".join(notes.split()).count("(not yet confirmed)") <= 1
 
 
 def test_decode_tolerates_surrounding_whitespace() -> None:
@@ -121,3 +157,108 @@ def test_decode_refusal_in_json_is_an_error_report() -> None:
     assert result.exit_code == 1
     report = cli.ErrorReport.model_validate_json(result.stdout)
     assert "the string is empty" in report.message
+
+
+@pytest.mark.usefixtures("root")
+def test_decode_in_the_install_sees_the_tree_its_character_records() -> None:
+    report = _json(cli.TalentsDecodeReport, "talents", "decode", STRING, "--tree", str(TREE))
+    assert report.tree_check == "seen"
+    assert report.tree_check_words is not None
+    assert "Labchard-Labrealmg" in report.tree_check_words
+    text = ok("talents", "decode", STRING, "--tree", str(TREE)).stdout
+    assert "cannot tell" not in text
+    assert f"Tree {TREE} is the class tree" in text
+
+
+@pytest.mark.usefixtures("root")
+def test_decode_in_the_install_refuses_another_tree_for_the_same_spec() -> None:
+    """The warlock string fits tree 1112 as well; the install's warlock
+    records 1116 with the same specialization, so 1112 is refused."""
+    result = run("talents", "decode", STRING, "--tree", "1112")
+    assert result.exit_code == 1
+    assert "tree 1112 is not the string's class tree" in result.stderr
+    assert "--tree 1116 reads it" in result.stderr
+
+
+@pytest.mark.usefixtures("root")
+def test_decode_in_the_install_refuses_another_class_s_tree(request: pytest.FixtureRequest) -> None:
+    """The real mage string on the warlock's tree: the install's warlock
+    records 1116, and the cached specialization table says 1482 is a mage."""
+    _cache_names(request.getfixturevalue("user_data"))
+    result = run("talents", "decode", MAGE_STRING, "--tree", str(TREE))
+    assert result.exit_code == 1
+    assert "tree 1116 is another class's" in result.stderr
+
+
+def test_decode_shows_a_full_rank_as_the_build_s_maximum() -> None:
+    report = _json(
+        cli.TalentsDecodeReport,
+        "talents",
+        "decode",
+        FULL_STRING,
+        "--tree",
+        str(TREE),
+        "--build",
+        BUILD,
+    )
+    assert [(n.node, n.rank, n.full) for n in report.nodes] == [
+        (RANKED, 5, True),
+        (105925, 1, False),
+    ]
+    text = ok("talents", "decode", FULL_STRING, "--tree", str(TREE), "--build", BUILD).stdout
+    assert f"(node {RANKED}): rank 5/5 (full: build {BUILD}'s maximum)" in text
+    assert "the string does not name its game version" in text
+
+
+def test_decode_shows_a_constructed_granted_node_as_not_counted() -> None:
+    """Constructed: the first node of tree 1116 granted (bits 1, 0)."""
+    text_string = _bits_to_text(_header() + "10")
+    report = _json(
+        cli.TalentsDecodeReport,
+        "talents",
+        "decode",
+        text_string,
+        "--tree",
+        str(TREE),
+        "--build",
+        BUILD,
+    )
+    first = report.nodes[0]
+    assert first.granted and first.rank == 0
+    assert report.plan is not None and report.plan.nodes == []
+    text = ok("talents", "decode", text_string, "--tree", str(TREE), "--build", BUILD).stdout
+    assert f"(node {first.node}): granted by the game, not counted" in text
+    notes = ok(
+        "talents", "decode", text_string, "--tree", str(TREE), "--build", BUILD, "--notes"
+    ).stdout
+    flat = " ".join(notes.split())  # notes are wrapped
+    assert "A talent the game grants has not been seen" in flat
+    assert flat.count("(not yet confirmed)") == 1
+
+
+def test_decode_reads_a_constructed_tiered_node_by_its_type() -> None:
+    """Constructed: node 110298 of tree 1188 (Type 1, five entries of one
+    rank) purchased at full rank: tiered, so 5, and the check's reading of
+    it as a choice is said."""
+    at = _position(1188, 110298)
+    text_string = _bits_to_text(_header() + "0" * at + "1100")
+    report = _json(
+        cli.TalentsDecodeReport,
+        "talents",
+        "decode",
+        text_string,
+        "--tree",
+        "1188",
+        "--build",
+        BUILD,
+    )
+    assert [(n.node, n.rank, n.full, n.entry) for n in report.nodes] == [(110298, 5, True, None)]
+    assert any("is a tiered talent in the tables" in r for r in report.remarks)
+    text = ok("talents", "decode", text_string, "--tree", "1188", "--build", BUILD).stdout
+    assert "is a tiered talent in the tables" in text
+
+
+def test_decode_refuses_a_tree_that_is_not_a_number_before_any_table() -> None:
+    result = run("talents", "decode", STRING, "--tree", "abc")
+    assert result.exit_code == 2
+    assert "is not a tree id" in result.stderr

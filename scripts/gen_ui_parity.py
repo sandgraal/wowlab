@@ -425,6 +425,7 @@ FORM_ONLY: Mapping[str, str] = {
     "talents show": _TALENTS,
     "talents compare": _TALENTS,
     "talents import-char": _TALENTS,
+    "talents decode": _TALENTS,
     "char show": "the Character tab's panels draw what this record holds",
     "char model": "it makes a 3D model file for a model viewer; no panel draws a model",
     "char link list": (

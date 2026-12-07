@@ -239,7 +239,9 @@ class _Unread(str):
 def test_constructed_huge_string_is_refused_before_it_is_read() -> None:
     """A string of 50 million characters is refused by its length alone:
     not one character of it is looked at, so nothing is allocated by what
-    it holds."""
+    it holds. The subclass catches Python-level iteration and indexing only;
+    a C-level walk of the buffer (`str.strip`, a regex) would not trip it,
+    and `decode` makes none before its length check."""
     huge = _Unread("C" + "/" * 50_000_000)
     with pytest.raises(LoadoutStringError, match=r"50000001 characters.*was not read"):
         talentstring.decode(huge)
@@ -368,3 +370,41 @@ def test_a_newer_string_read_with_older_tables_takes_the_older_maximum(
     assert {k: v for k, v in by_record.items() if k != 105923} == {
         k: v for k, v in by_tables.items() if k != 105923
     }
+
+
+def test_tables_read_tiered_and_choice_by_node_type(data: talents.TalentData) -> None:
+    """Real: node 110298 (tree 1188) has five entries of one rank each and
+    `Type` 1, so it is tiered, at most 5, whatever its entry count says.
+    Every other node of the recorded tables has `Type` 0 and one entry or
+    none."""
+    tree = data.tree(1188)
+    assert tree is not None
+    (slot,) = [s for s in talentstring.nodes_from_tables(tree) if s.id == 110298]
+    assert slot.node_type == talentstring.NODE_TIERED
+    assert slot.tiered and not slot.choice
+    assert slot.max_ranks == 5 and slot.entry_max_ranks == (1, 1, 1, 1, 1)
+    others = [s for t in data.trees for s in talentstring.nodes_from_tables(t) if s.id != 110298]
+    assert all(s.node_type == 0 and len(s.entries) <= 1 for s in others)
+
+
+def test_constructed_multi_entry_node_that_is_not_tiered_has_no_maximum() -> None:
+    """Constructed: a node of two entries of `Type` 2 (a choice) bought at
+    full rank with no choice bit: its maximum is not known, and it is
+    refused; with the choice bit it takes the chosen entry's."""
+    slots = [
+        SlotNode(
+            id=7,
+            max_ranks=None,
+            entries=(71, 72),
+            entry_max_ranks=(2, 3),
+            node_type=2,
+        )
+    ]
+    assert slots[0].choice and not slots[0].tiered
+    no_choice = _bits_to_text(_header_bits() + "1100")
+    with pytest.raises(LoadoutStringError, match="maximum rank is not known"):
+        talentstring.apply(talentstring.decode(no_choice), slots)
+    chosen = _bits_to_text(_header_bits() + "110110")  # entry index 1
+    assert talentstring.apply(talentstring.decode(chosen), slots) == [
+        talentstring.AppliedNode(node=7, rank=3, granted=False, full=True, entry=72)
+    ]
