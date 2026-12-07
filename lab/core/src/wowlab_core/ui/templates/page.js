@@ -10031,6 +10031,180 @@
     byId("share-config").hidden = true;
   });
 
+  // ─── the model viewer (M25-16) ───
+
+  // The model viewer (ADR-0034): a <wowlab-model> element that draws one
+  // glTF 2.0 binary (.glb) with three.js, turned by dragging and zoomed by
+  // the wheel or a pinch. three.js is the pinned copy the server ships under
+  // /vendor/three/, named by the page's import map; it is imported only
+  // when a model is first shown, never at first paint. The model's bytes
+  // come from the caller: the element fetches nothing itself, and what is
+  // drawn (which parts, which textures) was decided in Python when the file
+  // was written (§14.5 D3). Nothing here holds a game rule.
+  // Every vendored file is imported by the page itself, one after another in
+  // the order they import each other, so a file's own imports are already
+  // loaded when it asks for them. The import map gives each its integrity
+  // and the CSP names each hash; WebKit checks those only for an import the
+  // page makes, and refuses a module that another module is first to ask for.
+  const VIEWER_MODULES = [
+    "three/core",
+    "three",
+    "three/addons/utils/BufferGeometryUtils.js",
+    "three/addons/utils/SkeletonUtils.js",
+    "three/addons/loaders/GLTFLoader.js",
+    "three/addons/controls/OrbitControls.js",
+  ];
+  const VIEWER_FIELD_OF_VIEW = 35;
+  let viewerModules = null;
+
+  async function importInOrder() {
+    const loaded = [];
+    for (const name of VIEWER_MODULES) loaded.push(await import(name));
+    return { three: loaded[1], loader: loaded[4], controls: loaded[5] };
+  }
+
+  function loadViewerModules() {
+    if (viewerModules === null) {
+      const loading = importInOrder();
+      viewerModules = loading;
+      // A failed load is tried again the next time a model is shown.
+      loading.catch(() => {
+        if (viewerModules === loading) viewerModules = null;
+      });
+    }
+    return viewerModules;
+  }
+
+  function defineModelViewer() {
+    if (typeof customElements === "undefined" || typeof HTMLElement === "undefined") return;
+    if (customElements.get("wowlab-model")) return;
+
+    class ModelViewer extends HTMLElement {
+      constructor() {
+        super();
+        this.view = null;
+        this.shown = 0;
+      }
+
+      connectedCallback() {
+        this.setAttribute("role", "img");
+        if (!this.hasAttribute("aria-label")) {
+          this.setAttribute("aria-label", "3D model: drag to turn it, scroll or pinch to zoom");
+        }
+      }
+
+      disconnectedCallback() {
+        this.shown += 1;
+        this.clear();
+      }
+
+      // Frees what the last model held: its WebGL context, geometry,
+      // materials and textures, and the pointer listeners on its canvas.
+      clear() {
+        const view = this.view;
+        this.view = null;
+        if (!view) return;
+        view.resize.disconnect();
+        view.controls.dispose();
+        view.scene.traverse((node) => {
+          if (node.geometry) node.geometry.dispose();
+          const materials = Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
+          for (const material of materials) {
+            for (const value of Object.values(material)) {
+              if (value && value.isTexture) value.dispose();
+            }
+            material.dispose();
+          }
+        });
+        view.renderer.dispose();
+        view.renderer.forceContextLoss();
+        this.replaceChildren();
+      }
+
+      note(words) {
+        const p = document.createElement("p");
+        p.className = "model-note";
+        p.textContent = words;
+        this.replaceChildren(p);
+        return false;
+      }
+
+      // Shows the .glb in `bytes` (an ArrayBuffer), replacing any model shown
+      // before. Resolves true once it is drawn; false, with a sentence in its
+      // place, when it cannot be, or when another model was asked for since.
+      async show(bytes) {
+        const ticket = ++this.shown;
+        this.clear();
+        const current = () => ticket === this.shown && this.isConnected;
+        let three;
+        let loaderModule;
+        let controlsModule;
+        try {
+          ({ three, loader: loaderModule, controls: controlsModule } = await loadViewerModules());
+        } catch {
+          return current() ? this.note("The 3D view could not be loaded.") : false;
+        }
+        if (!current()) return false;
+        let gltf;
+        try {
+          gltf = await new loaderModule.GLTFLoader().parseAsync(bytes, "");
+        } catch {
+          return current() ? this.note("This model cannot be read.") : false;
+        }
+        if (!current()) return false;
+        const box = new three.Box3().setFromObject(gltf.scene);
+        if (box.isEmpty()) return this.note("This model has nothing to draw.");
+        let renderer;
+        try {
+          renderer = new three.WebGLRenderer({ antialias: true, alpha: true });
+        } catch {
+          return this.note("This browser cannot draw 3D here.");
+        }
+        const canvas = renderer.domElement;
+        canvas.className = "model-canvas";
+        const scene = new three.Scene();
+        scene.add(new three.HemisphereLight("white", "#404040", 2.5));
+        const sun = new three.DirectionalLight("white", 2);
+        sun.position.set(1, 2, 3);
+        scene.add(sun);
+        scene.add(gltf.scene);
+        // Framed from the front (glTF's +Z), the whole model in view.
+        const centre = box.getCenter(new three.Vector3());
+        const radius = Math.max(box.getSize(new three.Vector3()).length() / 2, 1e-3);
+        const distance = radius / Math.sin(((VIEWER_FIELD_OF_VIEW / 2) * Math.PI) / 180);
+        const camera = new three.PerspectiveCamera(VIEWER_FIELD_OF_VIEW, 1, distance / 100, distance * 100);
+        camera.position.set(centre.x, centre.y, centre.z + distance);
+        const controls = new controlsModule.OrbitControls(camera, canvas);
+        controls.target.copy(centre);
+        controls.enablePan = false;
+        controls.minDistance = distance / 4;
+        controls.maxDistance = distance * 4;
+        const draw = () => renderer.render(scene, camera);
+        const fit = () => {
+          const width = Math.max(this.clientWidth, 1);
+          const height = Math.max(this.clientHeight, 1);
+          renderer.setPixelRatio(window.devicePixelRatio || 1);
+          renderer.setSize(width, height, false);
+          camera.aspect = width / height;
+          camera.updateProjectionMatrix();
+          draw();
+        };
+        const resize = new ResizeObserver(fit);
+        this.view = { renderer, scene, camera, controls, draw, resize };
+        this.replaceChildren(canvas);
+        controls.addEventListener("change", draw);
+        controls.update();
+        resize.observe(this);
+        fit();
+        return true;
+      }
+    }
+
+    customElements.define("wowlab-model", ModelViewer);
+  }
+
+  defineModelViewer();
+
   // ─── practice (M22-20) ───
   // One stretch of your play from a combat log, from `log practice --json`:
   // the log's segments as a table, and a row's button reads that segment's

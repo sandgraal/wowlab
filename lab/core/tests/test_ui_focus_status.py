@@ -216,9 +216,10 @@ def test_the_tree_promises_no_tree_keyboard() -> None:
     # The roles the script sets: a status line's (status or alert), and the
     # labelled region the history table scrolls in (M17-03), and an empty
     # gear square on the paperdoll (M25-06), an `img` so its label ("Head,
-    # empty") is read; none of them promises a tree's keyboard.
+    # empty") is read, and the 3D model viewer (M25-16), an `img` labelled
+    # with how to turn it; none of them promises a tree's keyboard.
     roles = re.findall(r'setAttribute\("role", ([^)]*)\)', script)
-    assert roles == ['isAlert ? "alert" : "status"', '"img"', '"region"'], roles
+    assert roles == ['isAlert ? "alert" : "status"', '"img"', '"region"', '"img"'], roles
     for cls in ('"row"', '"twisty"', '"twisty-gap"', '"note"'):
         assert cls in script, cls
     assert 'folder ? "name folder" : "name"' in script
