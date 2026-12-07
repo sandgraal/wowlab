@@ -49,7 +49,7 @@ _STEPS = r"""
         out.steps.push({ char: charView(),
           // The stand-in DOM keeps page.html's elements as separate roots:
           // the header's three parts are read by their own ids.
-          main: ["char-header", "char-dressing-link", "char-dressing-short", "char-gear", "char-progress", "char-changes", "char-profs"].map((id) =>
+          main: ["char-header", "char-dressing-link", "char-dressing-short", "char-gear", "char-timeline", "char-profs"].map((id) =>
             visibleText(ids[id])),
           // M25-19: Keybinds is a view of its own, holding the keys and the
           // macros; the character page's parts are the Character view's.
