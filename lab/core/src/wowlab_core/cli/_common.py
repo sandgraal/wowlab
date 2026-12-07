@@ -1499,6 +1499,9 @@ EXPECT_FIELDS: dict[tuple[str, ...], tuple[str, ...]] = {
     ("undo",): ("undone",),
     ("sv", "merge"): ("target_sha256", "merged_sha256"),
     ("macros", "fix"): ("target_sha256", "fixed_sha256"),
+    # M25-18: `binds coach --apply` (and `macros fix --apply`, which shares
+    # its fields): what the proposal was checked against, and what it writes.
+    ("binds", "coach"): ("target_sha256", "fixed_sha256"),
     ("crew", "forget"): (
         "target_sha256",
         "written_sha256",
