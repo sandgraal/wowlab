@@ -1,5 +1,5 @@
 """`wowlab addons list` and `addons check` (M16-111), `addons disable` and
-`addons enable` (M25-41)."""
+`addons enable` (M25-41), `addons scan` (M25-22)."""
 
 import hashlib
 import re
@@ -12,7 +12,11 @@ import typer
 
 from wowlab_core import (
     addoncheck,
+    addonhealth,
     addonsource,
+    apidocs,
+    casc,
+    install,
     layout,
     snapshot,
     wtfconfig,
@@ -523,6 +527,177 @@ def addons_check(
     if addons:
         _say()
     _say_notes(standing, notes_out, caveat, keep=[t.path for t in check.addons_txt])
+
+
+# ─── addons scan (M25-22) ────────────────────────────────────────────────────
+
+_SCAN_FLAGS = (
+    "A flag says what is in an addon's code, not that it is wrong: libraries build code "
+    "from text on purpose, packed data is normal in a database addon, and many addons set a "
+    "global or two by design."
+)
+_SCAN_LIMITS = (
+    "Only the addons' .lua files are read, as text; nothing in them is run. Every .lua file in "
+    "an addon's folder is read, whether or not the addon loads it. XML files are not read: "
+    "their scripts, the files their <Include> and <Script> lines name, and the globals they "
+    "or Bindings.xml name, so code that sets a global the XML relies on is flagged although "
+    "the XML needs it. A function handed to a timer or an OnUpdate script by its name, "
+    "rather than written in place, is not followed."
+)
+_SCAN_API = (
+    "Calls such as C_Something.Function() are checked against the API documentation inside "
+    "this game version's own files. A call is flagged although it works when the game's own "
+    "interface code adds the function (it is not documented), when another addon or a "
+    "library the addon carries adds it, or when the code runs only on another game version "
+    "(behind a version check)."
+)
+_SCAN_NOTES = [_SCAN_FLAGS, _SCAN_LIMITS, _SCAN_API]
+# The API check left out; `--json` says why in `scan.api.reason`.
+_SCAN_NO_API = (
+    "Calls were not checked against the game's API documentation: wowlab could not read it "
+    "from this game version's own files (--json says why)."
+)
+_SCAN_SHOWN = 10  # flags printed per addon in the text answer
+
+_SCAN_KIND_WORDS: dict[addonhealth.FlagKind, str] = {
+    "runs_text_as_code": "runs text as code",
+    "long_line": "very long lines",
+    "escaped_text": "escaped text",
+    "encoded_blob": "packed data",
+    "send_from_timer": "sends from a timer",
+    "onupdate_every_frame": "works every frame",
+    "sets_global": "sets globals",
+    "toc_file_missing": "TOC names a missing file",
+    "api_not_documented": "API not in the documentation",
+}
+
+
+class AddonsScanReport(_Out):
+    """`wowlab addons scan --json`."""
+
+    flavor_folder: str
+    scan: addonhealth.AddonsHealth
+    notes: list[str]
+
+
+def _api_check(
+    inst: install.Install, chosen: install.Flavor
+) -> tuple[Mapping[str, frozenset[str]] | None, addonhealth.ApiCheck]:
+    """The client's API documentation from the game-data archives, or why
+    it could not be read (the check is then left out)."""
+    try:
+        docs = apidocs.read_api_docs(casc.open_source(inst, chosen))
+    except (casc.CascError, apidocs.ApiDocsUnavailable, OSError) as exc:
+        return None, addonhealth.ApiCheck(
+            state="not_read",
+            version=None,
+            namespaces=0,
+            functions=0,
+            files=0,
+            unread_files=0,
+            reason=str(exc),
+        )
+    return docs.namespaces, addonhealth.ApiCheck(
+        state="read",
+        version=docs.version,
+        namespaces=len(docs.namespaces),
+        functions=docs.functions,
+        files=docs.files,
+        unread_files=len(docs.unread),
+        reason=None,
+    )
+
+
+def _scan_counts(counts: Mapping[addonhealth.FlagKind, int]) -> str:
+    return ", ".join(f"{_SCAN_KIND_WORDS[k]} {n}" for k, n in counts.items())
+
+
+@addons_app.command("scan", short_help="Flag code worth a look in each addon, without running it.")
+@_handled
+def addons_scan(
+    folders: Annotated[
+        list[str] | None,
+        typer.Argument(help="Addon folders under Interface/AddOns/ to scan; all when none."),
+    ] = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes_out: NotesOpt = False,
+) -> None:
+    """Read every addon's Lua files and TOCs as text, without running them,
+    and flag what is worth a look, each with its file and line: code built
+    from text (loadstring, RunScript), escaped text, packed data and very
+    long lines, messages sent from a timer, OnUpdate scripts that do heavy
+    work on every frame, globals set, files a TOC names that are not there,
+    and calls the game's own API documentation does not list. A flag is not
+    a verdict. Reads only; nothing is fetched.
+
+    \f
+    JSON: AddonsScanReport."""
+    inst, chosen, lay = _open(root, flavor)
+    addons = list(lay.addons())
+    if folders:
+        by_name = {wtfconfig.fold_name(a.name): a for a in addons}
+        unknown = [f for f in folders if wtfconfig.fold_name(f) not in by_name]
+        if unknown:
+            raise CliError(
+                f"no addon folder {', '.join(repr(u) for u in unknown)} under Interface/AddOns/ "
+                "(wowlab addons list shows the installed ones)",
+                EXIT_USAGE,
+            )
+        wanted = dict.fromkeys(wtfconfig.fold_name(f) for f in folders)
+        addons = [by_name[w] for w in wanted]
+    docs, api = _api_check(inst, chosen)
+    scan = addonhealth.scan_addons(lay, addons, docs, api)
+    # The one caveat that applies: the API check left out, or, when it
+    # flagged a call, why a flagged call may still work.
+    caveat: str | None = None
+    if api.state == "not_read":
+        caveat = _SCAN_NO_API
+    elif any(a.counts.get("api_not_documented") for a in scan.addons):
+        caveat = _SCAN_API
+    report = AddonsScanReport(
+        flavor_folder=chosen.folder,
+        scan=scan,
+        notes=[caveat, *_SCAN_NOTES] if caveat == _SCAN_NO_API else _SCAN_NOTES,
+    )
+    if json_out:
+        _emit(report)
+        return
+    flagged = [a for a in scan.addons if a.counts]
+    files = sum(a.files_scanned for a in scan.addons)
+    if not scan.addons:
+        _say("No addon folders.")
+    else:
+        head = (
+            f"{_plural(len(scan.addons), 'addon')} scanned, {_plural(files, 'Lua file')}: "
+            f"{len(flagged)} with flags."
+        )
+        if api.state == "read":
+            head += (
+                f" Calls checked against the API documentation of {api.version} "
+                f"({_plural(api.namespaces, 'namespace')})."
+            )
+            if api.unread_files:
+                head += f" {api.unread_files} of its {api.files} files could not be read."
+
+        _say(head)
+    for a in scan.addons:
+        if not a.counts and not a.not_scanned:
+            continue
+        _say()
+        _say(f"{a.name}  {_scan_counts(a.counts)}" if a.counts else a.name)
+        for flag in a.flags[:_SCAN_SHOWN]:
+            where = f"{flag.file}:{flag.line}" if flag.line is not None else flag.file
+            _say(f"  {where}  {flag.detail}")
+        more = sum(a.counts.values()) - min(len(a.flags), _SCAN_SHOWN)
+        if more > 0:
+            _say(f"  and {more} more (--json lists up to {addonhealth.MAX_SHOWN} of each kind)")
+        for skipped in a.not_scanned:
+            _say(f"  not scanned  {skipped.file}  {skipped.reason}")
+    if scan.addons:
+        _say()
+    _say_notes(_SCAN_NOTES, notes_out, caveat)
 
 
 # ─── addons disable / enable (M25-41) ────────────────────────────────────────

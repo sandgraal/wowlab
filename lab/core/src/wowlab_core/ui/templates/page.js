@@ -1579,6 +1579,7 @@
     // The Twink panel's run is the reader's choice (M22-06): kept until then.
     twink.params = Object.assign({}, params);
     byId("char-twink-show").disabled = false;
+    byId("char-talent-show").disabled = false;
     // The saved armory profile (M25-07): read after the rest, never fetched.
     charBnetFor(entry.label, flavor ? { flavor: flavor } : {});
     artPaint();
@@ -1618,6 +1619,7 @@
     clearProfiles();
     character.params = null;
     clearTwink();
+    clearTalentTree();
     clearCharBnet();
     art.portrait = null;
     byId("char-banner").className = "char-banner";
@@ -3758,6 +3760,380 @@
   byId("char-twink-show").addEventListener("click", () => loadTwink());
   byId("char-twink-bracket").addEventListener("change", () => loadTwink());
   byId("char-twink-weights").addEventListener("change", () => loadTwink());
+
+  // ─── the Talents panel (M25-47) ───
+  // Laid out from `wowlab talents char --json`, run only when the reader
+  // presses Show the talents (no flag: nothing is downloaded) or Download
+  // the talent tables (`fetch`: the talent tables wowlab's cache lacks, from
+  // the game-data site). The tree is drawn from each talent's `pos_x` and
+  // `pos_y` and the tree's edges, in the closed set of SVG elements and
+  // attributes the history charts use, and hidden from screen readers:
+  // every talent is also a button in the list under it, in the report's
+  // order (tree, row, place), so the keyboard reaches each one. A talent
+  // picked, by its button or its dot, shows its tip: its name, ranks,
+  // entries and neighbours. A saved plan picked in Plan over it marks the
+  // talents it ranks. Every word about a talent is the report's, as text
+  // only (`visible`); this script decides nothing about the tree. Like the
+  // Twink panel, it is hidden on a character kept only in a backup (no
+  // command reads one from the game folder), and Show the talents is off
+  // until a character is picked.
+  // `plan`: the index in the report's `plans` of the plan laid over, or null.
+  const talentTree = { seq: 0, report: null, picked: null, plan: null, buttons: new Map(), unsure: false };
+  // A dot's radius and the margin around the tree, in the tables' units
+  // (neighbouring talents sit 600 apart).
+  const TALENT_DOT = 200;
+  const TALENT_PAD = 400;
+
+  function talentSay(text, isError) {
+    const node = byId("char-talent-status");
+    node.textContent = text;
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  // What a report drew, emptied; the panel and its Show button stay as they are.
+  function resetTalentView() {
+    talentTree.seq += 1;
+    talentTree.report = null;
+    talentTree.picked = null;
+    talentTree.plan = null;
+    byId("char-talent-fetch").hidden = true;
+    byId("char-talent-fetch").disabled = false;
+    const select = byId("char-talent-plan");
+    select.replaceChildren();
+    select.disabled = true;
+    for (const id of ["char-talent-loadout", "char-talent-tree", "char-talent-tip", "char-talent-nodes", "char-talent-notes"]) {
+      byId(id).replaceChildren();
+    }
+    byId("char-talent-loadout").hidden = true;
+    byId("char-talent-tip").hidden = true;
+    talentSay("", false);
+  }
+
+  // Before a pick: the panel shown, Show the talents off until a listed
+  // character is picked (`pickCharacter` turns it on; a kept page hides the panel).
+  function clearTalentTree() {
+    resetTalentView();
+    byId("char-talent-panel").hidden = false;
+    byId("char-talent-show").disabled = true;
+  }
+
+  // `fetch` only from the Download button, and only while it is shown.
+  async function loadTalentTree(fetch) {
+    if (!character.params || (fetch && byId("char-talent-fetch").hidden)) return;
+    const seq = ++talentTree.seq;
+    const params = Object.assign({}, character.params);
+    if (fetch) params.fetch = true;
+    const working = fetch ? "Downloading the talent tables and reading the talents…" : "Reading the talents…";
+    talentSay(working, false);
+    charSay(working, false);
+    byId("char-talent-show").disabled = true;
+    byId("char-talent-fetch").disabled = true;
+    const reply = await runJson(["talents", "char"], params);
+    if (seq !== talentTree.seq) return;
+    byId("char-talent-show").disabled = false;
+    byId("char-talent-fetch").disabled = false;
+    const report = reply.data;
+    if (reply.error || !report || typeof report !== "object" || !Array.isArray(report.remarks)) {
+      const why = reply.error ? shown(reply.error) : "wowlab talents char printed something this page does not know.";
+      talentSay(why, true);
+      charSay(why, true);
+      return;
+    }
+    drawTalentReport(report);
+    charSay("The talents are shown in the Talents panel.", false);
+  }
+
+  // A whole number the report gives, else null.
+  const talentInt = (v) => (typeof v === "number" && Number.isInteger(v) ? v : null);
+
+  // The report's talents that can be drawn: a whole-number id and place.
+  function talentNodes(report) {
+    const tree = charObj(report && report.tree);
+    return objects(tree.nodes).filter((n) => talentInt(n.id) !== null && talentInt(n.pos_x) !== null && talentInt(n.pos_y) !== null);
+  }
+
+  // A plan's ranks by talent: rank, the tables' maximum and chosen entry.
+  function talentRanks(plan) {
+    const out = new Map();
+    for (const n of objects(plan && plan.nodes)) {
+      const id = talentInt(n.node);
+      const rank = talentInt(n.rank);
+      if (id === null || rank === null) continue;
+      out.set(id, { rank: rank, most: talentInt(n.max_ranks), entry: talentInt(n.entry) });
+    }
+    return out;
+  }
+
+  // The saved plan picked in Plan over it, or null.
+  function talentOverlay() {
+    if (!talentTree.report || talentTree.plan === null) return null;
+    return objects(talentTree.report.plans)[talentTree.plan] || null;
+  }
+
+  // wowlab's own words in a talents report shown as the text output says
+  // them: the spec's "[verify]" as "(not yet confirmed)", once a report
+  // (`talentTree.unsure`), and left out after that.
+  const TALENT_VERIFY = /[ \t]?\(?\*{0,2}\[verify\]\*{0,2}\)?/gi;
+  function talentText(text) {
+    return text.replace(TALENT_VERIFY, (found) => {
+      if (talentTree.unsure) return "";
+      talentTree.unsure = true;
+      return (/^[ \t]/.test(found) ? " " : "") + "(not yet confirmed)";
+    });
+  }
+
+  function talentName(node) {
+    return typeof node.name === "string" && node.name ? visible(node.name) : "Talent " + node.id;
+  }
+
+  function drawTalentReport(report) {
+    resetTalentView();
+    talentTree.report = report;
+    talentTree.unsure = false;
+    const nodes = talentNodes(report);
+    const missing = texts(report.tables_missing);
+    const absent = typeof report.absent === "string" && report.absent;
+    if (absent) {
+      talentSay("No class talents: " + talentText(visible(report.absent)) + ".", false);
+    } else if (!nodes.length && missing.length) {
+      talentSay("The talent tree needs the game's talent tables, which are not downloaded yet.", false);
+    } else if (!nodes.length) {
+      talentSay("The talent tree is not drawn; the notes below say why.", false);
+    } else {
+      const label = typeof charObj(report.tree).label === "string" ? visible(report.tree.label) : "";
+      talentSay("Talent " + label + ". Drawn from the game tables of build " + visible(String(report.build)) + ".", false);
+    }
+    // Any table missing, the names' included, can be downloaded.
+    if (missing.length && !absent) byId("char-talent-fetch").hidden = false;
+    drawTalentLoadout(report);
+    const select = byId("char-talent-plan");
+    const none = make("option", "None");
+    none.value = "";
+    none.selected = true;
+    select.appendChild(none);
+    objects(report.plans).forEach((plan, at) => {
+      if (typeof plan.name !== "string" || !plan.name) return;
+      const option = make("option", visible(plan.name));
+      option.value = String(at);
+      select.appendChild(option);
+    });
+    select.value = "";
+    select.disabled = select.options.length < 2;
+    drawTalentShapes();
+    const notes = byId("char-talent-notes");
+    drawTalentVerdict(notes, charObj(report.plan));
+    for (const remark of texts(report.remarks)) notes.appendChild(make("li", talentText(shown(remark))));
+    for (const bad of objects(report.damaged)) {
+      notes.appendChild(make("li", "A saved plan file cannot be read: " + shown(String(bad.file)) + " (" + shown(String(bad.error)) + ")."));
+    }
+  }
+
+  // The recorded talents checked against the tables: whether they refuse
+  // them, then each reason and each note, in the report's words.
+  function drawTalentVerdict(notes, plan) {
+    if (typeof plan.refused !== "boolean") return;
+    const refusals = objects(plan.refusals);
+    const found = objects(plan.notes);
+    const head = plan.refused
+      ? "The game tables refuse the recorded talents (" + plural(refusals.length, "reason", "reasons") + ")."
+      : "The game tables do not refuse the recorded talents" + (found.length ? " (" + plural(found.length, "note", "notes") + ")." : ".");
+    const line = make("li", head);
+    line.className = plan.refused ? "talent-verdict talent-refused" : "talent-verdict";
+    notes.appendChild(line);
+    // Each finding in the report's words. What a note leaves unconfirmed is
+    // said once, in the report's remarks ("The tables do not confirm …").
+    for (const item of [...refusals, ...found]) {
+      if (typeof item.message === "string" && item.message) notes.appendChild(make("li", talentText(visible(item.message))));
+    }
+  }
+
+  // The loadout string, to copy, and whether it holds the recorded ranks.
+  function drawTalentLoadout(report) {
+    const box = byId("char-talent-loadout");
+    if (typeof report.loadout === "string" && report.loadout) {
+      const line = make("p");
+      line.className = "talent-loadout-line";
+      const word = make("span", "Loadout string ");
+      word.className = "talent-loadout-word";
+      const code = make("code", visible(report.loadout));
+      code.className = "talent-string";
+      line.append(word, code, " ", copyButton(report.loadout, "Copy the loadout string"));
+      box.appendChild(line);
+      if (typeof report.loadout_words === "string" && report.loadout_words) {
+        const check = make("p", talentText(visible(report.loadout_words)));
+        const kind = report.loadout_check === "agrees" || report.loadout_check === "differs" ? report.loadout_check : "unread";
+        check.className = "talent-check talent-check-" + kind;
+        box.appendChild(check);
+      }
+      box.hidden = false;
+    } else if (typeof report.loadout_absent === "string" && report.loadout_absent) {
+      box.appendChild(make("p", "No loadout string: " + visible(report.loadout_absent) + "."));
+      box.hidden = false;
+    }
+  }
+
+  // The tree and the talent list, with the recorded ranks and the plan
+  // picked over them; drawn again when the plan or the pick changes.
+  function drawTalentShapes() {
+    const report = talentTree.report;
+    const box = byId("char-talent-tree");
+    const list = byId("char-talent-nodes");
+    box.replaceChildren();
+    list.replaceChildren();
+    talentTree.buttons = new Map();
+    const nodes = talentNodes(report);
+    if (!nodes.length) return;
+    const held = talentRanks(report.plan);
+    const overlay = talentOverlay();
+    const planned = overlay ? talentRanks(overlay) : new Map();
+    const xs = nodes.map((n) => n.pos_x);
+    const ys = nodes.map((n) => n.pos_y);
+    const left = Math.min(...xs) - TALENT_PAD;
+    const top = Math.min(...ys) - TALENT_PAD;
+    const width = Math.max(...xs) - Math.min(...xs) + 2 * TALENT_PAD;
+    const height = Math.max(...ys) - Math.min(...ys) + 2 * TALENT_PAD;
+    const chart = document.createElementNS(SVG_NS, "svg");
+    chart.setAttribute("viewBox", left + " " + top + " " + width + " " + height);
+    chart.setAttribute("aria-hidden", "true");
+    chart.classList.add("talent-svg");
+    const at = new Map(nodes.map((n) => [n.id, n]));
+    const ranked = (id) => (held.get(id) || { rank: 0 }).rank > 0;
+    for (const edge of objects(charObj(report.tree).edges)) {
+      const from = at.get(talentInt(edge.left));
+      const to = at.get(talentInt(edge.right));
+      if (!from || !to) continue;
+      const line = document.createElementNS(SVG_NS, "polyline");
+      line.setAttribute("points", from.pos_x + "," + from.pos_y + " " + to.pos_x + "," + to.pos_y);
+      line.classList.add("talent-edge");
+      if (ranked(from.id) && ranked(to.id)) line.classList.add("talent-edge-on");
+      chart.appendChild(line);
+    }
+    for (const node of nodes) {
+      const mine = held.get(node.id) || { rank: 0, most: null, entry: null };
+      const plan = planned.get(node.id) || { rank: 0 };
+      const most = talentMost(node, mine);
+      const dot = document.createElementNS(SVG_NS, "circle");
+      dot.setAttribute("cx", String(node.pos_x));
+      dot.setAttribute("cy", String(node.pos_y));
+      dot.setAttribute("r", String(TALENT_DOT));
+      dot.classList.add("talent-dot");
+      if (mine.rank > 0) dot.classList.add(most !== null && mine.rank >= most ? "talent-full" : "talent-ranked");
+      if (plan.rank > 0) dot.classList.add("talent-planned");
+      if (overlay && plan.rank !== mine.rank) dot.classList.add("talent-differs");
+      if (talentTree.picked === node.id) dot.classList.add("talent-picked");
+      dot.addEventListener("click", () => pickTalent(node.id));
+      chart.appendChild(dot);
+      const label = document.createElementNS(SVG_NS, "text");
+      label.setAttribute("x", String(node.pos_x));
+      label.setAttribute("y", String(node.pos_y + 70));
+      label.classList.add("talent-rank");
+      label.textContent = overlay ? mine.rank + "→" + plan.rank : mine.rank + "/" + (most === null ? "?" : most);
+      chart.appendChild(label);
+      list.appendChild(talentButton(node, mine, overlay ? plan : null, most));
+    }
+    box.appendChild(chart);
+  }
+
+  // A talent's maximum in the game tables the report read (not the
+  // client's): the plan check's for the chosen entry, or its one entry's.
+  // A talent of several entries with none chosen (tiered, or a choice not
+  // made) has no one maximum here: null.
+  function talentMost(node, mine) {
+    const entries = objects(node.entries);
+    if (entries.length > 1 && (!mine || mine.entry === null || mine.entry === undefined)) return null;
+    if (mine && mine.most !== null && mine.most !== undefined) return mine.most;
+    return entries.length === 1 ? talentInt(entries[0].max_ranks) : null;
+  }
+
+  // "rank 4, maximum 5 in the tables": the maximum is the game tables'.
+  function talentRankWords(rank, most) {
+    return "rank " + rank + (most === null ? "" : ", maximum " + most + " in the tables");
+  }
+
+  function talentButton(node, mine, plan, most) {
+    const li = make("li");
+    li.className = "talent-item";
+    const planWords = plan ? " · plan " + plan.rank : "";
+    const button = make("button", talentName(node) + ": " + talentRankWords(mine.rank, most) + planWords);
+    button.type = "button";
+    button.className = "talent-node" + (mine.rank > 0 ? " talent-node-ranked" : "");
+    button.setAttribute("aria-pressed", talentTree.picked === node.id ? "true" : "false");
+    button.addEventListener("click", () => pickTalent(node.id, true));
+    talentTree.buttons.set(node.id, button);
+    li.appendChild(button);
+    return li;
+  }
+
+  // `fromButton`: the talent's button keeps the focus once the list is
+  // drawn again.
+  function pickTalent(id, fromButton) {
+    if (!talentNodes(talentTree.report).some((n) => n.id === id)) return;
+    talentTree.picked = talentTree.picked === id ? null : id;
+    drawTalentShapes();
+    const again = talentTree.buttons.get(id);
+    if (fromButton && again) again.focus();
+    drawTalentTip();
+  }
+
+  // The tip of the talent picked: what the tables say it is, its ranks
+  // (and the plan's, with one laid over) and its neighbours, by name. A
+  // value the report does not give is left out.
+  function drawTalentTip() {
+    const tip = byId("char-talent-tip");
+    tip.replaceChildren();
+    const report = talentTree.report;
+    const nodes = talentNodes(report);
+    const node = nodes.find((n) => n.id === talentTree.picked);
+    if (!node) {
+      tip.hidden = true;
+      return;
+    }
+    const byNode = new Map(nodes.map((n) => [n.id, n]));
+    const named = (ids) => (Array.isArray(ids) ? ids : []).map((i) => (byNode.has(i) ? talentName(byNode.get(i)) : "talent " + i)).join(", ");
+    const mine = talentRanks(report.plan).get(node.id) || { rank: 0, most: null, entry: null };
+    const overlay = talentOverlay();
+    const title = make("p", talentName(node));
+    title.className = "talent-tip-name";
+    tip.appendChild(title);
+    const facts = make("dl");
+    const fact = (term, value) => facts.append(make("dt", term), make("dd", value));
+    fact("Recorded", talentRankWords(mine.rank, talentMost(node, mine)));
+    if (overlay) {
+      const plan = talentRanks(overlay).get(node.id) || { rank: 0 };
+      fact("Plan " + visible(String(overlay.name)), "rank " + plan.rank);
+    }
+    for (const entry of objects(node.entries)) {
+      const id = talentInt(entry.id);
+      const parts = [typeof entry.name === "string" && entry.name ? visible(entry.name) : "unnamed"];
+      if (talentInt(entry.spell_id)) parts.push("spell " + entry.spell_id);
+      if (talentInt(entry.max_ranks) !== null) parts.push("up to rank " + entry.max_ranks);
+      const chosen = id !== null && mine.entry === id ? " (chosen)" : "";
+      fact(id === null ? "Entry" : "Entry " + id, parts.join(", ") + chosen);
+    }
+    const where = [];
+    if (typeof node.classic === "string" && node.classic) where.push("the " + visible(node.classic) + " tree");
+    if (talentInt(node.row) !== null) where.push("row " + node.row);
+    if (where.length) fact("Where", where.join(", "));
+    if (Array.isArray(node.after) && node.after.length) fact("After", named(node.after));
+    if (Array.isArray(node.before) && node.before.length) fact("Opens", named(node.before));
+    tip.appendChild(facts);
+    tip.hidden = false;
+  }
+
+  byId("char-talent-show").addEventListener("click", () => loadTalentTree(false));
+  byId("char-talent-fetch").addEventListener("click", () => loadTalentTree(true));
+  byId("char-talent-plan").addEventListener("change", () => {
+    const value = byId("char-talent-plan").value;
+    const plans = objects(talentTree.report && talentTree.report.plans);
+    talentTree.plan = /^[0-9]{1,4}$/.test(value) && Number(value) < plans.length ? Number(value) : null;
+    drawTalentShapes();
+    drawTalentTip();
+    const overlay = talentOverlay();
+    if (!overlay) return;
+    const verdict = overlay.refused === true ? "the tables refuse it" : "the tables do not refuse it";
+    const spent = talentInt(overlay.spent);
+    talentSay("Plan " + visible(String(overlay.name)) + ": " + (spent === null ? "?" : spent) + " points spent; " + verdict + ". A number pair on a talent is its recorded rank, then the plan's.", false);
+  });
 
   // ─── the keys and macros panels (M14-09, §16.3) ───
   // Laid out from `char binds --json` and `char macros --json`. A key's
@@ -8074,6 +8450,7 @@
     line.hidden = false;
     // A kept character is not in the game folder: no twink run (M22-06).
     byId("char-twink-panel").hidden = true;
+    byId("char-talent-panel").hidden = true;
     byId("char-header").replaceChildren(charTitle(name));
     charSay("Reading " + name + " from your backup…", false);
     const params = { character: row.realm_folder + "/" + row.label, account: row.account, flavor: row.flavor };
