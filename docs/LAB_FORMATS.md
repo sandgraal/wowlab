@@ -1403,6 +1403,62 @@ written as hex), and a comparison holds a SHA-256 of each text value,
 never its text. The three client limits are read
 from `client_lists/encoding-limit.txt` (§13, M22-18), not written here.
 
+## 19. Crash reports (`<flavor>/Errors/*.txt`; M25-42)
+
+Read by `wowlab_core.crashreport`; graded on the two real reports under
+`lab/core/tests/fixtures/macos-71309/forever/Errors/` (both from Forever on
+macOS, 2026-11-20, captured with `scripts/lab_capture.py --crash`).
+
+**File name.** `<YYYY>-<MM>-<DD>_<HH>.<MM>.<SS>_Crash_<pid>.txt`, in the
+flavor folder's `Errors/`: the client's local date and time (no zone) and
+the process id, which matches the report's own `ProcessID` line in both
+captures. The 2026-09-28 file-map note recorded `_Error_` as the marker;
+no real file of that name has been captured, and the reader takes either
+marker. Other names in the folder are listed and not read.
+
+**Text.** UTF-8, LF line endings in both captures, with a final line break.
+Lines, as written (the rule lines are 78 characters):
+
+```
+App: <path to the client application>
+==============================================================================
+Exception: SIGTERM [HANG]: Terminated
+ProcessID: <pid>
+ThreadID: <n>
+------------------------------------------------------------------------------
+
+<Exception.IssueType> Exception
+```
+
+| Line | Kind | Read as |
+|---|---|---|
+| `App: <text>` | `app` | the text after `App: ` as written; the home folder in it holds the computer's login name |
+| `Exception: <text>` | `exception` | as written; both captures are `SIGTERM [HANG]: Terminated`: the client tagged it `[HANG]`; what sent the SIGTERM is not in the file **[verify]** |
+| `ProcessID: <digits>` | `process_id` | a whole number; anything else keeps the line and reads no number |
+| `ThreadID: <digits>` | `thread_id` | as `ProcessID` |
+| `<Exception.IssueType> <text>` | `issue_type` | as written |
+| only `=` or only `-` | `rule` | |
+| empty | `blank` | |
+| anything else | `other` | kept and counted, never dropped |
+
+The first line of a kind gives its field; a repeated one is kept as a line
+of that kind. A CRLF ending, a missing final break and a leading byte order
+mark are kept (`serialize(parse(x)) == x`, L4). Past 10,000 lines the rest
+of the text is kept whole and unsplit (`tail`), still byte for byte. Bytes
+that are not UTF-8, and a report over 4 MiB, are listed with why and not
+parsed; past 32 MiB read from one folder, the older reports are listed and
+not read. Other files in the folder are listed by name, not read.
+
+**Is one always written?** Whether every real crash writes a file here,
+and whether macOS keeps its own report (for example under
+`~/Library/Logs/DiagnosticReports/`), is **[verify]**.
+
+**Not seen yet.** Both captures are hang reports. They name no addon, no
+loaded module, no character, account, BattleTag or guild, and no build. A
+report of an actual crash may hold more sections (a module list, a stack, a
+loaded-addon list) **[verify]**; until one is captured, nothing ties a crash
+to an addon, and any such lines are read as `other`.
+
 ## Amendments
 
 Dated entries, newest last. Each names the fixture that prompted it.
@@ -2560,3 +2616,11 @@ Dated entries, newest last. Each names the fixture that prompted it.
   API documentation files, recorded in §10's amendment of this date. The
   documentation's files are read from tokens, not by `luadata`: 31 of 643
   hold defaults that name constants.
+- **2026-12-07, §19 and `docs/LAB_FILE_MAP.md` `Errors/`, fixtures
+  `macos-71309/forever/Errors/2026-11-20_11.17.07_Crash_25640.txt` and
+  `…_11.50.20_Crash_43169.txt` (M25-42).** The file-map note of 2026-09-28
+  named the reports `<date>_<time>_Error_<pid>.txt`; the real files are
+  `<YYYY-MM-DD>_<HH.MM.SS>_Crash_<pid>.txt`. The note that a report names
+  the character, account, BattleTag and guild is not borne out by these
+  two: a hang report holds only the client's path (with the home folder),
+  the exception, the process and thread ids and the issue type. §19 is new.

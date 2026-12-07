@@ -14,6 +14,7 @@ from pydantic import Field
 
 from wowlab_core import (
     combatlog,
+    crashreport,
     filemap,
     firstrun,
     gaps,
@@ -1001,6 +1002,14 @@ def _combat_log(at: _At) -> list[_ViewSpec] | str:
     return f"`wowlab log tail` reads only the newest combat log{newest}, not this one"
 
 
+def _crash_reports(at: _At) -> list[_ViewSpec] | str:
+    """M25-42: `addons crashes` reads every crash report in Errors/; any other
+    file there is listed by name, not read."""
+    if at.folder or crashreport.NAME_RE.fullmatch(at.parts[-1]):
+        return [(("addons", "crashes"), _flavor(at), "list the game's crash reports in Errors/")]
+    return f"{_NO_READER}; `wowlab addons crashes` lists it by name only"
+
+
 def _character_wtf(at: _At) -> list[_ViewSpec] | str:
     name = at.parts[-1].casefold()
     who = _flavor(at) | _character(at)
@@ -1054,6 +1063,7 @@ _VIEWS: dict[str, Callable[[_At], list[_ViewSpec] | str]] = {
     "addon-executable": _addon_executable,
     "blizzard-addon-export": _addons_list,
     "combat-log": _combat_log,
+    "errors": _crash_reports,
 }
 
 

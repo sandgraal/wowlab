@@ -351,6 +351,23 @@ the client:
   folder is the real one. `LABACCOUNTA` here is not proven to be
   `macos-71037/`'s. Guild, character and realm names, macro text and
   binding commands are kept (owner, 2026-11-20 and 2026-11-23).
+  The M25-42 capture of 2026-12-07 (install at build 71309) is the first
+  run of that build to commit install files, kept in the `macos-71309/`
+  root beside M25-22's derived file: the two crash reports the client had
+  left in `_forever_/Errors/`, both written on 2026-11-20 (file times 11:17
+  and 11:50, as their names say). A report names no build. The
+  `macos-71037/` capture of 2026-11-23 shows the install was still at
+  1.60.1.71037 three days later, so the reports were written by 1.60.1.71037
+  or earlier; the exact build is unknown. `client_version` is the install's
+  build at capture, not the writer's.
+  One run of the tool on the real install, read-only:
+  `scripts/lab_capture.py --root <install> --out <scratch> --flavor _forever_ --kind _forever_=forever --crash 2026-11-20_11.17.07_Crash_25640.txt --crash 2026-11-20_11.50.20_Crash_43169.txt --platform macos`.
+  The two reports, the run's `.build.info` and `forever/.flavor.info` are
+  committed, and nothing else of the run (its newest combat log was
+  refused: unmapped player GUIDs). The only identifier either holds is the
+  home folder on the `App:` line, which the tool rewrote to
+  `/Volumes/Labdisk`; both were then read by hand: no name, account,
+  BattleTag, email, GUID or other home folder.
 - Combat logs from part 3 on are captured with shifted timestamps (M10-02
   follow-up 5, `timestamps-shifted`): every stamp and the file name moved by
   one secret offset per log, format kept, so neither the date nor the time
@@ -596,3 +613,7 @@ the client:
 | `github/DeadlyBossMods--DeadlyBossMods.2026-12-01.json` | github-releases-json | n/a (not a client file) | n/a (not a client file) | n/a (http) | implementer M25-24, as the row above | owner | author/uploader-scrubbed: 30; body-blanked: 10 | GET https://api.github.com/repos/DeadlyBossMods/DeadlyBossMods/releases?per_page=10 on 2026-12-01, 200. 66222 bytes before (sha256 f169157dcef5f7a928e0deb55d640a6798146b958cc5a59f7ec7d1408839faee), 19885 after (sha256 0e506390a3a2eb5ea002c878aaf03f3bac5bf7f1f2e7cdd20a527fb70cf22599); 0 edits by `lab_capture.py --file … --dry-run`. 10 releases (12.1.26 of 2026-11-27 back to 2026-10-16), tag and name the same, no pre-release; assets `DBM-Core-<version>.zip` (about 12.8 MB) and `release.json` |
 | `github/Stanzilla--AdvancedInterfaceOptions.2026-12-01.json` | github-releases-json | n/a (not a client file) | n/a (not a client file) | n/a (http) | implementer M25-24, as the row above | owner | author/uploader-scrubbed: 50; body-blanked: 10 | GET https://api.github.com/repos/Stanzilla/AdvancedInterfaceOptions/releases?per_page=10 on 2026-12-01, 200. 94287 bytes before (sha256 fd0721aab2368b1f85dbe996f3cf00aa08384c05f8823920c1ddf672b484b801), 32762 after (sha256 c48e7c3e1cbf3021364cdebdf70ba663e60769101f7e2e34603f33edc315e360); 0 edits by `lab_capture.py --file … --dry-run`. 10 releases (2.1.14 of 2026-09-27 back to 2025-09-17), no pre-release; four assets each, one zip per game type (`-cata`, `-classic`, none) and `release.json` |
 | `wago/ManifestInterfaceData.1.60.1.70058.subset.csv` | wago-csv-subset | n/a (listed under wow_classic_beta) | 1.60.1.70058 | n/a (http) | implementer M25-07 | owner | none | ID-filtered subset (`docs/LAB_PLAN.md` §14.6) of GET https://wago.tools/db2/ManifestInterfaceData/csv?build=1.60.1.70058 on 2026-12-06 (21:53 UTC) through `GameData.table` into a scratch cache (Content-Disposition filename checked; a hand-run recording fetch, never from a test); 200 text/csv. Full download, not committed: 8780967 bytes, sha256 001021d152e29c2d5248420647bb4c9036696bd7a82e3068dd59d5a415bb8d92, 134289 rows, 3 columns (`ID`, a FileDataID; `FilePath`; `FileName`), LF, no BOM. Cut by `scripts/wago_subset.py` on column `ID`: `--values-from` `SkillLine.1.60.1.70058.subset.csv` column `SpellIconFileID`, `--except 0`; 5 values. Kept: the header and 5 of 134289 lines, 259 bytes, sha256 2fd81ac7b0b83f5190fd0dff46e652307de2567dafc0a40b87bdd691b63ab66d, every one under `Interface\ICONS\`. Values with no line: 0. Read by `pictures` (a profession's icon file name, M25-07) |
+| `macos-71309/.build.info` | build-info | (install root) | 1.60.1.71309 | macos | implementer M25-42 | owner | geoip-country-replaced: 2; acct-country-replaced: 2 | LF; 689 bytes; product `wowf`, version 1.60.1.71309; the M25-42 capture run of 2026-12-07 (see Rules) |
+| `macos-71309/forever/.flavor.info` | flavor-info | _forever_ | 1.60.1.71309 | macos | implementer M25-42 | owner | none | LF; product `wowf`; the M25-42 capture run of 2026-12-07 |
+| `macos-71309/forever/Errors/2026-11-20_11.17.07_Crash_25640.txt` | crash-report | _forever_ | 1.60.1.71309 | macos | implementer M25-42 | owner | home-path-rewritten: 1 | crash report; requested with --crash; LF; 338 bytes; a `SIGTERM [HANG]` report (the game stopped while it marked itself as hung): `App`, `Exception`, `ProcessID`, `ThreadID` and `<Exception.IssueType>`, two rule lines and an empty line; no addon list, no module, no character; written 2026-11-20 by 1.60.1.71037 or earlier, exact build unknown (see the note above) |
+| `macos-71309/forever/Errors/2026-11-20_11.50.20_Crash_43169.txt` | crash-report | _forever_ | 1.60.1.71309 | macos | implementer M25-42 | owner | home-path-rewritten: 1 | crash report; requested with --crash; LF; 338 bytes; the same shape as the 11:17 report, another process id; written 2026-11-20 by 1.60.1.71037 or earlier, exact build unknown |

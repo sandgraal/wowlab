@@ -1,0 +1,8 @@
+App: /Volumes/Labdisk/Games/World of Warcraft/_forever_/World of Warcraft.app
+==============================================================================
+Exception: SIGTERM [HANG]: Terminated
+ProcessID: 25640
+ThreadID: 259
+------------------------------------------------------------------------------
+
+<Exception.IssueType> Exception

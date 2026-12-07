@@ -450,6 +450,8 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         # the API check is left out and the answer says so.
         ["addons", "scan"],
         ["addons", "scan", "--notes"],
+        ["addons", "crashes"],
+        ["addons", "crashes", "--notes"],
         ["log", "tail"],
         ["log", "practice"],
         ["log", "practice", "--segment", "1", "--notes"],
