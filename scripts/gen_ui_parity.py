@@ -241,7 +241,7 @@ CONTROLS: tuple[Control, ...] = (
     # its list; the table that was the landing is "Everyone in the crew book".
     Control(
         "Characters > Crew",
-        "Crew list",
+        "Everyone in the crew book (the table)",
         "crew-table",
         "the crew book",
         ("crew list",),

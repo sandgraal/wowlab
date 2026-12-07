@@ -6305,7 +6305,7 @@
     const allied = crewN(p.allied);
     const matches = (allied === 1 ? "1 match" : allied + " matches") + " on your side";
     // Matches on your side within the groups, or said apart.
-    if (met) parts.push(pluralWord(met, " group") + (allied && allied <= met ? " (" + matches.replace("1 m", "1 a m") + ")" : ""));
+    if (met) parts.push(pluralWord(met, " group") + (allied && allied <= met ? " (" + (allied === 1 ? "1 a match on your side" : matches) + ")" : ""));
     if (allied > met) parts.push(matches);
     if (crewN(p.world_allied)) parts.push(pluralWord(crewN(p.world_allied), " fight") + " beside you");
     if (record) parts.push(record + " against you");
