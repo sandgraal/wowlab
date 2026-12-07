@@ -2184,6 +2184,7 @@ def _mac_computer_name(path: Path = SC_PREFERENCES) -> str | None:
         OSError,
         ValueError,
         TypeError,
+        AttributeError,
         OverflowError,
         ExpatError,
         plistlib.InvalidFileException,
@@ -2206,20 +2207,29 @@ def _machine_hosts() -> list[str]:
         # "Alex's MacBook Pro": the owner's first name, before the apostrophe.
         first = re.split("[" + re.escape(APOSTROPHES) + "]", shown, maxsplit=1)[0].strip()
         if len(first) >= 3 and first != shown:
-            names.add(first)
+            names.update((first, first + "s"))
     return sorted(n for n in names if len(n) >= 2)
 
 
 # Every apostrophe a name may be written with: straight, curly, modifier
 # letter, backtick. A display name typed with one is matched in any of them.
 APOSTROPHES = "'\u2019\u2018\u02bc`"
-_APOSTROPHE_BYTES = b"(?:" + b"|".join(re.escape(a.encode("utf-8")) for a in APOSTROPHES) + b")"
+# Optional: "Alexs MacBook Pro" drops it. A space also matches a hyphen, as
+# the network name spells the display name ("Alexs-MacBook-Pro").
+_APOSTROPHE_BYTES = b"(?:" + b"|".join(re.escape(a.encode("utf-8")) for a in APOSTROPHES) + b")?"
+_SPACE_BYTES = b"(?: |-)"
 
 
 def _spelled(value: str) -> bytes:
-    """`value` as a bytes pattern, each apostrophe matching any of APOSTROPHES."""
+    """`value` as a bytes pattern: each apostrophe matches any of APOSTROPHES
+    or none, and each space a space or a hyphen."""
     return b"".join(
-        _APOSTROPHE_BYTES if ch in APOSTROPHES else re.escape(ch.encode("utf-8")) for ch in value
+        _APOSTROPHE_BYTES
+        if ch in APOSTROPHES
+        else _SPACE_BYTES
+        if ch == " "
+        else re.escape(ch.encode("utf-8"))
+        for ch in value
     )
 
 

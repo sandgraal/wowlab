@@ -312,3 +312,31 @@ def test_constructed_malformed_plist_is_absent(body: bytes, tmp_path: Path) -> N
     plist = tmp_path / "preferences.plist"
     plist.write_bytes(body)
     assert lab_capture._mac_computer_name(plist) is None
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    [
+        pytest.param("Lab Testers MacBook Pro", id="constructed-dropped-apostrophe"),
+        pytest.param("Lab-Testers-MacBook-Pro", id="constructed-hyphenated"),
+    ],
+)
+def test_constructed_display_name_without_its_apostrophe_is_refused(spelling: str) -> None:
+    data = report(f"/Volumes/{spelling}/x.app")
+    assert lab_capture.crash_problems(data, data, [], [CURLY]) == [
+        f"{lab_capture.CRASH_HOST_LABEL} x1"
+    ]
+
+
+def test_constructed_first_name_with_an_s_is_a_host_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lab_capture, "_mac_computer_name", lambda: CURLY)
+    assert "Lab Testers" in REAL_MACHINE_HOSTS()
+
+
+def test_constructed_malformed_date_in_the_plist_is_absent(tmp_path: Path) -> None:
+    plist = tmp_path / "preferences.plist"
+    plist.write_bytes(
+        b'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'
+        b"<key>System</key><date>not a date</date></dict></plist>"
+    )
+    assert lab_capture._mac_computer_name(plist) is None
