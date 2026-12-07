@@ -7,6 +7,8 @@ start the process: on Windows a command line over 32,767 characters
 list over the system's limit (E2BIG). The server answers a named error,
 `command_too_long` (413) for those two and `not_started` (500) for any
 other, never a traceback or a dropped connection, and stays usable.
+The page shows the code as it shows every refusal (it adds no words of
+its own, `test_ui_confirm_presented.py`).
 
 Every case is constructed: `Popen` is replaced by one that raises, on the
 planted tree of `test_ui_server.py` with its recording stand-in `wowlab`.
@@ -16,8 +18,6 @@ Nothing reads or writes an install.
 from __future__ import annotations
 
 import errno
-import re
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -27,8 +27,6 @@ from test_ui_server import Recorder, planted, recorder
 from wowlab_core import ui
 
 __all__ = ["planted", "recorder"]  # fixtures, shared
-
-PAGE_JS = Path(ui.__file__).parent / "templates" / "page.js"
 
 
 class _WinError(OSError):
@@ -80,12 +78,3 @@ def test_constructed_a_run_that_cannot_start_answers_a_named_error(
     result = srv._ran(srv._run(planted, ["echo"], {"path": "x"}))
     assert result["exit_code"] == 0
     assert len(recorder.calls()) == 1
-
-
-def test_the_page_words_each_code_a_run_that_did_not_start_can_answer() -> None:
-    """The page tells the player what happened in words, not by the code."""
-    page = PAGE_JS.read_text(encoding="utf-8")
-    words = re.search(r"const RUN_REFUSED_WORDS = \{(.*?)\n  \};", page, re.S)
-    assert words is not None
-    for code in ("command_too_long", "not_started"):
-        assert re.search(rf"\b{code}: \"[^\"]+\"", words.group(1)), code
