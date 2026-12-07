@@ -72,6 +72,15 @@ ctx.fetch = async (url, opts) => {
 """
 
 
+# Two clicks with no wait between them, as a quick double-click.
+_TWICE = r"""
+      } else if (step.click_twice !== undefined) {
+        const before = requests.length;
+        ids[step.click_twice].fire("click"); ids[step.click_twice].fire("click"); await settle();
+        out.steps.push(Object.assign(crewView(), { newRequests: requests.slice(before) }));
+"""
+
+
 def _book() -> bytes:
     players = {
         KEY_A: player(met=5, last=T1 + 30),
@@ -121,7 +130,9 @@ def _drive(
     def harness() -> str:
         text = original()
         anchor = sides.crew_tab._VIEW_ANCHOR
-        assert text.count(anchor) == 1
+        steps = sides.crew_tab._ANCHOR
+        assert text.count(anchor) == 1 and text.count(steps) == 1
+        text = text.replace(steps, _TWICE + steps, 1)
         return text.replace(anchor, _JS + anchor, 1)
 
     monkeypatch.setattr(sides, "_harness", harness)
@@ -211,13 +222,41 @@ def test_without_an_api_client_nothing_is_fetched_constructed(
         "status": json.dumps({"configured": False, "credentials_path": "<HOME>/x", "setup": SETUP}),
         "fetch": {},
     }
-    _landing, opened, clicked = _drive(
+    _landing, opened, clicked, again = _drive(
         crew,
         tmp_path,
-        [{"side_open": "crew-friends-open"}, {"crew_click": "crew-portraits"}],
+        [
+            {"side_open": "crew-friends-open"},
+            {"crew_click": "crew-portraits"},
+            {"crew_click": "crew-portraits"},
+        ],
         answers,
         monkeypatch,
     )
     assert _blizzard(clicked) == [{"command": ["blizzard", "status"], "params": {}}]
     assert clicked["status"] == SETUP
     assert _side(clicked) == _side(opened)
+    # The button is on again after that answer: a second click asks again.
+    assert _blizzard(again) == [{"command": ["blizzard", "status"], "params": {}}]
+
+
+def test_a_double_click_starts_one_run_constructed(
+    crew_at: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    crew = crew_at(_book())
+    answers = {
+        "status": json.dumps({"configured": True, "credentials_path": "<HOME>/x", "setup": None}),
+        "fetch": {},
+    }
+    _landing, opened, clicked = _drive(
+        crew,
+        tmp_path,
+        [{"side_open": "crew-friends-open"}, {"click_twice": "crew-portraits"}],
+        answers,
+        monkeypatch,
+    )
+    page = [r["key"] for r in opened["side"]["rows"]]
+    asked = _blizzard(clicked)
+    assert [b["command"] for b in asked].count(["blizzard", "status"]) == 1
+    names = [b["params"]["name"] for b in asked if b["command"] == ["blizzard", "fetch"]]
+    assert sorted(names) == sorted(page) and len(names) == len(set(names)) == 100

@@ -5807,27 +5807,31 @@
       .filter((p) => p && typeof p.key === "string").map((p) => p.key);
     const button = byId("crew-portraits");
     if (!keys.length || button.disabled) return;
-    const status = (await runJson(["blizzard", "status"], {}, false, true)).data;
-    if (!status || status.configured !== true) {
-      crewSay(hubStr(status && status.setup) ? visible(status.setup) : "No Blizzard API client is kept, so nothing was asked.", true);
-      return;
-    }
+    // Off from the click on, so a second click starts no second run.
     button.disabled = true;
-    const flavor = hubStr(report.flavor_folder) ? { flavor: report.flavor_folder } : {};
-    let got = 0;
-    let asked = 0;
-    for (const key of keys) {
-      // Another page, filter or flavor: the rest of this page is not asked for.
-      if (crew.report !== report) break;
-      crewSay("Asking the armory for " + visible(key) + " (" + (asked + 1) + " of " + keys.length + ")…", false);
-      const reply = await runJson(["blizzard", "fetch"], Object.assign({ name: key }, flavor), true);
-      asked += 1;
-      if (!reply.error) got += 1;
+    try {
+      const status = (await runJson(["blizzard", "status"], {}, false, true)).data;
+      if (!status || status.configured !== true) {
+        crewSay(hubStr(status && status.setup) ? visible(status.setup) : "No Blizzard API client is kept, so nothing was asked.", true);
+        return;
+      }
+      const flavor = hubStr(report.flavor_folder) ? { flavor: report.flavor_folder } : {};
+      let got = 0;
+      let asked = 0;
+      for (const key of keys) {
+        // Another page, filter or flavor: the rest of this page is not asked for.
+        if (crew.report !== report) break;
+        crewSay("Asking the armory for " + visible(key) + " (" + (asked + 1) + " of " + keys.length + ")…", false);
+        const reply = await runJson(["blizzard", "fetch"], Object.assign({ name: key }, flavor), true);
+        asked += 1;
+        if (!reply.error) got += 1;
+      }
+      if (crew.report !== report) return;
+      await loadCrew();
+      crewSay("Asked the armory for " + pluralWord(asked, " player") + " on this page; " + got + " answered.", false);
+    } finally {
+      button.disabled = false;
     }
-    button.disabled = false;
-    if (crew.report !== report) return;
-    await loadCrew();
-    crewSay("Asked the armory for " + pluralWord(asked, " player") + " on this page; " + got + " answered.", false);
   }
   byId("crew-portraits").addEventListener("click", () => crewPortraits());
 
