@@ -149,6 +149,7 @@ from dataclasses import replace as with_fields
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from types import ModuleType
+from xml.parsers.expat import ExpatError
 
 # ─── shared identifier patterns ──────────────────────────────────────────────
 
@@ -2179,7 +2180,14 @@ def _mac_computer_name(path: Path = SC_PREFERENCES) -> str | None:
     Pro"), or None where the file is not there or holds none. Only reads."""
     try:
         data = plistlib.loads(path.read_bytes())
-    except (OSError, ValueError, plistlib.InvalidFileException):
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        OverflowError,
+        ExpatError,
+        plistlib.InvalidFileException,
+    ):
         return None
     system = data.get("System") if isinstance(data, dict) else None
     inner = system.get("System") if isinstance(system, dict) else None
@@ -2195,14 +2203,36 @@ def _machine_hosts() -> list[str]:
     shown = _mac_computer_name()
     if shown is not None:
         names.add(shown)
+        # "Alex's MacBook Pro": the owner's first name, before the apostrophe.
+        first = re.split("[" + re.escape(APOSTROPHES) + "]", shown, maxsplit=1)[0].strip()
+        if len(first) >= 3 and first != shown:
+            names.add(first)
     return sorted(n for n in names if len(n) >= 2)
 
 
-def _whole_word(value: str) -> re.Pattern[bytes]:
-    return re.compile(
-        rb"(?<![A-Za-z0-9])" + re.escape(value.encode("utf-8")) + rb"(?![A-Za-z0-9])",
-        re.IGNORECASE,
+# Every apostrophe a name may be written with: straight, curly, modifier
+# letter, backtick. A display name typed with one is matched in any of them.
+APOSTROPHES = "'\u2019\u2018\u02bc`"
+_APOSTROPHE_BYTES = b"(?:" + b"|".join(re.escape(a.encode("utf-8")) for a in APOSTROPHES) + b")"
+
+
+def _spelled(value: str) -> bytes:
+    """`value` as a bytes pattern, each apostrophe matching any of APOSTROPHES."""
+    return b"".join(
+        _APOSTROPHE_BYTES if ch in APOSTROPHES else re.escape(ch.encode("utf-8")) for ch in value
     )
+
+
+def _whole_word(value: str) -> re.Pattern[bytes]:
+    """`value` as a whole word, in any casing, any apostrophe, and in both
+    Unicode normal forms (NFC and NFD)."""
+    forms = {
+        unicodedata.normalize(nf, cased)
+        for cased in (value, value.lower(), value.upper())
+        for nf in ("NFC", "NFD")
+    }
+    body = b"|".join(_spelled(form) for form in sorted(forms, key=len, reverse=True))
+    return re.compile(rb"(?<![A-Za-z0-9])(?:" + body + rb")(?![A-Za-z0-9])", re.IGNORECASE)
 
 
 def crash_problems(

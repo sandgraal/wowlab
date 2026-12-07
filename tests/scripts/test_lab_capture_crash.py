@@ -15,6 +15,7 @@ real install (ADR-0012).
 from __future__ import annotations
 
 import plistlib
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -252,3 +253,62 @@ def test_constructed_mac_display_name_in_any_casing_is_refused(spelling: str) ->
     # A word that merely contains it does not count (whole words only).
     longer = report(f"/Volumes/{SHOWN}s/x.app")
     assert lab_capture.crash_problems(longer, longer, [], [SHOWN]) == []
+
+
+CURLY = "Lab Tester\u2019s MacBook Pro"  # an invented display name, curly apostrophe
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    [
+        pytest.param("Lab Tester's MacBook Pro", id="constructed-straight-apostrophe"),
+        pytest.param("Lab Tester`s MacBook Pro", id="constructed-backtick"),
+        pytest.param("LAB TESTER\u02bcS MACBOOK PRO", id="constructed-modifier-upper"),
+    ],
+)
+def test_constructed_display_name_in_another_apostrophe_is_refused(spelling: str) -> None:
+    data = report(f"/Volumes/{spelling}/x.app")
+    assert lab_capture.crash_problems(data, data, [], [CURLY]) == [
+        f"{lab_capture.CRASH_HOST_LABEL} x1"
+    ]
+
+
+def test_constructed_display_name_in_nfd_is_refused() -> None:
+    shown = "Zo\u00eb\u2019s Mac"  # precomposed e-diaeresis
+    nfd = unicodedata.normalize("NFD", shown)
+    assert nfd != shown
+    data = report(f"/Volumes/{nfd}/x.app")
+    assert lab_capture.crash_problems(data, data, [], [shown]) == [
+        f"{lab_capture.CRASH_HOST_LABEL} x1"
+    ]
+
+
+def test_constructed_first_name_from_the_display_name_is_a_host_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(lab_capture, "_mac_computer_name", lambda: CURLY)
+    hosts = REAL_MACHINE_HOSTS()
+    assert "Lab Tester" in hosts and CURLY in hosts
+    data = report("/Users/Shared/lab tester/x.app")
+    assert lab_capture.crash_problems(data, data, [], hosts) == [
+        f"{lab_capture.CRASH_HOST_LABEL} x1"
+    ]
+    monkeypatch.setattr(lab_capture, "_mac_computer_name", lambda: "Al\u2019s Mac")
+    assert "Al" not in REAL_MACHINE_HOSTS()  # shorter than 3: not used alone
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(b"<?xml version='1.0'?><plist><dict><key>a", id="constructed-truncated-xml"),
+        pytest.param(
+            b"<plist><dict><key>x</key><integer>1e</integer></dict></plist>",
+            id="constructed-bad-value",
+        ),
+        pytest.param(b"bplist00\xff\xff\xff", id="constructed-bad-binary"),
+    ],
+)
+def test_constructed_malformed_plist_is_absent(body: bytes, tmp_path: Path) -> None:
+    plist = tmp_path / "preferences.plist"
+    plist.write_bytes(body)
+    assert lab_capture._mac_computer_name(plist) is None
