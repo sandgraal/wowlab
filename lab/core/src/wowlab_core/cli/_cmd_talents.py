@@ -427,13 +427,13 @@ def _cached_talent_data(data: gamedata.GameData, build: str) -> talents.TalentDa
         return f"build {build}'s talent tables cannot be read: {exc}"
 
 
-class _ClassicTree(NamedTuple):
+class _SideTree(NamedTuple):
     label: str
     group: int
     nodes: frozenset[int]
 
 
-def _classic_trees(tree: talents.TalentTree) -> list[_ClassicTree]:
+def _side_trees(tree: talents.TalentTree) -> list[_SideTree]:
     """The trees side by side in `tree`: its outermost node groups (held by
     no larger group), when there are two or more and no two share a node,
     left to right by their leftmost node. None otherwise (the system-45
@@ -456,18 +456,16 @@ def _classic_trees(tree: talents.TalentTree) -> list[_ClassicTree]:
         if len(ordered) == len(_TALENTS_SIDE_WORDS)
         else tuple(f"tree {i}" for i in range(1, len(ordered) + 1))
     )
-    return [_ClassicTree(w, outer[nodes], nodes) for w, nodes in zip(words, ordered, strict=True)]
+    return [_SideTree(w, outer[nodes], nodes) for w, nodes in zip(words, ordered, strict=True)]
 
 
-def _classic_of(classics: Sequence[_ClassicTree], nodes: Iterable[int]) -> str | None:
+def _side_of(classics: Sequence[_SideTree], nodes: Iterable[int]) -> str | None:
     """The side-by-side tree that holds every node of `nodes`, if one does."""
     wanted = set(nodes)
     return next((c.label for c in classics if wanted and wanted <= c.nodes), None)
 
 
-def _classic_points(
-    classics: Sequence[_ClassicTree], plan: talents.Plan
-) -> list[TalentClassicPoints]:
+def _side_points(classics: Sequence[_SideTree], plan: talents.Plan) -> list[TalentClassicPoints]:
     return [
         TalentClassicPoints(
             label=c.label, spent=sum(max(n.rank, 0) for n in plan.nodes if n.node in c.nodes)
@@ -642,7 +640,7 @@ def _plan_report(
         tree=plan.tree,
         tree_label=tree.label() if tree is not None else None,
         spent=result.spent,
-        classic_points=_classic_points(_classic_trees(tree), plan) if tree is not None else [],
+        classic_points=_side_points(_side_trees(tree), plan) if tree is not None else [],
         pool=pool,
         points_held=plan.points_held,
         level=plan.level,
@@ -687,11 +685,11 @@ def _words_for(model: talents.TalentData, tree_id: int) -> _TalentWords:
     tree = model.tree(tree_id)
     if tree is None:
         return _TalentWords({}, {}, classic=False)
-    classics = _classic_trees(tree)
+    classics = _side_trees(tree)
     sides: dict[int, str | None] = {}
     for gate in tree.gates:
         scope = talents.gate_scope(tree, gate)
-        sides[gate.id] = _classic_of(classics, scope.counted) if scope is not None else None
+        sides[gate.id] = _side_of(classics, scope.counted) if scope is not None else None
     return _TalentWords({n.id: n.name for n in tree.nodes}, sides, classic=bool(classics))
 
 
@@ -956,7 +954,7 @@ def talents_tree(
     for i, row in enumerate(talents._rows(n for n in tree.nodes if n.id not in strays), 1):
         row_of.update(dict.fromkeys(row, i))
     by_id = {n.id: n for n in tree.nodes}
-    classics = _classic_trees(tree)
+    classics = _side_trees(tree)
     side_of = {node: i for i, c in enumerate(classics) for node in c.nodes}
     ordered = sorted(
         tree.nodes,
@@ -990,7 +988,7 @@ def talents_tree(
                 node_id=g.node_id,
                 counted=sorted(scope.counted) if scope is not None else None,
                 locked=sorted(scope.locked) if scope is not None else None,
-                classic=_classic_of(classics, scope.counted) if scope is not None else None,
+                classic=_side_of(classics, scope.counted) if scope is not None else None,
                 locks_read=scope is not None
                 and (bool(g.node_id) or len(asks.get(scope.locked, ())) <= 1),
             )
