@@ -144,19 +144,49 @@ def test_the_one_upload_request_is_keyed_and_sends_no_credentials() -> None:
     # reader allowed is M25-20's proposal drop (`checkProposal`), which reads a
     # dropped text file to refuse one that is not UTF-8; it never sees a
     # picture, so it is cut out before the words are looked for.
+    # Every reader the page could use on bytes; a cut-out below is exempt
+    # from `arrayBuffer` alone, and only for its one known use.
+    banned = (
+        "FileReader",
+        "createObjectURL",
+        "arrayBuffer",
+        ".text()",
+        "readAs",
+        "getReader(",
+        ".stream()",
+        ".bytes()",
+        "Blob.bytes",
+    )
+    assert script.count("async function checkProposal(") == 1
     start = script.index("async function checkProposal(")
+    proposal = script[start : script.index("\n  }\n", start)]
+    for word in banned:
+        if word != "arrayBuffer":
+            assert word not in proposal, word
+    assert proposal.count("arrayBuffer") == 2  # its check, then its one read
+    assert 'typeof file.arrayBuffer !== "function"' in proposal
+    assert "bytes = await file.arrayBuffer();" in proposal
+    assert proposal.count("fetch(") == 0
+    assert proposal.count("const reply = await runJson(") == 1
     elsewhere = script[:start] + script[script.index("\n  }\n", start) :]
     # M25-43: the paperdoll's model read (`dollModelRead`) takes the bytes of
     # the server's own GET /api/char-model reply with `arrayBuffer()`, since
     # three.js's glTF loader parses an ArrayBuffer only. It reads no file the
     # player picks or drops, so it is cut out too, and only that one call.
+    assert elsewhere.count("async function dollModelRead(") == 1
     start = elsewhere.index("async function dollModelRead(")
     model_read = elsewhere[start : elsewhere.index("\n  }\n", start)]
+    for word in banned:
+        if word != "arrayBuffer":
+            assert word not in model_read, word
     assert model_read.count("arrayBuffer") == 1
     assert "bytes: await reply.arrayBuffer() }" in model_read
+    assert model_read.count("fetch(") == 1
     assert 'fetch(api("/api/char-model") + dollQuery(w), ' in model_read
+    assert model_read.count("const reply = await fetch(") == 1
+    assert model_read.count("reply =") == 1
     elsewhere = elsewhere[:start] + elsewhere[elsewhere.index("\n  }\n", start) :]
-    for word in ("FileReader", "createObjectURL", "arrayBuffer", ".text()", "readAs"):
+    for word in banned:
         assert word not in elsewhere, word
 
 
