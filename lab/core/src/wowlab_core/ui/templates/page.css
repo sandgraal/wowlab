@@ -420,6 +420,7 @@ pre:empty { display: none; }
 #char-status { margin: 0; color: var(--muted); flex-basis: 100%; overflow-wrap: anywhere; }
 #char-status:empty { display: none; }
 #char-status.error { color: var(--ruin); }
+#char-advise-status.error { color: var(--ruin); }
 .char-panels { display: flex; flex-direction: column; gap: var(--space-4); }
 .char-panel { min-width: 0; padding: var(--space-5); }
 .char-panel h2 {

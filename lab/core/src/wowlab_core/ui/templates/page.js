@@ -3294,12 +3294,20 @@
     button.disabled = false;
     button.setAttribute("aria-expanded", "false");
     byId("char-advise").hidden = true;
-    byId("char-advise-status").textContent = "";
+    adviseStatus("", false);
     byId("char-advise-text").textContent = "";
     byId("char-advise-text").hidden = true;
     byId("char-advise-copy").replaceChildren();
     byId("char-advise-drop").hidden = true;
     byId("char-advise-result").replaceChildren();
+  }
+
+  // The packet's status line: an error is styled as one (M25-52). Not a
+  // live region: the tab's one status line is char-status (M14-08).
+  function adviseStatus(text, isError) {
+    const node = byId("char-advise-status");
+    node.textContent = text;
+    node.classList.toggle("error", Boolean(isError));
   }
 
   async function loadAdvise() {
@@ -3315,18 +3323,19 @@
     byId("char-advise-copy").replaceChildren();
     byId("char-advise-drop").hidden = true;
     byId("char-advise-result").replaceChildren();
-    const status = byId("char-advise-status");
-    status.textContent = "Writing the packet…";
+    adviseStatus("Writing the packet…", false);
     const reply = await runJson(["char", "advise"], params);
     if (seq !== character.seq || mine !== character.adviseSeq) return;
     button.disabled = false;
     const report = reply.data;
     if (reply.error || !report || typeof report !== "object" || typeof report.text !== "string" || !report.text) {
-      status.textContent = reply.error ? shown(reply.error) : "wowlab char advise printed something this page does not know.";
+      adviseStatus(reply.error ? shown(reply.error) : "wowlab char advise printed something this page does not know.", true);
       return;
     }
-    status.textContent =
-      "Copy this packet and give it to the assistant you use; wowlab sends it nowhere. Then drop the proposal it writes below.";
+    adviseStatus(
+      "Copy this packet and give it to the assistant you use; wowlab sends it nowhere. Then drop the proposal it writes below.",
+      false,
+    );
     const text = byId("char-advise-text");
     // Line by line: its line feeds are the packet's own; anything else unseen shows as a code.
     text.textContent = report.text.split("\n").map(visible).join("\n");
@@ -8282,8 +8291,9 @@
         // A profile report (`configured`, even with no profile: no such
         // character) goes on to the next. A name the armory's addresses cannot
         // take (`BnetNameError`) is skipped. Any other error object, or no
-        // report at all (the client refused, the armory asked to slow down or
-        // could not be reached), stops the run.
+        // report at all (the client refused, the armory asked to slow down,
+        // could not be reached or answered the profile with a server error,
+        // M25-52), stops the run.
         if (data && typeof data.configured === "boolean") {
           asked += 1;
           if (!reply.error) got += 1;
@@ -8333,8 +8343,7 @@
     if (pvp === "spy") params.spied = true; // `--spy`, by the command's parameter name
     const map = byId("crew-map").value;
     if (map.trim() !== "") params.map_text = map;
-    const since = byId("crew-since").value;
-    if (since) params.since = since;
+    // One date filter (M25-52 (g), owner 2026-12-07): last seen anywhere.
     const seen = byId("crew-seen-since").value;
     if (seen) params.seen_since = seen;
     const klass = byId("crew-class").value;
@@ -8394,7 +8403,7 @@
       crewPage(0, crew.everyone);
     }, 300);
   });
-  for (const id of ["rated", "sort", "since", "seen-since", "class", "min-level", "max-level"]) {
+  for (const id of ["rated", "sort", "seen-since", "class", "min-level", "max-level"]) {
     byId("crew-" + id).addEventListener("change", () => crewPage(0, crew.everyone));
   }
   byId("crew-pvp").addEventListener("change", () => {
