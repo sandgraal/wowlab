@@ -166,8 +166,8 @@ def test_constructed_a_button_on_a_modifier_with_a_movement_key(tmp_path: Path) 
     assert _changes(alt.fix) == [("unbind", "ALT-LEFT", None)]
     assert _changes(shift.fix) == [("unbind", "SHIFT-W", None)]
     assert shift.fix is not None and alt.fix is not None
-    assert shift.fix.words == "unbind SHIFT-W; MULTIACTIONBAR1BUTTON1 stays on Q"
-    assert alt.fix.words == "unbind ALT-LEFT; ACTIONBUTTON6 stays on 6"
+    assert shift.fix.words == "unbind SHIFT-W; Action Bar 2 Button 1 stays on Q"
+    assert alt.fix.words == "unbind ALT-LEFT; Action Button 6 stays on 6"
 
 
 def test_constructed_a_button_alone_on_a_movement_modifier_moves(tmp_path: Path) -> None:
@@ -200,7 +200,7 @@ def test_constructed_a_button_on_two_modifiers(tmp_path: Path) -> None:
     assert o.detail == "needs 2 modifiers held at once (Ctrl+Shift)"
     # 8 is still on the button: unbinding is enough.
     assert _changes(o.fix) == [("unbind", "CTRL-SHIFT-1", None)]
-    assert o.fix is not None and o.fix.words == "unbind CTRL-SHIFT-1; ACTIONBUTTON8 stays on 8"
+    assert o.fix is not None and o.fix.words == "unbind CTRL-SHIFT-1; Action Button 8 stays on 8"
     [o] = bindscoach.coach(
         None, _record(tmp_path / "sole", ("ACTIONBUTTON8", "CTRL-SHIFT-1"), sole=True), _table()
     ).modifier_overload
@@ -302,7 +302,7 @@ def test_constructed_binds_coach_says_the_layout_findings_and_fixes(flavor: Path
         "Action buttons on a modifier with a movement key: 1\n"
         "  CTRL-SHIFT-W: ACTIONBUTTON5 (slot 5): with Ctrl+Shift held, W presses this instead "
         "of Move Forward\n"
-        "    Fix: unbind CTRL-SHIFT-W; ACTIONBUTTON5 stays on 5\n"
+        "    Fix: unbind CTRL-SHIFT-W; Action Button 5 stays on 5\n"
     ) in done.stdout
     assert "Action buttons on two or more modifiers" not in done.stdout
     rep = cli.BindsCoachReport.model_validate_json(runner.invoke(cli.app, [*args, "--json"]).stdout)
@@ -540,3 +540,36 @@ def test_constructed_binds_coach_never_offers_a_key_the_file_binds_to_a_click(
     binds = flavor / CHAR_BINDS
     binds.write_bytes(binds.read_bytes() + CLICK_LINE)
     assert "SHIFT-Q" not in offered()
+
+
+def test_constructed_a_button_on_two_bad_keys_moves_once(tmp_path: Path) -> None:
+    """Action Button 8's only keys are SHIFT-W (cost 2, a modifier on a
+    movement key) and CTRL-SHIFT-1 (cost 4, two modifiers): the cheaper one
+    moves, the other is only unbound, and the duplicate finding defers to
+    them rather than keep a key that is itself a finding."""
+    data = _sole(RECORD_71139.read_bytes(), "ACTIONBUTTON8", "SHIFT-W")
+    rec = _record_from(tmp_path, data, "CTRL-SHIFT-1")
+    got = bindscoach.coach(None, rec, _table())
+    [c] = got.movement_conflicts
+    [o] = got.modifier_overload
+    [d] = got.duplicate_keys
+    assert _changes(c.fix) == [("bind", "BUTTON4", "ACTIONBUTTON8"), ("unbind", "SHIFT-W", None)]
+    assert _changes(o.fix) == [("unbind", "CTRL-SHIFT-1", None)]
+    assert o.fix is not None
+    assert (
+        o.fix.words == "unbind CTRL-SHIFT-1; the fix for SHIFT-W moves Action Button 8 to one key"
+    )
+    assert d.fix is None and d.no_fix is not None
+    assert d.no_fix.startswith("every key of it is itself a finding")
+
+
+def _record_from(tmp_path: Path, data: bytes, *more: str) -> labaddon.CharDB:
+    """`data` with `more` keys added to Action Button 8 (constructed)."""
+    nl = b"\r\n" if b"\r\n" in data else b"\n"
+    head = b'["command"] = "ACTIONBUTTON8",' + nl + b'["keys"] = {' + nl
+    for key in more:
+        data = data.replace(head, head + b'"' + key.encode() + b'",' + nl, 1)
+    path = tmp_path / "rec2" / "WowLab.lua"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return labaddon.read_char(path, root=tmp_path)

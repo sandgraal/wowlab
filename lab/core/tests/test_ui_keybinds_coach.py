@@ -309,9 +309,9 @@ def test_constructed_duplicate_movement_and_modifier_findings_each_fix(
         # Each button keeps a key that is no finding (Q, 8): the fix unbinds
         # the bad key only, since a move would leave the button on two keys.
         "SHIFT-W: Action Bar 2 Button 1 (MULTIACTIONBAR1BUTTON1), with Shift held, W presses "
-        "this instead of Move ForwardFixFix: unbind SHIFT-W; MULTIACTIONBAR1BUTTON1 stays on Q",
+        "this instead of Move ForwardFixFix: unbind SHIFT-W; Action Bar 2 Button 1 stays on Q",
         "CTRL-SHIFT-1 (cost 4): Action Button 8 (Action Bar) (ACTIONBUTTON8), needs 2 "
-        "modifiers held at once (Ctrl+Shift)FixFix: unbind CTRL-SHIFT-1; ACTIONBUTTON8 stays "
+        "modifiers held at once (Ctrl+Shift)FixFix: unbind CTRL-SHIFT-1; Action Button 8 stays "
         "on 8",
     ]
     assert [f["on"] for f in tab["fixes"]] == [True] * 5
@@ -600,7 +600,7 @@ def test_constructed_account_bindings_say_the_changes_reach_every_character(
     tab, fixed = out["steps"]
     assert tab["inUse"].startswith("Keys as the account's bindings file has them")
     assert fixed["act"] == (
-        "Added to your changes: unbind SHIFT-W; MULTIACTIONBAR1BUTTON1 stays on Q. This character "
+        "Added to your changes: unbind SHIFT-W; Action Bar 2 Button 1 stays on Q. This character "
         "uses the account's key bindings: these changes reach every character of the account "
         "that uses them."
     )

@@ -1014,11 +1014,19 @@ def _with_layout(
 
     def put_right(command: str, bad: str, keys: list[KeyCost]) -> tuple[Fix | None, str | None]:
         """A button on a bad key: unbound there when another key of it is
-        no finding (moving it would leave it on two keys), else moved."""
+        no finding (moving it would leave it on two keys). With none, the
+        button's cheapest bad key (`keys` is cheapest first, ties by name)
+        moves to a free key and every other bad key is only unbound, so the
+        fixes followed together leave it on one key."""
+        label = _label(command)
         other = next((k for k in keys if k.key != bad and plain(k.key)), None)
-        if other is None:
+        if other is not None:
+            words = f"unbind {bad}; {label} stays on {other.key}"
+            return Fix(changes=[FixChange(op="unbind", key=bad)], words=words), None
+        mover = keys[0].key
+        if bad == mover:
             return _move(command, [bad], free)
-        words = f"unbind {bad}; {command} stays on {other.key}"
+        words = f"unbind {bad}; the fix for {mover} moves {label} to one key"
         return Fix(changes=[FixChange(op="unbind", key=bad)], words=words), None
 
     for b in binds.list_:
@@ -1028,8 +1036,24 @@ def _with_layout(
         keys = _cheapest([key_cost(k, costs) for k in dict.fromkeys(b.keys)])
         if len(keys) > 1:
             # The key kept is the cheapest that is itself no finding.
-            kept = next((k for k in keys if plain(k.key)), keys[0])
-            rest = [k.key for k in keys if k is not kept]
+            kept = next((k for k in keys if plain(k.key)), None)
+            dup_fix: Fix | None = None
+            dup_no_fix: str | None = None
+            if kept is None:
+                # Every key of it is a finding: their own fixes move it to one key.
+                dup_no_fix = (
+                    "every key of it is itself a finding: the fixes for those keys move it to "
+                    "one key"
+                )
+            else:
+                rest = [k.key for k in keys if k is not kept]
+                dup_fix = Fix(
+                    changes=[FixChange(op="unbind", key=k) for k in rest],
+                    words=(
+                        f"keep {kept.key} and unbind {', '.join(rest)}; if you press it "
+                        "from each, leave it"
+                    ),
+                )
             duplicates.append(
                 DuplicateKeys(
                     command=b.command,
@@ -1039,14 +1063,8 @@ def _with_layout(
                         f"on {len(keys)} keys ({', '.join(k.key for k in keys)}); one is enough "
                         "unless you mean to press it from each"
                     ),
-                    fix=Fix(
-                        changes=[FixChange(op="unbind", key=k) for k in rest],
-                        words=(
-                            f"keep {kept.key} and unbind {', '.join(rest)}; if you press it "
-                            "from each, leave it"
-                        ),
-                    ),
-                    no_fix=None,
+                    fix=dup_fix,
+                    no_fix=dup_no_fix,
                 )
             )
         for one in keys:
