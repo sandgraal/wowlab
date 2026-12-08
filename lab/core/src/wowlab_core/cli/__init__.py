@@ -759,6 +759,9 @@ if TYPE_CHECKING:
         _proposal_given as _proposal_given,
     )
     from wowlab_core.cli._cmd_binds import (
+        _proposal_text_bytes as _proposal_text_bytes,
+    )
+    from wowlab_core.cli._cmd_binds import (
         _read_counts as _read_counts,
     )
     from wowlab_core.cli._cmd_binds import (

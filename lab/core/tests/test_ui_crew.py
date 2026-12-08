@@ -917,7 +917,9 @@ def test_the_match_filters_and_history_go_through_the_command_constructed(
         {"crew_set": "crew-sort", "value": "allied"},
         {"crew_set": "crew-map", "value": "ring", "event": "input"},
         {"crew_set": "crew-map", "value": "", "event": "input"},
-        {"crew_set": "crew-since", "value": "2026-11-01"},
+        # M25-52 (g), owner 2026-12-07: the Crew page has one date filter,
+        # "Last seen since" (`--seen-since`); the "Since" control is gone.
+        {"crew_set": "crew-seen-since", "value": "2026-11-01"},
         {"crew_click": "crew-matches-show"},
         {"crew_open": 0},
         {"crew_click": "crew-player-matches-show"},
@@ -934,7 +936,7 @@ def test_the_match_filters_and_history_go_through_the_command_constructed(
     assert [r[0] for r in on_ring["rows"]] == [KEY_A]
     assert _bodies(since)[0]["params"] == {
         "sort": "allied",
-        "since": "2026-11-01",
+        "seen_since": "2026-11-01",
         **PAGE,
     }
     # The history is `crew matches`' own words and lines.

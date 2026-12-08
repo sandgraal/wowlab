@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Annotated, Literal, NamedTuple
 
 import typer
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from wowlab_core import (
     db2lake,
@@ -272,6 +272,10 @@ class TalentPlanSummary(_Out):
     refused: bool
     refusals: int
     notes: int
+    stray_nodes: list[int] = Field(default_factory=list)
+    """The plan's nodes the tree no longer has at the build it was checked
+    against (a later build dropped or moved them; M25-52), in id order.
+    Empty when the tree itself is unknown there: a refusal says so."""
 
 
 class TalentsListReport(_Out):
@@ -1259,6 +1263,12 @@ def talents_show(
         standing = [_TALENTS_EXPORTED_ONLY.format(version=version_used), _TALENTS_IN_GAME]
         for _, s in found:
             result = talents.check(s.plan, model)
+            tree = model.tree(s.plan.tree)
+            strays = (
+                sorted(n.node for n in s.plan.nodes if tree.node(n.node) is None)
+                if tree is not None
+                else []
+            )
             summaries.append(
                 TalentPlanSummary(
                     name=s.plan.name,
@@ -1270,6 +1280,7 @@ def talents_show(
                     refused=not result.ok,
                     refusals=len(result.refusals),
                     notes=len(result.notes),
+                    stray_nodes=strays,
                 )
             )
     listing = TalentsListReport(
@@ -1290,6 +1301,11 @@ def talents_show(
             verdict = (
                 f"refused ({item.refusals})" if item.refused else "not refused"
             ) + f", {_plural(item.notes, 'note')}"
+            if item.stray_nodes:
+                gone = "node" if len(item.stray_nodes) == 1 else "nodes"
+                verdict += f"; {gone} the tree no longer has: " + ", ".join(
+                    str(n) for n in item.stray_nodes
+                )
             _say(
                 f"  {item.name}  tree {item.tree}, {_plural(item.ranked, 'node')} ranked, "
                 f"{_plural(item.spent, 'point')}: {verdict}"

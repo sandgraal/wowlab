@@ -969,8 +969,9 @@ def test_a_refused_command_is_never_offered_constructed(
         for i in tree["items"]
         if i["kind"] != "file" and i["explained"] and i["path"] not in ("", ".")
     )
-    # M25-18: the refused views now outnumber every explained path too (44
-    # to 41), so they are driven in batches, one view per path in each, with
+    # M25-18: the refused views came to outnumber every explained path too
+    # (the count grows with each refused command, so none is written here;
+    # M25-52), so they are driven in batches, one view per path in each, with
     # a fresh page per batch; every view and every request is still checked.
     assert files, "the capture explains some paths"
     requests: list[Any] = []
