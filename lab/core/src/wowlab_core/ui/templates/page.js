@@ -1554,6 +1554,8 @@
     if (tabShown === "crew") loadCrew();
     // The Practice tab reads the new flavor's logs (M22-20).
     resetPractice();
+    // The Economy tab syncs the new flavor's Auctionator file (M25-35).
+    resetEconomy();
     drawHomeStatus();
   }
 
@@ -14833,6 +14835,306 @@
     practiceKept.seq += 1;
     clearKeptConfirm();
     keptSay("Nothing was changed.", false);
+  });
+
+  // ─── economy (M25-35) ───
+  // Your own auction-house price history. Opening the tab runs `market sync`
+  // (Auctionator's saved prices into wowlab's own history, under its data
+  // folder) and then `market history` (the items whose newest day was a
+  // sudden move); a row's Chart, or an item typed, runs `market history`
+  // with that item. Neither run takes a path. Item keys and realm names are
+  // Auctionator's text: they reach the page only as text, through
+  // `visible()`; the chart's shapes go through the number-only SVG helpers.
+  const economyView = {
+    seq: 0, // the latest sync or list read; an earlier one draws nothing
+    itemSeq: 0, // the latest item read
+    synced: false, // a sync ran since the tab was first shown (or the flavor changed)
+  };
+  SECTIONS.characters.push("economy");
+  TABS.push("economy");
+  VIEWS.push("economy");
+
+  const ECONOMY_CHART = { width: 360, height: 120, left: 10, right: 10, top: 10, bottom: 16 };
+  const ECONOMY_MOVES = { up: "up", down: "down" };
+
+  function economySay(text, isError) {
+    const node = byId("economy-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  const economyNum = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+  // Copper as gold, silver and copper, the command line's rule too: gold
+  // with thousands separators, and a zero silver or copper left out when a
+  // larger coin is shown ("1,234g 5c", "4s", "0c").
+  function money(copper) {
+    const n = economyNum(copper);
+    if (n === null || n < 0) return NOT_RECORDED;
+    const c = Math.floor(n);
+    const gold = Math.floor(c / 10000);
+    const silver = Math.floor((c % 10000) / 100);
+    const cop = c % 100;
+    const parts = gold ? [grouped(gold) + "g"] : [];
+    if (silver) parts.push(silver + "s");
+    if (cop || parts.length === 0) parts.push(cop + "c");
+    return parts.join(" ");
+  }
+
+  // What an item key names, in words; the key's own text through `visible()`.
+  function economyItem(item) {
+    const id = economyNum(item.item_id);
+    const key = typeof item.key === "string" ? item.key : "";
+    if (item.kind === "item" && id !== null) return "item " + id;
+    if (item.kind === "pet" && id !== null) return "pet species " + id;
+    const parts = key.split(":");
+    if (item.kind === "gear" && id !== null) return "item " + id + ", item level " + visible(parts[2] || "");
+    if (item.kind === "gear_suffix" && id !== null) return "item " + id + ", " + visible(parts.slice(2).join(":"));
+    return visible(key);
+  }
+
+  function economyMove(move) {
+    return Object.prototype.hasOwnProperty.call(ECONOMY_MOVES, move) ? ECONOMY_MOVES[move] : "";
+  }
+
+  function drawEconomyNotes(notes) {
+    const list = Array.isArray(notes) ? notes.filter((n) => typeof n === "string") : [];
+    byId("economy-notes").replaceChildren(...list.map((n) => make("li", visible(n))));
+  }
+
+  // What a realm's data held that was not read as it stood, the counts
+  // above zero only, as `market sync` writes it; "" when every count is zero.
+  function economyProblems(r) {
+    const parts = [
+      [r.skipped_items, " item", "not read"],
+      [r.skipped_days, " day", "not read"],
+      [r.days_without_high, " day", "with a low or a count but no high price, left out"],
+      [r.rounded, " price", "rounded down to copper"],
+      [r.unknown_fields, " record field", "wowlab does not read"],
+    ].filter(([n]) => (economyNum(n) || 0) > 0).map(([n, noun, what]) => pluralWord(n, noun) + " " + what);
+    return parts.length ? visible(String(r.realm)) + ": " + parts.join(", ") + "." : "";
+  }
+
+  function drawSynced(report) {
+    const lines = [];
+    const files = Array.isArray(report.files) ? report.files : [];
+    if (files.length === 0) {
+      lines.push("No Auctionator price data in this game version yet. Scan at the auction house with Auctionator, then log out or type /reload.");
+    }
+    for (const f of files) {
+      if (!f || typeof f !== "object") continue;
+      if (typeof f.error === "string") {
+        lines.push("Auctionator's file could not be read: " + visible(f.error));
+        continue;
+      }
+      const realms = Array.isArray(f.realms) ? f.realms : [];
+      if (realms.length === 0) lines.push("Auctionator's file holds no realm's prices yet.");
+      for (const r of realms) {
+        if (!r || typeof r !== "object") continue;
+        lines.push(
+          visible(String(r.realm)) + ": " + pluralWord(economyNum(r.items) || 0, " item") + " and " +
+          pluralWord(economyNum(r.rows) || 0, " day") + " of prices read, " + grouped(economyNum(r.rows_added) || 0) +
+          " new; the history keeps " + pluralWord(economyNum(r.rows_total) || 0, " day") + " of " +
+          pluralWord(economyNum(r.items_total) || 0, " item") + ".");
+        const problems = economyProblems(r);
+        if (problems) lines.push(problems);
+      }
+    }
+    for (const w of Array.isArray(report.warnings) ? report.warnings : []) {
+      if (typeof w === "string") lines.push(visible(w));
+    }
+    byId("economy-synced").replaceChildren(...lines.map((l) => make("li", l)));
+  }
+
+  function economyTable(caption, heads, rows) {
+    const table = make("table");
+    table.appendChild(make("caption", caption));
+    const head = make("tr");
+    for (const text of heads) head.appendChild(make("th", text));
+    const thead = make("thead");
+    thead.appendChild(head);
+    table.appendChild(thead);
+    const body = make("tbody");
+    for (const cells of rows) {
+      const tr = make("tr");
+      for (const cell of cells) {
+        const td = make("td");
+        if (cell !== null && typeof cell === "object") td.appendChild(cell);
+        else td.textContent = String(cell);
+        tr.appendChild(td);
+      }
+      body.appendChild(tr);
+    }
+    table.appendChild(body);
+    return table;
+  }
+
+  function bookName(book) {
+    return visible(String(book.realm)) + " (" + visible(String(book.account)) + ")";
+  }
+
+  function drawMoves(report) {
+    const box = byId("economy-moves");
+    const books = Array.isArray(report.books) ? report.books.filter((b) => b && typeof b === "object") : [];
+    if (books.length === 0) {
+      box.replaceChildren(make("p", "No price history yet. Scan at the auction house with Auctionator, then log out or type /reload, and open this tab again."));
+      return;
+    }
+    const parts = [];
+    for (const book of books) {
+      const items = Array.isArray(book.items) ? book.items.filter((i) => i && typeof i === "object") : [];
+      const newest = typeof book.newest_date === "string" ? book.newest_date : NOT_RECORDED;
+      const caption = bookName(book) + ": " + pluralWord(economyNum(book.items_total) || 0, " item") +
+        ", newest day " + visible(newest);
+      if (items.length === 0) {
+        parts.push(make("p", caption + ". No item moved suddenly on its newest day."));
+        continue;
+      }
+      const rows = items.map((item) => {
+        const points = Array.isArray(item.points) ? item.points : [];
+        const last = points.length ? points[points.length - 1] : {};
+        const chart = make("button", "Chart");
+        chart.type = "button";
+        chart.classList.add("economy-chart-open");
+        chart.addEventListener("click", () => showEconomyItem(item.key, book));
+        return [
+          economyItem(item),
+          typeof last.date === "string" ? visible(last.date) : NOT_RECORDED,
+          money(last.low),
+          economyNum(item.median) === null ? NOT_RECORDED : money(Math.round(item.median)),
+          economyMove(item.move),
+          chart,
+        ];
+      });
+      parts.push(economyTable(caption + ". Sudden moves on the newest day, largest first", ["Item", "Day", "Low", "Usual low", "Moved", ""], rows));
+    }
+    box.replaceChildren(...parts);
+  }
+
+  function drawEconomyChart(points) {
+    const k = ECONOMY_CHART;
+    const days = points.map((p) => economyNum(p.day));
+    const values = points.flatMap((p) => [economyNum(p.low), economyNum(p.high)]).filter((v) => v !== null);
+    const box = byId("economy-chart");
+    if (points.length === 0 || values.length === 0 || days.some((d) => d === null)) {
+      box.replaceChildren();
+      return;
+    }
+    const first = days[0];
+    const span = Math.max(1, days[days.length - 1] - first);
+    const top = Math.max(...values);
+    const bottom = Math.min(...values);
+    const range = Math.max(1, top - bottom);
+    const x = (d) => k.left + ((d - first) / span) * (k.width - k.left - k.right);
+    const y = (v) => k.top + (1 - (v - bottom) / range) * (k.height - k.top - k.bottom);
+    const chart = svgChart(k.width, k.height);
+    svgLine(chart, [[k.left, k.height - k.bottom], [k.width - k.right, k.height - k.bottom]], "history-axis");
+    const at = (field) => points.filter((p) => economyNum(p[field]) !== null).map((p) => [x(p.day), y(p[field])]);
+    svgLine(chart, at("high"), "economy-high");
+    svgLine(chart, at("low"), "history-line");
+    for (const p of points) {
+      if (economyMove(p.move) && economyNum(p.low) !== null) svgDot(chart, x(p.day), y(p.low), 3.5, "economy-move");
+    }
+    box.replaceChildren(chart);
+  }
+
+  async function showEconomyItem(key, book) {
+    if (typeof key !== "string" || key === "") return;
+    const seq = ++economyView.itemSeq;
+    const params = { items: [key] };
+    if (book) {
+      params.account = String(book.account);
+      params.realm = String(book.realm);
+    }
+    economySay("Reading the history of " + visible(key) + "…", false);
+    const reply = await runJson(["market", "history"], params);
+    if (seq !== economyView.itemSeq) return;
+    const report = reply.data;
+    if (reply.error || !report || !Array.isArray(report.books)) {
+      economySay(reply.error || "wowlab market history did not print a report.", true);
+      return;
+    }
+    let found = null;
+    let where = null;
+    for (const b of report.books) {
+      const items = b && Array.isArray(b.items) ? b.items : [];
+      if (items.length && !found) {
+        found = items[0];
+        where = b;
+      }
+    }
+    const panel = byId("economy-item-panel");
+    if (!found) {
+      panel.hidden = true;
+      economySay("Not in the price history: " + visible(key) + ".", false);
+      return;
+    }
+    economySay("", false);
+    const points = Array.isArray(found.points) ? found.points.filter((p) => p && typeof p === "object") : [];
+    byId("economy-item-title").textContent = economyItem(found) + " in " + bookName(where) + ": " +
+      pluralWord(economyNum(found.days_kept) || 0, " day") + " kept";
+    drawEconomyChart(points);
+    const rows = points.slice().reverse().map((p) => [
+      typeof p.date === "string" ? visible(p.date) : NOT_RECORDED,
+      money(p.low),
+      money(p.high),
+      economyNum(p.available) === null ? NOT_RECORDED : grouped(p.available),
+      economyMove(p.move),
+    ]);
+    byId("economy-days").replaceChildren(economyTable("Each day, newest first", ["Day", "Low", "High", "On sale", "Moved"], rows));
+    panel.hidden = false;
+  }
+
+  async function loadMoves(seq) {
+    const reply = await runJson(["market", "history"], {});
+    if (seq !== economyView.seq) return;
+    const report = reply.data;
+    if (reply.error || !report || !Array.isArray(report.books)) {
+      economySay(reply.error || "wowlab market history did not print a report.", true);
+      return;
+    }
+    drawMoves(report);
+    drawEconomyNotes(report.notes);
+  }
+
+  async function syncMarket() {
+    const seq = ++economyView.seq;
+    economyView.synced = true;
+    economySay("Copying Auctionator's prices…", false);
+    const reply = await runJson(["market", "sync"], {}, true);
+    if (seq !== economyView.seq) return;
+    if (reply.data && Array.isArray(reply.data.files)) drawSynced(reply.data);
+    if (reply.error) economySay(reply.error, true);
+    else economySay("", false);
+    await loadMoves(seq);
+  }
+
+  // A new flavor: its own Auctionator file and history.
+  function resetEconomy() {
+    economyView.seq += 1;
+    economyView.itemSeq += 1;
+    economyView.synced = false;
+    byId("economy-synced").replaceChildren();
+    byId("economy-moves").replaceChildren();
+    byId("economy-item-panel").hidden = true;
+    byId("economy-chart").replaceChildren();
+    byId("economy-days").replaceChildren();
+    economySay("", false);
+    if (tabShown === "economy") syncMarket();
+  }
+
+  byId("tab-economy").addEventListener("click", () => {
+    showTab("economy");
+    if (!economyView.synced) syncMarket();
+  });
+  byId("economy-sync").addEventListener("click", () => syncMarket());
+  byId("economy-show").addEventListener("click", () => {
+    const key = byId("economy-item").value.trim();
+    if (key === "") {
+      economySay("Type an item number or an Auctionator key, such as 2589 or p:39.", false);
+      return;
+    }
+    showEconomyItem(key, null);
   });
 
   load();
