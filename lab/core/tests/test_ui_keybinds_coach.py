@@ -33,6 +33,7 @@ from typing import Any
 import pytest
 import test_ui_character as char_tab
 import test_ui_keybinds as kbt
+from test_bindscoach_layout import _sole
 from test_cli_proposal_apply import ACCOUNT_MACROS, CHAR_BINDS, CHAR_DIR, CHAR_MACROS, CHAR_RECORD
 from test_ui_explorer import _node, _page_ids
 from test_ui_keybinds import COACH, FIX, PARAMS, Keys, _bodies, _plans_then_confirms, _proposal
@@ -70,6 +71,21 @@ function kb44View() {
     printed: printed,
   };
 }
+// test_ui_keybinds.py's settle gives up after about 60 s with a run still in
+// flight; a pick here makes one more run (`binds coach`, with a combat log to
+// read), and under a loaded machine the steps after it then read a view that
+// is still filling (the review of 2026-12-07 saw the sheet tests fail once
+// under -n 2). This one waits up to 4 minutes (inside the 300 s the Node run
+// is given), and until the page has been
+// quiet for three ticks in a row.
+settle = async () => {
+  let quiet = 0;
+  for (let i = 0; i < 12000 && quiet < 3; i++) {
+    await tick();
+    quiet = inflight === 0 ? quiet + 1 : 0;
+    if (quiet < 3) await new Promise((r) => setTimeout(r, 20));
+  }
+};
 // Every step of test_ui_keybinds.py's reads these parts too.
 const kbViewM2519 = kbView;
 kbView = () => Object.assign(kbViewM2519(), kb44View());
@@ -290,11 +306,13 @@ def test_constructed_duplicate_movement_and_modifier_findings_each_fix(
         "FixFix: keep 8 and unbind CTRL-SHIFT-1; if you press it from each, leave it",
         f"Action Bar 2 Button 1 (MULTIACTIONBAR1BUTTON1): on 2 keys (Q, SHIFT-W){tail}"
         "FixFix: keep Q and unbind SHIFT-W; if you press it from each, leave it",
+        # Each button keeps a key that is no finding (Q, 8): the fix unbinds
+        # the bad key only, since a move would leave the button on two keys.
         "SHIFT-W: Action Bar 2 Button 1 (MULTIACTIONBAR1BUTTON1), with Shift held, W presses "
-        "this instead of Move ForwardFixFix: move it to BUTTON5 (cost 1) and unbind SHIFT-W",
+        "this instead of Move ForwardFixFix: unbind SHIFT-W; MULTIACTIONBAR1BUTTON1 stays on Q",
         "CTRL-SHIFT-1 (cost 4): Action Button 8 (Action Bar) (ACTIONBUTTON8), needs 2 "
-        "modifiers held at once (Ctrl+Shift)FixFix: move it to BUTTON4 (cost 1) and unbind "
-        "CTRL-SHIFT-1",
+        "modifiers held at once (Ctrl+Shift)FixFix: unbind CTRL-SHIFT-1; ACTIONBUTTON8 stays "
+        "on 8",
     ]
     assert [f["on"] for f in tab["fixes"]] == [True] * 5
     flagged = {f["key"]: f["label"] for f in tab["flagged"]}
@@ -304,20 +322,12 @@ def test_constructed_duplicate_movement_and_modifier_findings_each_fix(
         "; the coach: One button on more than one key, On two or more modifiers"
     )
     assert dup["changes"] == ["Unbind V"]
-    assert move["changes"][1:] == [
-        "Bind BUTTON5 to Action Bar 2 Button 1 (MULTIACTIONBAR1BUTTON1)",
-        "Unbind SHIFT-W",
-    ]
-    assert over["changes"][3:] == [
-        "Bind BUTTON4 to Action Button 8 (Action Bar) (ACTIONBUTTON8)",
-        "Unbind CTRL-SHIFT-1",
-    ]
+    assert move["changes"] == ["Unbind V", "Unbind SHIFT-W"]
+    assert over["changes"] == ["Unbind V", "Unbind SHIFT-W", "Unbind CTRL-SHIFT-1"]
     check, plan = _bodies(planned)
     text = _proposal(
         {"op": "unbind", "key": "V"},
-        {"op": "bind", "key": "BUTTON5", "command": "MULTIACTIONBAR1BUTTON1"},
         {"op": "unbind", "key": "SHIFT-W"},
-        {"op": "bind", "key": "BUTTON4", "command": "ACTIONBUTTON8"},
         {"op": "unbind", "key": "CTRL-SHIFT-1"},
     )
     assert check == {"command": kbt.CHECK, "params": {"text": text, **PARAMS}}
@@ -326,9 +336,12 @@ def test_constructed_duplicate_movement_and_modifier_findings_each_fix(
 
 
 def test_constructed_a_fix_onto_a_key_taken_since_is_refused(keys: Keys, tmp_path: Path) -> None:
-    """The movement fix moves SHIFT-W's button to BUTTON4; binding BUTTON4
-    by hand first makes the fix refuse rather than replace it."""
-    _add_keys(keys.flavor / CHAR_RECORD, "MULTIACTIONBAR1BUTTON1", "SHIFT-W")
+    """SHIFT-W made Action Bar 2's only key in the record (constructed), so
+    the movement fix moves the button, to BUTTON4 (Q, free in the record, is
+    bound in the game's bindings file); binding BUTTON4 by hand first makes
+    the fix refuse rather than replace it."""
+    record = keys.flavor / CHAR_RECORD
+    record.write_bytes(_sole(record.read_bytes(), "MULTIACTIONBAR1BUTTON1", "SHIFT-W"))
     out = _drive(
         keys,
         tmp_path / "node",
@@ -336,11 +349,11 @@ def test_constructed_a_fix_onto_a_key_taken_since_is_refused(keys: Keys, tmp_pat
             {"kb_key": "BUTTON4"},
             {"kb_set": "kb-command", "value": "JUMP"},
             {"kb_click": "kb-bind"},
-            {"kb44_fix": 1},
+            {"kb44_fix": 0},
         ],
     )
     tab, refused = out["steps"][0], out["steps"][-1]
-    assert tab["fixes"][1]["label"] == "Fix: move it to BUTTON4 (cost 1) and unbind SHIFT-W"
+    assert tab["fixes"][0]["label"] == "Fix: move it to BUTTON4 (cost 1) and unbind SHIFT-W"
     assert refused["changes"] == ["Bind BUTTON4 to Jump (Movement Keys) (JUMP)"]
     assert refused["act"] == (
         "BUTTON4 has Jump (Movement Keys) (JUMP) on it now, so this fix would replace it: pick "
@@ -405,8 +418,8 @@ def test_constructed_copy_another_characters_keys_builds_the_proposal(
     assert copied["act"] == (
         f"Copied 2 key changes from {OTHER} into Your changes. A key goes to the same action "
         "button; what is on each button stays this character's. 1 key of "
-        f"{OTHER} left as they are here: this character's record lists no key for their "
-        "commands. 1 key here runs an addon's or a click command and was left as it is."
+        f"{OTHER} left as it is here: this character's record lists no key for its "
+        "command. 1 key here runs an addon's or a click command and was left as it is."
     )
     text = _proposal(
         {"op": "bind", "key": "Q", "command": "ACTIONBUTTON5"},
@@ -488,7 +501,7 @@ def test_the_cheat_sheet_lays_out_each_layer_and_prints(keys: Keys, tmp_path: Pa
     assert ["Q", "Curse of Exhaustion"] in tables["No modifier"]
     assert ["Middle button", "Drain Life"] in tables["No modifier"]
     assert ["Q", "Curse of Tongues"] in tables["Shift"]
-    assert ["I", "ITEMTREE_OPEN"] in tables["Alt"] or any(r[0] == "I" for r in tables["Alt"])
+    assert tables["Alt"] == [["I", "ITEMTREE_OPEN"], ["Z", "Toggle User Interface"]]
     # By the key under the modifiers, in the drawing's order.
     assert [r[0] for r in tables["More than one modifier"]] == [
         "CTRL-SHIFT-TAB",
@@ -587,7 +600,7 @@ def test_constructed_account_bindings_say_the_changes_reach_every_character(
     tab, fixed = out["steps"]
     assert tab["inUse"].startswith("Keys as the account's bindings file has them")
     assert fixed["act"] == (
-        "Added to your changes: move it to BUTTON4 (cost 1) and unbind SHIFT-W. This character "
+        "Added to your changes: unbind SHIFT-W; MULTIACTIONBAR1BUTTON1 stays on Q. This character "
         "uses the account's key bindings: these changes reach every character of the account "
         "that uses them."
     )

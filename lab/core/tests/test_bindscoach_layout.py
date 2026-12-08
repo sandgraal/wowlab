@@ -18,6 +18,7 @@ redirected into `tmp_path`.
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -55,11 +56,25 @@ def _table() -> bindscoach.CostTable:
     return bindscoach.load_costs().table
 
 
-def _record(tmp_path: Path, *added: tuple[str, str]) -> labaddon.CharDB:
-    """The real record, with (command, key) pairs added to its bindings."""
+def _sole(data: bytes, command: str, key: str) -> bytes:
+    """`data` (a record's text) with `key` as the one key of `command`
+    (constructed): a button whose only key is the one a test names."""
+    nl = b"\r\n" if b"\r\n" in data else b"\n"
+    head = b'["command"] = "' + command.encode() + b'",' + nl + b'["keys"] = {' + nl
+    found = re.compile(re.escape(head) + rb'(?:"[^"\r\n]*",\r?\n)*').search(data)
+    assert found is not None and data.count(head) == 1, command
+    return data[: found.start()] + head + b'"' + key.encode() + b'",' + nl + data[found.end() :]
+
+
+def _record(tmp_path: Path, *added: tuple[str, str], sole: bool = False) -> labaddon.CharDB:
+    """The real record, with (command, key) pairs added to its bindings; with
+    `sole`, each key is its command's only one (constructed)."""
     data = RECORD_71139.read_bytes()
     nl = b"\r\n" if b"\r\n" in data else b"\n"
     for command, key in added:
+        if sole:
+            data = _sole(data, command, key)
+            continue
         head = b'["command"] = "' + command.encode() + b'",' + nl + b'["keys"] = {' + nl
         assert data.count(head) == 1, command
         data = data.replace(head, head + b'"' + key.encode() + b'",' + nl, 1)
@@ -146,17 +161,30 @@ def test_constructed_a_button_on_a_modifier_with_a_movement_key(tmp_path: Path) 
     alt, shift = got.movement_conflicts
     assert shift.detail == "with Shift held, W presses this instead of Move Forward"
     assert alt.detail == "with Alt held, LEFT presses this instead of Turn Left"
-    # The fixes take the free low-cost keys in the table's order, one each.
-    assert _changes(alt.fix) == [
-        ("bind", "BUTTON4", "ACTIONBUTTON6"),
-        ("unbind", "ALT-LEFT", None),
-    ]
+    # Each button keeps a key that is no finding (6, Q): the fix unbinds the
+    # bad key only, and moving it would leave the button on two keys.
+    assert _changes(alt.fix) == [("unbind", "ALT-LEFT", None)]
+    assert _changes(shift.fix) == [("unbind", "SHIFT-W", None)]
+    assert shift.fix is not None and alt.fix is not None
+    assert shift.fix.words == "unbind SHIFT-W; MULTIACTIONBAR1BUTTON1 stays on Q"
+    assert alt.fix.words == "unbind ALT-LEFT; ACTIONBUTTON6 stays on 6"
+
+
+def test_constructed_a_button_alone_on_a_movement_modifier_moves(tmp_path: Path) -> None:
+    """Each button's only key is the bad one: the fixes take the free
+    low-cost keys in the table's order, one each (Q is free once
+    SHIFT-W is Action Bar 2's only key)."""
+    rec = _record(
+        tmp_path, ("MULTIACTIONBAR1BUTTON1", "SHIFT-W"), ("ACTIONBUTTON6", "ALT-LEFT"), sole=True
+    )
+    alt, shift = bindscoach.coach(None, rec, _table()).movement_conflicts
+    assert _changes(alt.fix) == [("bind", "Q", "ACTIONBUTTON6"), ("unbind", "ALT-LEFT", None)]
     assert _changes(shift.fix) == [
-        ("bind", "BUTTON5", "MULTIACTIONBAR1BUTTON1"),
+        ("bind", "BUTTON4", "MULTIACTIONBAR1BUTTON1"),
         ("unbind", "SHIFT-W", None),
     ]
     assert shift.fix is not None
-    assert shift.fix.words == "move it to BUTTON5 (cost 1) and unbind SHIFT-W"
+    assert shift.fix.words == "move it to BUTTON4 (cost 1) and unbind SHIFT-W"
 
 
 def test_constructed_a_button_on_two_modifiers(tmp_path: Path) -> None:
@@ -170,6 +198,12 @@ def test_constructed_a_button_on_two_modifiers(tmp_path: Path) -> None:
         8,
     )
     assert o.detail == "needs 2 modifiers held at once (Ctrl+Shift)"
+    # 8 is still on the button: unbinding is enough.
+    assert _changes(o.fix) == [("unbind", "CTRL-SHIFT-1", None)]
+    assert o.fix is not None and o.fix.words == "unbind CTRL-SHIFT-1; ACTIONBUTTON8 stays on 8"
+    [o] = bindscoach.coach(
+        None, _record(tmp_path / "sole", ("ACTIONBUTTON8", "CTRL-SHIFT-1"), sole=True), _table()
+    ).modifier_overload
     assert _changes(o.fix) == [
         ("bind", "BUTTON4", "ACTIONBUTTON8"),
         ("unbind", "CTRL-SHIFT-1", None),
@@ -187,7 +221,7 @@ def test_constructed_a_fix_never_takes_a_mouse_button_or_a_modifier_on_a_movemen
             "modifiers": {"SHIFT": 0, "CTRL": 9, "ALT": 9, "META": 9},
         }
     )
-    rec = _record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1"))
+    rec = _record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1"), sole=True)
     [o] = bindscoach.coach(None, rec, table).modifier_overload
     assert _changes(o.fix) == [
         ("bind", "NUMPAD9", "ACTIONBUTTON8"),
@@ -199,7 +233,7 @@ def test_constructed_no_free_key_says_so(tmp_path: Path) -> None:
     table = _table().model_copy(
         update={"keys": {"Q": 1}, "modifiers": {"SHIFT": 9, "CTRL": 9, "ALT": 9, "META": 9}}
     )
-    rec = _record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1"))
+    rec = _record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1"), sole=True)
     [o] = bindscoach.coach(None, rec, table).modifier_overload
     assert o.fix is None and o.no_fix == bindscoach.NO_FREE_KEY
 
@@ -268,7 +302,7 @@ def test_constructed_binds_coach_says_the_layout_findings_and_fixes(flavor: Path
         "Action buttons on a modifier with a movement key: 1\n"
         "  CTRL-SHIFT-W: ACTIONBUTTON5 (slot 5): with Ctrl+Shift held, W presses this instead "
         "of Move Forward\n"
-        "    Fix: move it to BUTTON4 (cost 1) and unbind CTRL-SHIFT-W\n"
+        "    Fix: unbind CTRL-SHIFT-W; ACTIONBUTTON5 stays on 5\n"
     ) in done.stdout
     assert "Action buttons on two or more modifiers" not in done.stdout
     rep = cli.BindsCoachReport.model_validate_json(runner.invoke(cli.app, [*args, "--json"]).stdout)
@@ -341,7 +375,7 @@ def _left_out(rec: labaddon.CharDB, commands: int, keys: int = 0) -> labaddon.Ch
 
 
 def test_constructed_a_bar_addons_worth_left_out_makes_no_key_free(tmp_path: Path) -> None:
-    rec = _left_out(_record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1")), 12)
+    rec = _left_out(_record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1"), sole=True), 12)
     got = bindscoach.coach(None, rec, _table())
     [o] = got.modifier_overload
     assert o.fix is None
@@ -356,7 +390,7 @@ def test_constructed_a_bar_addons_worth_left_out_makes_no_key_free(tmp_path: Pat
 def test_constructed_some_left_out_says_a_free_key_may_not_be(
     tmp_path: Path, commands: int, keys: int
 ) -> None:
-    rec = _left_out(_record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1")), commands, keys)
+    rec = _left_out(_record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1"), sole=True), commands, keys)
     got = bindscoach.coach(None, rec, _table())
     assert got.modifier_overload[0].fix is not None
     assert bindscoach.FREE_KEY_CAVEAT in got.caveats
@@ -373,9 +407,7 @@ def test_constructed_left_out_reaches_the_command(flavor: Path) -> None:
     record = flavor / CHAR_RECORD
     data = record.read_bytes()
     nl = b"\r\n" if b"\r\n" in data else b"\n"
-    head = b'["command"] = "ACTIONBUTTON8",' + nl + b'["keys"] = {' + nl
-    assert data.count(head) == 1
-    data = data.replace(head, head + b'"CTRL-SHIFT-1",' + nl, 1)
+    data = _sole(data, "ACTIONBUTTON8", "CTRL-SHIFT-1")
     at = b'["binding_set"] = 2,' + nl
     assert data.count(at) == 1
     args = ["binds", "coach", "--character", f"1/{CHARACTER}", "--flavor", FLAVOR, "--json"]
@@ -404,7 +436,7 @@ def test_jump_is_a_movement_key_and_shift_space_is_never_free(tmp_path: Path) ->
             "modifiers": {"SHIFT": 0, "CTRL": 9, "ALT": 9, "META": 9},
         }
     )
-    rec = _record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1"))
+    rec = _record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1"), sole=True)
     [o] = bindscoach.coach(None, rec, table).modifier_overload
     assert _changes(o.fix)[0] == ("bind", "NUMPAD9", "ACTIONBUTTON8")
     rec = _record(tmp_path, ("ACTIONBUTTON6", "ALT-SPACE"))
@@ -442,9 +474,7 @@ def test_constructed_a_key_the_bindings_file_binds_is_never_free(tmp_path: Path)
     path.parent.mkdir(parents=True)
     path.write_bytes(_without_shift_q(RECORD_71139.read_bytes()))
     data = path.read_bytes()
-    nl = b"\r\n" if b"\r\n" in data else b"\n"
-    head = b'["command"] = "ACTIONBUTTON8",' + nl + b'["keys"] = {' + nl
-    path.write_bytes(data.replace(head, head + b'"CTRL-SHIFT-1",' + nl, 1))
+    path.write_bytes(_sole(data, "ACTIONBUTTON8", "CTRL-SHIFT-1"))
     rec = labaddon.read_char(path, root=tmp_path)
     table = _table().model_copy(
         update={"keys": {"Q": 1}, "modifiers": {"SHIFT": 0, "CTRL": 9, "ALT": 9, "META": 9}}
@@ -481,10 +511,8 @@ def test_constructed_binds_coach_never_offers_a_key_the_file_binds_to_a_click(
 
     record = flavor / CHAR_RECORD
     data = _without_shift_q(record.read_bytes())
-    nl = b"\r\n" if b"\r\n" in data else b"\n"
     for command, key in (("ACTIONBUTTON8", "CTRL-SHIFT-1"), ("ACTIONBUTTON6", "CTRL-SHIFT-2")):
-        head = b'["command"] = "' + command.encode() + b'",' + nl + b'["keys"] = {' + nl
-        data = data.replace(head, head + b'"' + key.encode() + b'",' + nl, 1)
+        data = _sole(data, command, key)
     record.write_bytes(data)
     costs = tmp_path / "userconfig" / "wowlab" / bindscoach.COSTS_FILE
     costs.parent.mkdir(parents=True, exist_ok=True)

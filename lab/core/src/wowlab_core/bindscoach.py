@@ -1005,18 +1005,29 @@ def _with_layout(
     duplicates: list[DuplicateKeys] = []
     conflicts: list[MovementConflict] = []
     overload: list[ModifierOverload] = []
+
+    def plain(key: str) -> bool:
+        """A key that is itself no finding: not on two modifiers, not a
+        modifier on a movement key."""
+        mods, base = key_parts(key)
+        return len(mods) < 2 and not (mods and taken.get(base) in MOVEMENT_COMMANDS)
+
+    def put_right(command: str, bad: str, keys: list[KeyCost]) -> tuple[Fix | None, str | None]:
+        """A button on a bad key: unbound there when another key of it is
+        no finding (moving it would leave it on two keys), else moved."""
+        other = next((k for k in keys if k.key != bad and plain(k.key)), None)
+        if other is None:
+            return _move(command, [bad], free)
+        words = f"unbind {bad}; {command} stays on {other.key}"
+        return Fix(changes=[FixChange(op="unbind", key=bad)], words=words), None
+
     for b in binds.list_:
         slot = command_slot(b.command)
         if slot is None:
             continue
         keys = _cheapest([key_cost(k, costs) for k in dict.fromkeys(b.keys)])
         if len(keys) > 1:
-            # The key kept is the cheapest that is itself no finding: not on
-            # two modifiers, not a modifier on a movement key.
-            def plain(key: str) -> bool:
-                mods, base = key_parts(key)
-                return len(mods) < 2 and not (mods and taken.get(base) in MOVEMENT_COMMANDS)
-
+            # The key kept is the cheapest that is itself no finding.
             kept = next((k for k in keys if plain(k.key)), keys[0])
             rest = [k.key for k in keys if k is not kept]
             duplicates.append(
@@ -1042,7 +1053,7 @@ def _with_layout(
             mods, base = key_parts(one.key)
             moves = taken.get(base)
             if mods and moves is not None and moves in MOVEMENT_COMMANDS:
-                fix, no_fix = _move(b.command, [one.key], free)
+                fix, no_fix = put_right(b.command, one.key, keys)
                 conflicts.append(
                     MovementConflict(
                         key=one.key,
@@ -1059,7 +1070,7 @@ def _with_layout(
                     )
                 )
             elif len(mods) > 1:
-                fix, no_fix = _move(b.command, [one.key], free)
+                fix, no_fix = put_right(b.command, one.key, keys)
                 overload.append(
                     ModifierOverload(
                         key=one.key,

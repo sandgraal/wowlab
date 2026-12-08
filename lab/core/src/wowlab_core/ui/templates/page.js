@@ -5837,7 +5837,11 @@
     let text = made
       ? "Copied " + pluralWord(made, " key change") + " from " + name + " into Your changes. A key goes to the same action button; what is on each button stays this character's."
       : "Nothing to copy: these keys are already " + name + "'s.";
-    if (left) text += " " + pluralWord(left, " key") + " of " + name + " left as they are here: this character's record lists no key for their commands.";
+    if (left) {
+      text += " " + pluralWord(left, " key") + " of " + name + (left === 1
+        ? " left as it is here: this character's record lists no key for its command."
+        : " left as they are here: this character's record lists no key for their commands.");
+    }
     if (kept) {
       text += " " + pluralWord(kept, " key") + (kept === 1
         ? " here runs an addon's or a click command and was left as it is."
