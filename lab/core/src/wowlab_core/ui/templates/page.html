@@ -339,6 +339,20 @@
 <label>Character <select id="kb-picker" disabled></select></label>
 <p id="kb-status" role="status"></p>
 </div>
+<div class="toolbar panel kb-tools">
+<label>Copy the keys of <select id="kb-copy-from" disabled></select></label>
+<button id="kb-copy" class="copy" type="button" disabled>Copy their keys</button>
+<button id="kb-sheet-show" class="copy" type="button" aria-expanded="false" aria-controls="kb-sheet" disabled>Cheat sheet</button>
+</div>
+<section id="kb-sheet" class="panel kb-sheet" aria-labelledby="kb-sheet-title" hidden>
+<h3 id="kb-sheet-title" tabindex="-1">Cheat sheet</h3>
+<p id="kb-sheet-note" class="kb-sheet-note"></p>
+<div class="toolbar kb-sheet-buttons">
+<button id="kb-sheet-print" class="copy" type="button">Print</button>
+<button id="kb-sheet-close" class="copy" type="button">Close</button>
+</div>
+<div id="kb-sheet-body" class="kb-sheet-body"></div>
+</section>
 <div class="kb-panels">
 <section id="kb-map-panel" class="panel char-panel kb-map-panel" aria-labelledby="kb-map-title">
 <h3 id="kb-map-title">Keyboard and mouse</h3>
@@ -379,6 +393,7 @@
 <label class="check"><input id="char-macros-findings" type="checkbox"> Findings only</label>
 <button id="kb-macro-new" class="copy" type="button" disabled>New macro</button>
 </div>
+<div id="kb-unused" class="kb-unused" hidden></div>
 <div id="kb-macro-edit" class="kb-macro-edit" hidden>
 <h4 id="kb-macro-edit-title" tabindex="-1"></h4>
 <label id="kb-macro-scope-box" class="kb-field">For <select id="kb-macro-scope"><option value="character">this character</option><option value="account">every character of the account</option></select></label>
@@ -391,6 +406,14 @@
 <div id="char-macros"></div>
 </section>
 </div>
+<section id="kb-findings-panel" class="panel char-panel" aria-labelledby="kb-findings-title">
+<h3 id="kb-findings-title">What the coach found</h3>
+<div class="toolbar kb-actions">
+<button id="kb-coach-ask" class="copy" type="button" disabled>Ask the coach</button>
+</div>
+<p id="kb-findings-said" class="kb-findings-said"></p>
+<div id="kb-findings" class="kb-findings"></div>
+</section>
 <section id="kb-changes-panel" class="panel char-panel" aria-labelledby="kb-changes-title">
 <h3 id="kb-changes-title">Your changes</h3>
 <p id="kb-changes-none" class="kb-changes-none">None yet: pick a key on the map, or edit a macro. Nothing changes in the game until you confirm the plan.</p>
@@ -652,14 +675,41 @@
 <section id="practice-summary" class="panel crew-player" aria-labelledby="practice-summary-title" hidden>
 <h3 id="practice-summary-title" tabindex="-1"></h3>
 <button id="practice-pin" type="button">Compare other segments with this one</button>
+<button id="practice-keep" type="button" hidden>Keep this segment for trends</button>
+<div id="practice-graded" class="practice-graded" hidden></div>
 <div id="practice-summary-body"></div>
 </section>
 <section id="practice-compare" class="panel crew-player" aria-labelledby="practice-compare-title" hidden>
 <h3 id="practice-compare-title" tabindex="-1"></h3>
 <div id="practice-compare-body"></div>
 </section>
+<section id="practice-trends" class="panel crew-player" aria-labelledby="practice-trends-title">
+<h3 id="practice-trends-title" tabindex="-1">Trends and goals</h3>
+<p class="crew-words">Keep a segment with <strong>Keep this segment for trends</strong> to follow its numbers across sessions, and set goals on them: each segment and each kept session is graded against your goals. Sessions compare by rates and shares, so short and long ones compare.</p>
+<div class="toolbar">
+<label>Character <select id="practice-trends-who"></select></label>
+<label>Number <select id="practice-trends-metric"></select></label>
+</div>
+<div id="practice-trends-chart" class="practice-trends-chart"></div>
+<div id="practice-trends-table" class="hub-table" role="region" aria-label="Kept sessions" tabindex="0"></div>
+<h4>Goals</h4>
+<ul id="practice-goal-list" class="crew-lines"></ul>
+<div class="toolbar">
+<label>Number <select id="practice-goal-metric"></select></label>
+<label>Spell, buff or debuff <input id="practice-goal-spell" type="text" maxlength="128" autocomplete="off"></label>
+<label>Target <input id="practice-goal-target" type="text" maxlength="20" autocomplete="off" placeholder="95%"></label>
+<button id="practice-goal-set" type="button">Set goal</button>
+</div>
+<div id="practice-kept-confirm-box" class="confirm-box" hidden>
+<pre id="practice-kept-plan" class="plan-lines"></pre>
+<p>Confirm changes only wowlab's own file of your practice sessions and goals; nothing in the game folder or the combat log changes.</p>
+<button id="practice-kept-confirm" type="button">Confirm</button>
+<button id="practice-kept-cancel" type="button">Cancel</button>
+</div>
+<p id="practice-kept-status" role="status"></p>
+</section>
 <details class="about"><summary>About this data</summary>
-<p class="intro">Read only: this page runs <code>wowlab log practice</code> on a combat log in your game folder's Logs, and nothing else, except that <strong>Download spell timings</strong> runs <code>wowlab db2 fetch SpellCooldowns</code> once for your game version. Spell, buff and unit names are the log's own text.</p>
+<p class="intro">The combat log is only read: this page runs <code>wowlab log practice</code> on a combat log in your game folder's Logs, and <strong>Download spell timings</strong> runs <code>wowlab db2 fetch SpellCooldowns</code> once for your game version. Trends and goals run <code>wowlab log practice-trends</code>, and keeping a segment or setting or removing a goal runs <code>wowlab log practice-save</code> or <code>wowlab log practice-goal</code> through their plan and Confirm, which change only a small file in wowlab's own data folder. Spell, buff and unit names are the log's own text.</p>
 <div id="practice-about" class="practice-about">
 <ul id="practice-notes" class="crew-notes"></ul>
 </div>

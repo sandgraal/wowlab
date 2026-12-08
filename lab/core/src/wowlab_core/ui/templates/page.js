@@ -4741,6 +4741,7 @@
     character.macros.count = counted;
     filterMacros();
     byId("kb-macro-new").disabled = !character.params;
+    kbDrawUnused(); // M25-44
   }
 
   // "Findings only" keeps the macros the checker found something in.
@@ -4942,6 +4943,9 @@
     editing: null, // the macro the editor holds
     pending: null, // the plan shown: {command, params, token}
     actSeq: 0, // bumped by every check, plan, confirm and clear
+    // M25-44: the picked character's `binds coach` report, or why there is none.
+    coach: null,
+    coachError: null,
   };
 
   // A key's modifiers and the key under them: "CTRL-SHIFT-1" is
@@ -4978,14 +4982,18 @@
   // character's. When the report cannot say which file is in use, the
   // record's row is drawn and the page says so (`kbDrawInUse`).
   function kbPrimary(key) {
-    const rows = kb.rows.get(key) || [];
-    const own = kb.inUse ? rows.find((r) => texts(r.sources).includes(kb.inUse + " file")) : null;
+    return kbPrimaryOf(kb.rows.get(key) || [], kb.inUse);
+  }
+
+  // The same rule for any character's rows (a copied layout, M25-44).
+  function kbPrimaryOf(rows, inUse) {
+    const own = inUse ? rows.find((r) => texts(r.sources).includes(inUse + " file")) : null;
     if (own) return own;
     const agreed = rows.find((r) => r.disagrees !== true);
-    if (agreed && (!kb.inUse || texts(agreed.sources).every((s) => s === "record" || s === kb.inUse + " file"))) {
+    if (agreed && (!inUse || texts(agreed.sources).every((s) => s === "record" || s === inUse + " file"))) {
       return agreed;
     }
-    return rows.find((r) => texts(r.sources).includes("record")) || (kb.inUse ? null : rows[0] || null);
+    return rows.find((r) => texts(r.sources).includes("record")) || (inUse ? null : rows[0] || null);
   }
 
   function kbKind(row) {
@@ -5050,6 +5058,7 @@
     byId("kb-other").replaceChildren();
     byId("kb-commands").replaceChildren();
     kb.inUse = null;
+    kbClearExtras();
     kbDrawInUse(false);
     byId("kb-macro-edit").hidden = true;
     byId("kb-macro-new").disabled = true;
@@ -5119,6 +5128,7 @@
         list.appendChild(option);
       }
     }
+    kbFillCopy(Boolean(report));
     kbDrawMap();
   }
 
@@ -5216,7 +5226,11 @@
     whatText.className = "kb-what";
     button.append(capText, whatText);
     const words = row ? KB_KIND_WORDS[kind] + ", " + kbWhat(row) : KB_KIND_WORDS.free;
-    button.setAttribute("aria-label", visible(key) + ": " + words + (change ? "; your change: " + kbChangeWords(change) : ""));
+    // M25-44: a key a finding of the coach names is marked, and says which.
+    const flagged = kbFlagged().get(key);
+    if (flagged) button.classList.add("kb-flagged");
+    button.setAttribute("aria-label", visible(key) + ": " + words + (change ? "; your change: " + kbChangeWords(change) : "") +
+      (flagged ? "; the coach: " + flagged.join(", ") : ""));
     button.setAttribute("aria-pressed", key === kb.selected ? "true" : "false");
     if (row && typeof row.does === "string") button.title = visible(row.does);
     button.addEventListener("click", () => kbPick(key));
@@ -5458,6 +5472,8 @@
     kbDrawMap();
     kbDrawEdit();
     if (character.macros && character.macros.list) filterMacros();
+    kbDrawFindings();
+    kbDrawUnused();
   }
 
   function kbDrawChanges() {
@@ -5639,6 +5655,452 @@
 
   byId("kb-review").addEventListener("click", () => kbReview());
   byId("kb-confirm").addEventListener("click", () => kbConfirm());
+
+  // ─── Keybinds: the coach's findings, a copied layout, the cheat sheet (M25-44) ───
+  // The findings are `binds coach --json`'s, read when Keybinds reads the
+  // keys: each with its words and, where the report gives one, a fix as the
+  // changes of a proposal. "Fix" adds those changes to Your changes; the
+  // check, the plan and Confirm above do the rest. The keys a finding names
+  // are marked on the map. The page judges nothing: which key is costly,
+  // which is free and what counts as a conflict are the report's.
+  //
+  // "Copy their keys" reads another character's `char binds` and makes one
+  // change per key that differs, for the commands this character's record
+  // lists. "Macros on no action bar" lists the macros `char macros` marks
+  // `on_no_bar`, each with Remove. The cheat sheet lays out the keys as the
+  // files say, one table a layer, and prints alone.
+
+  // Each part of the report, under the words the panel gives it.
+  const KB_FINDINGS = [
+    { part: "frequent_on_high_cost", title: "Cast often, on a hard reach" },
+    { part: "cast_without_bind", title: "Cast with no key" },
+    { part: "bound_never_cast", title: "On a key, not cast in that log" },
+    { part: "duplicate_keys", title: "One button on more than one key" },
+    { part: "movement_conflicts", title: "On a modifier with a movement key" },
+    { part: "modifier_overload", title: "On two or more modifiers" },
+  ];
+
+  function kbKeyWords(keys) {
+    return objects(keys)
+      .filter((k) => typeof k.key === "string")
+      .map((k) => visible(k.key) + (typeof k.cost === "number" ? " (cost " + k.cost + ")" : ""))
+      .join(", ");
+  }
+
+  // One finding as the panel says it: its line, the keys it names and its fix.
+  function kbFinding(part, f) {
+    const keyList = (keys) => objects(keys).filter((k) => typeof k.key === "string").map((k) => k.key);
+    const castWords = (n) => plural(n, "cast", "casts");
+    let text = "";
+    let keys = [];
+    if (part === "frequent_on_high_cost") {
+      const share = typeof f.share === "number" ? " (" + Math.round(f.share * 100) + "%)" : "";
+      text = visible(String(f.spell_name)) + ": " + castWords(f.casts) + share + ", on " + kbKeyWords(f.keys);
+      keys = keyList(f.keys);
+    } else if (part === "cast_without_bind") {
+      text = visible(String(f.spell_name)) + ": " + castWords(f.casts) + ", " + shown(String(f.detail));
+    } else if (part === "bound_never_cast") {
+      const name = typeof f.spell_name === "string" ? visible(f.spell_name) : "spell " + numberWords(f.spell_id);
+      text = kbKeyWords(f.keys) + ": " + name + ", on " + kbCommandWords(String(f.command));
+      keys = keyList(f.keys);
+    } else if (part === "duplicate_keys") {
+      text = kbCommandWords(String(f.command)) + ": " + shown(String(f.detail));
+      keys = keyList(f.keys);
+    } else {
+      const cost = part === "modifier_overload" && typeof f.cost === "number" ? " (cost " + f.cost + ")" : "";
+      text = visible(String(f.key)) + cost + ": " + kbCommandWords(String(f.command)) + ", " + shown(String(f.detail));
+      keys = typeof f.key === "string" ? [f.key] : [];
+    }
+    const fix = f.fix && typeof f.fix === "object" && typeof f.fix.words === "string" ? f.fix : null;
+    const noFix = typeof f.no_fix === "string" ? f.no_fix : "";
+    return { text: text, keys: keys, fix: fix, noFix: noFix };
+  }
+
+  // Key name -> the titles of the findings that name it.
+  function kbFlagged() {
+    const out = new Map();
+    const report = kb.coach;
+    if (!report) return out;
+    for (const section of KB_FINDINGS) {
+      for (const f of objects(report[section.part])) {
+        for (const key of kbFinding(section.part, f).keys) {
+          if (!out.has(key)) out.set(key, []);
+          if (!out.get(key).includes(section.title)) out.get(key).push(section.title);
+        }
+      }
+    }
+    return out;
+  }
+
+  // What the panel says before the coach is asked. The sentence lives here
+  // only (the page's element starts empty): a pick clears the panel to it.
+  // A function, not a constant, so a clear before this part of the script
+  // has run still finds it.
+  function kbCoachIntro() {
+    return "The coach reads these keys and your newest combat log with this character's casts.";
+  }
+
+  // On "Ask the coach": the picked character's findings. It reads the newest
+  // combat log with the character's casts, so it runs on a click, not on
+  // every pick.
+  async function kbLoadCoach() {
+    const params = character.params;
+    if (!params) return;
+    const seq = character.seq;
+    kb.coach = null;
+    kb.coachError = null;
+    byId("kb-coach-ask").disabled = true;
+    kbDrawFindings("Asking the coach about these keys…");
+    const reply = await runJson(["binds", "coach"], params);
+    if (seq !== character.seq) return;
+    byId("kb-coach-ask").disabled = false;
+    const report = reply.data;
+    const known = report && typeof report === "object" && KB_FINDINGS.every((s) => Array.isArray(report[s.part]));
+    if (reply.error || !known) {
+      kb.coachError = reply.error ? shown(reply.error) : "wowlab binds coach printed something this page does not know.";
+    } else {
+      kb.coach = report;
+    }
+    kbDrawFindings();
+    kbDrawMap();
+  }
+
+  function kbDrawFindings(saying) {
+    const intro = kbCoachIntro();
+    const box = byId("kb-findings");
+    const said = byId("kb-findings-said");
+    box.replaceChildren();
+    said.classList.toggle("error", Boolean(kb.coachError));
+    const report = kb.coach;
+    if (!report) {
+      said.textContent = saying || kb.coachError || intro;
+      return;
+    }
+    let found = 0;
+    for (const section of KB_FINDINGS) {
+      const rows = objects(report[section.part]);
+      if (!rows.length) continue;
+      found += rows.length;
+      box.appendChild(make("h4", section.title + ": " + rows.length));
+      const list = make("ul");
+      for (const f of rows) {
+        const one = kbFinding(section.part, f);
+        const item = make("li");
+        item.appendChild(make("span", one.text));
+        if (one.fix) {
+          const words = make("span", "Fix: " + shown(one.fix.words));
+          words.className = "kb-fix-words";
+          const button = make("button", "Fix");
+          button.type = "button";
+          button.className = "copy";
+          button.disabled = !kb.inUse || !character.params;
+          button.setAttribute("aria-label", "Fix: " + shown(one.fix.words));
+          button.addEventListener("click", () => kbFix(one.fix));
+          item.append(button, words);
+        } else if (one.noFix) {
+          const words = make("span", "No fix here: " + shown(one.noFix));
+          words.className = "kb-fix-words";
+          item.appendChild(words);
+        }
+        list.appendChild(item);
+      }
+      box.appendChild(list);
+    }
+    // What could not be judged, each reason once.
+    const reasons = [...new Set([
+      ...objects(report.cannot_judge).map((c) => c.reason).filter((r) => typeof r === "string"),
+      ...(typeof report.layout_cannot_judge === "string" ? [report.layout_cannot_judge] : []),
+    ])];
+    if (reasons.length) {
+      box.appendChild(make("h4", "Not judged: " + reasons.length));
+      const list = make("ul");
+      for (const reason of reasons) list.appendChild(make("li", shown(reason)));
+      box.appendChild(list);
+    }
+    said.textContent =
+      (found ? pluralWord(found, " finding") : "Nothing found") +
+      ", from the keys the game saved at the last logout" +
+      (report.log && typeof report.log.file === "string" ? " and " + shown(report.log.file) : "") +
+      ". A change you confirm here shows in the findings after your next logout.";
+  }
+
+  // Said after a fix or a copy when the changes go to the account's file.
+  const KB_ACCOUNT_WIDE = "This character uses the account's key bindings: these changes reach every character of the account that uses them.";
+
+  function kbAccountWide(text) {
+    return kb.inUse === "account" ? text + " " + KB_ACCOUNT_WIDE : text;
+  }
+
+  // A fix's changes added to Your changes, unless a key it binds holds
+  // something else now (a change of yours, or a line the record lacks).
+  function kbFix(fix) {
+    if (!kb.inUse || !character.params) return;
+    const changes = objects(fix.changes).filter(
+      (c) => typeof c.key === "string" && c.key && ((c.op === "bind" && typeof c.command === "string" && c.command) || c.op === "unbind"),
+    );
+    if (!changes.length) return;
+    for (const c of changes) {
+      if (c.op !== "bind") continue;
+      const on = kbEffective(c.key);
+      if (on !== null && on !== c.command) {
+        kbActSay(visible(c.key) + " has " + kbCommandWords(on) + " on it now, so this fix would replace it: pick a key on the map instead.", true);
+        return;
+      }
+    }
+    for (const c of changes) kbSetKey(c.key, c.op === "bind" ? c.command : null);
+    kbChanged();
+    kbActSay(kbAccountWide("Added to your changes: " + shown(fix.words) + "."), false);
+  }
+
+  // ─── Keybinds: copy another character's keys ───
+
+  // The other characters the list can read; each option's value is its
+  // place in the list, as the picker's.
+  function kbFillCopy(read) {
+    const picker = byId("kb-copy-from");
+    picker.replaceChildren();
+    character.entries.forEach((entry, at) => {
+      if (entry === character.entry || !readable(entry)) return;
+      const option = make("option", visible(entry.label) + (entry.account !== (character.entry || {}).account ? " (" + visible(entry.account) + ")" : ""));
+      option.value = String(at);
+      picker.appendChild(option);
+    });
+    if (picker.options.length) picker.value = picker.options[0].value;
+    const usable = read && Boolean(kb.inUse) && Boolean(character.params) && picker.options.length > 0;
+    picker.disabled = !usable;
+    byId("kb-copy").disabled = !usable;
+    byId("kb-sheet-show").disabled = !read;
+    byId("kb-coach-ask").disabled = !read || !character.params;
+  }
+
+  async function kbCopy() {
+    const at = byId("kb-copy-from").value;
+    if (!/^[0-9]+$/.test(at) || !kb.inUse || !character.params || !character.entry) return;
+    const from = character.entries[Number(at)];
+    if (!readable(from) || from === character.entry) return;
+    const seq = character.seq;
+    const mine = ++kb.actSeq;
+    const name = visible(from.label);
+    const params = { character: from.realm_folder + "/" + from.label, account: from.account };
+    const flavor = character.flavor || (typeof from.flavor === "string" && from.flavor ? from.flavor : null);
+    if (flavor) params.flavor = flavor;
+    kbActSay("Reading the keys of " + name + "…", false);
+    const reply = await runJson(["char", "binds"], params);
+    if (seq !== character.seq || mine !== kb.actSeq) return;
+    const report = reply.data;
+    if (reply.error || !report || !Array.isArray(report.keys)) {
+      kbActSay(reply.error ? shown(reply.error) : "wowlab char binds printed something this page does not know.", true);
+      return;
+    }
+    const inUse = report.bindings_in_use === "account" || report.bindings_in_use === "character" ? report.bindings_in_use : null;
+    if (!inUse) {
+      kbActSay("wowlab cannot tell which bindings file " + name + " uses, so its keys are not copied. Log in once on " + name + " with the current lab-addon installed, log out, and try again.", true);
+      return;
+    }
+    if (inUse === "account" && kb.inUse === "account" && from.account === character.entry.account) {
+      kbActSay(name + " and this character both use the account's key bindings: they already have the same keys.", false);
+      return;
+    }
+    const rows = new Map();
+    for (const row of objects(report.keys)) {
+      if (typeof row.key !== "string" || !row.key || typeof row.command !== "string") continue;
+      if (!rows.has(row.key)) rows.set(row.key, []);
+      rows.get(row.key).push(row);
+    }
+    if (![...rows.values()].some((list) => list.some((r) => texts(r.sources).includes("record")))) {
+      kbActSay(name + " has no lab-addon record of its keys, so wowlab cannot tell every key it has. Log in once on " + name + " with the lab-addon installed, log out, and try again.", true);
+      return;
+    }
+    let made = 0;
+    let left = 0;
+    let kept = 0;
+    for (const key of [...new Set([...rows.keys(), ...kb.rows.keys()])].sort()) {
+      const row = kbPrimaryOf(rows.get(key) || [], inUse);
+      const want = row && row.command !== "NONE" ? row.command : null;
+      if (want !== null && !kb.commands.has(want)) {
+        // A change may bind only a command this character's record lists.
+        left += 1;
+        continue;
+      }
+      const now = kbEffective(key);
+      if (want === null && now !== null && !kb.commands.has(now)) {
+        // An addon's, a click or a macro command here: never unbound by a copy.
+        kept += 1;
+        continue;
+      }
+      if (now === want) continue;
+      kbSetKey(key, want);
+      made += 1;
+    }
+    kbChanged();
+    let text = made
+      ? "Copied " + pluralWord(made, " key change") + " from " + name + " into Your changes. A key goes to the same action button; what is on each button stays this character's."
+      : "Nothing to copy: these keys are already " + name + "'s.";
+    if (left) {
+      text += " " + pluralWord(left, " key") + " of " + name + (left === 1
+        ? " left as it is here: this character's record lists no key for its command."
+        : " left as they are here: this character's record lists no key for their commands.");
+    }
+    if (kept) {
+      text += " " + pluralWord(kept, " key") + (kept === 1
+        ? " here runs an addon's or a click command and was left as it is."
+        : " here run an addon's or a click command and were left as they are.");
+    }
+    kbActSay(made ? kbAccountWide(text) : text, false);
+  }
+
+  byId("kb-copy").addEventListener("click", () => kbCopy());
+  byId("kb-coach-ask").addEventListener("click", () => kbLoadCoach());
+
+  // ─── Keybinds: macros on no action bar ───
+
+  function kbDrawUnused() {
+    const box = byId("kb-unused");
+    box.replaceChildren();
+    const report = character.macros && character.macros.report;
+    const unused = report
+      ? objects(report.macros).filter((m) => (m.on_no_bar === true && m.scope === "character") || (m.shared_on_no_bar === true && m.scope === "account"))
+      : [];
+    box.hidden = unused.length === 0;
+    if (!unused.length) return;
+    box.appendChild(make("h4", "Macros on no action bar: " + unused.length));
+    box.appendChild(charLine("On no action button the lab-addon recorded. One that another macro, a key or an addon runs is still in use: check before you remove it.", "kb-unused-note"));
+    const list = make("ul");
+    list.className = "kb-unused-list";
+    for (const m of unused) {
+      const scope = m.scope === "account" ? "account" : "character";
+      const item = make("li");
+      item.appendChild(make("span", (scope === "account" ? "Account" : "Character") + " macro “" + visible(String(m.name)) + "”"));
+      if (scope === "account") {
+        const why = make("span", "An account macro is shared by every character of the account; this only checks this character's bars.");
+        why.className = "kb-fix-words";
+        item.appendChild(why);
+        list.appendChild(item);
+        continue;
+      }
+      const remove = make("button", "Remove");
+      remove.type = "button";
+      remove.className = "copy";
+      const change = kbMacroChange(m.scope, m.id);
+      remove.disabled = !character.params || typeof m.id !== "string" || m.scope !== scope || Boolean(change && change.op === "macro remove");
+      remove.setAttribute("aria-label", "Remove the " + scope + " macro “" + visible(String(m.name)) + "”");
+      remove.addEventListener("click", () => {
+        kb.changes = kb.changes.filter((c) => c !== kbMacroChange(m.scope, m.id));
+        kb.changes.push({ op: "macro remove", scope: scope, id: m.id, name: typeof m.name === "string" ? m.name : "" });
+        kbChanged();
+      });
+      item.appendChild(remove);
+      list.appendChild(item);
+    }
+    box.appendChild(list);
+  }
+
+  // ─── Keybinds: the cheat sheet ───
+
+  function kbDrawSheet() {
+    const body = byId("kb-sheet-body");
+    body.replaceChildren();
+    const label = character.entry ? visible(character.entry.label) : "";
+    byId("kb-sheet-title").textContent = "Keys of " + label;
+    // The drawn keys in the drawing's order, then the others by name.
+    const order = [];
+    for (const group of KB_GROUPS) for (const row of group.rows) for (const k of row) if (k) order.push(k);
+    const caps = new Map(order.map((k) => [k[0], k[1] || k[0]]));
+    const layers = [
+      { title: "No modifier", mod: "" },
+      { title: "Shift", mod: "SHIFT" },
+      { title: "Ctrl", mod: "CTRL" },
+      { title: "Alt", mod: "ALT" },
+      { title: "Cmd (Meta)", mod: "META" },
+      { title: "More than one modifier", mod: null },
+    ];
+    // A key's table: its one modifier, a left or right one folded into it;
+    // null for two or more.
+    const tableOf = (mods) => {
+      if (mods === "" || mods.includes("-")) return mods === "" ? "" : null;
+      const side = /^[LR](SHIFT|CTRL|ALT|META)$/.exec(mods);
+      return side ? side[1] : mods;
+    };
+    const keys = [...kb.rows.keys()];
+    const rank = (base) => {
+      const at = order.findIndex((k) => k[0] === base);
+      return at < 0 ? order.length : at;
+    };
+    let shownKeys = 0;
+    for (const layer of layers) {
+      const here = keys
+        .filter((key) => {
+          const split = kbSplit(key);
+          return tableOf(split.mods) === layer.mod;
+        })
+        .map((key) => ({ key: key, row: kbPrimary(key) }))
+        .filter((k) => k.row && k.row.command !== "NONE")
+        .sort((a, b) => {
+          const ra = rank(kbSplit(a.key).base);
+          const rb = rank(kbSplit(b.key).base);
+          return ra !== rb ? ra - rb : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+        });
+      if (!here.length) continue;
+      shownKeys += here.length;
+      const table = make("table");
+      table.className = "kb-sheet-table";
+      table.appendChild(make("caption", layer.title));
+      const rows = make("tbody");
+      for (const k of here) {
+        const line = make("tr");
+        const split = kbSplit(k.key);
+        const base = split.base;
+        // A left or right modifier keeps its full name; the others their cap.
+        const cap = layer.mod === null || split.mods !== layer.mod ? k.key : caps.get(base) || base;
+        const head = make("th", visible(cap));
+        head.scope = "row";
+        line.append(head, make("td", kbWhat(k.row)));
+        rows.appendChild(line);
+      }
+      table.appendChild(rows);
+      body.appendChild(table);
+    }
+    if (!shownKeys) body.appendChild(charLine("No key is bound.", "char-none"));
+    byId("kb-sheet-note").textContent =
+      "The keys as the game's files have them, saved at the last logout" + (kb.changes.length ? "; your changes are not on it until you confirm them." : ".");
+  }
+
+  byId("kb-sheet-show").addEventListener("click", () => {
+    const sheet = byId("kb-sheet");
+    const open = sheet.hidden;
+    if (open) kbDrawSheet();
+    sheet.hidden = !open;
+    byId("kb-sheet-show").setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) byId("kb-sheet-title").focus();
+  });
+  byId("kb-sheet-close").addEventListener("click", () => {
+    byId("kb-sheet").hidden = true;
+    byId("kb-sheet-show").setAttribute("aria-expanded", "false");
+    byId("kb-sheet-show").focus();
+  });
+  // The browser's own print dialog; the page's print rules show the sheet alone.
+  byId("kb-sheet-print").addEventListener("click", () => {
+    if (typeof window.print === "function") window.print();
+  });
+
+  // What a new pick or a cleared view leaves of these parts.
+  function kbClearExtras() {
+    kb.coach = null;
+    kb.coachError = null;
+    byId("kb-findings").replaceChildren();
+    byId("kb-findings-said").textContent = kbCoachIntro();
+    byId("kb-findings-said").classList.remove("error");
+    byId("kb-coach-ask").disabled = true;
+    byId("kb-unused").replaceChildren();
+    byId("kb-unused").hidden = true;
+    byId("kb-copy-from").replaceChildren();
+    byId("kb-copy-from").disabled = true;
+    byId("kb-copy").disabled = true;
+    byId("kb-sheet").hidden = true;
+    byId("kb-sheet-body").replaceChildren();
+    byId("kb-sheet-show").disabled = true;
+    byId("kb-sheet-show").setAttribute("aria-expanded", "false");
+  }
 
   // ─── the history panel (M17-03, §19 CW-2) ───
   // Laid out from `char history --json` for the character picked: one row
@@ -13505,6 +13967,12 @@
       body.appendChild(practiceTable("Buffs on you", ["Buff", "Up", "Share"],
         listOf(s.buffs).map((b) => [b.spell_name, practiceSeconds(b.seconds), practicePct(b.share)])));
     }
+    // M25-48: your debuffs on other units, up on at least one.
+    if (listOf(s.debuffs).length) {
+      body.appendChild(practiceTable("Your debuffs on others (up on at least one)", ["Debuff", "Up", "Share"],
+        listOf(s.debuffs).map((b) => [String(b.spell_name) + (b.on_before_log === true ? " (on before logging began)" : ""),
+          practiceSeconds(b.seconds), practicePct(b.share)])));
+    }
   }
 
   // One compared number as the page shows it: `%` a share, `s` seconds,
@@ -13668,6 +14136,7 @@
     drawPracticeBase();
     drawPracticeWindow();
     practiceSay("", false);
+    resetPracticeKept(); // M25-48
     if (tabShown === "practice") loadPractice(null);
   }
 
@@ -13722,6 +14191,7 @@
     drawPracticeSummary(report);
     drawPracticeCompare(report);
     drawPracticeNotes(report);
+    drawPracticeGraded(report); // M25-48
     practiceSay("", false);
     if (opts.opening && !segment && listOf(report.segments).length === 1) {
       await loadPractice(1);
@@ -13793,6 +14263,436 @@
     loadPractice(null);
   });
   byId("live-practice").addEventListener("click", () => openPracticeMatch());
+
+  // ─── trends and goals on the Practice tab (M25-48) ───
+  // `log practice-trends --json`: the practice sessions the player kept,
+  // oldest first, each graded against the goals, drawn as a chart of one
+  // number across sessions and a table. Keeping the segment shown (`log
+  // practice-save`) and setting or removing a goal (`log practice-goal set`,
+  // `remove`) go through their plan and Confirm, as the saved addresses do:
+  // the page writes nothing, the CLI changes wowlab's own practice.json.
+  // A segment's grades come with `log practice --segment` (`goals`).
+  // Spell, buff and character names are the log's or the player's text:
+  // they reach the page only as text, through `visible()`; a picker's
+  // option value is its index here, never a name. The chart's shapes go
+  // through the number-only SVG helpers; no name reaches them.
+  const practiceKept = {
+    seq: 0, // the latest plan or Confirm; an earlier reply draws nothing
+    readSeq: 0, // the latest read of the trends
+    loading: false,
+    tried: false, // a read was started; after a failure only the tab's click reads again
+    loaded: false,
+    report: null, // the PracticeTrendsReport on show
+    pending: null, // the plan Confirm runs: { command, params, token }
+    who: [], // the character picker's names, by option index (0: all)
+    choices: [], // the chart's numbers: { key, metric, spell, label, kind }
+    goalMetrics: [], // the goal form's numbers, by option index
+  };
+  // The trend chart's drawing box, in its own units.
+  const PRACTICE_TREND = { width: 1000, height: 160, left: 12, right: 12, top: 16, bottom: 24 };
+  // At most this many spells of each kind are offered in the chart's picker.
+  const PRACTICE_TREND_NAMES = 40;
+
+  function keptSay(text, isError) {
+    const node = byId("practice-kept-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  function keptFold(text) {
+    return String(text).toLowerCase();
+  }
+
+  function keptNamed(rows, spell) {
+    const key = keptFold(spell);
+    const row = listOf(rows).find((r) => r && typeof r.name === "string" && keptFold(r.name) === key);
+    return row && typeof row.value === "number" ? row.value : null;
+  }
+
+  // The number a goal on `metric` (and `spell`) reads in a session's
+  // numbers, as `wowlab log practice-trends` grades it; null when none.
+  function keptValue(n, metric, spell) {
+    if (!n || typeof n !== "object") return null;
+    const num = (v) => (typeof v === "number" ? v : null);
+    if (metric === "gcd-busy") return num(n.gcd_busy);
+    if (metric === "idle") return num(n.idle_share);
+    if (metric === "pauses") return num(n.pauses_per_minute);
+    if (metric === "longest-pause") return num(n.longest_pause);
+    if (metric === "dps") return num(n.dps);
+    if (metric === "casts") return spell ? keptNamed(n.spells, spell) : num(n.casts_per_minute);
+    if (!spell) return null;
+    if (metric === "cooldown-use") return keptNamed(n.cooldowns, spell);
+    // Your debuff of that name on other units; only without one, the buff on you.
+    const debuff = keptNamed(n.debuffs, spell);
+    return debuff !== null ? debuff : keptNamed(n.buffs, spell);
+  }
+
+  function keptShown(kind, value) {
+    if (typeof value !== "number") return "not in this session";
+    if (kind === "share") return practicePct(value);
+    if (kind === "seconds") return practiceSeconds(value);
+    return String(Math.round(value * 10) / 10);
+  }
+
+  // The grades `log practice --segment` gave the segment shown, and the
+  // button that keeps it.
+  function drawPracticeGraded(report) {
+    const box = byId("practice-graded");
+    box.replaceChildren();
+    const s = report && report.summary;
+    byId("practice-keep").hidden = !s || !s.segment || Boolean(report.comparison);
+    const grades = listOf(report && report.goals).filter((g) => g && typeof g === "object");
+    box.hidden = !s || grades.length === 0;
+    if (!box.hidden) {
+      const met = grades.filter((g) => g.met === true).length;
+      box.appendChild(make("p", "Goals: " + met + " of " + grades.length + " met"));
+      const list = make("ul");
+      list.className = "crew-lines";
+      for (const g of grades) {
+        const li = make("li", visible(String(g.words || "")));
+        li.classList.add(g.met === true ? "practice-goal-met" : g.met === false ? "practice-goal-missed" : "practice-goal-none");
+        list.appendChild(li);
+      }
+      box.appendChild(list);
+    }
+    if (!practiceKept.tried) loadTrends();
+  }
+
+  function resetPracticeKept() {
+    practiceKept.seq += 1;
+    clearKeptConfirm();
+    keptSay("", false);
+    byId("practice-keep").hidden = true;
+    byId("practice-graded").hidden = true;
+    byId("practice-graded").replaceChildren();
+  }
+
+  function clearKeptConfirm() {
+    practiceKept.pending = null;
+    byId("practice-kept-confirm-box").hidden = true;
+    byId("practice-kept-plan").textContent = "";
+  }
+
+  async function loadTrends() {
+    const seq = ++practiceKept.readSeq;
+    practiceKept.loading = true;
+    practiceKept.tried = true;
+    const reply = await runJson(["log", "practice-trends"], {});
+    if (seq !== practiceKept.readSeq) return;
+    practiceKept.loading = false;
+    const report = reply.data;
+    if (reply.error || !report || !Array.isArray(report.rows)) {
+      keptSay(reply.error ? shown(reply.error) : "wowlab log practice-trends printed something this page does not know.", true);
+      return;
+    }
+    practiceKept.loaded = true;
+    practiceKept.report = report;
+    fillTrendPickers(report);
+    drawTrends();
+    drawGoals(report);
+  }
+
+  function keptChoiceKey(metric, spell) {
+    return metric + "\u0000" + (spell ? keptFold(spell) : "");
+  }
+
+  function fillTrendPickers(report) {
+    const metrics = listOf(report.metrics).filter((m) => m && typeof m.metric === "string");
+    // Who: all, then each character with a kept session; the pick is kept by name.
+    const whoSelect = byId("practice-trends-who");
+    const oldWho = practiceKept.who[Number(whoSelect.value)] || null;
+    const names = listOf(report.characters).filter((c) => typeof c === "string");
+    practiceKept.who = [null, ...names];
+    whoSelect.replaceChildren();
+    practiceKept.who.forEach((name, i) => {
+      const option = make("option", name === null ? "All characters" : visible(name));
+      option.value = String(i);
+      whoSelect.appendChild(option);
+    });
+    const rows = listOf(report.rows).filter((r) => r && r.session && typeof r.session === "object");
+    const last = rows.length ? rows[rows.length - 1].session.character : null;
+    const keepWho = practiceKept.who.indexOf(oldWho !== null ? oldWho : last);
+    whoSelect.value = String(keepWho > 0 ? keepWho : 0);
+    // The chart's numbers: each that needs no spell, then by spell name.
+    const chartSelect = byId("practice-trends-metric");
+    const old = practiceKept.choices[Number(chartSelect.value)];
+    const oldKey = old ? old.key : keptChoiceKey("gcd-busy", null);
+    const byMetric = {};
+    for (const m of metrics) byMetric[m.metric] = m;
+    const choices = [];
+    const seen = new Set();
+    const add = (metric, spell, label) => {
+      const m = byMetric[metric];
+      const key = keptChoiceKey(metric, spell);
+      if (!m || seen.has(key)) return;
+      seen.add(key);
+      choices.push({ key: key, metric: metric, spell: spell, label: label, kind: m.kind });
+    };
+    for (const m of metrics) {
+      if (m.spell !== "needed") add(m.metric, null, String(m.label));
+    }
+    const named = (field, metric, words) => {
+      const out = [];
+      const have = new Set();
+      for (const r of rows) {
+        for (const item of listOf(r.session.numbers && r.session.numbers[field])) {
+          if (!item || typeof item.name !== "string" || have.has(keptFold(item.name))) continue;
+          have.add(keptFold(item.name));
+          out.push(item.name);
+        }
+      }
+      out.sort((a, b) => a.localeCompare(b));
+      for (const name of out.slice(0, PRACTICE_TREND_NAMES)) add(metric, name, name + " " + words);
+    };
+    named("debuffs", "uptime", "uptime on at least one");
+    named("buffs", "uptime", "uptime on you");
+    named("cooldowns", "cooldown-use", "cooldown use");
+    named("spells", "casts", "cast rate, a minute");
+    practiceKept.choices = choices;
+    chartSelect.replaceChildren();
+    choices.forEach((c, i) => {
+      const option = make("option", visible(c.label));
+      option.value = String(i);
+      chartSelect.appendChild(option);
+    });
+    const at = choices.findIndex((c) => c.key === oldKey);
+    chartSelect.value = String(at >= 0 ? at : 0);
+    // The goal form: every number a goal may be set on.
+    const goalSelect = byId("practice-goal-metric");
+    const oldGoal = practiceKept.goalMetrics[Number(goalSelect.value)];
+    practiceKept.goalMetrics = metrics;
+    goalSelect.replaceChildren();
+    metrics.forEach((m, i) => {
+      const option = make("option", visible(String(m.label)) + (m.spell === "needed" ? " (name it)" : ""));
+      option.value = String(i);
+      goalSelect.appendChild(option);
+    });
+    const goalAt = oldGoal ? metrics.findIndex((m) => m.metric === oldGoal.metric) : 0;
+    goalSelect.value = String(goalAt >= 0 ? goalAt : 0);
+    drawGoalSpell();
+  }
+
+  // The spell field takes a name only where the number is a spell's.
+  function drawGoalSpell() {
+    const m = practiceKept.goalMetrics[Number(byId("practice-goal-metric").value)];
+    byId("practice-goal-spell").disabled = !m || m.spell === "none";
+  }
+
+  // The goal on the chart's number, if one is set.
+  function keptGoalFor(choice) {
+    const goals = listOf(practiceKept.report && practiceKept.report.goals);
+    return goals.find((g) => g && g.metric === choice.metric &&
+      keptChoiceKey(g.metric, typeof g.spell === "string" ? g.spell : null) === choice.key) || null;
+  }
+
+  function drawTrends() {
+    const report = practiceKept.report;
+    const chartBox = byId("practice-trends-chart");
+    const tableBox = byId("practice-trends-table");
+    chartBox.replaceChildren();
+    tableBox.replaceChildren();
+    if (!report) return;
+    const who = practiceKept.who[Number(byId("practice-trends-who").value)] || null;
+    const rows = listOf(report.rows).filter((r) => r && r.session && typeof r.session === "object" &&
+      (who === null || r.session.character === who));
+    if (!rows.length) {
+      tableBox.appendChild(make("p", "No kept sessions yet: show a segment, then choose Keep this segment for trends."));
+      return;
+    }
+    const choice = practiceKept.choices[Number(byId("practice-trends-metric").value)] || null;
+    if (!choice) return;
+    const values = rows.map((r) => keptValue(r.session.numbers, choice.metric, choice.spell));
+    const goal = keptGoalFor(choice);
+    chartBox.appendChild(practiceTrendChart(values, choice, goal));
+    if (goal) {
+      chartBox.appendChild(make("p", "The dashed line is your goal: " +
+        (keptGoalSide(choice) === "at_most" ? "at most " : "at least ") + keptShown(choice.kind, goal.target) + "."));
+    }
+    const goalCount = listOf(report.goals).length;
+    tableBox.appendChild(practiceTable("Kept sessions",
+      ["#", "When", "Label", "Who", visible(choice.label), "Goals met"],
+      rows.map((r, i) => {
+        const s = r.session;
+        const met = listOf(r.grades).length ? grouped(r.met || 0) + " of " + grouped(listOf(r.grades).length) : goalCount ? "" : "no goals";
+        const timed = s.numbers && s.numbers.assumed === true ? " (timings assumed)" : "";
+        return [String(s.id), visible(String(s.start || "")) + timed, visible(String(s.label || "")),
+          visible(String(s.character || "")), keptShown(choice.kind, values[i]), met];
+      })));
+    if (rows.some((r) => r.session.numbers && r.session.numbers.assumed === true)) {
+      tableBox.appendChild(make("p", "Busy and idle compare only between sessions timed the same way: " +
+        "a session marked timings assumed took every cast as a 1.5 s global cooldown, without the game's spell table."));
+    }
+  }
+
+  function keptGoalSide(choice) {
+    const metric = practiceKept.goalMetrics.find((m) => m.metric === choice.metric);
+    return metric ? metric.direction : "at_least";
+  }
+
+  // One number across the sessions: a line through the sessions that have
+  // it, a dot on each, and the goal as a dashed line. Shares run from 0 to
+  // 100%; any other number from 0 to a tenth past the largest.
+  function practiceTrendChart(values, choice, goal) {
+    const k = PRACTICE_TREND;
+    const box = make("div");
+    box.className = "practice-timeline";
+    const chart = svgChart(k.width, k.height);
+    const known = values.filter((v) => typeof v === "number" && Number.isFinite(v));
+    const target = goal && typeof goal.target === "number" ? goal.target : null;
+    let top = choice.kind === "share" ? 1 : Math.max(0, ...known, target === null ? 0 : target) * 1.1;
+    if (!(top > 0)) top = 1;
+    const x = (i) => values.length < 2 ? k.width / 2 : k.left + (i * (k.width - k.left - k.right)) / (values.length - 1);
+    const y = (v) => k.top + (1 - Math.min(1, Math.max(0, v / top))) * (k.height - k.top - k.bottom);
+    svgLine(chart, [[k.left, y(0)], [k.width - k.right, y(0)]], "practice-trend-axis");
+    if (target !== null) svgLine(chart, [[k.left, y(target)], [k.width - k.right, y(target)]], "practice-goal-line");
+    const points = [];
+    values.forEach((v, i) => {
+      if (typeof v === "number" && Number.isFinite(v)) points.push([x(i), y(v)]);
+    });
+    if (points.length > 1) svgLine(chart, points, "practice-trend-line");
+    for (const [px, py] of points) svgDot(chart, px, py, 5, "practice-trend-dot");
+    svgLabel(chart, k.left, k.height - 4, "0", "practice-tick");
+    svgLabel(chart, k.width - k.right, k.top - 4, keptShown(choice.kind, top), "practice-tick-end");
+    box.appendChild(chart);
+    return box;
+  }
+
+  function drawGoals(report) {
+    const list = byId("practice-goal-list");
+    list.replaceChildren();
+    const goals = listOf(report.goals);
+    const words = listOf(report.goal_words);
+    if (!goals.length) {
+      list.appendChild(make("li", "No goals yet: set one below."));
+      return;
+    }
+    goals.forEach((g, i) => {
+      if (!g || typeof g.metric !== "string") return;
+      const li = make("li", visible(typeof words[i] === "string" ? words[i] : g.metric) + " ");
+      const remove = make("button", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => {
+        const params = { metric: g.metric };
+        if (typeof g.spell === "string") params.spell = g.spell;
+        keptPlan(["log", "practice-goal", "remove"], params);
+      });
+      li.appendChild(remove);
+      list.appendChild(li);
+    });
+  }
+
+  // A plan run (`--dry-run --json`): its lines and Confirm, or why not.
+  async function keptPlan(command, params) {
+    const seq = ++practiceKept.seq;
+    clearKeptConfirm();
+    keptSay("Working out what would change…", false);
+    const sent = withFlavor(command, params);
+    const reply = await postRun({ command: command, params: sent });
+    if (seq !== practiceKept.seq) return;
+    if (reply.error) {
+      keptSay(shown(reply.error), true);
+      return;
+    }
+    const result = reply.result;
+    const offer = result.confirm && result.confirm.stage === "plan" ? result.confirm : null;
+    const token = offer && typeof offer.token === "string" && offer.token ? offer.token : null;
+    let report = null;
+    try {
+      report = JSON.parse(result.stdout);
+    } catch (_) {
+      // no report: the command's own words say why
+    }
+    const lines = report && Array.isArray(report.plan_lines) ? report.plan_lines.filter((l) => typeof l === "string") : [];
+    if (!token || !report || report.changed !== true) {
+      const nothing = result.exit_code === 0 && Boolean(report) && report.changed === false;
+      const text = String(result.stderr || "").trim();
+      keptSay(nothing ? visible(lines[0] || "Nothing would change.") : text ? shown(text) : "This change could not be planned.", !nothing);
+      return;
+    }
+    practiceKept.pending = { command: command, params: sent, token: token };
+    byId("practice-kept-plan").textContent = lines.map(visible).join("\n");
+    byId("practice-kept-confirm").disabled = false;
+    byId("practice-kept-confirm-box").hidden = false;
+    keptSay("", false);
+  }
+
+  async function keptConfirm() {
+    const plan = practiceKept.pending;
+    if (plan === null) return;
+    practiceKept.pending = null;
+    const seq = ++practiceKept.seq;
+    byId("practice-kept-confirm").disabled = true;
+    keptSay("Saving…", false);
+    const reply = await postRun({ command: plan.command, params: plan.params, confirm: plan.token });
+    if (seq !== practiceKept.seq) return;
+    byId("practice-kept-confirm-box").hidden = true;
+    if (reply.error) {
+      keptSay(shown(reply.error), true);
+      return;
+    }
+    const result = reply.result;
+    let report = null;
+    try {
+      report = JSON.parse(result.stdout);
+    } catch (_) {
+      // no report: a refusal, said below
+    }
+    if (result.exit_code !== 0 || !report || report.dry_run !== false) {
+      const text = String(result.stderr || "").trim();
+      keptSay(text ? shown(text) : "The change was not made.", true);
+      return;
+    }
+    const goal = plan.command[1] === "practice-goal";
+    keptSay(!goal ? "Kept." : plan.command[2] === "set" ? "Goal set." : "Goal removed.", false);
+    await loadTrends();
+    // A goal changed: the segment shown is graded again.
+    const shownReport = practiceView.report;
+    const s = shownReport && shownReport.summary;
+    if (goal && s && s.segment && !shownReport.comparison) await loadPractice(s.segment.index);
+  }
+
+  function keepPracticeSegment() {
+    const report = practiceView.report;
+    const s = report && report.summary;
+    if (!s || !s.segment || report.comparison) return;
+    const params = { file: practiceFile(report), segment: s.segment.index };
+    if (typeof report.since === "number") params.since = report.since;
+    if (typeof report.until === "number") params.until = report.until;
+    keptPlan(["log", "practice-save"], params);
+  }
+
+  function setPracticeGoal() {
+    const m = practiceKept.goalMetrics[Number(byId("practice-goal-metric").value)];
+    const target = byId("practice-goal-target").value.trim();
+    const spell = byId("practice-goal-spell").value.trim();
+    if (!m) return;
+    if (!target) {
+      keptSay("Type a target first, such as 95%.", true);
+      return;
+    }
+    if (m.spell === "needed" && !spell) {
+      keptSay("Name the spell, buff or debuff first.", true);
+      return;
+    }
+    const params = { metric: m.metric, target: target };
+    if (spell && m.spell !== "none") params.spell = spell;
+    keptPlan(["log", "practice-goal", "set"], params);
+  }
+
+  byId("tab-practice").addEventListener("click", () => {
+    if (!practiceKept.loaded && !practiceKept.loading) loadTrends();
+  });
+  byId("practice-keep").addEventListener("click", () => keepPracticeSegment());
+  byId("practice-goal-set").addEventListener("click", () => setPracticeGoal());
+  byId("practice-goal-metric").addEventListener("change", () => drawGoalSpell());
+  byId("practice-trends-who").addEventListener("change", () => drawTrends());
+  byId("practice-trends-metric").addEventListener("change", () => drawTrends());
+  byId("practice-kept-confirm").addEventListener("click", () => keptConfirm());
+  byId("practice-kept-cancel").addEventListener("click", () => {
+    practiceKept.seq += 1;
+    clearKeptConfirm();
+    keptSay("Nothing was changed.", false);
+  });
 
   load();
 })();
