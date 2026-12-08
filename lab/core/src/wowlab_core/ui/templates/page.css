@@ -416,6 +416,7 @@ pre:empty { display: none; }
 #char-status { margin: 0; color: var(--muted); flex-basis: 100%; overflow-wrap: anywhere; }
 #char-status:empty { display: none; }
 #char-status.error { color: var(--ruin); }
+#char-advise-status.error { color: var(--ruin); }
 .char-panels { display: flex; flex-direction: column; gap: var(--space-4); }
 .char-panel { min-width: 0; padding: var(--space-5); }
 .char-panel h2 {
@@ -1011,8 +1012,13 @@ span.gear-name { cursor: auto; }
 .addon-chip-ok { color: var(--ok); border-color: var(--ok); }
 .addon-chip-late { color: var(--order); background: var(--order-bg); border-color: var(--order-border); }
 .addon-chip-needs, .addon-chip-error { color: var(--ruin); background: var(--ruin-bg); border-color: var(--ruin-border); }
-.addon-chip-unchecked { color: var(--stone); background: var(--stone-bg); border-color: var(--stone-border); }
-.addon-chip-other { color: var(--astral); background: var(--astral-bg); border-color: var(--astral-border); }
+.addon-chip-unchecked, .addon-chip-partial { color: var(--stone); background: var(--stone-bg); border-color: var(--stone-border); }
+.addon-chip-other, .addon-chip-flagged { color: var(--astral); background: var(--astral-bg); border-color: var(--astral-border); }
+.addon-chip-clean { color: var(--muted); white-space: normal; }
+.addon-flags { margin: var(--space-1) 0 0; font-size: 12px; }
+.addon-flags summary { cursor: pointer; color: var(--muted); }
+.addon-flags-limits { margin: var(--space-1) 0 0; color: var(--muted); }
+.addon-flags ul { margin: var(--space-1) 0 0; padding-left: var(--space-3); max-height: 16em; overflow-y: auto; overflow-wrap: anywhere; }
 .patch-day-fix { margin-left: var(--space-2); }
 .patch-day-fix-line { margin: var(--space-1) 0 var(--space-2) var(--space-3); }
 .addons-act-words { color: var(--muted); }

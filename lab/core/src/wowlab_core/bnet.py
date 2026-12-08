@@ -1035,8 +1035,9 @@ def fetch_profile(
     """Ask Blizzard for one character: a token, then the profile, and when
     there is one the equipment, the portrait and the guild. Returns the
     profile and the answers it was read from (for the saved fetch). A
-    refused credential, too many requests, or an API that cannot be
-    reached raises; a part Blizzard has none of is `not_found`. `send`
+    refused credential, too many requests, an API that cannot be reached,
+    or a server error on the profile itself raises; a part Blizzard has none
+    of is `not_found`, and a later part's server error that part's `error`. `send`
     is the transport, `urllib_send` by default."""
     send = send if send is not None else urllib_send  # looked up at call time
     region = check_region(region)
@@ -1061,6 +1062,11 @@ def fetch_profile(
             return None, PartState(status="not_found", fetched_at=when, detail=_NOT_FOUND[part])
         if reply.status in (401, 429):
             raise BnetRefusedError(_status_words(reply.status))
+        if part == "character" and reply.status >= 500:
+            # A server error before anything was read: raised as the token's
+            # is, so a run over many names stops here as on a refusal
+            # (M25-52). A later part's stays that part's error.
+            raise BnetUnavailableError(_status_words(reply.status))
         if reply.status != 200:
             return None, PartState(
                 status="error", fetched_at=when, detail=_status_words(reply.status)

@@ -105,6 +105,9 @@ def test_expect_fields_name_fields_of_the_reports() -> None:
         ("addons", "enable"): ("target_sha256", "edited_sha256"),
         ("cvar", "set"): ("target_sha256", "edited_sha256"),
         ("sv", "remove-orphans"): ("orphans_sha256",),
+        # M25-25: an addon's archive (test_cli_addons_install.py).
+        ("addons", "install"): ("archive_sha256", "plan_sha256"),
+        ("addons", "update"): ("plan_sha256",),
         # M25-18: a proposal (test_cli_proposal_apply.py).
         ("binds", "coach"): ("target_sha256", "fixed_sha256"),
     }

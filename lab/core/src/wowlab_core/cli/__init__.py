@@ -5,7 +5,7 @@ spec names and prints text, or JSON with `--json`; the only commands that
 change an install are `snap restore`, `profile apply` (§13.3, M11-08),
 `addon install|remove lab` (§13.1, M11-02), `sv merge` (§13.4, M11-09), `macros fix`
 (§16.5 F2, M13-07), the crew book's writers, `addons disable|enable`, `cvar
-set` and `sv remove-orphans` (§6.11, M25-41), `binds coach --apply` and `macros fix
+set` and `sv remove-orphans` (§6.11, M25-41), `addons install|update` (M25-25), `binds coach --apply` and `macros fix
 --apply` (§16.5 F2, M25-18) and `undo`, and all go
 through `wowlab_core.guard` (L2, ADR-0021): they print
 the plan and ask before writing unless `--yes` is given. Nothing here writes a file itself; the
@@ -756,6 +756,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_binds import (
         _proposal_given as _proposal_given,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _proposal_text_bytes as _proposal_text_bytes,
     )
     from wowlab_core.cli._cmd_binds import (
         _read_counts as _read_counts,

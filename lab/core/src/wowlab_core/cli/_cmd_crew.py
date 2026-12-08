@@ -228,8 +228,10 @@ class CrewReport(_Out):
     spy: bool = False
     # The match filters (§21.3, "Reading", M20-09): only players who were
     # against you (`faced`) or with you (`allied`) in a match the database
-    # counts, in a match on a map whose name holds `map`, and whose latest
-    # group or match is on or after the date `since` (YYYY-MM-DD).
+    # counts, and in a match on a map whose name holds `map`. `since`
+    # (YYYY-MM-DD) is `--since` as given: since M25-52 (g) (owner,
+    # 2026-12-07) it means what `seen_since` means, last seen anywhere on or
+    # after that date (it meant the latest group or match up to v0.6.0).
     faced: bool = False
     allied: bool = False
     map: str | None = None
@@ -869,11 +871,6 @@ def _since(text: str | None, flag: str = "--since") -> int | None:
         raise CliError(f"{flag} {text!r} is not a date; give it as YYYY-MM-DD", EXIT_USAGE) from exc
 
 
-def _latest_meeting(p: crewdb.CrewRow) -> int:
-    """The time of the player's latest group or match (-1 for neither)."""
-    return max(t for t in (p.last, p.pvp_last, -1) if t is not None)
-
-
 def _sorted(players: Sequence[crewdb.CrewRow], by: CrewSort) -> list[crewdb.CrewRow]:
     """`faced`: most matches against you first; `allied`: most with you
     first (ties by the stored key); the book's own orders otherwise."""
@@ -1028,8 +1025,7 @@ def crew_list(
         typer.Option(
             "--since",
             metavar="DATE",
-            help="Only players you last grouped with or met in a match on or after this date "
-            "(YYYY-MM-DD, this computer's time zone).",
+            help="The same as --seen-since (kept for scripts that use it).",
         ),
     ] = None,
     world: Annotated[
@@ -1165,7 +1161,7 @@ def crew_list(
         if (not faced or p.faced > 0)
         and (not allied or p.allied > 0)
         and (on_map is None or p.key in on_map)
-        and (since_at is None or _latest_meeting(p) >= since_at)
+        and (since_at is None or _last_seen(p) >= since_at)
         and (seen_at is None or _last_seen(p) >= seen_at)
         and (not world or p.world_faced > 0 or p.world_allied > 0)
         and (not nemeses or (p.record is not None and p.record.personal.nemesis))

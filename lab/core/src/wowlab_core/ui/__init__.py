@@ -234,7 +234,11 @@ cap with the rest of the body, and are left out when they would pass it.
 At most `MAX_CONCURRENT_RUNS` run at once (503
 `busy` past that), and at most one `art fill` (with or without `--choices`;
 503 `art_fill_running` for a second while one runs, M24-04): each fill may
-ask SteamGridDB, so the server bounds them itself, not only the page. Each run has a timeout and an output cap, read as a stream
+ask SteamGridDB, so the server bounds them itself, not only the page. A run
+whose process the system will not start is refused and nothing ran
+(M25-52): 413 `command_too_long` for a command line over the system's limit
+(E2BIG; on Windows 32,767 characters, which a long `--proposal` can reach),
+500 `not_started` for any other `OSError` from starting it. Each run has a timeout and an output cap, read as a stream
 and counted on the encoded response. The run's whole process tree,
 grandchildren included, is killed at exactly three points: when the run
 passes its timeout, when its output reaches the cap, and when the server
@@ -258,6 +262,7 @@ import codecs
 import collections
 import contextlib
 import dataclasses
+import errno
 import functools
 import hashlib
 import http.server
@@ -466,6 +471,12 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
     # confirm step; the plan's pin (`target_sha256`) covers that text.
     ("binds", "coach"): {"apply": (False, "from the UI a proposal file is not read")},
     ("macros", "fix"): {"apply": (False, "from the UI a proposal file is not read")},
+    # M25-25: `addons install --file PATH` reads any file it is named; from
+    # the UI an addon's archive comes from GitHub, kept by its hash in
+    # wowlab's data folder.
+    ("addons", "install"): {
+        "file": (False, "from the UI an addon's archive comes from GitHub, never a file's path")
+    },
     # M23-08 (security review): `art clear --pins` drops every pin at once,
     # with no plan and no confirm step.
     ("art", "clear"): {"pins": (True, "dropping every pin is offered on the command line only")},
@@ -1013,6 +1024,22 @@ class _RefusedError(Exception):
         self.code = code
 
 
+# What `Popen` raises for a command line too long to start (M25-52): E2BIG
+# on POSIX, and on Windows `CreateProcess`'s ERROR_FILENAME_EXCED_RANGE
+# (206), whose command line holds at most 32,767 characters. A long
+# `--proposal` or `char proposal TEXT` can reach it.
+_TOO_LONG_WINERROR = 206
+
+
+def _not_started(exc: OSError) -> tuple[int, str]:
+    """The refusal for a run whose process could not start: 413
+    `command_too_long` when its command line was too long, else 500
+    `not_started`. Either way nothing ran."""
+    if exc.errno == errno.E2BIG or getattr(exc, "winerror", None) == _TOO_LONG_WINERROR:
+        return 413, "command_too_long"
+    return 500, "not_started"
+
+
 def _text(value: object) -> str:
     """A single value as argv text: a str or an int (never a bool)."""
     if isinstance(value, bool) or not isinstance(value, (str, int)):
@@ -1448,6 +1475,17 @@ _PIN_CHECKS: Mapping[tuple[str, ...], str] = {
     ("target_sha256", "plan_sha256"): (
         "if WowLab.lua has changed by then, or the sync would now change other counts than "
         "this plan's, it is refused (exit 3) and nothing is synced"
+    ),
+    # `addons install` (M25-25): the archive and the plan (every file it
+    # writes or deletes, with the SHA-256 each holds before and after).
+    ("archive_sha256", "plan_sha256"): (
+        "if the archive or any file the plan changes or leaves alone has changed by then, it "
+        "is refused (exit 3) and nothing is written"
+    ),
+    # `addons update` (M25-25): the plan, which names every archive.
+    ("plan_sha256",): (
+        "if a release or any file the plan changes or leaves alone has changed by then, it "
+        "is refused (exit 3) and nothing is written"
     ),
     # `crew forget`: the same for the file and for the game's backup of it,
     # pinned even when the backup is left alone or there is none.
@@ -2125,15 +2163,18 @@ class UiServer(http.server.ThreadingHTTPServer):
                 # platform. DEVNULL is not enough: on Windows the NUL device
                 # is a character device, and `isatty()` is True for it, so a
                 # command that asks only at a terminal would think it could.
-                process = subprocess.Popen(
-                    [*self.wowlab_argv, *argv],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    env=env,
-                    shell=False,
-                    **tree.popen_kwargs(),
-                )
+                try:
+                    process = subprocess.Popen(
+                        [*self.wowlab_argv, *argv],
+                        stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        env=env,
+                        shell=False,
+                        **tree.popen_kwargs(),
+                    )
+                except OSError as exc:
+                    raise _RefusedError(*_not_started(exc)) from None
                 assert process.stdin is not None
                 if stdin is None:
                     with contextlib.suppress(OSError):
