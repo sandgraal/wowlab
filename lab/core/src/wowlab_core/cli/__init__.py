@@ -1474,6 +1474,9 @@ if TYPE_CHECKING:
         PvpFight as PvpFight,
     )
     from wowlab_core.cli._cmd_charpvp import (
+        PvpFirstKill as PvpFirstKill,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
         PvpKind as PvpKind,
     )
     from wowlab_core.cli._cmd_charpvp import (

@@ -1585,7 +1585,6 @@
     if (flavor) params.flavor = flavor;
     character.params = params;
     byId("char-advise-button").hidden = false;
-    byId("char-codex-button").hidden = false;
     // The Twink panel's run is the reader's choice (M22-06): kept until then.
     twink.params = Object.assign({}, params);
     byId("char-twink-show").disabled = false;
@@ -1601,6 +1600,9 @@
       if (seq !== character.seq) return;
     }
     character.done = seq;
+    // The codex (M25-39) once the pick's runs are done: it reuses their
+    // reports, and its own runs never overlap them.
+    byId("char-codex-button").hidden = false;
     charNote();
     artPick();
   }
@@ -4420,7 +4422,7 @@
   async function openCodex() {
     const entry = character.entry;
     const params = character.params;
-    if (!entry || !params || character.kept) return;
+    if (!entry || !params || character.kept || character.done !== character.seq) return;
     const seq = ++codex.seq;
     for (const id of CODEX_BOXES) byId(id).replaceChildren();
     byId("codex-print").disabled = true;
@@ -4621,9 +4623,9 @@
 
   // The journal, oldest first: the first save wowlab holds, each later
   // save's milestones as the Timeline words them (a save that changed
-  // nothing is left out), and each notable fight `char pvp` gives; the
-  // earliest fight with a killing blow of yours is marked as the first on
-  // record.
+  // nothing is left out), and each notable fight `char pvp` gives, with its
+  // first killing blow on record (`first_kill`, read over every notable
+  // fight, not only the ones listed).
   function codexJournal(history, pvp) {
     const box = byId("codex-journal");
     const entries = [];
@@ -4644,11 +4646,20 @@
       entries.push({ ns: row.saved_at_ns, kind: found.marks[0][0], text: text });
     });
     const fights = pvp ? objects(pvp.fights).filter((f) => typeof f.at === "number" && typeof f.words === "string") : [];
-    const kills = fights.filter((f) => Array.isArray(f.your_kills) && f.your_kills.length);
-    const firstKill = kills.length ? kills.reduce((a, b) => (b.at < a.at ? b : a)) : null;
+    // The first kill on record is the report's, read over every notable
+    // fight: it marks the listed fight it is, else it is a line of its own.
+    const first = pvp && pvp.first_kill && typeof pvp.first_kill === "object" ? pvp.first_kill : null;
+    const firstOk = Boolean(first && typeof first.at === "number" && typeof first.foe === "string");
+    const firstListed = firstOk
+      ? fights.find((f) => f.at === first.at && Array.isArray(f.your_kills) && f.your_kills.includes(first.foe)) || null
+      : null;
     for (const f of fights) {
-      const lead = f === firstKill ? "First killing blow on record. " : "";
+      const lead = f === firstListed ? "First killing blow on record. " : "";
       entries.push({ ns: f.at * 1e9, kind: "fight", text: lead + visible(f.words) });
+    }
+    if (firstOk && !firstListed) {
+      const where = typeof first.zone === "string" && first.zone ? visible(first.zone) : "a zone not recorded";
+      entries.push({ ns: first.at * 1e9, kind: "fight", text: "First killing blow on record: in " + where + ", you killed " + visible(first.foe) });
     }
     entries.sort((a, b) => a.ns - b.ns);
     if (!entries.length) {

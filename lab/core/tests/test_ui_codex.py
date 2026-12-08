@@ -216,6 +216,18 @@ def _pvp(**update: Any) -> dict[str, Any]:
         "notes": [],
     }
     base.update(update)
+    # `first_kill` as the CLI reads it over every notable fight: with every
+    # fight listed, the earliest listed kill; with some cut by the cap, it is
+    # not in the listed ones, so a caller that does not give it gets none.
+    if "first_kill" not in update:
+        kills = [f for f in base["fights"] if f["your_kills"]]
+        listed_all = base["fights_total"] <= len(base["fights"])
+        first = min(kills, key=lambda f: f["at"]) if kills and listed_all else None
+        base["first_kill"] = (
+            {"at": first["at"], "zone": first["zone"], "foe": first["your_kills"][0]}
+            if first
+            else None
+        )
     return cli.CharPvpReport.model_validate(base).model_dump(mode="json")
 
 
@@ -323,6 +335,36 @@ def test_the_journal_holds_the_milestones_and_the_fights_constructed(
         ["In battlegrounds, from combat logs", "4 killing blows · 0 deaths"],
     ]
     assert "the crew book does not say which character played" in view["pvpText"]
+
+
+def test_a_first_kill_cut_from_the_list_is_a_line_of_its_own_constructed(
+    server: Any, timed: Path, tmp_path: Path
+) -> None:
+    scenario = _scenario(server, [{"codex": True}])
+    older = T1 // 10**9 - 30 * 86_400
+    first = {"at": older, "zone": "Invented Older Woods", "foe": "Inventeda-Fakerealm"}
+    _set(scenario, PVP, _pvp(fights_total=30, first_kill=first))
+    view = _drive(tmp_path / "node", scenario)["steps"][1]
+    texts = [e["text"] for e in view["journal"]]
+    marked = [t for t in texts if "First killing blow on record" in t]
+    # One line, the report's first kill, before everything else; no listed
+    # fight is marked as the first.
+    assert len(marked) == 1, texts
+    assert marked[0].endswith(
+        "First killing blow on record: in Invented Older Woods, you killed Inventeda-Fakerealm"
+    )
+    assert texts[0] == marked[0]
+
+
+def test_the_codex_button_waits_for_the_picks_runs() -> None:
+    script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
+    start = script.index("  async function pickCharacter(entry) {")
+    body = script[start : script.index("\n  }\n", start)]
+    shown = body.index('byId("char-codex-button").hidden = false;')
+    # Shown only after every run of the pick, never before its gear is read.
+    assert body.index("character.done = seq;") < shown
+    assert body.index("for (const load of steps)") < shown
+    assert body.count('byId("char-codex-button")') == 1
 
 
 def test_a_record_without_a_game_id_says_so_constructed(

@@ -11,7 +11,8 @@ character played a match, so these are every character's), and this
 character's open-world encounters and battleground killing blows, which a
 combat log ties to the character by its game id (the lab-addon's record of
 it). The game id is only compared; it is never printed or returned. A
-notable fight is an open-world encounter with a killing blow either way.
+notable fight is an open-world encounter with a killing blow by a player
+either way; the first kill on record is read over all of them.
 """
 
 import time
@@ -81,6 +82,18 @@ class PvpFight(_Out):
     words: str
 
 
+class PvpFirstKill(_Out):
+    """The earliest killing blow of this character's on another player in
+    the open world that wowlab keeps, over every notable fight (not only
+    those `fights` lists): when the encounter began (`at`, seconds since the
+    epoch), its zone, and the stored key of the player killed (`foe`; the
+    first of them when the encounter holds several)."""
+
+    at: int
+    zone: str | None
+    foe: str
+
+
 class CharPvpReport(_Out):
     """`wowlab char pvp --json` (M25-39): one character's PvP record from
     wowlab's crew database, read without a sync.
@@ -94,7 +107,8 @@ class CharPvpReport(_Out):
     battleground and arena combat logs show. Those five are null when the
     record holds no game id for the character (`character_absent` says why).
     `fights` are its notable fights, newest first, at most 25
-    (`fights_total` counts them). `database` is `read`, `none` (no crew
+    (`fights_total` counts them); `first_kill` is its first killing blow on
+    a player over all of them, null with none. `database` is `read`, `none` (no crew
     database yet) or `unreadable` (`database_words` says why); without a
     database every count is 0. `words` is the line the text output opens
     with and `lines` the lines under it."""
@@ -116,6 +130,7 @@ class CharPvpReport(_Out):
     battleground_deaths: int | None
     fights: list[PvpFight]
     fights_total: int
+    first_kill: PvpFirstKill | None = None
     words: str
     lines: list[str]
     notes: list[str]
@@ -265,8 +280,17 @@ def char_pvp(
         database, database_words = "unreadable", str(exc)
         found, encounters, blows = [], [], []
 
-    notable = [e for e in encounters if e.your_kills or e.killed_you or e.died]
+    # A notable fight has a killing blow by a player either way: a death no
+    # player is credited with is not one.
+    notable = [e for e in encounters if e.your_kills or e.killed_you]
     notable.sort(key=lambda e: e.start, reverse=True)
+    killed = [e for e in notable if e.your_kills]
+    first = min(killed, key=lambda e: e.start) if killed else None
+    first_kill = (
+        PvpFirstKill(at=first.start, zone=first.zone, foe=first.your_kills[0])
+        if first is not None
+        else None
+    )
     fights = [
         PvpFight(
             at=e.start,
@@ -317,6 +341,12 @@ def char_pvp(
                     + (f" ({len(fights)} of {len(notable)}):" if more else ":")
                 )
                 lines += [f"  {_pvp_date(f.at)} {f.words}" for f in fights]
+            if first_kill is not None:
+                where = first_kill.zone if first_kill.zone else "a zone not recorded"
+                lines.append(
+                    f"First killing blow on record: {_pvp_date(first_kill.at)} in {where}, "
+                    f"on {first_kill.foe}."
+                )
     report = CharPvpReport(
         flavor_folder=chosen.folder,
         account=acct.folder,
@@ -334,6 +364,7 @@ def char_pvp(
         battleground_deaths=sum(1 for b in blows if b.kind != "kill") if own else None,
         fights=fights,
         fights_total=len(notable),
+        first_kill=first_kill,
         words=words,
         lines=lines,
         notes=list(_PVP_NOTES),

@@ -206,6 +206,8 @@ def test_the_record_counts_the_accounts_matches_and_this_characters_fights_cross
         f"In a zone not recorded: you killed {KEY_C}",
         f"In {ZONE}: you killed {KEY_D}; {KEY_C} killed you",
     ]
+    # The first kill on record: the earliest encounter with a kill of yours.
+    assert report["first_kill"] == {"at": T2 + 1000, "zone": ZONE, "foe": KEY_D}
     # The game id is compared, never given out.
     assert OWNER_GUID not in json.dumps(report) and OTHER_GUID not in json.dumps(report)
 
@@ -243,6 +245,25 @@ def test_the_fights_are_capped_newest_first_cross_capture(make: Any) -> None:
     ats = [f["at"] for f in report["fights"]]
     assert ats == sorted(ats, reverse=True) and ats[0] == T2 + 1000 * n
     assert f"Notable fights, newest first ({cli.PVP_FIGHTS_SHOWN} of {n}):" in report["lines"]
+    # The first kill on record is read over every notable fight, not only
+    # the ones listed: the oldest, cut from the list by the cap.
+    assert report["first_kill"] == {"at": T2 + 1000, "zone": ZONE, "foe": KEY_C}
+    assert T2 + 1000 not in ats
+    assert any(line.startswith("First killing blow on record: ") for line in report["lines"])
+
+
+def test_a_death_no_player_is_credited_with_is_no_notable_fight_constructed(make: Any) -> None:
+    env = _built(make)
+    alone = _encounter(T2 + 1000, [_p(KEY_C, "foe")]).model_copy(update={"died": True})
+    by_player = _encounter(T2 + 2000, [_p(KEY_D, "foe", you=True)])
+    _keep(env, [alone, by_player])
+    report = _json(env)
+    # The death no player is credited with counts as an encounter, not a fight.
+    assert report["world_encounters"] == 2 and report["world_deaths"] == 1
+    assert report["fights_total"] == 1
+    assert [f["at"] for f in report["fights"]] == [T2 + 2000]
+    assert report["first_kill"] is None
+    assert not any(line.startswith("First killing blow") for line in report["lines"])
 
 
 def test_a_record_without_a_game_id_counts_only_the_account_constructed(make: Any) -> None:
