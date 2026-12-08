@@ -285,6 +285,22 @@ CONTROLS: tuple[Control, ...] = (
         "Keybinds: your changes",
         ("char proposal", "binds coach", "macros fix"),
     ),
+    # M25-44: the coach's findings, read with the keys; Fix adds a finding's
+    # changes to Your changes, and the control above plans them.
+    Control(
+        "Keybinds",
+        "What the coach found (each Fix adds its changes)",
+        "kb-findings-panel",
+        "Keybinds: the coach's findings",
+        ("binds coach",),
+    ),
+    Control(
+        "Keybinds",
+        "Copy the keys of another character",
+        "kb-copy",
+        "Keybinds: copy another character's keys",
+        ("char binds",),
+    ),
     # M25-08: the Crew landing is two cards, Enemies and Friends, each opening
     # its list; the table that was the landing is "Everyone in the crew book".
     Control(

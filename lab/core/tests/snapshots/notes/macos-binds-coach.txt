@@ -28,4 +28,4 @@ Cannot judge because: no action-bar or bindings record (schema 1 has neither;
   lab), log in on this character, then log out or /reload; schema 3 is needed)
 No spellbook record: casts match slots by spell id only, so a spell cast at
   another rank's id than the one on the bar reads as cast with no bind.
-7 notes: --notes shows them
+8 notes: --notes shows them

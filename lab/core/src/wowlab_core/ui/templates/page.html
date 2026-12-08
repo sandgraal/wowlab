@@ -331,6 +331,20 @@
 <label>Character <select id="kb-picker" disabled></select></label>
 <p id="kb-status" role="status"></p>
 </div>
+<div class="toolbar panel kb-tools">
+<label>Copy the keys of <select id="kb-copy-from" disabled></select></label>
+<button id="kb-copy" class="copy" type="button" disabled>Copy their keys</button>
+<button id="kb-sheet-show" class="copy" type="button" aria-expanded="false" aria-controls="kb-sheet" disabled>Cheat sheet</button>
+</div>
+<section id="kb-sheet" class="panel kb-sheet" aria-labelledby="kb-sheet-title" hidden>
+<h3 id="kb-sheet-title" tabindex="-1">Cheat sheet</h3>
+<p id="kb-sheet-note" class="kb-sheet-note"></p>
+<div class="toolbar kb-sheet-buttons">
+<button id="kb-sheet-print" class="copy" type="button">Print</button>
+<button id="kb-sheet-close" class="copy" type="button">Close</button>
+</div>
+<div id="kb-sheet-body" class="kb-sheet-body"></div>
+</section>
 <div class="kb-panels">
 <section id="kb-map-panel" class="panel char-panel kb-map-panel" aria-labelledby="kb-map-title">
 <h3 id="kb-map-title">Keyboard and mouse</h3>
@@ -371,6 +385,7 @@
 <label class="check"><input id="char-macros-findings" type="checkbox"> Findings only</label>
 <button id="kb-macro-new" class="copy" type="button" disabled>New macro</button>
 </div>
+<div id="kb-unused" class="kb-unused" hidden></div>
 <div id="kb-macro-edit" class="kb-macro-edit" hidden>
 <h4 id="kb-macro-edit-title" tabindex="-1"></h4>
 <label id="kb-macro-scope-box" class="kb-field">For <select id="kb-macro-scope"><option value="character">this character</option><option value="account">every character of the account</option></select></label>
@@ -383,6 +398,14 @@
 <div id="char-macros"></div>
 </section>
 </div>
+<section id="kb-findings-panel" class="panel char-panel" aria-labelledby="kb-findings-title">
+<h3 id="kb-findings-title">What the coach found</h3>
+<div class="toolbar kb-actions">
+<button id="kb-coach-ask" class="copy" type="button" disabled>Ask the coach</button>
+</div>
+<p id="kb-findings-said" class="kb-findings-said"></p>
+<div id="kb-findings" class="kb-findings"></div>
+</section>
 <section id="kb-changes-panel" class="panel char-panel" aria-labelledby="kb-changes-title">
 <h3 id="kb-changes-title">Your changes</h3>
 <p id="kb-changes-none" class="kb-changes-none">None yet: pick a key on the map, or edit a macro. Nothing changes in the game until you confirm the plan.</p>
