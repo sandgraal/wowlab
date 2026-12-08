@@ -290,6 +290,7 @@ def test_the_hub_reads_every_flavor_at_the_start_constructed(
         ("char", "history"),
         ("art", "show"),
         ("tree",),
+        ("state", "plan"),  # M25-37: the desired-state card, after the gains
     }
     view = out["first"]["hub"]
     # page.html selects the tab and shows its view; the script keeps it so.

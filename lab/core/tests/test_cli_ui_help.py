@@ -33,9 +33,12 @@ def test_every_command_the_page_refuses_is_named() -> None:
         "char sim-export --out, char proposal --file, addons install --file, crew scan-log PATH, share show --file, share diff --file, "
         "share save --file, binds coach --apply, macros fix --apply, snap export, snap rm, blizzard login, blizzard logout, art key "
         "set, art key remove, addons key set, addons key remove, art clear --pins, art add, "
+        # M25-37: the desired-state file's path is never named from the page.
+        "state import --out, state plan --file, "
         "mcp allow, "
         "mcp deny and wowlab mcp itself are not offered, so casc cat and char model write only "
-        "to their default places, char sim-export writes no file, a proposal is dropped into the page rather than read from a file, "
+        "to their default places, char sim-export writes no file, "
+        "a desired-state file is kept and planned only in wowlab's data folder, a proposal is dropped into the page rather than read from a file, "
         "an addon's archive comes from GitHub rather than a file on this computer, crew scan-log reads every "
         "combat log in the Logs folder it has not read before, a share string is pasted rather "
         "than read from a file, a proposal file is applied only in a terminal, a Blizzard API client, a SteamGridDB key and an addon site's "

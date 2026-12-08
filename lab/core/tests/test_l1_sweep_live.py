@@ -190,6 +190,8 @@ EXCLUDED: dict[str, str] = {
     "talents compare": "builds wowlab's table database in its user data directory",
     "talents save": "writes into wowlab's user data directory",
     "talents import-char": "writes into wowlab's user data directory",
+    # M25-37: `state plan` runs; with no desired-state file kept it reads none.
+    "state import": "writes into wowlab's user data directory",
     # M23-08: show, choices, list and level (no argument) run.
     "art fill": "fills wowlab's art folder and, with a key kept, asks SteamGridDB",
     "art pin": "writes wowlab's art folder",
@@ -796,6 +798,8 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
     sweep.cli("char", "link", "list", "--json")  # M21-03: every saved address
     # M25-48: the kept practice sessions and goals, from wowlab's practice.json.
     sweep.cli("log", "practice-trends", "--json")
+    # M25-37: every desired-state file in wowlab's data folder, against the install.
+    sweep.cli("state", "plan", "--json")
     sweep.cli("log", "practice-goal", "list", "--json")
     kept = _report(sweep.cli("char", "kept", "--json"))
     sweep.hide_rows(kept, "kept", "label")

@@ -614,6 +614,9 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # M25-48: and the read `log practice-trends`, its kept sessions and
         # goals from wowlab's practice.json (graded in test_ui_practice_trends.py).
         ("log", "practice-trends"),
+        # M25-37: the Characters home's desired-state card runs the read
+        # `state plan`, with no parameter (graded in test_ui_state.py).
+        ("state", "plan"),
         ("looks", "page"),
         ("snap", "create"),
         ("snap", "diff"),

@@ -7382,7 +7382,15 @@
         // The cards' gains are read once the patch-day reads are done, one
         // run at a time, so the page never holds more of the server's run
         // slots than before.
-        alone(cardsSay, () => takeGains(report));
+        // The desired-state card (M25-37) reads after the gains, so it
+        // takes no run slot of its own while they run.
+        alone(cardsSay, async () => {
+          try {
+            await takeGains(report);
+          } finally {
+            await takeHomeState();
+          }
+        });
       })();
       hub.asked = asked;
     }
@@ -9621,6 +9629,7 @@
     slots: new Map(), // a row's key: the element its gain goes in
     gainSeq: 0, // the latest gains read; an earlier one still running stops
     fetching: false, // a names download in progress
+    state: null, // `state plan`'s reply: {report} or {error}; null before it is read
   };
   // What a backup holds, in the player's words.
   const HOME_HOLDS = "settings, keybinds, macros and addon data";
@@ -9738,6 +9747,7 @@
   function drawHomeStatus() {
     drawHomeBackup();
     drawHomeAddons();
+    drawHomeState();
   }
 
   function drawHomeBackup() {
@@ -9847,6 +9857,110 @@
   }
 
   byId("home-addons-open").addEventListener("click", () => showTab("addons"));
+
+  // ─── the desired-state card (M25-37) ───
+  // One run of `state plan`, which reads every desired-state file in
+  // wowlab's data folder (the page never names one) and compares each with
+  // the game's files. The card counts what differs and lists the first few
+  // settings in words; `wowlab state plan` in a terminal lists them all.
+  // A character is named by its folder's name, never its realm folder or
+  // account; every value goes in through textContent.
+  const STATE_SHOWN = 5;
+  const STATE_VALUE_MAX = 60;
+  const STATE_WORDS = {
+    cvars: "CVar",
+    account_bindings: "account key",
+    character_bindings: "key",
+    addons: "AddOn",
+    account_macros: "account macro",
+    character_macros: "macro",
+  };
+
+  async function takeHomeState() {
+    const reply = await runJson(["state", "plan"], {}, false, true);
+    const report = reply.data;
+    homeView.state = report && typeof report === "object" && Array.isArray(report.files)
+      ? { report: report }
+      : { error: true };
+    drawHomeState();
+  }
+
+  function stateValue(value) {
+    if (typeof value !== "string") return "not set";
+    const text = visible(value);
+    return "\u201c" + (text.length > STATE_VALUE_MAX ? text.slice(0, STATE_VALUE_MAX) + "…" : text) + "\u201d";
+  }
+
+  function stateWho(plan) {
+    const who = typeof plan.character === "string" ? plan.character : "";
+    return visible(who.slice(who.lastIndexOf("/") + 1));
+  }
+
+  function stateLine(plan, item) {
+    const word = STATE_WORDS[item.section] || "setting";
+    const what = word + " " + visible(String(item.name));
+    const macro = item.section === "account_macros" || item.section === "character_macros";
+    let says;
+    if (macro && typeof item.field !== "string") says = what + " is not in the game";
+    else if (macro && item.field === "body") says = what + ": its text differs";
+    else if (macro) says = what + ": its " + visible(String(item.field)) + " is " + stateValue(item.have) +
+      ", the file wants " + stateValue(item.want);
+    else says = what + " is " + stateValue(item.have) + ", the file wants " + stateValue(item.want);
+    return stateWho(plan) + ": " + says;
+  }
+
+  function drawHomeState() {
+    const card = byId("home-state");
+    const title = byId("home-state-title");
+    const detail = byId("home-state-detail");
+    const list = byId("home-state-list");
+    list.replaceChildren();
+    const read = homeView.state;
+    if (read === null) {
+      statusLook(card, "status-wait");
+      title.textContent = "Checking your desired state…";
+      detail.textContent = "";
+      return;
+    }
+    if (!read.report) {
+      statusLook(card, "status-warn");
+      title.textContent = "wowlab could not check your desired state";
+      detail.textContent = "Run wowlab state plan in a terminal to see why.";
+      return;
+    }
+    const plans = objects(read.report.files);
+    if (!plans.length) {
+      statusLook(card, "status-wait");
+      title.textContent = "No desired state kept yet";
+      detail.textContent = "wowlab state import --character <name> keeps a character's CVars, key bindings, " +
+        "macros and addons as a file. This card then shows what changed since.";
+      return;
+    }
+    const compared = plans.filter((p) => p.error === null);
+    const failed = plans.length - compared.length;
+    const unread = compared.filter((p) => objects(p.unread).length > 0).length;
+    const items = [];
+    for (const plan of compared) for (const item of objects(plan.drift)) items.push([plan, item]);
+    const parts = [];
+    if (items.length) {
+      const people = compared.filter((p) => objects(p.drift).length > 0).map(stateWho);
+      title.textContent = pluralWord(items.length, " setting") + (items.length === 1 ? " differs" : " differ") +
+        " from your desired state";
+      parts.push("For " + people.join(", ") + ".");
+    } else if (compared.length) {
+      title.textContent = compared.length === 1
+        ? "Your settings match your desired state"
+        : "Your settings match your desired state for all " + grouped(compared.length) + " characters";
+    } else {
+      title.textContent = "wowlab could not compare your desired state";
+    }
+    if (failed) parts.push(pluralWord(failed, " desired-state file") + " could not be compared.");
+    if (unread) parts.push("Some game files could not be read, so their settings were not compared.");
+    if (items.length > STATE_SHOWN || failed || unread) parts.push("wowlab state plan lists everything.");
+    detail.textContent = parts.join(" ");
+    for (const [plan, item] of items.slice(0, STATE_SHOWN)) list.appendChild(make("li", stateLine(plan, item)));
+    statusLook(card, items.length || failed || unread || !compared.length ? "status-warn" : "status-ok");
+  }
 
   // ─── the character cards ───
 

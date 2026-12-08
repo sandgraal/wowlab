@@ -477,6 +477,18 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
     ("addons", "install"): {
         "file": (False, "from the UI an addon's archive comes from GitHub, never a file's path")
     },
+    # M25-37: from the UI a desired-state file is written only to its
+    # default place in wowlab's data folder, and only the files there are
+    # planned; the page never names a path for either.
+    ("state", "import"): {
+        "out": (
+            False,
+            "from the UI the file goes only to its default place in wowlab's data folder",
+        )
+    },
+    ("state", "plan"): {
+        "file": (False, "from the UI only the files in wowlab's data folder are planned")
+    },
     # M23-08 (security review): `art clear --pins` drops every pin at once,
     # with no plan and no confirm step.
     ("art", "clear"): {"pins": (True, "dropping every pin is offered on the command line only")},

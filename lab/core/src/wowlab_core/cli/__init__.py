@@ -11,7 +11,8 @@ through `wowlab_core.guard` (L2, ADR-0021): they print
 the plan and ask before writing unless `--yes` is given. Nothing here writes a file itself; the
 snapshot store, the game-data cache, saved looks and saved talent plans are
 written by `snapshot`, `gamedata`, `lookstore` and `talentstore`, under the user
-data directory (L1).
+data directory (L1), and `state import` writes its desired-state file with
+`desiredstate`, there or at `--out`, never inside an install (M25-37).
 
 `doctor` on a first run (the store holds no snapshot of the install found)
 says what wowlab will and will not do, offers a first snapshot into the
@@ -182,6 +183,7 @@ if TYPE_CHECKING:
     from wowlab_core import combatlog as combatlog
     from wowlab_core import crewbook as crewbook
     from wowlab_core import crewcount as crewcount
+    from wowlab_core import desiredstate as desiredstate
     from wowlab_core import doctorredact as doctorredact
     from wowlab_core import dressing as dressing
     from wowlab_core import filemap as filemap
@@ -246,6 +248,7 @@ if TYPE_CHECKING:
     from wowlab_core.cli import _cmd_restore as _cmd_restore
     from wowlab_core.cli import _cmd_snap as _cmd_snap
     from wowlab_core.cli import _cmd_spy as _cmd_spy
+    from wowlab_core.cli import _cmd_state as _cmd_state
     from wowlab_core.cli import _cmd_sv as _cmd_sv
     from wowlab_core.cli import _cmd_ui as _cmd_ui
     from wowlab_core.cli._changes import (
@@ -3190,6 +3193,57 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_spy import (
         spy_show as spy_show,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _DESIRED_NOTES as _DESIRED_NOTES,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _DESIRED_READERS as _DESIRED_READERS,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _DESIRED_SOURCES as _DESIRED_SOURCES,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _DESIRED_WORDS as _DESIRED_WORDS,
+    )
+    from wowlab_core.cli._cmd_state import (
+        StateFilePlan as StateFilePlan,
+    )
+    from wowlab_core.cli._cmd_state import (
+        StateImportReport as StateImportReport,
+    )
+    from wowlab_core.cli._cmd_state import (
+        StatePlanReport as StatePlanReport,
+    )
+    from wowlab_core.cli._cmd_state import (
+        StateSectionCount as StateSectionCount,
+    )
+    from wowlab_core.cli._cmd_state import (
+        StateUnread as StateUnread,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _say_state_plan as _say_state_plan,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _state_capture as _state_capture,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _state_counts as _state_counts,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _state_plan_one as _state_plan_one,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _state_read as _state_read,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _state_value as _state_value,
+    )
+    from wowlab_core.cli._cmd_state import (
+        state_import as state_import,
+    )
+    from wowlab_core.cli._cmd_state import (
+        state_plan as state_plan,
     )
     from wowlab_core.cli._cmd_sv import (
         _ABSENT_NOTE as _ABSENT_NOTE,
