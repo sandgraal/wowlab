@@ -1051,12 +1051,29 @@ def _proposal_given(apply: Path | None, text: str | None) -> ProposalGiven | Non
     if apply is not None:
         return ProposalGiven(_read_proposal(apply), apply.name)
     if text is not None:
-        # As `char proposal TEXT` reads it: text the terminal could not
-        # decode keeps its bytes, and the validator refuses them as not UTF-8.
         return ProposalGiven(
-            text.encode("utf-8", "surrogateescape")[: proposal.MAX_BYTES + 1], None
+            _proposal_text_bytes(text, "--proposal")[: proposal.MAX_BYTES + 1], None
         )
     return None
+
+
+def _proposal_text_bytes(text: str, given_as: str) -> bytes:
+    """A proposal given as text on the command line, as bytes. Text the
+    terminal could not decode keeps its bytes (`surrogateescape`), and the
+    validator refuses them as not UTF-8. A lone surrogate outside that
+    range, which a Windows terminal can pass on (half of an emoji's pair),
+    is no text at all: a usage error that names where it is, never a
+    traceback (M25-52)."""
+    try:
+        return text.encode("utf-8", "surrogateescape")
+    except UnicodeEncodeError as exc:
+        bad = text[exc.start]
+        raise CliError(
+            f"the proposal given as {given_as} holds U+{ord(bad):04X} at character "
+            f"{exc.start + 1}, half of a character the terminal split; save the proposal "
+            "in a file and give the file instead",
+            EXIT_USAGE,
+        ) from None
 
 
 def _proposal_character(data: bytes) -> str | None:
