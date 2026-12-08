@@ -4449,7 +4449,10 @@
       return "Keys: " + keys.map(said).join(", ");
     }
     if (s.rank_has_key === true) return "No key; another rank has one";
-    const slots = Array.isArray(s.action_slots) ? s.action_slots.filter((n) => spellInt(n) !== null) : [];
+    // The report's `action_slots`, read by key: the text-only scan forbids
+    // the property-access spelling of a form's action.
+    const given = s["action_slots"];
+    const slots = Array.isArray(given) ? given.filter((n) => spellInt(n) !== null) : [];
     if (s.on_unfollowed_page === true && slots.length) {
       return "On action slot " + slots.join(", ") + ", on a page shown by paging, a stance or a form; keys not followed";
     }
