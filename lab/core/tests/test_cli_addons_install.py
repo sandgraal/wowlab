@@ -87,10 +87,13 @@ class Server:
         return answer
 
 
-def _releases(archive: bytes) -> bytes:
+def _releases(archive: bytes, tag: str | None = None) -> bytes:
     """The recorded release list, its newest zip's size and digest those of
-    `archive` (constructed)."""
+    `archive`, and its tag `tag` when given (constructed)."""
     data = json.loads(RECORDED.read_bytes())
+    if tag is not None:
+        data[0]["tag_name"] = tag
+        data[0]["name"] = tag
     [asset] = [a for a in data[0]["assets"] if a["name"] == ASSET]
     asset["size"] = len(archive)
     asset["digest"] = "sha256:" + hashlib.sha256(archive).hexdigest()
@@ -116,9 +119,9 @@ def github(monkeypatch: pytest.MonkeyPatch) -> Server:
     return server
 
 
-def _serve(server: Server, entries: dict[str, bytes]) -> bytes:
+def _serve(server: Server, entries: dict[str, bytes], tag: str | None = None) -> bytes:
     archive = _zip(entries)
-    server.routes[QUESTIE_URL] = (200, _releases(archive))
+    server.routes[QUESTIE_URL] = (200, _releases(archive, tag))
     server.routes[ASSET_URL] = (200, archive)
     return archive
 
@@ -394,11 +397,12 @@ def test_update_all_skips_a_pinned_addon_with_a_note_constructed(
     report = _report(_ok("addons", "update", "--all", "--yes", "--json"))
     assert not report.changes and not report.written
     [skip] = [s for s in report.skipped if s.folders == ["Questie"]]
-    assert skip.reason.startswith("pinned at 12.15.0")
+    assert skip.reason.startswith("Questie is pinned at 12.15.0")
     assert _tree(game) == before
-    # Unpinned, Update all updates it.
+    # Unpinned and named, it is updated (M25-25 review D1: unnamed, a folder
+    # wowlab did not install is left alone by --all).
     _ok("addons", "pin", "Questie", "--off")
-    report = _report(_ok("addons", "update", "--all", "--yes", "--json"))
+    report = _report(_ok("addons", "update", "Questie", "--yes", "--json"))
     assert report.written
 
 
@@ -446,3 +450,157 @@ def test_pins_list_and_change_nothing_in_the_game(game: Path) -> None:
     assert "Questie" in _ok("addons", "pin").stdout
     assert _tree(game) == before
     assert _run("addons", "pin", "Nothing-Here").exit_code == 2
+
+
+# ─── review round 1 (D1 to D11, S1, S2, S4) ──────────────────────────────────
+
+
+def test_update_all_leaves_a_folder_wowlab_did_not_install_alone_constructed(
+    game: Path, github: Server
+) -> None:
+    # D1: the fixture's Questie was put there by hand; --all leaves it, with why.
+    before = _tree(game)
+    report = _report(_ok("addons", "update", "--all", "--yes", "--json"))
+    assert not report.written and not report.changes
+    [skip] = [s for s in report.skipped if s.folders == ["Questie"]]
+    assert "no record of installing Questie" in skip.reason
+    assert "keeps no record of installing any addon in this game version" in report.notes[0]
+    assert _tree(game) == before
+
+
+def test_a_folder_wowlab_did_not_install_is_marked_in_the_plan_constructed(
+    game: Path, github: Server
+) -> None:
+    report = _report(_run("addons", "install", "Questie", "--json"))
+    folders = {f.folder: f for f in report.sources[0].folders}
+    assert folders["Questie"].tracked is False
+    assert folders["QuestieDB"].tracked is True  # new: nothing of the player's there
+    text = " ".join(_run("addons", "update", "Questie").stdout.split())
+    assert "wowlab has no record of installing this folder (by hand or another app)" in text
+    assert "installed version differs; wowlab does not compare versions" in text
+    # D4: each kept folder's TOC files.
+    assert "TOC files: Questie.toc" in text
+
+
+def test_update_leaves_a_release_whose_other_folder_is_pinned_constructed(
+    game: Path, github: Server
+) -> None:
+    # S1: `addons update Questie` must not change QuestieDB, which the same
+    # archive holds and the player pinned.
+    _ok("addons", "install", "Questie", "--yes")
+    _ok("addons", "pin", "QuestieDB")
+    newer = dict(NEW)
+    newer["Questie/Questie.lua"] = b"-- 12.17.0\n"
+    newer["QuestieDB/QuestieDB.toc"] = b"## Version: 1.1.8\n"
+    _serve(github, newer, tag="bundle/v12.17.0+v1.1.8")
+    before = _tree(game)
+    report = _report(_ok("addons", "update", "Questie", "--yes", "--json"))
+    assert not report.written and not report.changes
+    [skip] = report.skipped
+    assert skip.reason.startswith("QuestieDB is pinned at 1.1.7")
+    assert _tree(game) == before
+    # `addons install` ignores the pin, and shows it.
+    text = _run("addons", "install", "Questie").stdout
+    assert "QuestieDB (pinned)" in text
+
+
+def test_a_dropped_folder_another_addon_requires_is_kept_constructed(
+    game: Path, github: Server
+) -> None:
+    # D2: the newer release drops QuestieDB, but its Questie requires it.
+    _ok("addons", "install", "Questie", "--yes")
+    newer = {k: v for k, v in NEW.items() if not k.startswith("QuestieDB")}
+    newer["Questie/Questie.toc"] = (
+        b"## Title: Questie\n## Version: 12.17.0\n## Dependencies: QuestieDB\nQuestie.lua\n"
+    )
+    _serve(github, newer)
+    text = " ".join(_run("addons", "install", "Questie").stdout.split())
+    assert "kept QuestieDB" in text and "kept because Questie require it" in text
+    report = _report(_ok("addons", "install", "Questie", "--yes", "--json"))
+    folders = {f.folder: f for f in report.sources[0].folders}
+    assert folders["QuestieDB"].change == "kept"
+    assert folders["QuestieDB"].needed_by == ("Questie",)
+    assert (_flavor(game) / ADDONS / "QuestieDB" / "QuestieDB.toc").exists()
+
+
+def test_a_dropped_folder_named_only_as_optional_is_removed_with_who_named_it_constructed(
+    game: Path, github: Server
+) -> None:
+    _ok("addons", "install", "Questie", "--yes")
+    newer = {k: v for k, v in NEW.items() if not k.startswith("QuestieDB")}
+    newer["Questie/Questie.toc"] = (
+        b"## Title: Questie\n## Version: 12.17.0\n## OptionalDeps: QuestieDB\nQuestie.lua\n"
+    )
+    _serve(github, newer)
+    plan = " ".join(_run("addons", "install", "Questie").stdout.split())
+    assert "named as optional by Questie, which load without it" in plan
+    report = _report(_ok("addons", "install", "Questie", "--yes", "--json"))
+    folders = {f.folder: f for f in report.sources[0].folders}
+    assert folders["QuestieDB"].change == "remove"
+    assert folders["QuestieDB"].optional_for == ("Questie",)
+    assert not (_flavor(game) / ADDONS / "QuestieDB" / "QuestieDB.toc").exists()
+
+
+def test_the_done_line_names_what_was_installed_and_removed_constructed(
+    game: Path, github: Server
+) -> None:
+    # D8.
+    first = " ".join(_ok("addons", "install", "Questie", "--yes").stdout.split())
+    assert "Installed Questie, QuestieDB. The change takes effect the next time you start" in (
+        first
+    )
+    without_db = {k: v for k, v in NEW.items() if not k.startswith("QuestieDB")}
+    without_db["Questie/Questie.lua"] = b"-- 12.16.1\n"
+    _serve(github, without_db)
+    plan = " ".join(_run("addons", "install", "Questie").stdout.split())
+    # D5: what undo does not put back.
+    assert "undo does not put those back" in plan
+    second = " ".join(_ok("addons", "install", "Questie", "--yes").stdout.split())
+    assert "Installed Questie; removed QuestieDB." in second
+
+
+def test_the_prompt_asks_to_make_the_changes_constructed(game: Path, github: Server) -> None:
+    # D10.
+    result = _run("addons", "install", "Questie")
+    assert "Make these changes?" in result.stderr
+
+
+def test_records_and_pins_survive_a_flavor_folder_rename_constructed(
+    game: Path, github: Server
+) -> None:
+    # D6: kept by the install's folder and the product code from discovery.
+    _ok("addons", "pin", "Questie")
+    state = json.loads(addonmanager.state_path().read_bytes())
+    [key] = state["flavors"]
+    assert key.startswith(str(game) + "::") and FLAVOR not in key
+    (game / FLAVOR).rename(game / "_forever_")
+    listed = cli.AddonsPinReport.model_validate_json(_ok("addons", "pin", "--json").stdout)
+    assert [p.folder for p in listed.pins] == ["Questie"]
+
+
+def test_a_journal_record_that_is_not_the_install_fails_closed(
+    game: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # S4: the record taken as the install's must be it.
+    made = addonmanager.InstallPlan(
+        flavor_path=str(_flavor(game)),
+        sources=(),
+        changes=(),
+        listed={},
+        kept={},
+        plan_sha256="0" * 64,
+    )
+    other = guard.HistoryRecord.model_construct(
+        id="20261207-00000000",
+        label="another change",
+        flavor_path=str(_flavor(game)),
+        state="committed",
+        paths=(),
+    )
+    monkeypatch.setattr(guard, "history", lambda **_: (other,))
+
+    class Flavor:
+        path = _flavor(game)
+
+    with pytest.raises(addonmanager.AddonManagerError, match="is not it"):
+        addonmanager._committed_record(Flavor(), "addons install X", made, None)

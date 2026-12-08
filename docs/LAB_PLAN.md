@@ -1636,22 +1636,43 @@ wowlab addons pin [ADDON] [--off] [--json]
   listed as not installed.
 - The plan (`addonmanager.plan`, a dry run of the gate) names, per folder,
   the version change (the installed TOC's `## Version:` and the archive's),
-  whether it is added, updated, unchanged or removed (a folder an earlier
-  install from the same repository put in, which the release no longer
-  holds), and every file added, replaced or deleted with its SHA-256 before
-  and after; a file that already holds the archive's bytes is left alone,
-  and the disk's spelling of a name is kept. A file changed since wowlab
-  installed the folder (by the record in `<user data>/addons-state.json`,
-  not counting an install that was undone) is named before it is replaced.
-  Under the gate's locks every folder is listed and every unchanged file
-  read again; a difference rolls back. `undo` restores the old files and
-  deletes the added ones; SavedVariables are never touched.
+  the release's TOC files for it, whether it is added, updated, unchanged,
+  removed or kept, whether it is pinned, and every file added, replaced or
+  deleted with its SHA-256 before and after; a file that already holds the
+  archive's bytes is left alone, and the disk's spelling of a name is kept.
+  A folder with only suffixed TOC files loads only on the game types those
+  suffixes name, which the plan says; nothing is inferred from the flavor's
+  name (L6). A file changed since wowlab installed the folder (by the record
+  in `<user data>/addons-state.json`, not counting an install that was
+  undone) is named before it is replaced. A folder wowlab has no record of
+  installing (by hand or another app) is marked as such: wowlab cannot tell
+  whether its files were changed, and files not in the release are deleted.
+  Records and pins are keyed by the install's folder and the flavor's
+  product code (from discovery), with the flavor folder's path as a
+  fallback, so a folder rename keeps them.
+- A folder an earlier install from the same repository put in, which the
+  release no longer holds, is removed, unless another addon that stays
+  (installed, or in the release) requires it: the TOCs are read as text for
+  `## Dependencies:`, `## RequiredDeps:` and any `## Dep…:` (required) and
+  `## OptionalDeps:` (optional). A required folder is kept, naming who
+  requires it; one named only as optional is removed, naming who named it.
+- Under the gate's locks every folder is listed and every unchanged file
+  read again; a difference rolls back. The journal record taken as the
+  install's is checked to be it (label, flavor, state and paths); otherwise
+  wowlab keeps no install record. `undo` restores the old files and deletes
+  the added ones; SavedVariables are never touched, and if the player has
+  played since, the addon may have rewritten its settings in WTF for the
+  new version, which undo does not put back.
 - `addons update` asks as `addons updates` does and installs each latest
-  release whose version differs, in one transaction; it skips, with a line
-  in the plan, an addon pinned with `addons pin`, one changed since wowlab
-  installed it (ADR-0044's patch ledger joins this test when M25-26 lands),
-  one up to date or with no version to compare, and one whose release has
-  more than one zip. Pins are kept in the same state file.
+  release whose version differs (not "newer": versions are not compared),
+  in one transaction. A release is left out, with a line in the plan, when
+  any folder it would change or remove (not only the ones asked about) is
+  pinned with `addons pin`, changed since wowlab installed it (ADR-0044's
+  patch ledger joins this test when M25-26 lands), or not installed by
+  wowlab and not named by the player, so `--all` updates only what wowlab
+  installed; and when it is up to date, has no version to compare, or has
+  more than one zip. `addons install` ignores pins, and shows them. Pins
+  are kept in the same state file.
 - JSON: `AddonsInstallReport` (pin `archive_sha256:plan_sha256` for
   `install`, `plan_sha256` for `update`; a confirmed `install` whose archive
   is kept asks GitHub nothing) and `AddonsPinReport`.

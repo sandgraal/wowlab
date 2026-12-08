@@ -8,8 +8,8 @@ it through the write gate.
 the gate (the same checks under the same locks; nothing is written): for
 each source, the archive and its sizes, every folder it keeps with the
 version change (the installed TOC's `## Version:` and the archive's), whether
-the folder is added, updated, unchanged or removed, and the file diff:
-each file added, replaced or deleted, with its SHA-256 before and after. A
+the folder is added, updated, unchanged or removed, and every file added,
+replaced or deleted, with its SHA-256 before and after. A
 file that already holds the archive's bytes is left alone. Inside an
 updated folder, a file the archive no longer holds is deleted. A folder an
 earlier install from the same repository put in and the new archive no
@@ -29,9 +29,23 @@ undone (`wowlab undo`) no longer counts. M25-26's patch ledger joins this
 when it lands; until then "patched" means changed locally since wowlab
 installed it.
 
+**Which game version.** Records and pins are kept per game version, by
+the install's folder and the product code `.flavor.info` gives (from
+discovery, L6), so they survive a flavor folder's rename (a beta's folder
+changes at launch); a flavor with no product code is keyed by its folder's
+path, which is also read as a fallback.
+
 **Pins.** `pin` keeps a folder's installed version in the same file;
-`addons update` (Update all) skips a pinned folder, and one changed
-locally, with a note. Pins change nothing in the install.
+`addons update` (Update all) skips a pinned folder, one changed locally,
+and one wowlab has no record of installing (by hand or another app) unless
+the player names it, each with a note. Pins change nothing in the install.
+
+**A folder a newer release dropped** is removed only when no other
+installed addon requires it: the remaining folders' TOCs (and the new
+release's) are read as text for `## Dependencies:`, `## RequiredDeps:` and
+any `## Dep…:` (required) and `## OptionalDeps:` (optional). A required
+folder is kept, naming who requires it; one only named as optional is
+removed, naming who named it.
 
 **The install** (`apply`) is one guard transaction (ADR-0021): the client
 closed, `Interface/AddOns/` only, the pre-write snapshot first, journaled,
@@ -65,7 +79,7 @@ from wowlab_core.addonarchive import ArchiveFolder, DroppedEntry, Unpacked
 from wowlab_core.errors import WowlabError
 from wowlab_core.lookstore import LookLocationError, refuse_install
 from wowlab_core.snapshot import make_private_dirs
-from wowlab_core.toc import parse_toc
+from wowlab_core.toc import TocDocument, parse_toc, parse_toc_header
 
 __all__ = [
     "ADDONS_DIR",
@@ -74,6 +88,7 @@ __all__ = [
     "AddonManagerError",
     "AddonPlanChangedError",
     "FileChange",
+    "FlavorRef",
     "FlavorState",
     "FolderChange",
     "InstallPlan",
@@ -86,6 +101,7 @@ __all__ = [
     "changed_locally",
     "effective_records",
     "folder_state",
+    "has_records",
     "installed_version",
     "pin",
     "pins_of",
@@ -208,12 +224,45 @@ def _write_state(state: StateFile, path: Path | None = None) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def _flavor_key(flavor_path: Path) -> str:
-    return str(flavor_path)
+FlavorRef = Path | object
+"""A flavor: an `install.Flavor` (its `path` and `product`), or its folder's path."""
 
 
-def _flavor_state(state: StateFile, flavor_path: Path) -> FlavorState:
-    return state.flavors.get(_flavor_key(flavor_path), FlavorState())
+def _flavor_path(flavor: FlavorRef) -> Path:
+    return flavor if isinstance(flavor, Path) else Path(getattr(flavor, "path"))  # noqa: B009
+
+
+def _flavor_keys(flavor: FlavorRef) -> list[str]:
+    """The record's keys for `flavor`, the one written first: the install's
+    folder and the product code (from discovery) when there is one, then
+    the flavor folder's path."""
+    path = _flavor_path(flavor)
+    product = "" if isinstance(flavor, Path) else str(getattr(flavor, "product", "") or "")
+    keys = [f"{path.parent}::{product}"] if product else []
+    return [*keys, str(path)]
+
+
+def _flavor_state(state: StateFile, flavor: FlavorRef) -> FlavorState:
+    for key in _flavor_keys(flavor):
+        found = state.flavors.get(key)
+        if found is not None:
+            return found
+    return FlavorState()
+
+
+def has_records(flavor: FlavorRef, *, path: Path | None = None) -> bool:
+    """Whether wowlab keeps any pin or install record for `flavor`."""
+    mine = _flavor_state(read_state(path), flavor)
+    return bool(mine.pins or mine.installs)
+
+
+def _with_flavor(state: StateFile, flavor: FlavorRef, mine: FlavorState) -> StateFile:
+    """`state` with `mine` kept under `flavor`'s first key, its other keys
+    dropped (a record kept by path moves to the product's key)."""
+    keys = _flavor_keys(flavor)
+    flavors = {k: v for k, v in state.flavors.items() if k not in keys[1:]}
+    flavors[keys[0]] = mine
+    return state.model_copy(update={"flavors": flavors})
 
 
 def _now() -> str:
@@ -221,38 +270,33 @@ def _now() -> str:
 
 
 def pin(
-    flavor_path: Path, folder: str, version: str | None, *, path: Path | None = None
+    flavor: FlavorRef, folder: str, version: str | None, *, path: Path | None = None
 ) -> tuple[Pin, bool]:
     """Pin `folder` at `version`; the pin, and whether it was new."""
     state = read_state(path)
-    mine = _flavor_state(state, flavor_path)
+    mine = _flavor_state(state, flavor)
     old = mine.pins.get(_fold(folder))
     if old is not None and old.version == version:
         return old, False
     made = Pin(folder=folder, version=version, pinned_at=_now())
-    flavors = dict(state.flavors)
-    flavors[_flavor_key(flavor_path)] = mine.model_copy(
-        update={"pins": {**mine.pins, _fold(folder): made}}
-    )
-    _write_state(state.model_copy(update={"flavors": flavors}), path)
+    mine = mine.model_copy(update={"pins": {**mine.pins, _fold(folder): made}})
+    _write_state(_with_flavor(state, flavor, mine), path)
     return made, True
 
 
-def unpin(flavor_path: Path, folder: str, *, path: Path | None = None) -> bool:
+def unpin(flavor: FlavorRef, folder: str, *, path: Path | None = None) -> bool:
     """Drop `folder`'s pin; whether there was one."""
     state = read_state(path)
-    mine = _flavor_state(state, flavor_path)
+    mine = _flavor_state(state, flavor)
     if _fold(folder) not in mine.pins:
         return False
     pins = {k: v for k, v in mine.pins.items() if k != _fold(folder)}
-    flavors = dict(state.flavors)
-    flavors[_flavor_key(flavor_path)] = mine.model_copy(update={"pins": pins})
-    _write_state(state.model_copy(update={"flavors": flavors}), path)
+    _write_state(_with_flavor(state, flavor, mine.model_copy(update={"pins": pins})), path)
     return True
 
 
-def pins_of(flavor_path: Path, *, path: Path | None = None) -> dict[str, Pin]:
-    return dict(_flavor_state(read_state(path), flavor_path).pins)
+def pins_of(flavor: FlavorRef, *, path: Path | None = None) -> dict[str, Pin]:
+    return dict(_flavor_state(read_state(path), flavor).pins)
 
 
 def _undone(tx_id: str, history: Sequence[guard.HistoryRecord]) -> bool:
@@ -303,10 +347,8 @@ def _read_regular(path: Path, limit: int) -> bytes:
         raise AddonManagerError(f"{path} is not a regular file")
     try:
         with longpath.plain_errors():
-            fd = os.open(
-                longpath.extended(path),
-                os.O_RDONLY | _O_BINARY | _O_NOFOLLOW | _O_NONBLOCK | _O_CLOEXEC,
-            )
+            flags = os.O_RDONLY | _O_BINARY | _O_NOFOLLOW | _O_NONBLOCK | _O_CLOEXEC
+            fd = os.open(longpath.extended(path), os.O_RDONLY | flags)
     except OSError as exc:
         raise AddonManagerError(f"{path} cannot be opened without following a link: {exc}") from exc
     with os.fdopen(fd, "rb") as handle:
@@ -397,6 +439,47 @@ def installed_version(folder: Path) -> str | None:
     return None
 
 
+def _toc_doc(path: Path) -> TocDocument | None:
+    """An installed TOC, read as text: whole, or its header past
+    `MAX_TOC_BYTES`; None when it cannot be read."""
+    limit = addonarchive.MAX_TOC_BYTES
+    try:
+        data = _read_regular(path, limit)
+    except AddonManagerError:
+        try:
+            st = longpath.lstat(path)
+        except OSError:
+            return None
+        if not stat.S_ISREG(st.st_mode) or st.st_size <= limit:
+            return None
+        try:
+            data = _read_regular(path, st.st_size)
+        except AddonManagerError:
+            return None
+        return parse_toc_header(data[:limit])
+    return parse_toc(data)
+
+
+def _installed_dependencies(folder: Path) -> tuple[list[str], list[str]]:
+    """What the TOCs named after `folder` require and name as optional."""
+    required: list[str] = []
+    optional: list[str] = []
+    try:
+        names = sorted(e.name for e in longpath.entries(folder))
+    except OSError:
+        return required, optional
+    for name in names:
+        if not addonarchive.toc_matches(folder.name, name):
+            continue
+        doc = _toc_doc(folder / name)
+        if doc is None:
+            continue
+        needs, maybe = addonarchive.dependency_names(doc)
+        required += [n for n in needs if n not in required]
+        optional += [n for n in maybe if n not in optional]
+    return required, optional
+
+
 def changed_locally(
     folder: Path, record: InstallRecord | None, present: Sequence[str] | None = None
 ) -> tuple[str, ...]:
@@ -438,16 +521,26 @@ class FileChange(_Model):
 
 class FolderChange(_Model):
     folder: str  # as it is, or will be, spelled on disk
-    change: Literal["add", "update", "remove", "unchanged"]
+    # `kept`: a folder a newer release dropped, left in place because an
+    # installed addon requires it (`needed_by`).
+    change: Literal["add", "update", "remove", "unchanged", "kept"]
     installed_version: str | None
     new_version: str | None
     added: int
     replaced: int
     deleted: int
     unchanged: int
-    # Files that do not hold what wowlab installed there (folder-relative).
+    # Files that do not hold what wowlab installed there (folder-relative);
+    # always empty for a folder wowlab has no record of (`tracked` False).
     changed_locally: tuple[str, ...] = ()
     pinned: bool = False
+    # Whether wowlab installed the folder there (its record is in effect);
+    # a folder installed by hand or by another app is not tracked, and
+    # wowlab cannot tell whether its files were changed. True for a new one.
+    tracked: bool = True
+    tocs: tuple[str, ...] = ()  # the release's TOC files named after the folder
+    needed_by: tuple[str, ...] = ()  # installed addons that require a dropped folder
+    optional_for: tuple[str, ...] = ()  # those that name a removed folder as optional
 
 
 class SourcePlan(_Model):
@@ -633,50 +726,80 @@ def _walk(
                     unchanged=counts["same"],
                     changed_locally=tuple(sorted(local)),
                     pinned=key in pins,
+                    tracked=key in records or key not in on_disk,
+                    tocs=af.tocs,
                 )
             )
         # Folders an earlier install from this repository put in, which the
-        # new archive no longer holds: removed.
+        # new archive no longer holds: removed, unless an addon requires one.
+        dropped_keys: list[str] = []
         if source.repo is not None:
-            for key, rec in sorted(records.items()):
-                if rec.repo is None or _fold(rec.repo) != _fold(source.repo):
-                    continue
-                if key in names or key not in on_disk or key in claimed:
-                    continue
-                spelled = on_disk[key]
-                folder_dir = base / ADDONS_DIR / spelled
-                present = _list_folder(folder_dir)
-                listed[f"{ADDONS_DIR}/{spelled}"] = tuple(present)
-                local = set(changed_locally(folder_dir, rec, present))
-                was_there = installed_version(folder_dir)
-                for rel in present:
-                    path = f"{ADDONS_DIR}/{spelled}/{rel}"
-                    gone = _sha_of(folder_dir / rel)
-                    _delete(tx, path)
-                    changes.append(
-                        FileChange(
-                            path=path,
-                            change="delete",
-                            size=None,
-                            before_sha256=gone,
-                            after_sha256=None,
-                            changed_locally=rel in local,
-                        )
-                    )
+            dropped_keys = [
+                key
+                for key, rec in sorted(records.items())
+                if rec.repo is not None
+                and _fold(rec.repo) == _fold(source.repo)
+                and key not in names
+                and key in on_disk
+                and key not in claimed
+            ]
+        needs: dict[str, list[str]] = {}
+        maybe: dict[str, list[str]] = {}
+        if dropped_keys:
+            needs, maybe = _dependents(base, on_disk, set(dropped_keys), archives)
+        for key in dropped_keys:
+            rec = records[key]
+            spelled = on_disk[key]
+            if needs.get(key):
                 folder_changes.append(
                     FolderChange(
                         folder=spelled,
-                        change="remove",
-                        installed_version=was_there,
+                        change="kept",
+                        installed_version=installed_version(base / ADDONS_DIR / spelled),
                         new_version=None,
                         added=0,
                         replaced=0,
-                        deleted=len(present),
+                        deleted=0,
                         unchanged=0,
-                        changed_locally=tuple(sorted(local)),
                         pinned=key in pins,
+                        needed_by=tuple(needs[key]),
                     )
                 )
+                continue
+            folder_dir = base / ADDONS_DIR / spelled
+            present = _list_folder(folder_dir)
+            listed[f"{ADDONS_DIR}/{spelled}"] = tuple(present)
+            local = set(changed_locally(folder_dir, rec, present))
+            was_there = installed_version(folder_dir)
+            for rel in present:
+                path = f"{ADDONS_DIR}/{spelled}/{rel}"
+                gone = _sha_of(folder_dir / rel)
+                _delete(tx, path)
+                changes.append(
+                    FileChange(
+                        path=path,
+                        change="delete",
+                        size=None,
+                        before_sha256=gone,
+                        after_sha256=None,
+                        changed_locally=rel in local,
+                    )
+                )
+            folder_changes.append(
+                FolderChange(
+                    folder=spelled,
+                    change="remove",
+                    installed_version=was_there,
+                    new_version=None,
+                    added=0,
+                    replaced=0,
+                    deleted=len(present),
+                    unchanged=0,
+                    changed_locally=tuple(sorted(local)),
+                    pinned=key in pins,
+                    optional_for=tuple(maybe.get(key, ())),
+                )
+            )
         sources.append(
             SourcePlan(
                 source=source,
@@ -690,6 +813,45 @@ def _walk(
         )
     del state
     return sources, changes, listed, kept
+
+
+def _dependents(
+    base: Path,
+    on_disk: Mapping[str, str],
+    dropped: set[str],
+    archives: Sequence[tuple[Source, bytes, Unpacked]],
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """For each folder in `dropped` (folded): the addons that will remain,
+    installed or in a release being installed, whose TOCs require it, and
+    those that name it as optional. Read as text; nothing is run."""
+    needs: dict[str, list[str]] = {}
+    maybe: dict[str, list[str]] = {}
+
+    def note(who: str, required: Sequence[str], optional: Sequence[str]) -> None:
+        for name in required:
+            if _fold(name) in dropped and who not in needs.setdefault(_fold(name), []):
+                needs[_fold(name)].append(who)
+        for name in optional:
+            if _fold(name) in dropped and who not in maybe.setdefault(_fold(name), []):
+                maybe[_fold(name)].append(who)
+
+    in_archives: set[str] = set()
+    for _, _, unpacked in archives:
+        for af in unpacked.folders:
+            in_archives.add(_fold(af.name))
+            note(af.name, af.requires, af.optional)
+    for key, spelled in sorted(on_disk.items()):
+        if key in dropped or key in in_archives:
+            continue
+        folder = base / ADDONS_DIR / spelled
+        try:
+            if not stat.S_ISDIR(longpath.lstat(folder).st_mode):
+                continue
+        except OSError:
+            continue
+        required, optional = _installed_dependencies(folder)
+        note(spelled, required, optional)
+    return needs, maybe
 
 
 def _write(tx: _Tx, path: str, body: bytes) -> None:
@@ -722,7 +884,7 @@ def plan(
     client running, a path it does not write), `AddonManagerError`
     otherwise."""
     read = [(src, data, addonarchive.unpack(data)) for src, data in archives]
-    mine = _flavor_state(read_state(state_file), flavor.path)
+    mine = _flavor_state(read_state(state_file), flavor)
     records = effective_records(mine, guard.history(store=store) if _has_store(store) else ())
     with guard.transaction(flavor, label="addons install (plan)", store=store, dry_run=True) as tx:
         sources, changes, listed, kept = _walk(flavor, tx, read, mine, records, mine.pins)
@@ -758,7 +920,7 @@ def apply(
     read = [(src, data, addonarchive.unpack(data)) for src, data in archives]
     if [u.sha256 for _, _, u in read] != [s.archive_sha256 for s in plan_made.sources]:
         raise AddonPlanChangedError("the archives are not the plan's; nothing was changed")
-    mine = _flavor_state(read_state(state_file), flavor.path)
+    mine = _flavor_state(read_state(state_file), flavor)
     changed = AddonPlanChangedError(
         "the addon folders changed after the plan was made, so nothing was changed; run the "
         "command again to see the new plan"
@@ -780,20 +942,42 @@ def apply(
         want = tuple((c.path, c.before_sha256, c.after_sha256) for c in plan_made.changes)
         if made != want or _plan_sha(sources, changes) != plan_made.plan_sha256:
             raise changed
-    record_id = guard.history(store=store)[-1].id
-    _record(flavor.path, plan_made, read, record_id, state_file)
+    record_id = _committed_record(flavor, label, plan_made, store)
+    _record(flavor, plan_made, read, record_id, state_file)
     return record_id
 
 
+def _committed_record(
+    flavor: _FlavorLike, label: str, made: InstallPlan, store: Path | None
+) -> str:
+    """The journal record the transaction just committed: the newest one,
+    checked to be this change (its label, flavor, state and paths). Anything
+    else fails closed: the change is in the journal, but wowlab keeps no
+    install record for it, so it is never taken for another change's."""
+    newest = guard.history(store=store)[-1]
+    if (
+        newest.label != label
+        or newest.flavor_path != str(flavor.path)
+        or newest.state != "committed"
+        or {c.path for c in newest.paths} != {c.path for c in made.changes}
+    ):
+        raise AddonManagerError(
+            "the change was written, but the newest journal record is not it (another change "
+            "was journaled at the same moment), so wowlab kept no record of this install; "
+            "`wowlab undo --help` shows how to see what undo would reverse"
+        )
+    return newest.id
+
+
 def _record(
-    flavor_path: Path,
+    flavor: FlavorRef,
     made: InstallPlan,
     read: Sequence[tuple[Source, bytes, Unpacked]],
     record_id: str,
     state_file: Path | None,
 ) -> None:
     state = read_state(state_file)
-    mine = _flavor_state(state, flavor_path)
+    mine = _flavor_state(state, flavor)
     installs = dict(mine.installs)
     now = _now()
     for (source, _, unpacked), splan in zip(read, made.sources, strict=True):
@@ -802,6 +986,8 @@ def _record(
             key = _fold(fc.folder)
             if fc.change == "remove":
                 installs.pop(key, None)
+                continue
+            if fc.change == "kept":
                 continue
             af: ArchiveFolder = by_name[key]
             prefix = f"{ADDONS_DIR}/{fc.folder}/"
@@ -823,17 +1009,17 @@ def _record(
                 installed_at=now,
                 files=dict(sorted(files.items())),
             )
-    flavors = dict(state.flavors)
-    flavors[_flavor_key(flavor_path)] = mine.model_copy(update={"installs": installs})
-    _write_state(state.model_copy(update={"flavors": flavors}), state_file)
+    mine = mine.model_copy(update={"installs": installs})
+    _write_state(_with_flavor(state, flavor, mine), state_file)
 
 
 def folder_state(
-    flavor_path: Path, folder: str, *, store: Path | None = None, state_file: Path | None = None
+    flavor: FlavorRef, folder: str, *, store: Path | None = None, state_file: Path | None = None
 ) -> tuple[InstallRecord | None, Pin | None, tuple[str, ...]]:
     """What wowlab knows of one installed folder: its install record (in
     effect), its pin, and the files changed locally since that install."""
-    mine = _flavor_state(read_state(state_file), flavor_path)
+    flavor_path = _flavor_path(flavor)
+    mine = _flavor_state(read_state(state_file), flavor)
     records = effective_records(mine, guard.history(store=store) if _has_store(store) else ())
     key = _fold(folder)
     record = records.get(key)

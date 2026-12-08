@@ -373,9 +373,11 @@ ALLOWED: dict[tuple[str, str], str] = {
     (_ADDONMANAGER, "fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | _O_NONBLOCK)"): (
         _ADDONMANAGER_FILES + "; this opens the record read-only and writes nothing"
     ),
-    (_ADDONMANAGER, "fd = os.open("): _ADDONMANAGER_FILES
-    + "; this opens an installed addon file read-only (O_RDONLY, no link followed, no wait on "
-    "a pipe), checked by fstat to be the file lstat saw, and writes nothing",
+    (_ADDONMANAGER, "fd = os.open(longpath.extended(path), os.O_RDONLY | flags)"): (
+        _ADDONMANAGER_FILES + "; this opens an installed addon file read-only (`flags` is "
+        "O_RDONLY with O_BINARY, O_NOFOLLOW, O_NONBLOCK and O_CLOEXEC: no link followed, no "
+        "wait on a pipe), checked by fstat to be the file lstat saw, and writes nothing"
+    ),
     (_ARTSGDB, "from wowlab_core.snapshot import make_private_dirs"): _ARTSGDB_FILES
     + "; imports the folder maker for the steamgriddb folders only",
     (_ARTSGDB, "make_private_dirs(folder, outside=outside)"): _ARTSGDB_FILES

@@ -7,7 +7,7 @@ command line only). `addons update` does the same for every addon asked
 about whose latest release differs from the installed version, skipping
 pinned ones and ones changed since wowlab installed them, each with a note.
 Both show the plan (the version change, the folders added, updated and
-removed, and the file diff), ask, and write through one guard transaction;
+removed, and every file added, replaced or deleted), ask, and write through one guard transaction;
 `wowlab undo` reverses it.
 
 A fetch happens only when one of them runs (ADR-0043 (3)): the release list
@@ -104,7 +104,21 @@ class AddonsPinReport(_Out):
 
 _UNDO_NOTE = (
     "SavedVariables are not touched. `wowlab undo` puts the old files back and deletes the "
-    "ones this added."
+    "ones this added. If you have played since, the addon may have rewritten its settings in "
+    "WTF for the new version; undo does not put those back."
+)
+_UNTRACKED_NOTE = (
+    "wowlab has no record of installing this folder (by hand or another app), so it cannot "
+    "tell whether you changed any file; files not in the release are deleted."
+)
+_SUFFIXED_NOTE = (
+    "A folder with only suffixed TOC files (Name_Suffix.toc or Name-Suffix.toc) loads only on "
+    "the game types those suffixes name."
+)
+_DIFFERS_NOTE = "installed version differs; wowlab does not compare versions"
+_NO_RECORDS_NOTE = (
+    "wowlab keeps no record of installing any addon in this game version yet, so --all "
+    "updates nothing it did not install; name an addon to update it."
 )
 _ARCHIVE_NOTE = (
     "Only top-level folders with a TOC file named after them are installed; nothing in the "
@@ -284,10 +298,17 @@ def _archive_source_words(sp: addonmanager.SourcePlan) -> str:
     )
 
 
-_CHANGE_WORDS = {"add": "add", "update": "update", "remove": "remove", "unchanged": "unchanged"}
+_CHANGE_WORDS = {
+    "add": "add",
+    "update": "update",
+    "remove": "remove",
+    "unchanged": "unchanged",
+    "kept": "kept",
+}
+_UNDER = " " * 12
 
 
-def _plan_lines(report: AddonsInstallReport) -> list[str]:
+def _plan_lines(report: AddonsInstallReport, *, update: bool = False) -> list[str]:
     lines: list[str] = []
     for sp in report.sources:
         lines.append(_archive_source_words(sp) + ":")
@@ -295,21 +316,39 @@ def _plan_lines(report: AddonsInstallReport) -> list[str]:
             was = f.installed_version or "no version"
             now = f.new_version or "no version"
             words = f"  {_CHANGE_WORDS[f.change]:<9} {f.folder}"
+            if f.pinned:
+                words += " (pinned)"
             if f.change == "remove":
                 words += f"  ({was}; no longer in the release)"
+            elif f.change == "kept":
+                words += (
+                    f"  ({was}; no longer in the release, kept because "
+                    f"{', '.join(f.needed_by)} require it)"
+                )
             elif f.change == "add":
                 words += f"  (new, {now})"
             else:
                 words += f"  {was} -> {now}"
-            if f.change != "remove":
+                if update and f.change == "update":
+                    words += f" ({_DIFFERS_NOTE})"
+            if f.change not in ("remove", "kept"):
                 words += (
                     f"  [{f.added} added, {f.replaced} replaced, {f.deleted} deleted, "
                     f"{f.unchanged} unchanged]"
                 )
             lines.append(words)
+            if f.tocs:
+                lines.append(f"{_UNDER}TOC files: {', '.join(f.tocs)}")
+            if f.optional_for:
+                lines.append(
+                    f"{_UNDER}named as optional by {', '.join(f.optional_for)}, which load "
+                    "without it"
+                )
+            if not f.tracked and f.change in ("update", "unchanged"):
+                lines.append(_UNDER + _UNTRACKED_NOTE)
             if f.changed_locally:
                 lines.append(
-                    f"            changed since wowlab installed it: "
+                    f"{_UNDER}changed since wowlab installed it: "
                     f"{_plural(len(f.changed_locally), 'file')}"
                 )
         for d in sp.dropped:
@@ -337,6 +376,7 @@ def _finish(
     expect_plan: str | None,
     yes: bool,
     json_out: bool,
+    update: bool = False,
 ) -> None:
     def refuse(words: str) -> None:
         if json_out:
@@ -358,18 +398,18 @@ def _finish(
         if json_out:
             _emit(report)
             return
-        for line in _plan_lines(report):
+        for line in _plan_lines(report, update=update):
             _say(line)
         _say("Nothing to change.")
         return
     show = _say if not json_out else _say_err
     if not yes:
-        for line in _plan_lines(report):
+        for line in _plan_lines(report, update=update):
             show(line)
         for note in report.notes:
             show(note)
     try:
-        _confirm("Install these files?", yes)
+        _confirm("Make these changes?", yes)
     except typer.Exit:
         if json_out:
             _emit(report)
@@ -379,10 +419,15 @@ def _finish(
     if json_out:
         _emit(done)
         return
-    folders = [f.folder for sp in report.sources for f in sp.folders if f.change != "unchanged"]
+    folders = [f for sp in report.sources for f in sp.folders]
+    put = [f.folder for f in folders if f.change in ("add", "update")]
+    gone = [f.folder for f in folders if f.change == "remove"]
+    said = f"Installed {', '.join(put) or 'nothing new'}"
+    if gone:
+        said += f"; removed {', '.join(gone)}"
     _say(
-        f"Installed {', '.join(folders)}. `wowlab undo` puts the old files back "
-        "(SavedVariables were not touched)."
+        said + ". The change takes effect the next time you start the game. `wowlab undo` puts "
+        "the old files back (SavedVariables were not touched)."
     )
 
 
@@ -395,6 +440,9 @@ def _report(
     skipped: Sequence[AddonsSkipped] = (),
 ) -> AddonsInstallReport:
     notes = [_ARCHIVE_NOTE, _UNDO_NOTE]
+    folders = [f for sp in made.sources for f in sp.folders]
+    if any(f.tocs and all(_suffixed(f.folder, n) for n in f.tocs) for f in folders):
+        notes.insert(0, _SUFFIXED_NOTE)
     if any(c.changed_locally for c in made.changes):
         notes.insert(0, _LOCAL_NOTE)
     return AddonsInstallReport(
@@ -410,6 +458,11 @@ def _report(
         transaction=None,
         notes=notes,
     )
+
+
+def _suffixed(folder: str, toc: str) -> bool:
+    """Whether `toc` is `<folder>_<Suffix>.toc` or `<folder>-<Suffix>.toc`."""
+    return toc[: -len(".toc")].casefold() != folder.casefold()
 
 
 def _folder_repo(
@@ -592,8 +645,47 @@ def _skip_words(check: addonupdates.Check) -> str | None:
     return words or f"{check.state}: {check.error or 'could not ask GitHub'}"
 
 
+def _pinned_words(folder: str, version: str | None) -> str:
+    return (
+        f"{folder} is pinned at {version or 'its version'}; "
+        f"`wowlab addons pin {folder} --off` lets Update all update it"
+    )
+
+
+def _local_words(folder: str, count: int) -> str:
+    return (
+        f"{folder} changed since wowlab installed it ({_plural(count, 'file')}); update it "
+        f"on its own with `wowlab addons install {folder}` to see what is replaced"
+    )
+
+
+def _untracked_words(folder: str) -> str:
+    return (
+        f"wowlab has no record of installing {folder} (by hand or another app), so it cannot "
+        f"tell whether you changed it; name it (`wowlab addons update {folder}`) to update it"
+    )
+
+
+def _held_back(sp: addonmanager.SourcePlan, named: set[str]) -> str | None:
+    """Why a planned source is left out of an update: a folder it would
+    change or remove is pinned, changed since wowlab installed it, or not
+    installed by wowlab and not named by the player. None: it goes ahead."""
+    for f in sp.folders:
+        if f.change not in ("update", "remove"):
+            continue  # added, unchanged or kept: nothing there is replaced or deleted
+        if f.pinned:
+            return _pinned_words(f.folder, f.installed_version)
+        if f.changed_locally:
+            return _local_words(f.folder, len(f.changed_locally))
+        if not f.tracked and f.folder.casefold() not in named:
+            return _untracked_words(f.folder)
+    return None
+
+
 @addons_app.command(
-    "update", short_help="Update the addons with a newer GitHub release (asks first)."
+    "update",
+    short_help="Update the addons whose latest GitHub release differs from the installed "
+    "version (asks first).",
 )
 @_handled
 def addons_update(
@@ -613,10 +705,14 @@ def addons_update(
 ) -> None:
     """Update the addons you name, or all of them with --all, to their
     latest GitHub release: asks GitHub as `addons updates` does, and installs
-    each latest release whose version differs from the installed one. An
-    addon you pinned (`wowlab addons pin`), one changed since wowlab
-    installed it, one already up to date, and one whose release has more
-    than one zip file are left alone, each with a note.
+    each latest release whose version differs from the installed one (it
+    differs, which may be older or newer: wowlab does not compare versions).
+    A release is left alone, with a note, when any folder it would change or
+    remove is pinned (`wowlab addons pin`), was changed since wowlab
+    installed it, or was installed by hand or by another app (wowlab has no
+    record of it) and you did not name it: --all updates only what wowlab
+    installed. A release already up to date, or with more than one zip
+    file, is left alone too.
 
     Shows the plan first, then asks, and writes every update through the
     write gate in one change: the game must be closed, a snapshot is taken
@@ -640,24 +736,21 @@ def addons_update(
     checks = addonupdates.ask(planned, fetch.getter())
     skipped: list[AddonsSkipped] = []
     archives: list[tuple[addonmanager.Source, bytes]] = []
+    wanted = {n.casefold() for n in named}
     for check in checks:
         repo = check.repo.repo if check.repo is not None else None
         why = _skip_words(check)
         if why is None:
             for folder in check.folders:
-                _, pinned, local = addonmanager.folder_state(chosen.path, folder, store=store.path)
+                record, pinned, local = addonmanager.folder_state(chosen, folder, store=store.path)
                 if pinned is not None:
-                    why = (
-                        f"pinned at {pinned.version or 'its version'}; "
-                        f"`wowlab addons pin {folder} --off` lets Update all update it"
-                    )
+                    why = _pinned_words(folder, pinned.version)
                     break
                 if local:
-                    why = (
-                        f"{folder} changed since wowlab installed it "
-                        f"({_plural(len(local), 'file')}); update it on its own with "
-                        f"`wowlab addons install {folder}` to see what is replaced"
-                    )
+                    why = _local_words(folder, len(local))
+                    break
+                if record is None and folder.casefold() not in wanted:
+                    why = _untracked_words(folder)
                     break
         if why is None and check.latest is not None:
             zips = _zip_assets(check.latest)
@@ -683,8 +776,31 @@ def addons_update(
                 )
                 continue
         skipped.append(AddonsSkipped(folders=list(check.folders), repo=repo, reason=why or ""))
-    made = addonmanager.plan(chosen, archives, store=store.path)
+    # Every folder a release would change or remove is checked, not only
+    # the ones asked about: another folder of the same archive, or one an
+    # earlier install from the same repository put in, may be pinned,
+    # changed, or not wowlab's. Such a release is left out, and the rest
+    # planned again.
+    while True:
+        made = addonmanager.plan(chosen, archives, store=store.path)
+        held = [(i, _held_back(sp, wanted)) for i, sp in enumerate(made.sources)]
+        out = [(i, why) for i, why in held if why is not None]
+        if not out:
+            break
+        for i, why in out:
+            sp = made.sources[i]
+            skipped.append(
+                AddonsSkipped(
+                    folders=[f.folder for f in sp.folders if f.change != "kept"],
+                    repo=sp.source.repo,
+                    reason=why,
+                )
+            )
+        gone = {i for i, _ in out}
+        archives = [a for i, a in enumerate(archives) if i not in gone]
     report = _report(chosen, made, fetch, archive=None, skipped=skipped)
+    if all_folders and not addonmanager.has_records(chosen):
+        report = report.model_copy(update={"notes": [_NO_RECORDS_NOTE, *report.notes]})
     _finish(
         report,
         made=made,
@@ -695,6 +811,7 @@ def addons_update(
         expect_plan=expect_plan,
         yes=yes,
         json_out=json_out,
+        update=True,
     )
 
 
@@ -730,14 +847,14 @@ def addons_pin(
         match = [a for a in lay.addons() if a.name.casefold() == addon.casefold()]
         if off:
             folder = match[0].name if match else addon
-            changed = addonmanager.unpin(chosen.path, folder)
+            changed = addonmanager.unpin(chosen, folder)
         else:
             if not match:
                 raise CliError(f"no addon folder named {addon} under Interface/AddOns/", EXIT_USAGE)
             folder = match[0].name
             version = addonmanager.installed_version(chosen.path / addonmanager.ADDONS_DIR / folder)
-            _, changed = addonmanager.pin(chosen.path, folder, version)
-    pins = sorted(addonmanager.pins_of(chosen.path).values(), key=lambda p: p.folder.casefold())
+            _, changed = addonmanager.pin(chosen, folder, version)
+    pins = sorted(addonmanager.pins_of(chosen).values(), key=lambda p: p.folder.casefold())
     report = AddonsPinReport(
         flavor_folder=chosen.folder,
         folder=folder,

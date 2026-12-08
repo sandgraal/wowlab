@@ -11195,15 +11195,17 @@
   }
 
   // Update all (M25-25): one plan, `addons update --all`, which asks GitHub
-  // when it runs and leaves pinned addons, and ones changed since wowlab
-  // installed them, alone, each with a line in the plan.
+  // when it runs and leaves pinned addons, ones changed since wowlab
+  // installed them, and ones wowlab did not install (by hand or another
+  // app), alone, each with a line in the plan.
   function openUpdateAll(opener, flavor) {
     if (!openAddonsAct(opener, "updateAll", flavor, null, "Update all addons",
       "wowlab asks GitHub for the latest release of every addon whose repository it knows, now and only now, " +
-      "and plans to install each one whose version differs. Pinned addons, and ones changed since wowlab " +
-      "installed them, are left alone, each with a line in the plan. The game must be closed, and wowlab undo " +
-      "puts every old file back.")) return;
-    offerAddonsChoices("Which", [{ label: "Every addon with a newer release on GitHub", command: ADDONS_UPDATE,
+      "and plans to install each one whose version differs from the installed one (wowlab does not compare " +
+      "versions, so it may be older). Pinned addons, ones changed since wowlab installed them, and ones wowlab " +
+      "did not install (by hand or another app) are left alone, each with a line in the plan: to update one of " +
+      "those, use its row's Update…. The game must be closed, and wowlab undo puts every old file back.")) return;
+    offerAddonsChoices("Which", [{ label: "Every addon whose latest GitHub release differs from the installed version", command: ADDONS_UPDATE,
       params: { flavor: flavor, all_folders: true } }]);
   }
 

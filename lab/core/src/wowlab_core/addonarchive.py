@@ -61,6 +61,7 @@ import io
 import os
 import re
 import stat
+import struct
 import uuid
 import zipfile
 from collections.abc import Callable, Iterator
@@ -73,7 +74,7 @@ from wowlab_core import addonfetch, httpsget
 from wowlab_core.errors import WowlabError
 from wowlab_core.lookstore import LookLocationError, refuse_install
 from wowlab_core.snapshot import make_private_dirs
-from wowlab_core.toc import parse_toc
+from wowlab_core.toc import TocDocument, parse_toc, parse_toc_header
 
 __all__ = [
     "ARCHIVES_FOLDER",
@@ -90,7 +91,9 @@ __all__ = [
     "Unpacked",
     "archive_dir",
     "archive_path",
+    "dependency_names",
     "download",
+    "entry_count",
     "folder_files",
     "has_archive",
     "keep_archive",
@@ -154,6 +157,11 @@ class ArchiveFolder(_Model):
     files: tuple[str, ...]  # every file in it, folder-relative, `/`-separated
     bytes: int
     version: str | None  # the first `## Version:` of its TOCs, in name order
+    # The folders its TOCs name as required (`## Dependencies:`,
+    # `## RequiredDeps:`, any `## Dep…:`) and as optional (`## OptionalDeps:`),
+    # read as text from every TOC named after it.
+    requires: tuple[str, ...] = ()
+    optional: tuple[str, ...] = ()
 
 
 class Unpacked(_Model):
@@ -230,9 +238,38 @@ def toc_matches(folder: str, file_name: str) -> bool:
     return head.casefold() == folder.casefold() and sep in ("_", "-") and bool(rest)
 
 
-def _open_zip(data: bytes) -> zipfile.ZipFile:
+_EOCD = b"PK\x05\x06"
+_EOCD64 = b"PK\x06\x06"
+_EOCD64_LOCATOR = b"PK\x06\x07"
+_EOCD_SEARCH = 22 + 0xFFFF  # the record and the longest comment
+
+
+def entry_count(data: bytes) -> int | None:
+    """The entry count the end-of-central-directory record states (its
+    ZIP64 record's, when there is one), read with `struct` before `zipfile`
+    parses anything; None when no record is found."""
+    at = data.rfind(_EOCD, max(0, len(data) - _EOCD_SEARCH))
+    if at < 0 or at + 22 > len(data):
+        return None
+    (count,) = struct.unpack_from("<H", data, at + 10)
+    locator = at - 20
+    if locator >= 0 and data[locator : locator + 4] == _EOCD64_LOCATOR:
+        (where,) = struct.unpack_from("<Q", data, locator + 8)
+        if where + 56 <= len(data) and data[where : where + 4] == _EOCD64:
+            (count64,) = struct.unpack_from("<Q", data, where + 32)
+            return int(max(count, count64))
+        return None if count == 0xFFFF else int(count)
+    return int(count)
+
+
+def _open_zip(data: bytes, max_entries: int = _MAX_ENTRIES) -> zipfile.ZipFile:
     if not data.startswith(_ZIP_MAGIC):
         raise ArchiveRefusedError("the download is not a zip archive; wowlab installs only zip")
+    count = entry_count(data)
+    if count is not None and count > max_entries:
+        raise ArchiveRefusedError(
+            f"the archive says it lists {count:,} entries, over wowlab's limit; it was not read"
+        )
     try:
         return zipfile.ZipFile(io.BytesIO(data))
     except (zipfile.BadZipFile, zipfile.LargeZipFile, ValueError, OSError, EOFError) as exc:
@@ -324,18 +361,59 @@ def _read_member(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
     return b"".join(chunks)
 
 
-def _version(
+def dependency_names(doc: TocDocument) -> tuple[list[str], list[str]]:
+    """The folders a TOC names as required (`## Dependencies:`,
+    `## RequiredDeps:`, any `## Dep…:`) and as optional (`## OptionalDeps:`),
+    read as text (LAB_FORMATS §3), in order, once each."""
+    required: list[str] = []
+    optional: list[str] = []
+    for directive in doc.directives:
+        key = directive.key.strip().casefold()
+        if key == "optionaldeps":
+            into = optional
+        elif key.startswith("dep") or key == "requireddeps":
+            into = required
+        else:
+            continue
+        for name in directive.value.split(","):
+            name = name.strip()
+            if name and name not in into:
+                into.append(name)
+    return required, optional
+
+
+def _toc_facts(
     zf: zipfile.ZipFile, folder: str, tocs: list[str], files: dict[str, zipfile.ZipInfo]
-) -> str | None:
+) -> tuple[str | None, tuple[str, ...], tuple[str, ...]]:
+    """The folder's version (the first `## Version:`, in TOC name order) and
+    the folders its TOCs require and name as optional. A TOC over
+    `MAX_TOC_BYTES` is read for its header only."""
+    version: str | None = None
+    required: list[str] = []
+    optional: list[str] = []
     for toc in sorted(tocs):
         info = files[f"{folder}/{toc}"]
         if info.file_size > MAX_TOC_BYTES:
-            continue
-        doc = parse_toc(_read_member(zf, info))
+            doc = parse_toc_header(_read_member(zf, info)[:MAX_TOC_BYTES])
+        else:
+            doc = parse_toc(_read_member(zf, info))
         value = doc.get("Version")
-        if value and value.strip():
-            return value.strip()
-    return None
+        if version is None and value and value.strip():
+            version = value.strip()
+        needs, maybe = dependency_names(doc)
+        required += [n for n in needs if n not in required]
+        optional += [n for n in maybe if n not in optional]
+    return version, tuple(required), tuple(optional)
+
+
+def _addons_below(inside: list[str]) -> list[str]:
+    """The folders one level down that hold a TOC named after them."""
+    found: dict[str, None] = {}
+    for rel in inside:
+        parts = rel.split("/")
+        if len(parts) == 2 and toc_matches(parts[0], parts[1]):
+            found[parts[0]] = None
+    return sorted(found)
 
 
 def unpack(
@@ -347,7 +425,7 @@ def unpack(
     """Read the archive `data`: its entries checked, the TOC rule applied.
     Raises `ArchiveRefusedError` for an archive refused whole. Only the kept
     folders' TOCs are decompressed here; `folder_files` reads the rest."""
-    zf = _open_zip(data)
+    zf = _open_zip(data, max(_MAX_ENTRIES, max_files))
     with zf:
         listing = _Listing(zf, max_files=max_files, max_bytes=max_bytes)
         tops: dict[str, list[str]] = {}
@@ -359,32 +437,47 @@ def unpack(
                 continue
             tops.setdefault(top, []).append(rest)
         folders: list[ArchiveFolder] = []
+        wrapped = False
         for top in sorted(tops):
             inside = tops[top]
             tocs = [f for f in inside if "/" not in f and toc_matches(top, f)]
             if not tocs:
-                dropped.append(
-                    DroppedEntry(
-                        name=top + "/",
-                        reason=f"holds no TOC named after it ({top}.toc or {top}_<Suffix>.toc), "
-                        "so the game would not load it",
-                    )
+                below = _addons_below(inside)
+                wrapped = wrapped or bool(below)
+                reason = (
+                    f"holds no TOC named after it ({top}.toc, {top}_<Suffix>.toc or "
+                    f"{top}-<Suffix>.toc); wowlab installs only a folder that does"
                 )
+                if below:
+                    reason += (
+                        f"; it holds addon folders one level down ({', '.join(below)}): if they "
+                        "are what you want, unpack the archive and install them by hand"
+                    )
+                dropped.append(DroppedEntry(name=top + "/", reason=reason))
                 continue
+            version, required, optional = _toc_facts(zf, top, tocs, listing.files)
             folders.append(
                 ArchiveFolder(
                     name=top,
                     tocs=tuple(sorted(tocs)),
                     files=tuple(inside),
                     bytes=sum(listing.files[f"{top}/{f}"].file_size for f in inside),
-                    version=_version(zf, top, tocs, listing.files),
+                    version=version,
+                    requires=required,
+                    optional=optional,
                 )
             )
     if not folders:
-        raise ArchiveRefusedError(
-            "the archive holds no addon folder (a top-level folder with a TOC named after it); "
-            "nothing in it would load"
+        words = (
+            "the archive holds no addon folder at its top (a folder with a TOC named after "
+            "it); nothing in it was installed"
         )
+        if wrapped:
+            words += (
+                "; its addon folders sit one level down: if they are what you want, unpack "
+                "the archive and install them by hand"
+            )
+        raise ArchiveRefusedError(words)
     return Unpacked(
         sha256=hashlib.sha256(data).hexdigest(),
         archive_bytes=len(data),
@@ -404,7 +497,7 @@ def folder_files(
 ) -> Iterator[tuple[str, bytes]]:
     """Each file of the kept `folder`, folder-relative, with its bytes, in
     name order. The archive is checked again as `unpack` checks it."""
-    zf = _open_zip(data)
+    zf = _open_zip(data, max(_MAX_ENTRIES, max_files))
     with zf:
         listing = _Listing(zf, max_files=max_files, max_bytes=max_bytes)
         read = 0

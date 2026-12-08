@@ -78,6 +78,7 @@ def test_the_block_has_the_seven_rows() -> None:
         "github.com, which sends it on from release-assets.githubusercontent.com",
         "a redirect to any other address is refused",
         "at most 200 MiB each, only when you run them",
+        "not downloaded again when GitHub lists its SHA-256",
         "The download carries no token",
         "The archive is kept in wowlab's data folder",
         "your game folder changes only after you confirm the plan",

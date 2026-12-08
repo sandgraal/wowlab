@@ -315,3 +315,49 @@ def test_an_archive_is_kept_by_its_hash_outside_any_install(
     addonarchive.archive_path(sha).write_bytes(b"other")
     with pytest.raises(addonarchive.ArchiveError, match="no longer holds"):
         addonarchive.read_archive(sha)
+
+
+# ─── review round 1 (S2, D2, D9) ─────────────────────────────────────────────
+
+
+def _zip64_count(data: bytes, count: int) -> bytes:
+    """Constructed: `data` with a ZIP64 end record and locator put before
+    its end record, which then says 0xFFFF entries, the ZIP64 record `count`."""
+    at = data.rindex(b"PK\x05\x06")
+    head, eocd = data[:at], bytearray(data[at:])
+    cd_size, cd_offset = struct.unpack_from("<II", eocd, 12)
+    zip64 = struct.pack(
+        "<4sQHHIIQQQQ", b"PK\x06\x06", 44, 45, 45, 0, 0, count, count, cd_size, cd_offset
+    )
+    locator = struct.pack("<4sIQI", b"PK\x06\x07", 0, len(head), 1)
+    struct.pack_into("<HH", eocd, 8, 0xFFFF, 0xFFFF)
+    return head + zip64 + locator + bytes(eocd)
+
+
+def test_the_entry_count_is_read_before_zipfile_parses_anything_constructed() -> None:
+    data = _zip(TOC, LUA)
+    assert addonarchive.entry_count(data) == 2
+    assert addonarchive.entry_count(_zip64_count(data, 10**9)) == 10**9
+    _refused(_zip64_count(data, 10**9), "says it lists 1,000,000,000 entries")
+    with pytest.raises(ArchiveRefusedError, match="says it lists 2 entries"):
+        addonarchive._open_zip(data, max_entries=1)
+
+
+def test_a_wrapper_folder_says_to_unpack_by_hand_constructed() -> None:
+    wrapped = _zip(("Repo-1.0/Foo/Foo.toc", b""), ("Repo-1.0/README", b""))
+    _refused(wrapped, "one level down: if they are what you want, unpack the archive")
+    both = addonarchive.unpack(_zip(TOC, ("Pack/Bar/Bar.toc", b"")))
+    [dropped] = both.dropped
+    assert dropped.name == "Pack/"
+    assert "Pack.toc, Pack_<Suffix>.toc or Pack-<Suffix>.toc" in dropped.reason
+    assert "addon folders one level down (Bar)" in dropped.reason
+
+
+def test_dependencies_are_read_from_the_tocs_as_text_constructed() -> None:
+    data = _zip(
+        ("Foo/Foo.toc", b"## Dependencies: Lib1, Lib2\n## OptionalDeps: Opt\n"),
+        ("Foo/Foo_Vanilla.toc", b"## RequiredDeps: Lib3\n## DepTest: Lib1\n"),
+    )
+    [folder] = addonarchive.unpack(data).folders
+    assert folder.requires == ("Lib1", "Lib2", "Lib3")
+    assert folder.optional == ("Opt",)

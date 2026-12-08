@@ -205,8 +205,8 @@ def test_update_all_plans_every_update_through_the_confirm_step_constructed(
     act = opened["addons"]["act"]
     assert act["heading"] == "Update all addons"
     assert (
-        "Pinned addons, and ones changed since wowlab installed them, are left alone"
-        in (act["words"])
+        "Pinned addons, ones changed since wowlab installed them, and ones wowlab did not "
+        "install (by hand or another app) are left alone" in (act["words"])
     )
     assert table._bodies(opened) == []  # nothing is asked before the plan
     assert table._bodies(planned) == [{"command": UPDATE, "params": params}]
