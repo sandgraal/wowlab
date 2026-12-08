@@ -69,7 +69,18 @@ def test_the_block_has_the_seven_rows() -> None:
         "the token goes to api.github.com only",
         "readable by you only",
         "no addon you did not ask about",
-        "Nothing is downloaded or installed",
+        # M25-25 (ADR-0043 (5)): `addons updates` still downloads nothing;
+        # `addons install` and `addons update` download a release's archive,
+        # from GitHub's two download hosts, capped, on the player's click,
+        # with no token, kept outside the install, written only after Confirm.
+        "`addons updates` downloads and installs nothing",
+        "`wowlab addons install` and `wowlab addons update`",
+        "github.com, which sends it on from release-assets.githubusercontent.com",
+        "a redirect to any other address is refused",
+        "at most 200 MiB each, only when you run them",
+        "The download carries no token",
+        "The archive is kept in wowlab's data folder",
+        "your game folder changes only after you confirm the plan",
     ):
         assert said in addons, said
     assert doctor.startswith("`wowlab doctor --check-builds` downloads")

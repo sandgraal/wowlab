@@ -466,6 +466,12 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
     # confirm step; the plan's pin (`target_sha256`) covers that text.
     ("binds", "coach"): {"apply": (False, "from the UI a proposal file is not read")},
     ("macros", "fix"): {"apply": (False, "from the UI a proposal file is not read")},
+    # M25-25: `addons install --file PATH` reads any file it is named; from
+    # the UI an addon's archive comes from GitHub, kept by its hash in
+    # wowlab's data folder.
+    ("addons", "install"): {
+        "file": (False, "from the UI an addon's archive comes from GitHub, never a file's path")
+    },
     # M23-08 (security review): `art clear --pins` drops every pin at once,
     # with no plan and no confirm step.
     ("art", "clear"): {"pins": (True, "dropping every pin is offered on the command line only")},
@@ -1448,6 +1454,17 @@ _PIN_CHECKS: Mapping[tuple[str, ...], str] = {
     ("target_sha256", "plan_sha256"): (
         "if WowLab.lua has changed by then, or the sync would now change other counts than "
         "this plan's, it is refused (exit 3) and nothing is synced"
+    ),
+    # `addons install` (M25-25): the archive and the plan (every file it
+    # writes or deletes, with the SHA-256 each holds before and after).
+    ("archive_sha256", "plan_sha256"): (
+        "if the archive or any file the plan changes or leaves alone has changed by then, it "
+        "is refused (exit 3) and nothing is written"
+    ),
+    # `addons update` (M25-25): the plan, which names every archive.
+    ("plan_sha256",): (
+        "if a release or any file the plan changes or leaves alone has changed by then, it "
+        "is refused (exit 3) and nothing is written"
     ),
     # `crew forget`: the same for the file and for the game's backup of it,
     # pinned even when the backup is left alone or there is none.

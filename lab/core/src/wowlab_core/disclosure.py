@@ -110,7 +110,17 @@ ROWS: tuple[str, ...] = (
     "api.github.com only, is kept in wowlab's settings folder, readable by you only, and is "
     "never shown or logged. Like any request, each carries your IP address. Nothing else "
     "from your game folder is sent: no character, account or realm name, and no addon you "
-    "did not ask about. Nothing is downloaded or installed.",
+    "did not ask about. `addons updates` downloads and installs nothing. "
+    "`wowlab addons install` and `wowlab addons update` ask the same way for the release "
+    "list (`addons install` for one repository, or not at all with `--file`; `addons "
+    "update` for each addon you name, or every one with `--all`), then download the "
+    "release's zip archive from GitHub (github.com, which sends it on from "
+    "release-assets.githubusercontent.com; a redirect to any other address is refused), "
+    "at most 200 MiB each, only when you run them, or press Update, Install this version "
+    "or Update all in `wowlab ui`. The download carries no token and names the program "
+    "asking, wowlab and its version. The archive is kept in wowlab's data folder, an "
+    "archive kept already is not downloaded again, and your game folder changes only "
+    "after you confirm the plan.",
     "A link to another site, such as a dressing room or a character's profile, opens in "
     "your own browser, and only when you click it, carrying what that page needs: a "
     "character's name, realm, region and guild, and game ids such as race, body type, "

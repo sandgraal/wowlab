@@ -820,7 +820,7 @@
     box.appendChild(make("h3", "Commands to copy"));
     const note = make(
       "p",
-      "Run them yourself in a terminal. Reading never changes anything. Sixteen commands can change game files; each shows a plan and runs only when you confirm, after a snapshot.",
+      "Run them yourself in a terminal. Reading never changes anything. Eighteen commands can change game files; each shows a plan and runs only when you confirm, after a snapshot.",
     );
     note.className = "hint-note";
     box.appendChild(note);
@@ -10519,6 +10519,29 @@
   const ADDONS_PROFILES = ["profile", "list"];
   const ADDONS_PROFILE = ["profile", "show"];
   const ADDONS_APPLY = ["profile", "apply"];
+  // M25-25: a row's Update… asks GitHub (`addons updates`), then plans one
+  // release (`addons install`, its archive fetched then and kept in
+  // wowlab's data folder); Update all… plans `addons update --all`; a pin
+  // (`addons pin`) writes only wowlab's own data, so it runs directly.
+  const ADDONS_UPDATES = ["addons", "updates"];
+  const ADDONS_INSTALL = ["addons", "install"];
+  const ADDONS_UPDATE = ["addons", "update"];
+  const ADDONS_PIN = ["addons", "pin"];
+  // What `addons updates` found for the addon, in the panel's words.
+  const ADDON_UPDATE_STATES = {
+    up_to_date: "It is up to date",
+    differs: "Its version differs from the latest release",
+    unknown: "Its TOC file gives no version to compare",
+    no_release: "Its repository lists no release",
+    not_found: "GitHub has no public repository by that name",
+    rate_limited: "GitHub refused for now (its limit on requests); try again later",
+    key_refused: "GitHub refused the kept token",
+    refused: "wowlab refused GitHub's answer",
+    unavailable: "wowlab could not ask GitHub",
+    not_asked: "GitHub was not asked",
+    no_source: "No GitHub repository is known for it",
+    ambiguous: "Its TOC files name more than one GitHub repository",
+  };
   // The game's "Load out of date AddOns" box: 0 is ticked.
   const ADDONS_OUT_OF_DATE = { name: "checkAddonVersion", value: "0" };
   // A backup's profile name: `addon-<folder>-<time>` for one addon,
@@ -10746,6 +10769,8 @@
     box.className = "addons-actions";
     box.appendChild(addonStateButton(read, addon));
     if (!lab) {
+      box.appendChild(addonButton("Update…", "Ask GitHub for " + visible(addon.name) +
+        "'s latest releases, then install one through a plan", (b) => openAddonUpdate(b, read, addon)));
       box.appendChild(addonButton("Save a copy", "Keep a copy of " + visible(addon.name) +
         " and its saved settings in wowlab's own store", (b) => backUpAddon(b, read.flavor, addon)));
       box.appendChild(addonButton("Restore…", "Put back a copy of " + visible(addon.name) +
@@ -10814,6 +10839,8 @@
       (b) => backUpAll(b, read.flavor)));
     all.appendChild(addonButton("Restore all addons…", "Put back a copy of every addon you kept",
       (b) => openRestore(b, read.flavor, null)));
+    all.appendChild(addonButton("Update all…", "Ask GitHub for every addon's latest release, then update " +
+      "the ones that differ through a plan", (b) => openUpdateAll(b, read.flavor)));
     item.appendChild(all);
     if (!read.addons.length) {
       item.appendChild(make("p", "No addons are installed."));
@@ -11098,7 +11125,86 @@
 
   function addonsPlanPicked() {
     const choice = addonsAct.choices[Number(byId("addons-act-pick").value)];
-    if (choice && !addonsAct.busy) planAddons(choice.command, choice.params);
+    if (!choice || addonsAct.busy) return;
+    if (choice.pin) pinAddon(choice.params);
+    else planAddons(choice.command, choice.params);
+  }
+
+  // Update one addon (M25-25): GitHub is asked for its releases when the
+  // player presses Update…, never before; each zip of the latest release
+  // (and of a newer pre-release) is a choice whose plan is `addons
+  // install`, fetched then and shown before Confirm. Pinning it, or not, is
+  // a choice too.
+  async function openAddonUpdate(opener, read, addon) {
+    if (!openAddonsAct(opener, "update", read.flavor, addon.name, "Update " + visible(addon.name),
+      "wowlab asks GitHub for its latest releases now, and only now. Pick one: the plan shows the version " +
+      "change, the folders and every file it adds, replaces or deletes before anything changes. The game must " +
+      "be closed, and wowlab undo puts the old files back; saved settings are not touched.")) return;
+    const seq = addonsAct.seq;
+    addonsActSay("Asking GitHub…", false);
+    const asked = await runJson(ADDONS_UPDATES, { flavor: read.flavor, folders: [addon.name] }, false, true);
+    if (seq !== addonsAct.seq) return;
+    const checks = asked.data && Array.isArray(asked.data.checks) ? objects(asked.data.checks) : null;
+    if (checks === null) {
+      addonsActSay(asked.error ? shown(asked.error) : ADDONS_SAID, true);
+      return;
+    }
+    const check = checks[0] || null;
+    const choices = [];
+    const releases = check ? [check.latest, check.newer_prerelease].filter((r) => r && typeof r === "object") : [];
+    for (const release of releases) {
+      if (!hubStr(release.tag)) continue;
+      for (const asset of objects(release.assets)) {
+        if (!hubStr(asset.name) || !/\.zip$/i.test(asset.name) || !hubStr(asset.download_url)) continue;
+        choices.push({
+          label: "Install " + visible(release.tag) + (release.prerelease === true ? " (a pre-release)" : "") +
+            ": " + visible(asset.name),
+          command: ADDONS_INSTALL,
+          params: { flavor: read.flavor, addon: addon.name, tag: release.tag, asset: asset.name },
+        });
+      }
+    }
+    choices.push({ label: "Pin it at its version, so Update all leaves it alone", pin: true,
+      params: { flavor: read.flavor, addon: addon.name } });
+    choices.push({ label: "Unpin it", pin: true, params: { flavor: read.flavor, addon: addon.name, off: true } });
+    addonsActSay(addonUpdateWords(check), false);
+    offerAddonsChoices("What to do", choices);
+  }
+
+  function addonUpdateWords(check) {
+    if (!check) return "GitHub was not asked.";
+    const installed = texts(check.installed).map(visible).join(", ") || "no version";
+    const latest = check.latest && hubStr(check.latest.tag) ? visible(check.latest.tag) : null;
+    const said = Object.prototype.hasOwnProperty.call(ADDON_UPDATE_STATES, check.state)
+      ? ADDON_UPDATE_STATES[check.state] : visible(String(check.state));
+    return "Installed: " + installed + "." + (latest ? " Latest release: " + latest + "." : "") + " " + said + ".";
+  }
+
+  // A pin changes only wowlab's own data: it runs at once, with no plan.
+  async function pinAddon(params) {
+    const seq = ++addonsAct.seq;
+    clearAddonsPlan();
+    const done = await runJson(ADDONS_PIN, params, false, true);
+    if (seq !== addonsAct.seq) return;
+    if (done.error) {
+      addonsActSay(shown(done.error), true);
+      return;
+    }
+    addonsActSay(done.data && done.data.pinned === true ? "Pinned: Update all leaves it alone."
+      : "Not pinned: Update all may update it.", false);
+  }
+
+  // Update all (M25-25): one plan, `addons update --all`, which asks GitHub
+  // when it runs and leaves pinned addons, and ones changed since wowlab
+  // installed them, alone, each with a line in the plan.
+  function openUpdateAll(opener, flavor) {
+    if (!openAddonsAct(opener, "updateAll", flavor, null, "Update all addons",
+      "wowlab asks GitHub for the latest release of every addon whose repository it knows, now and only now, " +
+      "and plans to install each one whose version differs. Pinned addons, and ones changed since wowlab " +
+      "installed them, are left alone, each with a line in the plan. The game must be closed, and wowlab undo " +
+      "puts every old file back.")) return;
+    offerAddonsChoices("Which", [{ label: "Every addon with a newer release on GitHub", command: ADDONS_UPDATE,
+      params: { flavor: flavor, all_folders: true } }]);
   }
 
   // The fixes, each opening the panel.

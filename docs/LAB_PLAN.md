@@ -1607,6 +1607,55 @@ wowlab sv remove-orphans [--addon NAME] [--account A] [--character C] [--expect 
   `before` hashes and rolls back on a difference. JSON:
   `SvRemoveOrphansReport`.
 
+*Amended 2026-12-07 (M25-25, installing an addon from its release archive,
+ADR-0043 (5) and (6)):* two write commands, through one `guard` transaction
+each, with the declined shape of §16.1, and one command that writes only
+wowlab's own data:
+
+```
+wowlab addons install [ADDON] [--repo OWNER/REPO] [--tag TAG] [--asset NAME] [--file ZIP] [--expect ARCHIVE:PLAN] [--yes] [--json]
+wowlab addons update [FOLDERS…] [--all] [--expect PLAN] [--yes] [--json]
+wowlab addons pin [ADDON] [--off] [--json]
+```
+
+- The archive (`addonarchive`) is fetched from a `download` host of its
+  source in `addon_sources.toml` (a redirect only to another of them, no
+  key), at most 200 MiB (ADR-0043 (5) as amended 2026-12-06; a listed size
+  over it is refused before asking), checked against the SHA-256 GitHub
+  lists, and kept by its SHA-256 as `<user data>/addon-archives/<sha>.zip`,
+  never in the install. `--file` (the command line only; `wowlab ui` refuses
+  it) installs a zip the player downloaded.
+- Unpacking refuses the whole archive for more than 50,000 files or 2 GiB
+  unpacked (the owner's limits of 2026-12-07, constants in `addonarchive`),
+  an absolute path, `..`, an empty or `.` part, a control character, a link,
+  a device, a pipe or socket, two names that differ only in case, a file and
+  a folder of one name, a name twice, an encrypted entry, a file that
+  inflates past what it declares, and a file `guard` never writes. Only
+  top-level folders holding `<Folder>.toc`, `<Folder>_<Suffix>.toc` or
+  `<Folder>-<Suffix>.toc` (without case, §3) are installed; the rest is
+  listed as not installed.
+- The plan (`addonmanager.plan`, a dry run of the gate) names, per folder,
+  the version change (the installed TOC's `## Version:` and the archive's),
+  whether it is added, updated, unchanged or removed (a folder an earlier
+  install from the same repository put in, which the release no longer
+  holds), and every file added, replaced or deleted with its SHA-256 before
+  and after; a file that already holds the archive's bytes is left alone,
+  and the disk's spelling of a name is kept. A file changed since wowlab
+  installed the folder (by the record in `<user data>/addons-state.json`,
+  not counting an install that was undone) is named before it is replaced.
+  Under the gate's locks every folder is listed and every unchanged file
+  read again; a difference rolls back. `undo` restores the old files and
+  deletes the added ones; SavedVariables are never touched.
+- `addons update` asks as `addons updates` does and installs each latest
+  release whose version differs, in one transaction; it skips, with a line
+  in the plan, an addon pinned with `addons pin`, one changed since wowlab
+  installed it (ADR-0044's patch ledger joins this test when M25-26 lands),
+  one up to date or with no version to compare, and one whose release has
+  more than one zip. Pins are kept in the same state file.
+- JSON: `AddonsInstallReport` (pin `archive_sha256:plan_sha256` for
+  `install`, `plan_sha256` for `update`; a confirmed `install` whose archive
+  is kept asks GitHub nothing) and `AddonsPinReport`.
+
 *Amended 2026-12-07 (M25-22, addon health, the first slice of §18.1's
 addon-audit):* a read command.
 
@@ -6058,6 +6107,8 @@ ADR-0032 of 2026-10-21, which the owner accepted the same day (M16-01).
    *Amended 2026-11-24 (M22-04):* eleven commands, with `crew send` added.
    *Amended 2026-12-01 (M25-41):* fifteen commands, with `addons disable`,
    `addons enable`, `cvar set` and `sv remove-orphans` added (§6.11).
+   *Amended 2026-12-07 (M25-25):* eighteen commands, with `binds coach`
+   (M25-18) and `addons install` and `addons update` added (§6.11).
    A test pins it. The network promise is one generated block in the same
    way.
    - `doctor` is **offline by default**.

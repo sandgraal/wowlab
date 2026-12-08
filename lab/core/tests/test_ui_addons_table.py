@@ -297,7 +297,8 @@ def test_the_table_lists_every_addon_with_its_columns_constructed(
             "Actions",
         ]
         assert [r["name"] for r in block["rows"]] == [a["name"] for a in check["addons"]]
-        assert block["all"] == ["Save a copy of all addons", "Restore all addons…"]
+        # M25-25: and Update all….
+        assert block["all"] == ["Save a copy of all addons", "Restore all addons…", "Update all…"]
         sizes = {s["folder"]: s for s in listed["sizes"]}
         for row in block["rows"]:
             size = sizes[row["name"]]
@@ -307,7 +308,13 @@ def test_the_table_lists_every_addon_with_its_columns_constructed(
             assert re.fullmatch(r"[0-9.]+ (KB|MB|GB)|[0-9,]+ bytes?", row["cells"][3])
             assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["cells"][4])
             assert row["titles"][4].startswith("Newest file time on disk: " + row["cells"][4] + " ")
-            assert [a[0] for a in row["actions"]] == ["On or off…", "Save a copy", "Restore…"]
+            # M25-25: and Update… after On or off….
+            assert [a[0] for a in row["actions"]] == [
+                "On or off…",
+                "Update…",
+                "Save a copy",
+                "Restore…",
+            ]
         # The version is the one its TOC gives: a counted TOC's first.
         for addon in check["addons"]:
             counted = [t for t in addon["tocs"] if t["file"] in addon["counted_tocs"]]
@@ -743,6 +750,9 @@ def test_nothing_new_writes_outside_the_cli_and_its_confirm_step() -> None:
         "ADDONS_SAVE",
         "ADDONS_PROFILES",
         "ADDONS_PROFILE",
+        # M25-25: GitHub's releases for one addon, and a pin (wowlab's own data).
+        "ADDONS_UPDATES",
+        "ADDONS_PIN",
         "command",
         "plan.command",
     }, calls
@@ -756,6 +766,12 @@ def test_nothing_new_writes_outside_the_cli_and_its_confirm_step() -> None:
         ("profile", "list"),
         ("profile", "show"),
         ("profile", "apply"),
+        # M25-25: an addon's releases, installed or updated through the plan,
+        # and pinned.
+        ("addons", "updates"),
+        ("addons", "install"),
+        ("addons", "update"),
+        ("addons", "pin"),
     }
     # The one outside link goes through the page's one check and sink.
     assert section.count("outsideAddress(record.external_url, site)") == 1

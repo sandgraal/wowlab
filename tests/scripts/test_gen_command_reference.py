@@ -48,6 +48,9 @@ ASKS_FIRST = {
     "wowlab addons enable",
     "wowlab cvar set",
     "wowlab sv remove-orphans",
+    # M25-25: an addon's release archive.
+    "wowlab addons install",
+    "wowlab addons update",
     # M25-18: a proposal file, with --apply.
     "wowlab binds coach",
     "wowlab snap gc",
