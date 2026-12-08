@@ -13419,6 +13419,7 @@
     seq: 0, // the latest plan or Confirm; an earlier reply draws nothing
     readSeq: 0, // the latest read of the trends
     loading: false,
+    tried: false, // a read was started; after a failure only the tab's click reads again
     loaded: false,
     report: null, // the PracticeTrendsReport on show
     pending: null, // the plan Confirm runs: { command, params, token }
@@ -13493,7 +13494,7 @@
       }
       box.appendChild(list);
     }
-    if (!practiceKept.loaded && !practiceKept.loading) loadTrends();
+    if (!practiceKept.tried) loadTrends();
   }
 
   function resetPracticeKept() {
@@ -13514,6 +13515,7 @@
   async function loadTrends() {
     const seq = ++practiceKept.readSeq;
     practiceKept.loading = true;
+    practiceKept.tried = true;
     const reply = await runJson(["log", "practice-trends"], {});
     if (seq !== practiceKept.readSeq) return;
     practiceKept.loading = false;
@@ -13584,7 +13586,7 @@
     named("debuffs", "uptime", "uptime on at least one");
     named("buffs", "uptime", "uptime on you");
     named("cooldowns", "cooldown-use", "cooldown use");
-    named("spells", "casts", "casts a minute");
+    named("spells", "casts", "cast rate, a minute");
     practiceKept.choices = choices;
     chartSelect.replaceChildren();
     choices.forEach((c, i) => {

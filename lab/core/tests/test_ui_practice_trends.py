@@ -406,7 +406,9 @@ def test_the_trends_are_drawn_from_the_kept_sessions(page: Any, tmp_path: Path) 
         "Damage a second",
         "Casts a minute",
     ]
-    assert "Corruption uptime on at least one" in texts and "Corruption casts a minute" in texts
+    assert (
+        "Corruption uptime on at least one" in texts and "Corruption cast rate, a minute" in texts
+    )
     # The goal form offers every number, those that need a spell said so.
     assert [o["text"] for o in view["goalMetrics"]][-2:] == [
         "Uptime (name it)",
