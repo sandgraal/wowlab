@@ -45,7 +45,8 @@ three.js files by hash (ADR-0034, below), and `data:` fonts named by the
 page's own hashed code (`font-src data:`, ADR-0035), pictures from exactly
 two hosts, Wowhead's icon CDN and Blizzard's render host (`img-src` only, ADR-0040
 (1), M22-10: the player's browser fetches them, the server never does),
-and nothing else, and no CORS header. The page shell is template text in this package (`templates/`),
+`blob:` in `connect-src` and `img-src` for the textures inside the
+paperdoll's model (M25-43, below), and nothing else, and no CORS header. The page shell is template text in this package (`templates/`),
 assembled into one document: a `<script src>` would be a request without the
 token. Its style has two parts that are not template text, both after
 `page.css`: the rules that draw an item name in its quality colour, made
@@ -185,6 +186,28 @@ nothing else, so a file whose bytes differ does not run. The page imports
 the library only when its `<wowlab-model>` element is given a model, never
 at first paint.
 
+The paperdoll's model (M25-43, ADR-0034 (3) and its amendments of
+2026-12-07). `GET` and `HEAD` of `/api/char-model` need the session key, as
+every other route does: the page reads the bytes with `fetch` and gives
+them to its `<wowlab-model>`. The query holds the token and exactly one
+each of `account`, `realm` and `character`, the character's folder names,
+and at most one `flavor`, a flavor folder's exact name; anything else is
+400 `bad_request`. The server builds the path itself, as `char model`
+does: the install it finds by itself, that flavor's product and version
+(`cascfiles.character_path`, which checks each name as a safe folder name),
+so a model of another build is never served (L5); the character's folder
+must be in the install; the file is read only through
+`cascfiles.read_character` (the checks `char model` makes before it writes
+there, no link followed, a regular file with one link, at most
+`MAX_CHAR_MODEL_BYTES`, a glTF 2.0 header whose length is its size) and
+sent as `model/gltf-binary`. No model, or one that fails a check, is 404
+`not_found`, which names no path, and the page shows the banner's art. The
+model is made only by a run of `char model` (with `out` refused, below),
+which the page starts on the player's click. The CSP's `connect-src` and
+`img-src` gain `blob:`, and nothing else does: the loader reads the
+textures inside the `.glb` through `blob:` addresses the browser makes for
+bytes it already holds (ADR-0034's amendment, "Yes, allow blob:").
+
 The confirm step (ADR-0029 "Writes", §16.1, M14-02, M14-03). A leaf that
 declares `--yes` is never run with `--yes` from a form: its `yes` (and
 `dry_run`, and for the declined shape `expect`) parameter is the server's,
@@ -293,6 +316,7 @@ __all__ = [
     "DEFAULT_TIMEOUT_S",
     "MAX_ART_ADD_BYTES",
     "MAX_BODY_BYTES",
+    "MAX_CHAR_MODEL_BYTES",
     "MAX_CONCURRENT_RUNS",
     "MAX_PENDING_CONFIRMS",
     "UiServer",
@@ -311,6 +335,10 @@ MAX_BODY_BYTES: int = 64 * 1024
 
 MAX_ART_ADD_BYTES: int = 6 * 1024 * 1024
 """The largest picture `POST /api/art/add` reads (ADR-0046 (2): 6 MiB)."""
+
+MAX_CHAR_MODEL_BYTES: int = 256 * 1024 * 1024
+"""The largest `.glb` `GET /api/char-model` serves (M25-43); a larger file
+reads as no model."""
 
 MAX_CONCURRENT_RUNS: int = 4
 """Runs in progress at once; one more is refused with 503 `busy`."""
@@ -682,9 +710,12 @@ def _shell() -> tuple[bytes, str]:
             f"script-src {_hash_source(script)} {looks_script} {_hash_source(import_map)} {vendor}",
             f"style-src {_hash_source(style)} {looks_style}",
             "font-src data:",
-            "connect-src 'self'",
+            # ADR-0034's amendment of 2026-12-07 (M25-43): `blob:`, the
+            # addresses the browser makes for the textures inside a `.glb`
+            # it already holds, in connect-src and img-src and nowhere else.
+            "connect-src 'self' blob:",
             # ADR-0040 (1), M22-10: the two picture hosts, and img-src only.
-            "img-src 'self' " + " ".join(_image_origins().values()),
+            "img-src 'self' " + " ".join(_image_origins().values()) + " blob:",
             "frame-ancestors 'none'",
             "base-uri 'none'",
             "form-action 'none'",
@@ -2247,6 +2278,11 @@ _LOOKS_PAGE = "/api/looks-page"
 # The Live view's poll (M22-05): file times and the newest combat log's
 # zone lines, read in this process; no request names a file.
 _LIVE = "/api/live"
+# The paperdoll's 3D model (M25-43): the `.glb` `char model` wrote for one
+# character, at the path the server builds from the query's folder names.
+_CHAR_MODEL = "/api/char-model"
+_CHAR_MODEL_NAMES = ("account", "realm", "character")
+_CHAR_MODEL_FIELDS = frozenset({"token", "flavor", *_CHAR_MODEL_NAMES})
 # The art route (M23-09, ADR-0041 (4)): one image of the art store, named by
 # its hash and the extension of its recorded kind; it needs no session key.
 _ART_PREFIX = "/api/art/"
@@ -2283,6 +2319,52 @@ def _live_map_words(table: Any) -> str | None:
 _LIVE_NO_INSTALL = (
     "wowlab found no game folder to watch. Set WOWLAB_WOW_ROOT to it and start wowlab ui again."
 )
+
+
+def _char_model_body(account: str, realm: str, character: str, flavor: str | None) -> bytes:
+    """The paperdoll's model (M25-43): the `.glb` `char model` wrote for
+    one character, read from the path the server builds, never one a
+    request names. The install is the one wowlab finds by itself; `flavor`
+    names one of its flavor folders exactly (else 400), and with none named
+    it must have one. The build folder is that flavor's product and version
+    (`cascfiles.character_path`, which checks each folder name), so another
+    build's model is never served (L5). The character's folder must be in
+    the install, and the file is read by `cascfiles.read_character`.
+    Anything else is 404 `not_found`. Reads only."""
+    from wowlab_core import cascfiles, install
+    from wowlab_core.errors import WowlabError
+
+    try:
+        inst = install.discover()
+    except (WowlabError, OSError):
+        raise _RefusedError(404, "not_found") from None
+    flavors = list(inst.flavors)
+    if flavor is not None:
+        flavors = [f for f in flavors if f.folder == flavor]
+        if not flavors:
+            raise _RefusedError(400, "bad_request")
+    if len(flavors) != 1:
+        raise _RefusedError(400, "bad_request") if flavors else _RefusedError(404, "not_found")
+    chosen = flavors[0]
+    version = (chosen.version or "").strip()
+    try:
+        target = cascfiles.character_path(chosen.product, version, account, realm, character)
+        folder = cascfiles.build_dir(chosen.product, version)
+    except cascfiles.CascOutError:
+        raise _RefusedError(404, "not_found") from None
+    try:
+        held = os.lstat(chosen.path / "WTF" / "Account" / account / realm / character)
+    except (OSError, ValueError):
+        raise _RefusedError(404, "not_found") from None
+    if not stat.S_ISDIR(held.st_mode):
+        raise _RefusedError(404, "not_found")
+    try:
+        data = cascfiles.read_character(target, folder, MAX_CHAR_MODEL_BYTES)
+    except (OSError, ValueError):
+        data = None
+    if data is None:
+        raise _RefusedError(404, "not_found")
+    return data
 
 
 def _live_json(payload: Mapping[str, object]) -> bytes:
@@ -2461,6 +2543,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._looks_page()
         elif path == _LIVE:
             self._live()
+        elif path == _CHAR_MODEL:
+            self._char_model()
         elif _ART_ROUTE.fullmatch(path):
             self._art(path)
         elif _SITE_ICON_ROUTE.fullmatch(path):
@@ -2510,6 +2594,39 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._error(500, "watch_failed")
             return
         self._reply(200, body, "application/json; charset=utf-8")
+
+    def _char_model(self) -> None:
+        """`GET /api/char-model`: the token, `account`, `realm` and
+        `character` (folder names, each once and not empty) and at most one
+        `flavor` in the query, and nothing else; the `.glb` the server finds
+        for them (`_char_model_body`), or 404 `not_found`, which names no
+        path."""
+        query = self.path.partition("?")[2]
+        if "#" in query:
+            self._error(400, "bad_request")
+            return
+        try:
+            pairs = urllib.parse.parse_qsl(query, keep_blank_values=True, max_num_fields=6)
+        except ValueError:
+            self._error(400, "bad_request")
+            return
+        names = [name for name, _ in pairs]
+        given = dict(pairs)
+        if (
+            not set(names) <= _CHAR_MODEL_FIELDS
+            or len(names) != len(set(names))
+            or not all(given.get(name) for name in _CHAR_MODEL_NAMES)
+        ):
+            self._error(400, "bad_request")
+            return
+        try:
+            body = _char_model_body(
+                given["account"], given["realm"], given["character"], given.get("flavor") or None
+            )
+        except _RefusedError as refused:
+            self._error(refused.status, refused.code)
+            return
+        self._reply(200, body, "model/gltf-binary")
 
     def _art(self, path: str) -> None:
         """`GET /api/art/<sha256>.<ext>`: the path and nothing else (no
@@ -2570,7 +2687,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if path != "/api/run":
             if (
                 path in static_files()
-                or path in (_LOOKS_PAGE, _ICON, _LIVE)
+                or path in (_LOOKS_PAGE, _ICON, _LIVE, _CHAR_MODEL)
                 or _ART_ROUTE.fullmatch(path)
                 or _SITE_ICON_ROUTE.fullmatch(path)
                 or path in _vendor()

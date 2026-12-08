@@ -6087,6 +6087,21 @@ run; attachments; collection models and helmet hiding; the four file-state notic
 pose (bones, `AFID` animation files, skinning), an M of its own. The
 outfit designer, transmog and animation stay out of both waves.
 
+*Note, 2026-12-07 (M25-43, as built):* the viewer is the paperdoll's
+centre on the Character page. "Show in 3D" under the paperdoll reads the
+character's `.glb` from `GET /api/char-model` (session key; the query holds
+only the account, realm and character folder names and at most one flavor
+folder; the server builds the path from the flavor's product and version,
+so another build's model is never served, and reads it through
+`cascfiles.read_character`); with none yet it runs `char model` once as a
+plain run and reads again; "Draw again" runs it again; "Show the art" goes
+back. No model, a failed run or a browser that cannot draw leaves the
+banner's art with the sentence why. The `.glb` is served whole and its PNGs
+are not: the loader reads the embedded textures through `blob:` addresses,
+which the CSP allows in `connect-src` and `img-src` only (ADR-0034's
+amendment, "Yes, allow blob:"). The choice holds for the page session; the
+model is not read at first paint.
+
 ### 17.9 Tickets and order
 
 *Owner decision, 2026-10-21:* Wave 6 pauses after M15-05 for the

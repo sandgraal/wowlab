@@ -300,9 +300,16 @@ def test_the_served_shell_carries_one_font_face_per_file_and_font_src_data(
         "script-src": [_hash(scripts[0]), _hash(lookspage._SCRIPT), *viewer_script_sources()],
         "style-src": [_hash(style), _hash(lookspage._STYLE)],
         "font-src": ["data:"],
-        "connect-src": ["'self'"],
+        # M25-43 (ADR-0034's amendment of 2026-12-07): `blob:`, for the
+        # textures inside the paperdoll's model, in these two only.
+        "connect-src": ["'self'", "blob:"],
         # M22-10 (ADR-0040 (1)): the two picture hosts.
-        "img-src": ["'self'", "https://wow.zamimg.com", "https://render.worldofwarcraft.com"],
+        "img-src": [
+            "'self'",
+            "https://wow.zamimg.com",
+            "https://render.worldofwarcraft.com",
+            "blob:",
+        ],
         "frame-ancestors": ["'none'"],
         "base-uri": ["'none'"],
         "form-action": ["'none'"],

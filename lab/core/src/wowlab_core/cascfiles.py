@@ -49,7 +49,10 @@ from the one wanted only by letter case or Unicode normalisation, a regular
 file or nothing): a re-run writes a new temp file beside the old file and
 moves it over the name with `os.replace`, so the name holds the old file or
 the new, and removes a PNG of the same character that this run no longer
-makes.
+makes. `read_character` is the one reader of that folder for `wowlab ui`
+(M25-43): the same checks, then the `.glb` opened without following a
+link, a regular file with one link, bounded, with a glTF 2.0 header whose
+length is its size; anything else reads as no model.
 `write_new` never replaces and `check_out` refuses `characters/`, so
 `files/` and every `--out` keep never-overwrite.
 """
@@ -60,6 +63,7 @@ import hashlib
 import os
 import re
 import stat
+import struct
 import time
 import unicodedata
 import uuid
@@ -84,6 +88,7 @@ __all__ = [
     "check_out",
     "default_name",
     "default_path",
+    "read_character",
     "remove_derived",
     "replace_derived",
     "safe_name",
@@ -508,6 +513,46 @@ def remove_derived(target: Path, folder: Path) -> bool:
         return False
     target.unlink()
     return True
+
+
+# A glTF binary's header: magic, version, total length (`gltf.encode_glb`).
+_GLB_HEADER = struct.Struct("<4sII")
+_GLB_MAGIC = b"glTF"
+_GLB_VERSION = 2
+
+
+def read_character(target: Path, folder: Path, limit: int) -> bytes | None:
+    """The bytes of the `.glb` `char model` wrote at `target` under the
+    build folder `folder`'s `characters/`, or None when there is none to
+    serve: `target` must pass `check_character` (inside `characters/`, no
+    link or file on the way down, not in an install), open without following
+    a link, be a regular file with one link and at most `limit` bytes, and
+    begin with a glTF 2.0 header whose length is its size. Reads only; for
+    `wowlab ui`'s paperdoll (M25-43), which builds `target` itself."""
+    try:
+        target = check_character(target, folder)
+    except CascOutError:
+        return None
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(target, flags)
+    except OSError:
+        return None
+    with os.fdopen(fd, "rb") as handle:
+        st = os.fstat(handle.fileno())
+        if (
+            not stat.S_ISREG(st.st_mode)
+            or st.st_nlink != 1
+            or not _GLB_HEADER.size <= st.st_size <= limit
+        ):
+            return None
+        data = handle.read(st.st_size + 1)
+    if len(data) != st.st_size:
+        return None
+    magic, version, length = _GLB_HEADER.unpack_from(data)
+    if magic != _GLB_MAGIC or version != _GLB_VERSION or length != len(data):
+        return None
+    return data
 
 
 def _raced(target: Path, size: int, content_key: str) -> bool:

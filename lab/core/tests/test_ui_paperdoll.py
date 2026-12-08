@@ -169,6 +169,10 @@ def _label(slot: dict[str, Any]) -> str:
     return f"{slot['slot_name']}: {slot['name']}{level}, details"
 
 
+# The bar under the paperdoll (M25-43): its one button until a model is shown.
+SHOW_3D = "button|doll-3d-show|Show in 3D"
+
+
 def _stop(slot: dict[str, Any]) -> str:
     """What the view lists for a square that Tab reaches."""
     if slot["filled"]:
@@ -194,7 +198,7 @@ def test_full_gear_stands_round_the_figure_with_icons_levels_and_tips_constructe
     [view] = _dolls(out)
     assert view["parts"] == [
         "gear-col doll-left",
-        "art-hero doll-figure",
+        "doll-centre",
         "gear-col doll-right",
         "gear-col gear-weapons",
     ]
@@ -250,8 +254,9 @@ def test_empty_slots_show_their_outline_constructed(scene: Any, tmp_path: Path) 
         assert [t["text"] for t in shown["tip"]] == [_line(rows[number]), "Empty"]
         assert shown["tile"]["label"] == _label(rows[number])
         assert shown["tile"]["role"] == "img"
-    # Every square, filled or empty, is a stop, in the sheet's order.
-    assert view["tabs"] == [_stop(rows[n]) for n in char_tab.SHEET]
+    # Every square, filled or empty, is a stop, in the sheet's order; then,
+    # under the paperdoll, Show in 3D (M25-43).
+    assert view["tabs"] == [_stop(rows[n]) for n in char_tab.SHEET] + [SHOW_3D]
 
 
 def test_an_empty_off_hand_stays_an_outline_in_its_place_constructed(
@@ -288,7 +293,8 @@ def test_the_keyboard_reaches_the_squares_in_sheet_order_and_escape_closes(
     scene: Any, tmp_path: Path
 ) -> None:
     """Tab reaches every square in the sheet's order, left column, right
-    column, weapons, empty ones too, and nothing else until a detail opens; then its
+    column, weapons, empty ones too, then Show in 3D under the paperdoll
+    (M25-43), and nothing else until a detail opens; then its
     name link and its copy button follow its square. Opening another detail
     closes the first. Escape closes an open detail and puts focus back on
     its square; with none open it hides the tip (until the pointer or focus
@@ -308,7 +314,7 @@ def test_the_keyboard_reaches_the_squares_in_sheet_order_and_escape_closes(
     out = _drive(tmp_path / "node", scenario)
     closed, first_open, second_open, escaped, tip_off = _dolls(out)
     rows = _slots(report)
-    stops = [_stop(rows[n]) for n in char_tab.SHEET]
+    stops = [_stop(rows[n]) for n in char_tab.SHEET] + [SHOW_3D]
     filled = [rows[n] for n in char_tab.SHEET if rows[n]["filled"]]
     assert any(not s["filled"] for s in rows.values()), "the capture has empty slots"
     assert closed["tabs"] == stops

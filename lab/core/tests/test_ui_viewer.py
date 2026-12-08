@@ -288,7 +288,14 @@ def test_the_shell_carries_one_import_map_whose_hashes_the_csp_names(planted: An
     ]
     # Nothing else moved: no 'self', no host, no 'unsafe-*', no 'strict-dynamic'.
     assert directives["default-src"] == ["'none'"]
-    assert directives["connect-src"] == ["'self'"]
+    # ADR-0034's amendment of 2026-12-07 (M25-43): `blob:` in connect-src
+    # and img-src, for the textures inside a `.glb`, and nowhere else.
+    assert directives["connect-src"] == ["'self'", "blob:"]
+    assert directives["img-src"] == ["'self'", *ui._image_origins().values(), "blob:"]
+    assert [name for name, sources in directives.items() if "blob:" in sources] == [
+        "connect-src",
+        "img-src",
+    ]
     assert all(source.startswith("'sha256-") for source in directives["script-src"])
     assert srv._csp_problems(csp) == []
 
