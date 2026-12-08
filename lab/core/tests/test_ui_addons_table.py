@@ -314,11 +314,12 @@ def test_the_table_lists_every_addon_with_its_columns_constructed(
             "Actions",
         ]
         assert [r["name"] for r in block["rows"]] == [a["name"] for a in check["addons"]]
-        # M25-54 adds Scan the addons, one per flavor, after the two backups.
+        # M25-54 adds Scan the addons, one per flavor, after the two backups; M25-25 adds Update all….
         assert block["all"] == [
             "Save a copy of all addons",
             "Restore all addons…",
             "Scan the addons",
+            "Update all…",
         ]
         sizes = {s["folder"]: s for s in listed["sizes"]}
         for row in block["rows"]:
@@ -329,7 +330,13 @@ def test_the_table_lists_every_addon_with_its_columns_constructed(
             assert re.fullmatch(r"[0-9.]+ (KB|MB|GB)|[0-9,]+ bytes?", row["cells"][3])
             assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["cells"][4])
             assert row["titles"][4].startswith("Newest file time on disk: " + row["cells"][4] + " ")
-            assert [a[0] for a in row["actions"]] == ["On or off…", "Save a copy", "Restore…"]
+            # M25-25: and Update… after On or off….
+            assert [a[0] for a in row["actions"]] == [
+                "On or off…",
+                "Update…",
+                "Save a copy",
+                "Restore…",
+            ]
         # The version is the one its TOC gives: a counted TOC's first.
         for addon in check["addons"]:
             counted = [t for t in addon["tocs"] if t["file"] in addon["counted_tocs"]]
@@ -768,6 +775,9 @@ def test_nothing_new_writes_outside_the_cli_and_its_confirm_step() -> None:
         "ADDONS_SAVE",
         "ADDONS_PROFILES",
         "ADDONS_PROFILE",
+        # M25-25: GitHub's releases for one addon, and a pin (wowlab's own data).
+        "ADDONS_UPDATES",
+        "ADDONS_PIN",
         "command",
         "plan.command",
     }, calls
@@ -782,6 +792,12 @@ def test_nothing_new_writes_outside_the_cli_and_its_confirm_step() -> None:
         ("profile", "list"),
         ("profile", "show"),
         ("profile", "apply"),
+        # M25-25: an addon's releases, installed or updated through the plan,
+        # and pinned.
+        ("addons", "updates"),
+        ("addons", "install"),
+        ("addons", "update"),
+        ("addons", "pin"),
     }
     # The one outside link goes through the page's one check and sink.
     assert section.count("outsideAddress(record.external_url, site)") == 1
@@ -1392,7 +1408,13 @@ def test_a_restore_an_install_and_its_undo_drop_the_scans() -> None:
     # confirmed addon install and the confirmed undo of it: each may change
     # the addons' files, so each drops the scans and their line.
     assert script.count("dropAddonScans();") == 3
-    assert "if (plan.command === ADDONS_APPLY) dropAddonScans();" in script
+    # M25-25: a confirmed `addons install` or `addons update` from the
+    # table changes the addons' files too, so the same line drops the scans
+    # for all three plans.
+    assert (
+        "if (plan.command === ADDONS_APPLY || plan.command === ADDONS_INSTALL || "
+        "plan.command === ADDONS_UPDATE) dropAddonScans();"
+    ) in script
     install = script[script.index("  async function confirmAddon() {") :]
     install = install[: install.index("\n  }\n")]
     assert "dropAddonScans();" in install

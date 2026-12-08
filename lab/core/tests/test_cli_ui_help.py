@@ -29,12 +29,14 @@ def test_every_command_the_page_refuses_is_named() -> None:
     text = _help()
     sentence = (
         "ui itself, log tail --follow, looks page --out, casc cat --out, char model --out, "
-        "char sim-export --out, char proposal --file, crew scan-log PATH, share show --file, share diff --file, "
+        # M25-25: and `addons install --file`, whose archive comes from GitHub.
+        "char sim-export --out, char proposal --file, addons install --file, crew scan-log PATH, share show --file, share diff --file, "
         "share save --file, binds coach --apply, macros fix --apply, snap export, snap rm, blizzard login, blizzard logout, art key "
         "set, art key remove, addons key set, addons key remove, art clear --pins, art add, "
         "mcp allow, "
         "mcp deny and wowlab mcp itself are not offered, so casc cat and char model write only "
-        "to their default places, char sim-export writes no file, a proposal is dropped into the page rather than read from a file, crew scan-log reads every "
+        "to their default places, char sim-export writes no file, a proposal is dropped into the page rather than read from a file, "
+        "an addon's archive comes from GitHub rather than a file on this computer, crew scan-log reads every "
         "combat log in the Logs folder it has not read before, a share string is pasted rather "
         "than read from a file, a proposal file is applied only in a terminal, a Blizzard API client, a SteamGridDB key and an addon site's "
         "key are added and removed in a terminal, every art pin is dropped at once only in a "

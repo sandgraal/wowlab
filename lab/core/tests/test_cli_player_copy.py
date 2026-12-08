@@ -452,6 +452,8 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["addons", "scan", "--notes"],
         ["addons", "crashes"],
         ["addons", "crashes", "--notes"],
+        # M25-25: the pins, listed (none in the sandbox).
+        ["addons", "pin"],
         ["log", "tail"],
         ["log", "practice"],
         ["log", "practice", "--segment", "1", "--notes"],
@@ -721,6 +723,9 @@ NOT_RUN = {
     ("addons", "enable"): "writes into the install",
     ("cvar", "set"): "writes into the install",
     ("sv", "remove-orphans"): "writes into the install",
+    # M25-25: test_cli_addons_install.py runs them on a copy of a captured tree.
+    ("addons", "install"): "writes into the install",
+    ("addons", "update"): "writes into the install",
     # M19-03: test_cli_crew_write.py runs them on constructed books.
     ("crew", "forget"): "writes into the install",
     ("crew", "rate"): "writes into the install",

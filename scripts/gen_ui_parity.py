@@ -452,6 +452,22 @@ CONTROLS: tuple[Control, ...] = (
         "the addons table",
         ("cvar set",),
     ),
+    # M25-25: a row's Update… asks GitHub, then plans one release; Update
+    # all… plans every update; a pin runs at once.
+    Control(
+        "Addons",
+        "Your addons: Update… (asks GitHub), a release or Pin it / Unpin it, Show the plan, Confirm",
+        "Update…",
+        "the addons table",
+        ("addons updates", "addons install", "addons pin"),
+    ),
+    Control(
+        "Addons",
+        "Your addons: Update all…, Show the plan, Confirm",
+        "Update all…",
+        "the addons table",
+        ("addons update",),
+    ),
     Control(
         "Addons",
         "Your addons: Save a copy, Save a copy of all addons",
@@ -592,10 +608,6 @@ FORM_ONLY: Mapping[str, str] = {
     "casc cat": _GAME_TABLES,
     "art list": _ART,
     "art clear": _ART,
-    "addons updates": (
-        "the Addons table's update buttons come with installing updates in a later change; "
-        "until then the form asks GitHub about the addons named"
-    ),
     "mcp log": "the log of what your Claude Code asked wowlab mcp for has no panel yet",
 }
 """Commands the UI offers in the Commands form only, each with why it has no
@@ -755,8 +767,9 @@ DYNAMIC_RUNS: Mapping[tuple[str, str], str] = {
     ),
     ("the addons table", "postRun({ command: command"): (
         "`planAddons` posts the command its caller named, and each caller names `addons "
-        "disable`, `addons enable`, `sv remove-orphans`, `cvar set` or `profile apply` as a "
-        "constant bound to a literal array in the same part"
+        "disable`, `addons enable`, `sv remove-orphans`, `cvar set`, `profile apply`, "
+        "`addons install` or `addons update` as a constant bound to a literal array in the "
+        "same part"
     ),
     ("the addons table", "postRun({ command: plan.command"): (
         "Confirm posts the command of the plan `planAddons` ran"
