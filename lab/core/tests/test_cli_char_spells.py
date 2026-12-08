@@ -250,8 +250,12 @@ def test_bound_straight_and_addon_buttons_constructed(root: Path) -> None:
         "1 key presses an addon's button (such as an action-bar addon's); what those buttons "
         "cast is not recorded, so a spell listed with no key may be on one of them."
     )
+    assert rep.click_caveat == rep.notes[0]
     text = ok("char", "spells").stdout
     assert "  Corruption, Rank 2 (6222): keys: F (bound straight to it)" in text.splitlines()
+    # The default text says it too, without --notes: it is the one caveat.
+    assert rep.incomplete is None and rep.no_key_caveat is None
+    assert text.splitlines()[-2] == rep.notes[0]
 
 
 def test_a_spell_only_on_an_unfollowed_page_is_not_said_to_have_no_key_constructed(
@@ -401,3 +405,26 @@ def test_char_spells_writes_nothing(root: Path, user_dirs: Path) -> None:
     ok("char", "spells", "--notes")
     assert _state(root) == before
     assert not user_dirs.exists()
+
+
+def test_a_macro_that_only_shows_the_spell_is_a_candidate_constructed(root: Path) -> None:
+    """CONSTRUCTED: the record's `Fear` macro (on slot 63, key E, showing
+    Fear) rewritten to `#showtooltip Fear` and `/cast Searing Pain`: it names
+    Fear only after #showtooltip, so it is a candidate by what it shows, and
+    what it casts is Searing Pain alone."""
+    path = root / FLAVOR / RECORD
+    text = path.read_bytes()
+    old = (
+        b'["body"] = "#showtooltip Fear\\n/stopcasting\\n/cast '
+        b'[mod,@focus,harm,nodead][@mouseover,harm,nodead][] Fear\\n",'
+    )
+    assert text.count(old) == 1
+    path.write_bytes(text.replace(old, b'["body"] = "#showtooltip Fear\\n/cast Searing Pain\\n",'))
+    rep = report()
+    pain = _by_name(rep, "Searing Pain", "Rank 2")
+    assert ("E", "Fear", 63) in [(k.key, k.macro, k.slot) for k in pain.macro_keys]
+    by_slot = {s.slot: s for s in rep.spells}
+    assert "Searing Pain" in [by_slot[n].name for n in rep.may_be_via_macro]
+    # The shown name is not counted as cast: Fear's key is its own slot's.
+    fear = _by_name(rep, "Fear", "Rank 1")
+    assert ("E", "Fear", 63) not in [(k.key, k.macro, k.slot) for k in fear.macro_keys]

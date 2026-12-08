@@ -1481,6 +1481,9 @@ if TYPE_CHECKING:
         _RESET as _RESET,
     )
     from wowlab_core.cli._cmd_charspells import (
+        _SHOW_LINE as _SHOW_LINE,
+    )
+    from wowlab_core.cli._cmd_charspells import (
         _SPELLBOOK_NEEDS as _SPELLBOOK_NEEDS,
     )
     from wowlab_core.cli._cmd_charspells import (
@@ -1539,6 +1542,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_charspells import (
         _macro_reach as _macro_reach,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _macro_shown as _macro_shown,
     )
     from wowlab_core.cli._cmd_charspells import (
         _macro_spells as _macro_spells,

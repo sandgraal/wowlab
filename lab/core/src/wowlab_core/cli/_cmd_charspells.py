@@ -162,6 +162,9 @@ class CharSpellsReport(_Out):
     no_key: list[int]
     may_be_via_macro: list[int] = Field(default_factory=list)
     no_key_caveat: str | None  # the record's left-out keys, when it counts any
+    # What keys on an addon's buttons (CLICK bindings) leave unseen; also
+    # the first of `notes`. None when no key presses an addon's button.
+    click_caveat: str | None = None
     notes: list[str]
 
 
@@ -193,6 +196,7 @@ _CONDITIONS = re.compile(r"\s*(?:\[[^\[\]]*\]\s*)*")
 _RESET = re.compile(r"reset=\S*\s*", re.IGNORECASE)
 _SUFFIX = re.compile(r"\s*\([^()]*\)\s*$")
 _DIRECT_SPELL = re.compile(r"SPELL (.+)", re.DOTALL)
+_SHOW_LINE = re.compile(r"\s*#show(?:tooltip)?\b(.*)", re.DOTALL | re.IGNORECASE)
 _DIRECT_MACRO = re.compile(r"MACRO (.+)", re.DOTALL)
 
 
@@ -221,6 +225,22 @@ def _macro_spells(body: str) -> set[str]:
                 name = _bare(part.strip().lstrip("!"))
                 if name and not name.isdigit():
                     out.add(name)
+    return out
+
+
+def _macro_shown(body: str) -> set[str]:
+    """The spell names (`_bare`) a macro body's `#showtooltip` and `#show`
+    lines name: what the macro shows, not what it casts. Plain text only."""
+    out: set[str] = set()
+    for line in body.splitlines():
+        match = _SHOW_LINE.fullmatch(line)
+        if match is None:
+            continue
+        for clause in match.group(1).split(";"):
+            found = _CONDITIONS.match(clause)
+            name = _bare((clause[found.end() :] if found else clause).strip().lstrip("!"))
+            if name and not name.isdigit():
+                out.add(name)
     return out
 
 
@@ -343,6 +363,7 @@ def _macro_reach(
     if not macros:
         return {}
     spells_of = {id(m): _macro_spells(m.body or "") for m in macros}
+    shows = {id(m): _macro_shown(m.body or "") for m in macros}
     by_index = {m.index: m for m in macros}
     by_slot = _keys_by_slot(binds)
     reached: list[tuple[str, labaddon.Macro, int | None]] = []
@@ -353,7 +374,9 @@ def _macro_reach(
             candidates: Iterable[labaddon.Macro] = [by_index[s.id]] if s.id in by_index else []
         elif s.sub_type == "spell" and s.id in names:
             shown = _bare(names[s.id])
-            candidates = [m for m in macros if shown in spells_of[id(m)]]
+            # A candidate names the shown spell in a cast line or after
+            # #showtooltip / #show; only its cast lines count as what it casts.
+            candidates = [m for m in macros if shown in spells_of[id(m)] | shows[id(m)]]
         else:
             continue
         for m in candidates:
@@ -528,6 +551,7 @@ def _char_spells_run(
         no_key_caveat=binds.left_out_note
         if (binds.commands_left_out or binds.keys_left_out)
         else None,
+        click_caveat=click,
         notes=[*([click] if click else []), *_SPELLS_NOTES, _CHAR_NOTES[0]],
     )
     return report, _account_words(acct)
@@ -617,7 +641,11 @@ def _say_char_spells(
             _say_prose(f"May be cast by a macro only: {_names_of(report, report.may_be_via_macro)}")
     if report.icons_absent is not None:
         _say_prose(f"Icons: none ({report.icons_absent})", keep=keep)
-    caveat = report.incomplete + "." if report.incomplete else report.no_key_caveat
+    caveat = (
+        report.incomplete + "."
+        if report.incomplete
+        else report.no_key_caveat or report.click_caveat
+    )
     _say_notes(report.notes, show_notes, caveat=caveat, keep=keep)
 
 
