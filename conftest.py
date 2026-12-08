@@ -82,6 +82,8 @@ SERIAL_FILES: frozenset[str] = frozenset(
         "lab/core/tests/review/test_review_m22_12_forget_chat_scan_time_at_the_limits.py",
         # CPU time of the Practice timeline's debuff sweep at the cast cap (M25-14).
         "lab/core/tests/review/test_cr_m25_14_timeline_quadratic_on_debuffs_still_on_time_target.py",
+        # CPU time of practice trends, goals and debuff uptime at their bounds (M25-48).
+        "lab/core/tests/test_practicestore_linear_constructed.py",
     }
 )
 

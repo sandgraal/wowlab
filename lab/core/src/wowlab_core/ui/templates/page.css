@@ -1254,6 +1254,17 @@ span.gear-name { cursor: auto; }
 .practice-marked td { font-weight: 600; }
 .practice-marked td:last-child { color: var(--ruin); }
 #practice-pin { margin-bottom: var(--space-2); }
+/* Practice: trends and goals (M25-48) */
+#practice-keep { margin: 0 0 var(--space-2) var(--space-2); }
+.practice-graded { margin: 0 0 var(--space-2); }
+.practice-goal-met::before { content: "\2713  "; color: var(--ok); }
+.practice-goal-missed::before { content: "\2717  "; color: var(--ruin); }
+.practice-goal-none { color: var(--muted); }
+.practice-trend-axis { fill: none; stroke: var(--stone-border); stroke-width: 1; }
+.practice-trend-line { fill: none; stroke: var(--accent); stroke-width: 3; }
+.practice-trend-dot { fill: var(--accent); }
+.practice-goal-line { fill: none; stroke: var(--ok); stroke-width: 2; stroke-dasharray: 8 6; }
+#practice-goal-list button { margin-left: var(--space-2); }
 @media (prefers-reduced-motion: reduce) {
   .art-ground img { transition: none; }
 }

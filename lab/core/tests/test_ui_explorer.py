@@ -611,6 +611,9 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # click its one-time `db2 fetch SpellCooldowns` into wowlab's cache.
         ("log", "practice"),
         ("db2", "fetch"),
+        # M25-48: and the read `log practice-trends`, its kept sessions and
+        # goals from wowlab's practice.json (graded in test_ui_practice_trends.py).
+        ("log", "practice-trends"),
         ("looks", "page"),
         ("snap", "create"),
         ("snap", "diff"),

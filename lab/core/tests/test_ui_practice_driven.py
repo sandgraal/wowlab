@@ -156,7 +156,12 @@ def test_a_log_that_is_gone_is_dropped_and_the_newest_read_constructed(
 ) -> None:
     out = _drive(server, tmp_path / "node", [{"practice_tab": True}, {"practice_pick": _GONE}])
     opened, picked = out["steps"]
-    assert _bodies(opened) == [{"command": ["log", "practice"], "params": {"flavor": FLAVOR}}]
+    # M25-48: opening the tab also reads the kept practice sessions, once,
+    # with no flavor (wowlab's practice.json is not a flavor's).
+    assert _bodies(opened) == [
+        {"command": ["log", "practice"], "params": {"flavor": FLAVOR}},
+        {"command": ["log", "practice-trends"], "params": {}},
+    ]
     assert opened["logs"] == [_NEW, _OLD]
     # The pick fails once, is dropped, and the newest is read: the picker
     # holds the logs again and no error stays.

@@ -63,6 +63,10 @@ ASKS_FIRST = {
     "wowlab char link forget",
     # M22-07: a held sync into the Lab's own crew database.
     "wowlab crew sync",
+    # M25-48: practice sessions and goals, in the Lab's own practice.json.
+    "wowlab log practice-save",
+    "wowlab log practice-goal set",
+    "wowlab log practice-goal remove",
 }
 
 ASKS_MARKER = "**Asks before changing files.**"
