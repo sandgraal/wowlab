@@ -2405,7 +2405,7 @@ def _char_model_facts(account: str, realm: str, character: str, flavor: str | No
             cascfiles.facts_path(target), folder, _MAX_CHAR_FACTS_BYTES
         )
         parsed = json.loads(data) if data is not None else None
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         parsed = None
     if data is None or not isinstance(parsed, dict):
         raise _RefusedError(404, "not_found")

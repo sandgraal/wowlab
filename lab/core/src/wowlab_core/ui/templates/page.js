@@ -1935,8 +1935,17 @@
     "No 3D model of this character for this game version yet: Show in 3D draws one from the game's files on this computer.";
   const DOLL_DRAWING =
     "Drawing the 3D model from the game's files on this computer. The first time for a game version it downloads the game tables it needs from wago.tools, which takes a while.";
-  const DOLL_TIMED_OUT =
-    "Stopped at the page's two-minute limit before the model was drawn. The game tables already downloaded are kept: Show in 3D again continues, or run `wowlab char model` in a terminal, which has no limit.";
+  // The sentence for a run stopped at the page's limit, naming the
+  // command for this character (`params`, the run's own) to run instead.
+  function dollTimedOut(params) {
+    const line = ["wowlab char model", "--character " + params.character];
+    if (params.flavor) line.push("--flavor " + params.flavor);
+    line.push("--account " + params.account);
+    return (
+      "Stopped at the page's two-minute limit before the model was drawn. The game tables already downloaded are kept: Show in 3D again continues, or run " +
+      visible(line.join(" ")) + " in a terminal, which has no limit."
+    );
+  }
   const DOLL_NO_FACTS = "Drawn from the last logout or /reload; not an exact picture of the character in game.";
 
   // A new character page: nothing in flight lands on it.
@@ -2092,7 +2101,7 @@
     const params = { character: w.realm + "/" + w.name, account: w.account };
     if (w.flavor) params.flavor = w.flavor;
     const ran = await runJson(["char", "model"], params, false, true);
-    if (ran.timedOut) return DOLL_TIMED_OUT;
+    if (ran.timedOut) return dollTimedOut(params);
     return ran.error ? ran.error : null;
   }
 

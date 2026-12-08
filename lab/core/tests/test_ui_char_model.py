@@ -387,7 +387,11 @@ def test_the_facts_route_serves_the_facts_beside_the_model_constructed(
     assert reply.status == 200 and reply.body == body
     assert reply.headers["Content-Type"] == "application/json"
     assert reply.headers["Content-Security-Policy"] == ui._shell()[1]
-    for bad in (b"[1, 2]", b"not json", b"{" + b" " * (64 * 1024) + b"}"):
+    # Constructed: a list, not JSON, over the cap, and nested past the
+    # parser's recursion limit (a RecursionError, never a traceback).
+    deep = b'{"a":' + b"[" * 30000 + b"]" * 30000 + b"}"
+    assert len(deep) < 64 * 1024
+    for bad in (b"[1, 2]", b"not json", b"{" + b" " * (64 * 1024) + b"}", deep):
         facts.write_bytes(bad)
         reply = _get(server, _query(NEWER), route=FACTS_ROUTE)
         assert (reply.status, reply.json()) == (404, {"error": "not_found"}), bad[:20]
@@ -627,8 +631,8 @@ NONE = (
 )
 TIMED_OUT = (
     "Stopped at the page's two-minute limit before the model was drawn. The game tables already "
-    "downloaded are kept: Show in 3D again continues, or run `wowlab char model` in a terminal, "
-    "which has no limit."
+    "downloaded are kept: Show in 3D again continues, or run wowlab char model --character "
+    f"{NEWER} --flavor {FLAVOR} --account {ACCOUNT} in a terminal, which has no limit."
 )
 NO_FACTS = "Drawn from the last logout or /reload; not an exact picture of the character in game."
 NO_SESSION = ui._NO_SESSION.strip()
