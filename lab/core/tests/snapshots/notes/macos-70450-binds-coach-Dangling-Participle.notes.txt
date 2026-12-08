@@ -71,6 +71,14 @@ Notes:
   - An auto-repeating spell (a wand's Shoot, Auto Shot) may be logged once per
     shot rather than once per key press; that has not been checked against a
     real log, so its count may be high.
+  - Action buttons on more than one key, on a modifier with a movement key, or
+    on two or more modifiers are judged from the lab-addon's record of the key
+    bindings alone, with no log. A fix moves a button to the cheapest key the
+    record shows free that costs less than the high-cost mark (never the mouse's
+    left or right button, nor a modifier on a movement key); a key bound to a
+    command the record leaves out may look free. A fix changes nothing by
+    itself: the Keybinds view of wowlab ui turns it into changes you check and
+    confirm.
   - To change what a key costs, put the values to change in
     ~/userconfig/wowlab/binds_coach_costs.toml (create the folder if it is
     missing); a value there replaces the shipped one.

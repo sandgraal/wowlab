@@ -603,6 +603,10 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # only reads, each on a click or a drop (graded in test_ui_advise.py).
         ("char", "advise"),
         ("char", "proposal"),
+        # M25-44: Keybinds reads the coach's findings with `binds coach`, as a
+        # read (no proposal, no --yes), on its Ask the coach button; graded in
+        # test_ui_keybinds_coach.py.
+        ("binds", "coach"),
         # M22-20: the Practice tab runs the read `log practice`, and on a
         # click its one-time `db2 fetch SpellCooldowns` into wowlab's cache.
         ("log", "practice"),
@@ -611,6 +615,9 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         ("market", "sync"),
         ("market", "history"),
         ("db2", "fetch"),
+        # M25-48: and the read `log practice-trends`, its kept sessions and
+        # goals from wowlab's practice.json (graded in test_ui_practice_trends.py).
+        ("log", "practice-trends"),
         ("looks", "page"),
         ("snap", "create"),
         ("snap", "diff"),

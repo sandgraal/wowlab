@@ -166,6 +166,10 @@ EXCLUDED: dict[str, str] = {
     # M21-03: the addresses a player pastes, kept in wowlab's links.json.
     "char link set": "writes into wowlab's user data directory",
     "char link forget": "writes into wowlab's user data directory",
+    # M25-48: practice sessions and goals, kept in wowlab's practice.json.
+    "log practice-save": "writes into wowlab's user data directory",
+    "log practice-goal set": "writes into wowlab's user data directory",
+    "log practice-goal remove": "writes into wowlab's user data directory",
     # M25-20: the packet is saved under <user data>/advice; `char proposal` runs.
     "char advise": "writes a packet into wowlab's user data directory",
     "snap export": "writes a file outside the install",
@@ -792,6 +796,9 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
     sweep.hide_rows(_report(sweep.cli("char", "list", "--json")), "characters", "label")
     sweep.cli("char", "list", "--summary", "--json")
     sweep.cli("char", "link", "list", "--json")  # M21-03: every saved address
+    # M25-48: the kept practice sessions and goals, from wowlab's practice.json.
+    sweep.cli("log", "practice-trends", "--json")
+    sweep.cli("log", "practice-goal", "list", "--json")
     kept = _report(sweep.cli("char", "kept", "--json"))
     sweep.hide_rows(kept, "kept", "label")
     rows = [r for r in (kept or {}).get("kept", []) if isinstance(r, dict)]

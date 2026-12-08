@@ -207,6 +207,7 @@ if TYPE_CHECKING:
     from wowlab_core import macroplace as macroplace
     from wowlab_core import pathfacts as pathfacts
     from wowlab_core import practice as practice
+    from wowlab_core import practicestore as practicestore
     from wowlab_core import process as process
     from wowlab_core import profiles as profiles
     from wowlab_core import proposal as proposal
@@ -240,6 +241,7 @@ if TYPE_CHECKING:
     from wowlab_core.cli import _cmd_lookup as _cmd_lookup
     from wowlab_core.cli import _cmd_macros as _cmd_macros
     from wowlab_core.cli import _cmd_names as _cmd_names
+    from wowlab_core.cli import _cmd_practice as _cmd_practice
     from wowlab_core.cli import _cmd_profile as _cmd_profile
     from wowlab_core.cli import _cmd_restore as _cmd_restore
     from wowlab_core.cli import _cmd_snap as _cmd_snap
@@ -725,6 +727,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_binds import (
         _coach_default_record as _coach_default_record,
+    )
+    from wowlab_core.cli._cmd_binds import (
+        _coach_file_binds as _coach_file_binds,
     )
     from wowlab_core.cli._cmd_binds import (
         _coach_log as _coach_log,
@@ -2260,6 +2265,9 @@ if TYPE_CHECKING:
         _PRACTICE_FALLBACK as _PRACTICE_FALLBACK,
     )
     from wowlab_core.cli._cmd_log import (
+        _PRACTICE_GOALS_UNREAD as _PRACTICE_GOALS_UNREAD,
+    )
+    from wowlab_core.cli._cmd_log import (
         _PRACTICE_NOTES as _PRACTICE_NOTES,
     )
     from wowlab_core.cli._cmd_log import (
@@ -2335,6 +2343,9 @@ if TYPE_CHECKING:
         _practice_counted as _practice_counted,
     )
     from wowlab_core.cli._cmd_log import (
+        _practice_goals as _practice_goals,
+    )
+    from wowlab_core.cli._cmd_log import (
         _practice_notes as _practice_notes,
     )
     from wowlab_core.cli._cmd_log import (
@@ -2351,6 +2362,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_log import (
         _say_compare as _say_compare,
+    )
+    from wowlab_core.cli._cmd_log import (
+        _say_goals as _say_goals,
     )
     from wowlab_core.cli._cmd_log import (
         _say_practice as _say_practice,
@@ -2828,6 +2842,87 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_names import (
         names_fetch as names_fetch,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _PRACTICE_KEPT_NOTES as _PRACTICE_KEPT_NOTES,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _STORE_UNREAD as _STORE_UNREAD,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        GoalSpellOpt as GoalSpellOpt,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        MetricArg as MetricArg,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        PracticeDryRunOpt as PracticeDryRunOpt,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        PracticeGoalChangeReport as PracticeGoalChangeReport,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        PracticeGoalListReport as PracticeGoalListReport,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        PracticeSaveReport as PracticeSaveReport,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        PracticeTrendRow as PracticeTrendRow,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        PracticeTrendsReport as PracticeTrendsReport,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _goal_change as _goal_change,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _metric as _metric,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _session_order as _session_order,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _session_when as _session_when,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _session_words as _session_words,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _store_path as _store_path,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _store_read as _store_read,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _store_read_stamped as _store_read_stamped,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _store_write as _store_write,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _trend_line as _trend_line,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        _who_matches as _who_matches,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        log_practice_save as log_practice_save,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        log_practice_trends as log_practice_trends,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        practice_goal_app as practice_goal_app,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        practice_goal_list as practice_goal_list,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        practice_goal_remove as practice_goal_remove,
+    )
+    from wowlab_core.cli._cmd_practice import (
+        practice_goal_set as practice_goal_set,
     )
     from wowlab_core.cli._cmd_profile import (
         NameArg as NameArg,

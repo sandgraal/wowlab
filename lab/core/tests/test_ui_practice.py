@@ -69,7 +69,9 @@ def test_it_runs_only_log_practice_and_the_timing_download() -> None:
         tuple(json.loads("[" + inside + "]"))
         for inside in re.findall(r"runJson\(\[([^\]]*)\]", section)
     }
-    assert used == {("log", "practice"), ("db2", "fetch")}
+    # M25-48: and the read `log practice-trends`; keeping a segment and the
+    # goals go through the confirm step (`keptPlan`), not `runJson`.
+    assert used == {("log", "practice"), ("db2", "fetch"), ("log", "practice-trends")}
     # The download's table and version are the command's own `fetch`.
     assert (
         'runJson(["db2", "fetch"], { table: report.fetch[2], build: report.fetch[4] })' in section

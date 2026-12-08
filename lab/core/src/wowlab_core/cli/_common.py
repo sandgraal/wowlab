@@ -409,7 +409,11 @@ names_app = typer.Typer(
     no_args_is_help=True,
 )
 snap_app = typer.Typer(help="The snapshot store.", no_args_is_help=True)
-log_app = typer.Typer(help="The combat log (read only).", no_args_is_help=True)
+log_app = typer.Typer(
+    help="The combat log, read only; practice sessions and goals you keep go in wowlab's own "
+    "data folder.",
+    no_args_is_help=True,
+)
 looks_app = typer.Typer(
     help="Character customization looks: races, options and choices from a build's tables, "
     "and looks saved as JSON under the user data directory. Data only: nothing here writes "
@@ -452,7 +456,9 @@ app.add_typer(
 app.add_typer(
     snap_app, name="snap", short_help="Snapshots of your settings, addons and saved data."
 )
-app.add_typer(log_app, name="log", short_help="The combat log (read only).")
+app.add_typer(
+    log_app, name="log", short_help="The combat log (read only), and your practice sessions."
+)
 app.add_typer(
     profile_app, name="profile", short_help="Save and apply named sets of UI settings files."
 )
@@ -600,6 +606,7 @@ app.add_typer(mcp_app, name="mcp", short_help="A local MCP server for your own C
 _PART_NAMES = (
     "_common",
     "_cmd_log",
+    "_cmd_practice",
     "_cmd_doctor",
     "_cmd_install",
     "_cmd_filemap",
@@ -662,7 +669,7 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "db2": ("_cmd_db2",),
     "names": ("_cmd_names",),
     "snap": ("_cmd_snap", "_cmd_restore"),
-    "log": ("_cmd_log",),
+    "log": ("_cmd_log", "_cmd_practice"),
     "profile": ("_cmd_profile",),
     "looks": ("_cmd_looks",),
     "char": ("_cmd_char", "_cmd_charlink", "_cmd_charmodel", "_cmd_charadvise"),
