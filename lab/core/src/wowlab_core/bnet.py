@@ -673,11 +673,13 @@ class BnetCharacter(_Model):
 class BnetStat(_Model):
     """One of an item's stats as Blizzard lists it: its `type` key
     (`STAMINA`, `SPELL_POWER`, ...), its name in the reply's language, and
-    its value (a penalty is negative)."""
+    its value (a penalty is negative). `hidden` is Blizzard's `is_hidden`:
+    a stat the game's tooltip does not show."""
 
     stat: str
     name: str | None = None
     value: int
+    hidden: bool = False
 
 
 class BnetItem(_Model):
@@ -915,7 +917,8 @@ def _stats(value: object) -> list[BnetStat]:
         amount = _int(row.get("value"))
         if stat is None or amount is None:
             continue
-        out.append(BnetStat(stat=stat, name=_text(kind), value=amount))
+        hidden = row.get("is_hidden") is True
+        out.append(BnetStat(stat=stat, name=_text(kind), value=amount, hidden=hidden))
         if len(out) >= 32:
             break
     return out

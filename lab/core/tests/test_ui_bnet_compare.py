@@ -212,7 +212,7 @@ def test_compare_runs_on_its_click_only_and_draws_each_slot_constructed(
     assert len(bodies) == 1 and bodies[0]["params"] in _candidates(ME)
     assert shown["status"] == "" and shown["statusError"] is False
     assert shown["lines"] == [
-        "They out-gear you in 2 slots: Head, Main Hand and Off Hand",
+        "They out-gear you in 2 slots: Head, Main Hand and Off Hand; 1 slot is mixed (each ahead in something).",
         "All gear: they have -3 Stamina, +10 Armor, +2 Intellect",
         "Your gear fetched 2026-12-01 10:00 UTC; theirs fetched 2026-12-02 11:30 UTC",
     ]
@@ -221,7 +221,7 @@ def test_compare_runs_on_its_click_only_and_draws_each_slot_constructed(
         "Head: you Cap, they Helm; they have +2 StaminaThey out-gear you",
         "Chest: you Vest, they Robe; they have -5 Stamina, +10 Armor (each ahead in something)",
         "Main Hand and Off Hand: you Oak Staff, they Sword and Orb; they have +2 IntellectThey out-gear you",
-        "Shirt: you Shirt, they Shirt",
+        "Shirt: you Shirt, they Shirt (nothing to compare)",
     ]
     assert [s["cls"] for s in slots] == ["compare-theirs", "", "compare-theirs", ""]
     assert slots[0]["badges"] == [["badge badge-theirs", "They out-gear you"]]
@@ -237,13 +237,17 @@ def test_another_character_of_yours_is_compared_when_chosen_constructed(
     diff = geardiff.compare(
         diff_tab.profile(diff_tab.YOU, mine), diff_tab.profile(diff_tab.THEM, theirs)
     )
-    runs = [_char_list(_entry(ME), _entry(ALT, mtime_ns=1))]
+    runs = [
+        _char_list(_entry(ME), _entry(ALT, mtime_ns=1), _entry("Other-Rizzen", flavor="_other_"))
+    ]
     runs += [
         bnet_tab._run(COMPARE, p, _report(ALT, crew_tab.KEY_A, diff)) for p in _candidates(ALT)
     ]
     steps = [*_opened(), {"compare": "pick", "value": ALT}, {"compare": "click"}]
     out = _drive(crew, tmp_path / "node", steps, runs)
-    _, shown = _views(out)
+    picked, shown = _views(out)
+    # Only characters of the crew book's game version are offered.
+    assert [o["value"] for o in picked["options"]] == [ME, ALT]
     assert _compare_bodies(out)[0]["params"]["yours"] == ALT
     assert shown["lines"][0] == "They out-gear you in no slot."
     assert shown["slots"][0]["cls"] == "compare-yours"

@@ -243,11 +243,11 @@ def test_a_slot_only_one_side_fills_is_compared_against_nothing_constructed() ->
     mine = [
         item("HEAD", "Cap", 1, stats={"STAMINA": 3}),
         item("TABARD", "Tabard", 5),
-        item("FINGER_1", "Band", 6, inv="FINGER", stats={"SPIRIT": 2}),
+        item("NECK", "Choker", 6, stats={"SPIRIT": 2}),
     ]
     theirs = [
         item("HEAD", "Cap", 1, stats={"STAMINA": 3}),
-        item("FINGER_2", "Loop", 7, inv="FINGER", stats={"STAMINA": 2}),
+        item("WRIST", "Bracer", 7, stats={"STAMINA": 2}),
         item("BACK", "Cloak", 8, inv="CLOAK", armor=12),
         item("FEET", "Sandals", 9),
     ]
@@ -257,18 +257,18 @@ def test_a_slot_only_one_side_fills_is_compared_against_nothing_constructed() ->
     assert [r.slot for r in diff.slots] == [
         "HEAD",
         "TABARD",
-        "FINGER_1",
-        "FINGER_2",
+        "NECK",
+        "WRIST",
         "BACK",
         "FEET",
     ]
     assert rows["HEAD"].verdict == "even"
-    assert rows["FINGER_1"].verdict == "yours" and rows["FINGER_1"].theirs == []
-    assert rows["FINGER_2"].verdict == "theirs" and rows["FINGER_2"].yours == []
+    assert rows["NECK"].verdict == "yours" and rows["NECK"].theirs == []
+    assert rows["WRIST"].verdict == "theirs" and rows["WRIST"].yours == []
     assert rows["BACK"].verdict == "theirs"
     # An item with nothing listed against an empty slot gains nothing.
     assert rows["TABARD"].verdict == "even" and rows["FEET"].verdict == "even"
-    assert diff.outgeared == ["Finger 2", "Back"]
+    assert diff.outgeared == ["Wrist", "Back"]
     assert geardiff.slot_words(rows["BACK"]) == (
         "Back: you nothing, they Cloak; they have +12 Armor (they out-gear you)"
     )
@@ -324,9 +324,11 @@ def test_a_two_hander_against_a_pair_is_one_row_for_both_hands_constructed() -> 
     assert {(g.stat, g.yours, g.theirs) for g in hands.stats} == {
         ("INTELLECT", 10, 0),
         ("STAMINA", 7, 9),
-        ("DPS", 20.5, 12.0),
         ("ARMOR", 0, 400),
     }
+    # Each hand's damage per second on its own, never summed, never deciding.
+    assert (hands.dps_yours, hands.dps_theirs) == ([20.5], [12.0])
+    assert "damage per second by hand: yours 20.5, theirs 12;" in geardiff.slot_words(hands)
     assert diff.outgeared == ["Main Hand and Off Hand"]
 
 
@@ -371,3 +373,108 @@ def test_hostile_names_stay_data_constructed(hostile: str) -> None:
     theirs = [item("HEAD", "Cap", 2, stats={"STAMINA": 2})]
     rows = by_slot(geardiff.compare(profile(YOU, mine), profile(THEM, theirs)))
     assert rows["HEAD"].yours[0].name == hostile[:200]
+
+
+def test_a_ranged_weapon_in_the_main_hand_fills_both_hands_constructed() -> None:
+    mine = [item("MAIN_HAND", "Longbow", 60, inv="RANGEDRIGHT", stats={"AGILITY": 6}, level=30)]
+    theirs = [
+        item("MAIN_HAND", "Axe", 61, inv="WEAPON", stats={"AGILITY": 3}, level=30),
+        item("OFF_HAND", "Axe", 61, inv="WEAPON", stats={"AGILITY": 3}, level=30),
+    ]
+    hands = by_slot(geardiff.compare(profile(YOU, mine), profile(THEM, theirs)))["HANDS_PAIR"]
+    assert (hands.item_level_yours, hands.item_level_theirs) == (30, 30)
+    assert hands.verdict == "even"
+
+
+def test_dual_wielded_dps_alone_does_not_decide_constructed() -> None:
+    mine = [item("MAIN_HAND", "Staff", 70, inv="TWOHWEAPON", dps=30.0)]
+    theirs = [
+        item("MAIN_HAND", "Sword", 71, inv="WEAPON", dps=20.0),
+        item("OFF_HAND", "Dagger", 72, inv="WEAPON", dps=15.0),
+    ]
+    hands = by_slot(geardiff.compare(profile(YOU, mine), profile(THEM, theirs)))["HANDS_PAIR"]
+    assert hands.stats == [] and hands.verdict == "unknown"
+    assert (hands.dps_yours, hands.dps_theirs) == ([30.0], [20.0, 15.0])
+
+
+# ─── rings and trinkets ──────────────────────────────────────────────────────
+
+
+def test_swapped_rings_are_the_same_rings_constructed() -> None:
+    mine = [
+        item("FINGER_1", "Band", 6, inv="FINGER", stats={"SPIRIT": 2}),
+        item("FINGER_2", "Loop", 7, inv="FINGER", stats={"STAMINA": 2}),
+        item("TRINKET_1", "Idol", 8, inv="TRINKET", stats={"STAMINA": 1}),
+    ]
+    theirs = [
+        item("FINGER_1", "Loop", 7, inv="FINGER", stats={"STAMINA": 2}),
+        item("FINGER_2", "Band", 6, inv="FINGER", stats={"SPIRIT": 2}),
+        item("TRINKET_2", "Idol", 8, inv="TRINKET", stats={"STAMINA": 1}),
+    ]
+    diff = geardiff.compare(profile(YOU, mine), profile(THEM, theirs))
+    assert [(r.slot, r.verdict) for r in diff.slots] == [
+        ("FINGER_1", "even"),
+        ("FINGER_2", "even"),
+        ("TRINKET_1", "even"),
+    ]
+    assert [(r.yours[0].name, r.theirs[0].name) for r in diff.slots] == [
+        ("Band", "Band"),
+        ("Loop", "Loop"),
+        ("Idol", "Idol"),
+    ]
+    assert diff.outgeared == []
+
+
+def test_a_lone_ring_is_paired_with_their_unmatched_one_constructed() -> None:
+    mine = [item("FINGER_2", "Band", 6, inv="FINGER", stats={"STAMINA": 2})]
+    theirs = [
+        item("FINGER_1", "Signet", 9, inv="FINGER", stats={"STAMINA": 4}),
+        item("FINGER_2", "Band", 6, inv="FINGER", stats={"STAMINA": 2}),
+    ]
+    diff = geardiff.compare(profile(YOU, mine), profile(THEM, theirs))
+    rows = [
+        (r.slot, [i.name for i in r.yours], [i.name for i in r.theirs], r.verdict)
+        for r in diff.slots
+    ]
+    assert rows == [
+        ("FINGER_2", ["Band"], ["Band"], "even"),
+        ("FINGER_1", [], ["Signet"], "theirs"),
+    ]
+    assert diff.outgeared == ["Finger 1"]
+
+
+# ─── what decides, and the words ─────────────────────────────────────────────
+
+
+def test_a_hidden_stat_is_listed_and_never_decides_constructed() -> None:
+    mine = [item("HEAD", "Cap", 1, stats={"STAMINA": 3})]
+    hidden = item("HEAD", "Cap", 1, stats={"STAMINA": 3, "FIRE_RESISTANCE": 5})
+    hidden["stats"][1]["is_hidden"] = True
+    row = by_slot(geardiff.compare(profile(YOU, mine), profile(THEM, [hidden])))["HEAD"]
+    assert [(g.stat, g.hidden) for g in row.stats] == [("FIRE_RESISTANCE", True)]
+    assert row.verdict == "even"
+    assert geardiff.slot_words(row).endswith("they have +5 Fire Resistance (hidden) (even)")
+
+
+def test_a_trailing_comma_in_a_stat_key_is_not_shown_constructed() -> None:
+    mine = [item("TRINKET_1", "Charm", 1)]
+    odd = item("TRINKET_1", "Fang", 2, inv="TRINKET")
+    odd["stats"] = [{"type": {"type": "BONUS_STAT_ATTACK_POWER_VS_BEAST,"}, "value": 33}]
+    row = geardiff.compare(profile(YOU, mine), profile(THEM, [odd])).slots[0]
+    assert row.stats[0].stat == "BONUS_STAT_ATTACK_POWER_VS_BEAST,"
+    assert geardiff.stat_label(row.stats[0]) == "BONUS_STAT_ATTACK_POWER_VS_BEAST"
+
+
+def test_the_headline_counts_the_mixed_slots_constructed() -> None:
+    mine = [
+        item("HEAD", "Cap", 1, stats={"STAMINA": 3}),
+        item("FEET", "Boots", 3, stats={"AGILITY": 3}),
+    ]
+    theirs = [
+        item("HEAD", "Hood", 2, stats={"SPIRIT": 3}),
+        item("FEET", "Shoes", 4, stats={"STRENGTH": 3}),
+    ]
+    diff = geardiff.compare(profile(YOU, mine), profile(THEM, theirs))
+    assert geardiff.headline(diff) == (
+        "They out-gear you in no slot; 2 slots are mixed (each ahead in something)"
+    )

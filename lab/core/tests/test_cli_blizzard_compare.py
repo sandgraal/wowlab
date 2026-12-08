@@ -119,3 +119,18 @@ def test_compare_never_writes_the_install_constructed(root: Path) -> None:  # no
     assert run(YOU, THEM).exit_code == 0
     assert sorted((p, p.stat().st_mtime_ns) for p in root.rglob("*")) == before
     assert cli_tab.FOREVER in {p.name for p in root.iterdir()}
+
+
+def test_compare_with_neither_side_saved_names_both_constructed() -> None:
+    report = json.loads(run(YOU, THEM, "--json").stdout)
+    assert report["diff"] is None
+    first, second = report["absent"].split("; and ")
+    assert first.startswith("nothing is saved from Blizzard for Sandgraal Rizzen;")
+    assert second.startswith("nothing is saved from Blizzard for Gorvak Rizzen;")
+
+
+def test_compare_text_counts_the_mixed_slots_constructed() -> None:
+    save(diff_tab.YOU, [item("HEAD", "Cap", 1, stats={"STAMINA": 3})])
+    save(diff_tab.THEM, [item("HEAD", "Hood", 2, stats={"SPIRIT": 3})])
+    text = " ".join(line.strip() for line in run(YOU, THEM).stdout.splitlines())
+    assert "They out-gear you in no slot; 1 slot is mixed (each ahead in something)" in text

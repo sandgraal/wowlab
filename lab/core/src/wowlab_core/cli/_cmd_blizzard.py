@@ -440,9 +440,14 @@ def blizzard_compare(
     what earlier fetches from Blizzard saved for both: each slot's item
     level and stat differences, and the slots where they out-gear you.
     A slot is decided by item level when Blizzard gives both items one,
-    else by the stats, armor and weapon damage it lists. A two-hander
-    against a pair is compared as both hands together. Asks Blizzard
-    nothing; `wowlab blizzard fetch` gets a profile first.
+    else by the stats, armor and weapon damage it lists. On Forever, a
+    slot counts as theirs when their item has at least as much of every
+    listed stat, armor and weapon damage, and more of one. Enchants, gems,
+    on-use and equip effects and set bonuses are not counted. Rings and
+    trinkets are matched by item first, and a two-hander against a pair is
+    compared as both hands together. Asks Blizzard nothing; fetch your own
+    character first with `wowlab blizzard fetch`, and each side is as of its
+    own fetch.
 
     \f
     JSON: BlizzardCompareReport."""
@@ -451,9 +456,15 @@ def blizzard_compare(
     other = bnet.parse_name(theirs)
     saved_mine, _ = bnet.load_profile(game.label, where, mine)
     saved_other, _ = bnet.load_profile(game.label, where, other)
-    absent = _compare_absent(mine.game_name, saved_mine, own=True) or _compare_absent(
-        other.game_name, saved_other, own=False
-    )
+    whys = [
+        why
+        for why in (
+            _compare_absent(mine.game_name, saved_mine, own=True),
+            _compare_absent(other.game_name, saved_other, own=False),
+        )
+        if why is not None
+    ]
+    absent = "; and ".join(whys) or None
     diff = (
         geardiff.compare(saved_mine, saved_other)
         if absent is None and saved_mine is not None and saved_other is not None
@@ -491,10 +502,7 @@ def _compare_lines(report: BlizzardCompareReport) -> None:
         mine = d.equipped_item_level_yours if d.equipped_item_level_yours is not None else "?"
         other = d.equipped_item_level_theirs if d.equipped_item_level_theirs is not None else "?"
         _say(f"  Equipped item level: yours {mine}, theirs {other}")
-    if d.outgeared:
-        _say_prose(f"They out-gear you in: {', '.join(d.outgeared)}", indent="  ")
-    else:
-        _say("  They out-gear you in no slot")
+    _say_prose(geardiff.headline(d), indent="  ")
     if d.totals:
         _say_prose(f"All gear, they have {geardiff.gap_words(d.totals)}", indent="  ")
     elif not d.stats_listed:
