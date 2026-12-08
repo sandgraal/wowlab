@@ -217,7 +217,7 @@ def _flavor_state(state: StateFile, flavor_path: Path) -> FlavorState:
 
 
 def _now() -> str:
-    return datetime.datetime.now(datetime.UTC).replace(microsecond=0).isoformat()
+    return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
 
 
 def pin(
