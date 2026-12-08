@@ -234,7 +234,11 @@ cap with the rest of the body, and are left out when they would pass it.
 At most `MAX_CONCURRENT_RUNS` run at once (503
 `busy` past that), and at most one `art fill` (with or without `--choices`;
 503 `art_fill_running` for a second while one runs, M24-04): each fill may
-ask SteamGridDB, so the server bounds them itself, not only the page. Each run has a timeout and an output cap, read as a stream
+ask SteamGridDB, so the server bounds them itself, not only the page. A run
+whose process the system will not start is refused and nothing ran
+(M25-52): 413 `command_too_long` for a command line over the system's limit
+(E2BIG; on Windows 32,767 characters, which a long `--proposal` can reach),
+500 `not_started` for any other `OSError` from starting it. Each run has a timeout and an output cap, read as a stream
 and counted on the encoded response. The run's whole process tree,
 grandchildren included, is killed at exactly three points: when the run
 passes its timeout, when its output reaches the cap, and when the server
