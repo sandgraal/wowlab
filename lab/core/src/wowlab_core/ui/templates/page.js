@@ -4435,6 +4435,9 @@
     const params = character.params;
     if (!entry || !params || character.kept || character.done !== character.seq) return;
     const seq = ++codex.seq;
+    // The keybinds cheat sheet, if left open, is closed: the book prints alone.
+    byId("kb-sheet").hidden = true;
+    byId("kb-sheet-show").setAttribute("aria-expanded", "false");
     for (const id of CODEX_BOXES) byId(id).replaceChildren();
     byId("codex-print").disabled = true;
     byId("codex-view").hidden = false;

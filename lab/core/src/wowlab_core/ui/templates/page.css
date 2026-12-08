@@ -1356,10 +1356,13 @@ span.gear-name { cursor: auto; }
 .kb-sheet-table caption { text-align: left; font-weight: 600; padding-bottom: var(--space-1); }
 .kb-sheet-table th, .kb-sheet-table td { padding: 2px var(--space-2); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .kb-sheet-table th { font-family: var(--font-mono); font-weight: 600; white-space: nowrap; }
-/* Printing with the cheat sheet open prints the sheet alone. */
+/* Printing with the cheat sheet open prints the sheet alone; the codex
+   (M25-39), when open, prints instead. The sheet's own rule outweighs the
+   one that hides the rest (its `html` raises it above that rule). */
 @media print {
-  body:has(#kb-sheet:not([hidden])) * { visibility: hidden; }
-  #kb-sheet:not([hidden]), #kb-sheet:not([hidden]) * { visibility: visible; }
+  body:not(:has(#codex-view:not([hidden]))):has(#kb-sheet:not([hidden])) * { visibility: hidden; }
+  html body:not(:has(#codex-view:not([hidden]))) #kb-sheet:not([hidden]),
+  html body:not(:has(#codex-view:not([hidden]))) #kb-sheet:not([hidden]) * { visibility: visible; }
   #kb-sheet:not([hidden]) { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; }
   #kb-sheet .kb-sheet-buttons { display: none; }
   .kb-sheet-table th, .kb-sheet-table td { color: inherit; border-bottom-color: currentColor; }
