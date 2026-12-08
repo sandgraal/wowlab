@@ -263,10 +263,27 @@ def test_log_practice_grades_a_segment_against_the_goals_constructed(root: Path)
     ]
     text = _flat(_ok("log", "practice", "--file", BETA.name, "--segment", "1"))
     assert "Your debuffs on others (up on at least one): Bane of Agony: 80% (20.8 s)" in text
-    assert "Goals: 1 of 3 met Corruption uptime: at least 95%; 68%, not met" in text
+    assert (
+        "Goals: 1 of 3 met Corruption uptime (on at least one unit): at least 95%; 68%, not met"
+    ) in text
     assert "Death Coil cooldown use: at least 50%; not in this segment" in text
     # The list of segments grades nothing.
     assert PracticeReport.model_validate_json(_ok("log", "practice", "--json")).goals == []
+
+
+def test_a_debuff_on_before_logging_began_is_said(root: Path) -> None:
+    """The open-world fight: Corruption is first seen removed from a unit."""
+    report = PracticeReport.model_validate_json(
+        _ok("log", "practice", "--file", PVP.name, "--segment", "1", "--json")
+    )
+    assert report.summary is not None
+    corruption = next(d for d in report.summary.debuffs if d.spell_name == "Corruption")
+    assert corruption.on_before_log is True
+    text = _flat(_ok("log", "practice", "--file", PVP.name, "--segment", "1"))
+    assert (
+        f"Corruption: {corruption.share * 100:.0f}% ({corruption.seconds:.1f} s) "
+        "(on before logging began)"
+    ) in text
 
 
 def test_log_practice_says_an_unreadable_store_and_still_reads(root: Path, store: Path) -> None:
@@ -278,16 +295,22 @@ def test_log_practice_says_an_unreadable_store_and_still_reads(root: Path, store
 
 
 def test_trends_across_two_sessions_constructed(root: Path) -> None:
-    """Two real fights kept, two goals: each session graded, oldest first."""
-    _ok("log", "practice-save", "--file", BETA.name, "--segment", "1", "--label", "beta", "--yes")
+    """Two real fights kept out of order (the later fight first), two goals:
+    each session graded, oldest first by when the fight began."""
     _ok("log", "practice-save", "--file", PVP.name, "--segment", "1", "--yes")
+    _ok("log", "practice-save", "--file", BETA.name, "--segment", "1", "--label", "beta", "--yes")
     _ok("log", "practice-goal", "set", "uptime", "60", "--spell", "Corruption", "--yes")
     _ok("log", "practice-goal", "set", "idle", "50", "--yes")
     report = PracticeTrendsReport.model_validate_json(_ok("log", "practice-trends", "--json"))
-    assert [r.session.id for r in report.rows] == [1, 2]
+    # The beta fight (2026) began before the open-world fight (2027).
+    assert [r.session.id for r in report.rows] == [2, 1]
     assert [r.session.label for r in report.rows] == ["beta", None]
     beta, pvp = report.rows
     assert [g.met for g in beta.grades] == [True, True] and beta.met == 2
+    assert beta.grades[0].source == "on_units"
+    assert beta.grades[0].words.startswith(
+        "Corruption uptime (on at least one unit): at least 60%; "
+    )
     corruption = {d.name: d.value for d in pvp.session.numbers.debuffs}["Corruption"]
     assert pvp.grades[0].value == corruption and pvp.grades[0].met is (corruption >= 0.6)
     assert report.goal_words == [
@@ -297,17 +320,24 @@ def test_trends_across_two_sessions_constructed(root: Path) -> None:
     assert len(report.characters) == 2 and report.character is None
     assert report.notes and report.metrics[0].metric == "gcd-busy"
     # One character's sessions, by the name alone or with its realm.
-    who = report.rows[0].session.character
+    who = beta.session.character
     assert who is not None
     for asked in (who, who.split("-", 1)[0].upper()):
         only = PracticeTrendsReport.model_validate_json(
             _ok("log", "practice-trends", "--character", asked, "--json")
         )
-        assert [r.session.id for r in only.rows] == [1]
+        assert [r.session.id for r in only.rows] == [2]
     text = _flat(_ok("log", "practice-trends"))
-    assert "2 practice sessions, oldest first: 1. 4/1/2026 02:16:35, 26 s, beta: busy" in text
+    assert (
+        "2 practice sessions, oldest first: all characters; --character to pick one "
+        f"2. 4/1/2026 02:16:35, {who}, 26 s, beta (timings assumed): busy"
+    ) in text
     assert "goals met 2 of 2" in text
     assert "Goals: Corruption uptime: at least 60%" in text
+    one = _flat(_ok("log", "practice-trends", "--character", who))
+    assert "all characters" not in one
+    notes = _flat(_ok("log", "practice-trends", "--notes"))
+    assert "counts to the segment's end" in notes and "timed the same way" in notes
 
 
 def test_no_sessions_kept(root: Path) -> None:

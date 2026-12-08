@@ -2874,6 +2874,9 @@ if TYPE_CHECKING:
         _metric as _metric,
     )
     from wowlab_core.cli._cmd_practice import (
+        _session_order as _session_order,
+    )
+    from wowlab_core.cli._cmd_practice import (
         _session_when as _session_when,
     )
     from wowlab_core.cli._cmd_practice import (

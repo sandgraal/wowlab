@@ -1167,9 +1167,10 @@ class _Buffs:
 
 
 class _Debuff:
-    def __init__(self, name: str) -> None:
+    def __init__(self, spell: int, name: str) -> None:
+        self.spell = spell  # the first spell id seen for this name
         self.name = name
-        self.on: dict[str, None] = {}  # the units it is on now
+        self.on: dict[tuple[str, int], None] = {}  # (unit, spell id) it is on now
         self.since: float | None = None  # when it went on its first unit
         self.spans: list[list[float]] = []  # covered stretches, cut to the segment
         self.folded = 0.0  # seconds of spans folded away past the bound
@@ -1177,19 +1178,21 @@ class _Debuff:
 
 
 class _Debuffs:
-    """Your debuffs on other units while lines are fed (M25-48): per spell,
-    the time at least one unit had it between `t0` and `t1`. A unit's death
+    """Your debuffs on other units while lines are fed (M25-48): per spell
+    name, the time at least one unit had it between `t0` and `t1`; ranks of
+    one name (several spell ids) are one debuff, so two ranks on two units
+    at once count once. A unit's death
     takes its debuffs off. Fed past `t1` too, up to the next log header, as
     `_Buffs` is. A debuff first seen refreshed, dosed or removed on a unit,
     with no applied line since the log header, was on that unit when logging
-    began. At most `MAX_SPELLS` spells and `MAX_COMPANIONS` spell and unit
-    pairs are followed, and `MAX_SEGMENT_CASTS` stretches kept per spell."""
+    began. At most `MAX_SPELLS` names and `MAX_COMPANIONS` spell and unit
+    pairs are followed, and `MAX_SEGMENT_CASTS` stretches kept per name."""
 
     def __init__(self, t0: float, t1: float) -> None:
         self.t0, self.t1 = t0, t1
-        self.debuffs: dict[int, _Debuff] = {}
+        self.debuffs: dict[str, _Debuff] = {}
         self.known: dict[tuple[int, str], None] = {}
-        self.by_unit: dict[str, dict[int, None]] = {}
+        self.by_unit: dict[str, dict[tuple[str, int], None]] = {}
         self.log_start: float | None = None
         self.left_out = 0
 
@@ -1215,22 +1218,23 @@ class _Debuffs:
             spans.clear()
         spans.append([lo, hi])
 
-    def _off(self, debuff: _Debuff, unit: str, t: float) -> None:
-        if unit not in debuff.on:
+    def _off(self, debuff: _Debuff, holder: tuple[str, int], t: float) -> None:
+        if holder not in debuff.on:
             return
-        del debuff.on[unit]
+        del debuff.on[holder]
         if not debuff.on and debuff.since is not None:
             self._span(debuff, debuff.since, t)
             debuff.since = None
 
     def feed(self, spell: int, name: str, unit: str, line: _AuraLine, t: float) -> None:
-        debuff = self.debuffs.get(spell)
+        debuff = self.debuffs.get(name)
         if debuff is None:
             if len(self.debuffs) >= MAX_SPELLS:
                 self.left_out += 1
                 return
-            debuff = self.debuffs[spell] = _Debuff(name)
+            debuff = self.debuffs[name] = _Debuff(spell, name)
         key = (spell, unit)
+        holder = (unit, spell)
         if key not in self.known:
             if len(self.known) >= MAX_COMPANIONS:
                 self.left_out += 1
@@ -1250,29 +1254,29 @@ class _Debuffs:
                     return
                 else:
                     debuff.since = start
-                debuff.on[unit] = None
-                self.by_unit.setdefault(unit, {})[spell] = None
+                debuff.on[holder] = None
+                self.by_unit.setdefault(unit, {})[(name, spell)] = None
                 if line == "removed":
-                    self._off(debuff, unit, t)
+                    self._off(debuff, holder, t)
                 return
         if line == "removed":
-            self._off(debuff, unit, t)
+            self._off(debuff, holder, t)
             return
-        if unit not in debuff.on:
+        if holder not in debuff.on:
             if not debuff.on:
                 debuff.since = t
-            debuff.on[unit] = None
-            self.by_unit.setdefault(unit, {})[spell] = None
+            debuff.on[holder] = None
+            self.by_unit.setdefault(unit, {})[(name, spell)] = None
 
     def died(self, unit: str, t: float) -> None:
         """`unit` died: its debuffs are off."""
-        for spell in self.by_unit.pop(unit, {}):
-            self._off(self.debuffs[spell], unit, t)
+        for name, spell in self.by_unit.pop(unit, {}):
+            self._off(self.debuffs[name], (unit, spell), t)
 
     def done(self) -> tuple[BuffUptime, ...]:
         length = self.t1 - self.t0
         out: list[BuffUptime] = []
-        for sid, debuff in self.debuffs.items():
+        for debuff in self.debuffs.values():
             if debuff.since is not None:
                 self._span(debuff, debuff.since, self.t1)
                 debuff.since = None
@@ -1281,7 +1285,7 @@ class _Debuffs:
                 continue
             out.append(
                 BuffUptime(
-                    spell_id=sid,
+                    spell_id=debuff.spell,
                     spell_name=debuff.name,
                     seconds=round(up, 3),
                     share=round(min(1.0, up / length), 4) if length > 0 else 0.0,

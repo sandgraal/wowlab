@@ -61,7 +61,13 @@ _PRACTICE_KEPT_NOTES = [
     "the share of the segment busy or idle, a buff's or debuff's uptime, a cooldown's use), "
     "so sessions of different lengths compare; the longest pause is in seconds.",
     "A debuff's uptime is the share of the segment at least one unit had your debuff of that "
-    "name; an uptime goal reads your debuff of that name, else the buff of that name on you.",
+    "name, its ranks counted once; an uptime goal reads your debuff of that name, and only "
+    "when there is none, the buff of that name on you.",
+    "A debuff whose removal the log never shows (the unit out of sight, or your death) "
+    "counts to the segment's end.",
+    "Busy and idle compare only between sessions timed the same way: a session marked "
+    "timings assumed took every cast as a 1.5 s global cooldown, without the game's spell "
+    "table.",
     "Idle time counts whole global cooldowns of 1.5 s, and a stretch says what the log shows "
     "in it: casts that failed, debuffs put on you, and your death. A session in a battleground "
     "holds time that was not yours to use.",
@@ -485,7 +491,8 @@ class PracticeTrendsReport(_Out):
     """`wowlab log practice-trends --json`: wowlab's file, the character
     asked for (`character`, null for all), every character with a kept
     session (`characters`, as the log writes the name), the sessions kept,
-    oldest first, each graded against the goals (`rows`), the goals and
+    oldest first by when the segment began, each graded against the goals
+    (`rows`), the goals and
     their words, the numbers a goal may be set on (`metrics`), and the
     standing notes."""
 
@@ -512,13 +519,22 @@ def _session_when(timestamp: str) -> str:
     return f"{day} {_practice_clock(timestamp)}".strip()
 
 
+def _session_order(s: practicestore.SavedSession) -> tuple[float, int]:
+    """A session's place: when its segment began, as the log wrote it (a
+    start that does not read goes last), then the order it was kept."""
+    at = practice.moment(s.start)
+    return (at if at is not None else float("inf"), s.id)
+
+
 def _trend_line(row: PracticeTrendRow) -> str:
     n = row.session.numbers
     idle = f", idle {n.idle_share * 100:.0f}%" if n.idle_share is not None else ""
     goals = f"; goals met {row.met} of {len(row.grades)}" if row.grades else ""
+    who = f", {row.session.character}" if row.session.character else ""
+    assumed = " (timings assumed)" if n.assumed else ""
     return (
-        f"  {row.session.id}. {_session_when(row.session.start)}, "
-        f"{n.seconds:.0f} s{', ' + row.session.label if row.session.label else ''}: "
+        f"  {row.session.id}. {_session_when(row.session.start)}{who}, "
+        f"{n.seconds:.0f} s{', ' + row.session.label if row.session.label else ''}{assumed}: "
         f"busy {n.gcd_busy * 100:.0f}%{idle}, {n.casts_per_minute:.1f} casts a minute, "
         f"{n.dps:,.1f} damage a second{goals}"
     )
@@ -555,6 +571,8 @@ def log_practice_trends(
         for s in stored.sessions
         if character is None or _who_matches(s.character, character.strip())
     ]
+    # Oldest first by when the segment began in its log, not when it was kept.
+    sessions.sort(key=_session_order)
     rows = []
     for s in sessions:
         grades = practicestore.grade(stored.goals, s.numbers)
@@ -577,6 +595,8 @@ def log_practice_trends(
         _say(f"No practice sessions kept{whose}. Keep one with wowlab log practice-save.")
     else:
         _say(f"{_practice_counted(len(rows), 'practice session')}, oldest first:")
+        if character is None and len(characters) > 1:
+            _say("  all characters; --character to pick one")
         for row in rows:
             _say(_trend_line(row))
     if stored.goals:

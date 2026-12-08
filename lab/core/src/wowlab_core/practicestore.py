@@ -78,6 +78,7 @@ __all__ = [
     "remove_goal",
     "set_goal",
     "shown_value",
+    "uptime_source",
     "value_of",
     "write",
 ]
@@ -102,6 +103,7 @@ type Metric = Literal[
 ]
 type Kind = Literal["share", "rate", "seconds"]
 type Direction = Literal["at_least", "at_most"]
+type UptimeSource = Literal["on_units", "on_you"]
 
 
 class PracticeStoreError(WowlabError):
@@ -280,12 +282,16 @@ class GoalGrade(_Model):
     """One goal against one segment's numbers: the goal, its metric's
     direction, the segment's value (None when the segment has no such
     number: the spell was not cast or the buff never up there), whether it
-    was met (None with no value), and the words for it."""
+    was met (None with no value), for an uptime where it was read
+    (`source`: your debuff on at least one unit, or the buff on you), and
+    the words for it."""
 
     goal: Goal
     direction: Direction
     value: float | None
     met: bool | None
+    # An uptime goal's value: your debuff on other units, or the buff on you.
+    source: UptimeSource | None = None
     words: str
 
 
@@ -359,7 +365,8 @@ def _named(rows: Sequence[Named], spell: str) -> float | None:
 def value_of(numbers: PracticeNumbers, metric: Metric, spell: str | None) -> float | None:
     """The number a goal on `metric` (and `spell`) reads, or None when the
     segment has none. `uptime` reads your debuff of that name on other
-    units and the buff of that name on you, the larger where both are."""
+    units, and only when there is none, the buff of that name on you
+    (`uptime_source`)."""
     if metric == "gcd-busy":
         return numbers.gcd_busy
     if metric == "idle":
@@ -376,10 +383,18 @@ def value_of(numbers: PracticeNumbers, metric: Metric, spell: str | None) -> flo
         return None
     if metric == "cooldown-use":
         return _named(numbers.cooldowns, spell)
-    found = [
-        v for v in (_named(numbers.debuffs, spell), _named(numbers.buffs, spell)) if v is not None
-    ]
-    return max(found) if found else None
+    debuff = _named(numbers.debuffs, spell)
+    return debuff if debuff is not None else _named(numbers.buffs, spell)
+
+
+def uptime_source(numbers: PracticeNumbers, spell: str) -> UptimeSource | None:
+    """Where an uptime of `spell` is read from: your debuff of that name on
+    other units (`on_units`), else the buff on you (`on_you`), else None."""
+    if _named(numbers.debuffs, spell) is not None:
+        return "on_units"
+    if _named(numbers.buffs, spell) is not None:
+        return "on_you"
+    return None
 
 
 def shown_value(info: MetricInfo, value: float) -> str:
@@ -391,14 +406,21 @@ def shown_value(info: MetricInfo, value: float) -> str:
     return f"{value:,.1f} {info.unit}"
 
 
-def goal_words(goal: Goal) -> str:
-    """A goal in words: "Corruption uptime: at least 95%"."""
+_SOURCE_WORDS: dict[str, str] = {"on_units": " (on at least one unit)", "on_you": " (on you)"}
+
+
+def goal_words(goal: Goal, source: UptimeSource | None = None) -> str:
+    """A goal in words: "Corruption uptime: at least 95%", and with
+    `source`, where its uptime was read: "Corruption uptime (on at least
+    one unit): at least 95%"."""
     info = metric_info(goal.metric)
     what = (
         info.label
         if goal.spell is None
         else f"{goal.spell} {info.label[0].lower()}{info.label[1:]}"
     )
+    if source is not None:
+        what += _SOURCE_WORDS[source]
     side = "at least" if info.direction == "at_least" else "at most"
     return f"{what}: {side} {shown_value(info, goal.target)}"
 
@@ -409,14 +431,27 @@ def grade(goals: Iterable[Goal], numbers: PracticeNumbers) -> list[GoalGrade]:
     for goal in goals:
         info = metric_info(goal.metric)
         value = value_of(numbers, goal.metric, goal.spell)
+        source = (
+            uptime_source(numbers, goal.spell)
+            if goal.metric == "uptime" and goal.spell is not None
+            else None
+        )
+        said = goal_words(goal, source)
         if value is None:
             met: bool | None = None
-            words = f"{goal_words(goal)}; not in this segment"
+            words = f"{said}; not in this segment"
         else:
             met = value >= goal.target if info.direction == "at_least" else value <= goal.target
-            words = f"{goal_words(goal)}; {shown_value(info, value)}, {'met' if met else 'not met'}"
+            words = f"{said}; {shown_value(info, value)}, {'met' if met else 'not met'}"
         out.append(
-            GoalGrade(goal=goal, direction=info.direction, value=value, met=met, words=words)
+            GoalGrade(
+                goal=goal,
+                direction=info.direction,
+                value=value,
+                met=met,
+                source=source,
+                words=words,
+            )
         )
     return out
 

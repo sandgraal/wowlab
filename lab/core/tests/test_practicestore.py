@@ -123,14 +123,27 @@ def test_each_goal_is_graded_constructed() -> None:
         (2.0, True),
         (120.0, True),
     ]
-    assert grades[2].words == "corruption uptime: at least 95%; 93%, not met"
+    assert grades[2].words == "corruption uptime (on at least one unit): at least 95%; 93%, not met"
+    assert grades[2].source == "on_units"
+    assert grades[3].words == "Demon Armor uptime (on you): at least 90%; 100%, met"
+    assert grades[3].source == "on_you"
+    assert grades[7].source is None
     assert grades[7].words == "Immolate uptime: at least 50%; not in this segment"
     assert grades[1].direction == "at_most"
 
 
-def test_an_uptime_reads_the_larger_of_a_debuff_and_a_buff_of_one_name_constructed() -> None:
-    n = _numbers(buffs=(Named(name="Haunt", value=0.4),), debuffs=(Named(name="Haunt", value=0.7),))
-    assert practicestore.value_of(n, "uptime", "haunt") == 0.7
+def test_an_uptime_reads_the_debuff_before_a_buff_of_one_name_constructed() -> None:
+    """A name that is both a buff on you and your debuff on others: the
+    debuff is read, even where the buff's share is larger."""
+    n = _numbers(buffs=(Named(name="Haunt", value=0.9),), debuffs=(Named(name="Haunt", value=0.4),))
+    assert practicestore.value_of(n, "uptime", "haunt") == 0.4
+    assert practicestore.uptime_source(n, "haunt") == "on_units"
+    (g,) = practicestore.grade([_goal("uptime", 0.5, "Haunt")], n)
+    assert (g.value, g.met, g.source) == (0.4, False, "on_units")
+    assert g.words == "Haunt uptime (on at least one unit): at least 50%; 40%, not met"
+    buff_only = _numbers(buffs=(Named(name="Haunt", value=0.9),), debuffs=())
+    assert practicestore.value_of(buff_only, "uptime", "Haunt") == 0.9
+    assert practicestore.uptime_source(buff_only, "Haunt") == "on_you"
 
 
 def test_idle_without_a_timeline_is_not_graded_constructed() -> None:

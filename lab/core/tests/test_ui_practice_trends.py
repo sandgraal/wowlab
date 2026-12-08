@@ -227,6 +227,9 @@ function keptView() {
     goalMetrics: optionsOf("practice-goal-metric"),
     spellDisabled: Boolean(ids["practice-goal-spell"].disabled),
     summaryHidden: ids["practice-summary"].hidden,
+    debuffRows: ids["practice-summary-body"].all().filter((e) => e.tagName === "table" &&
+        (e.children.find((c) => c.tagName === "caption") || { textContent: "" }).textContent.startsWith("Your debuffs"))
+      .flatMap((t) => tr(t)),
   };
 }
 """
@@ -398,7 +401,7 @@ def test_the_trends_are_drawn_from_the_kept_sessions(page: Any, tmp_path: Path) 
         "Damage a second",
         "Casts a minute",
     ]
-    assert "Corruption uptime" in texts and "Corruption casts a minute" in texts
+    assert "Corruption uptime on at least one" in texts and "Corruption casts a minute" in texts
     # The goal form offers every number, those that need a spell said so.
     assert [o["text"] for o in view["goalMetrics"]][-2:] == [
         "Uptime (name it)",
@@ -442,7 +445,9 @@ def test_all_characters_and_another_number(page: Any, tmp_path: Path) -> None:
         [_practice({}, kept["listing"]), _trends(kept["trends"])],
     )
     metric_options = _steps_of(out)[0]["metrics"]
-    corruption = next(o["value"] for o in metric_options if o["text"] == "Corruption uptime")
+    corruption = next(
+        o["value"] for o in metric_options if o["text"] == "Corruption uptime on at least one"
+    )
     out = _drive(
         tmp_path / "node2",
         [
@@ -454,7 +459,13 @@ def test_all_characters_and_another_number(page: Any, tmp_path: Path) -> None:
     )
     (view,) = _steps_of(out)
     assert len(view["rows"]) == len(trends["rows"]) == 2
-    assert view["heads"][4] == "Corruption uptime"
+    assert view["heads"][4] == "Corruption uptime on at least one"
+    # Every session here was timed without the spell table: marked, and said once.
+    assert all(r[1].endswith(" (timings assumed)") for r in view["rows"])
+    assert view["tableWords"] == [
+        "Busy and idle compare only between sessions timed the same way: a session marked "
+        "timings assumed took every cast as a 1.5 s global cooldown, without the game's spell table."
+    ]
     ups = [
         {d["name"]: d["value"] for d in r["session"]["numbers"]["debuffs"]}["Corruption"]
         for r in trends["rows"]
@@ -503,6 +514,14 @@ def test_a_segment_is_graded_and_kept_through_plan_and_confirm(page: Any, tmp_pa
     assert [g["text"] for g in shown["graded"]] == [g["words"] for g in grades]
     assert [g["met"] for g in shown["graded"]] == [g["met"] is True for g in grades]
     assert [g["missed"] for g in shown["graded"]] == [g["met"] is False for g in grades]
+    # Your debuffs on others, one carried from before logging said so.
+    debuffs = summary["summary"]["debuffs"]
+    assert [r[0] for r in shown["debuffRows"]] == [
+        d["spell_name"] + (" (on before logging began)" if d["on_before_log"] else "")
+        for d in debuffs
+    ]
+    assert any(d["on_before_log"] for d in debuffs)
+    assert any("(on at least one unit)" in g["text"] for g in shown["graded"])
     # Keep: the plan run, its lines as text, then Confirm.
     assert _bodies(planned) == [{"command": list(SAVE), "params": params}]
     assert planned["confirmHidden"] is False
@@ -657,7 +676,7 @@ def test_hostile_names_are_text_and_never_values_constructed(page: Any, tmp_path
     (view,) = _steps_of(out)
     shown = "<img src=x onerror=alert(1)>⟨U+202E⟩Kcah"
     assert view["who"][1] == {"text": shown, "value": "1"}
-    assert any(o["text"] == shown + " uptime" for o in view["metrics"])
+    assert any(o["text"] == shown + " uptime on at least one" for o in view["metrics"])
     assert all(o["value"].isdigit() for o in view["metrics"] + view["who"])
     assert {r[2] for r in view["rows"]} == {shown} and {r[3] for r in view["rows"]} == {shown}
     assert view["goals"][0] == shown + " Remove"

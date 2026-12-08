@@ -182,9 +182,36 @@ def test_a_new_log_header_forgets_what_was_on_constructed() -> None:
     assert s.debuffs == ()
 
 
+def test_two_ranks_on_two_units_at_once_count_once_constructed() -> None:
+    """Rank 1 (172) on the dummy 10 to 20 s and rank 2 (6222) on a second
+    unit 12 to 24 s: one debuff by name, up 14 s of 20, not 22."""
+    s = _summary(
+        _cast(10.0, 172, "Corruption"),
+        _dot(10.0, "SPELL_AURA_APPLIED", 172, "Corruption"),
+        _dot(12.0, "SPELL_AURA_APPLIED", 6222, "Corruption", _debuffed(SECOND)),
+        _dot(20.0, "SPELL_AURA_REMOVED", 172, "Corruption"),
+        _dot(24.0, "SPELL_AURA_REMOVED", 6222, "Corruption", _debuffed(SECOND)),
+        _cast(30.0, 686, "Shadow Bolt"),
+    )
+    assert _uptime(s) == {"Corruption": (14.0, 0.7, False)}
+    assert [d.spell_id for d in s.debuffs] == [172]  # the first rank seen names it
+
+
+def test_two_ranks_on_one_unit_stay_on_until_both_are_off_constructed() -> None:
+    s = _summary(
+        _cast(10.0, 172, "Corruption"),
+        _dot(10.0, "SPELL_AURA_APPLIED", 172, "Corruption"),
+        _dot(11.0, "SPELL_AURA_APPLIED", 6222, "Corruption"),
+        _dot(15.0, "SPELL_AURA_REMOVED", 172, "Corruption"),
+        _dot(18.0, "SPELL_AURA_REMOVED", 6222, "Corruption"),
+        _cast(30.0, 686, "Shadow Bolt"),
+    )
+    assert _uptime(s) == {"Corruption": (8.0, 0.4, False)}
+
+
 def test_the_spell_bound_counts_what_is_left_out_constructed() -> None:
     d = practice._Debuffs(0.0, 10.0)
     for k in range(practice.MAX_SPELLS + 3):
-        d.feed(50_000 + k, "Invented Curse", "UNIT", "applied", 1.0)
+        d.feed(50_000 + k, f"Invented Curse {k}", "UNIT", "applied", 1.0)
     assert len(d.debuffs) == practice.MAX_SPELLS and d.left_out == 3
     assert len(d.done()) == practice.MAX_SPELLS

@@ -424,7 +424,8 @@ def _say_practice(report: PracticeReport, s: practice.PracticeSummary) -> None:
     if s.debuffs:
         _say("Your debuffs on others (up on at least one):")
         for b in s.debuffs:
-            _say(f"  {b.spell_name}: {_practice_pct(b.share)} ({b.seconds:.1f} s)")
+            before = " (on before logging began)" if b.on_before_log else ""
+            _say(f"  {b.spell_name}: {_practice_pct(b.share)} ({b.seconds:.1f} s){before}")
     _say_timeline(s)
 
 

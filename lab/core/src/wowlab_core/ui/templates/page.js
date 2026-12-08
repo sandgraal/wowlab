@@ -13100,7 +13100,8 @@
     // M25-48: your debuffs on other units, up on at least one.
     if (listOf(s.debuffs).length) {
       body.appendChild(practiceTable("Your debuffs on others (up on at least one)", ["Debuff", "Up", "Share"],
-        listOf(s.debuffs).map((b) => [b.spell_name, practiceSeconds(b.seconds), practicePct(b.share)])));
+        listOf(s.debuffs).map((b) => [String(b.spell_name) + (b.on_before_log === true ? " (on before logging began)" : ""),
+          practiceSeconds(b.seconds), practicePct(b.share)])));
     }
   }
 
@@ -13450,8 +13451,9 @@
     if (metric === "casts") return spell ? keptNamed(n.spells, spell) : num(n.casts_per_minute);
     if (!spell) return null;
     if (metric === "cooldown-use") return keptNamed(n.cooldowns, spell);
-    const found = [keptNamed(n.debuffs, spell), keptNamed(n.buffs, spell)].filter((v) => v !== null);
-    return found.length ? Math.max(...found) : null;
+    // Your debuff of that name on other units; only without one, the buff on you.
+    const debuff = keptNamed(n.debuffs, spell);
+    return debuff !== null ? debuff : keptNamed(n.buffs, spell);
   }
 
   function keptShown(kind, value) {
@@ -13570,8 +13572,8 @@
       out.sort((a, b) => a.localeCompare(b));
       for (const name of out.slice(0, PRACTICE_TREND_NAMES)) add(metric, name, name + " " + words);
     };
-    named("debuffs", "uptime", "uptime");
-    named("buffs", "uptime", "uptime");
+    named("debuffs", "uptime", "uptime on at least one");
+    named("buffs", "uptime", "uptime on you");
     named("cooldowns", "cooldown-use", "cooldown use");
     named("spells", "casts", "casts a minute");
     practiceKept.choices = choices;
@@ -13640,9 +13642,14 @@
       rows.map((r, i) => {
         const s = r.session;
         const met = listOf(r.grades).length ? grouped(r.met || 0) + " of " + grouped(listOf(r.grades).length) : goalCount ? "" : "no goals";
-        return [String(s.id), visible(String(s.start || "")), visible(String(s.label || "")),
+        const timed = s.numbers && s.numbers.assumed === true ? " (timings assumed)" : "";
+        return [String(s.id), visible(String(s.start || "")) + timed, visible(String(s.label || "")),
           visible(String(s.character || "")), keptShown(choice.kind, values[i]), met];
       })));
+    if (rows.some((r) => r.session.numbers && r.session.numbers.assumed === true)) {
+      tableBox.appendChild(make("p", "Busy and idle compare only between sessions timed the same way: " +
+        "a session marked timings assumed took every cast as a 1.5 s global cooldown, without the game's spell table."));
+    }
   }
 
   function keptGoalSide(choice) {
