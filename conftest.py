@@ -165,6 +165,12 @@ TIMEOUT_OVERRIDES: dict[str, int] = {
     "::test_positive_control_is_rejected": 900,
     "lab/core/tests/review/test_m20_13_kept_rules_miss_a_new_gather_path_and_an_own_value_outside_identity.py"
     "::test_a_kept_rule_rejects_the_edit": 900,
+    # The two constructed L1 sweeps run every read command over a captured
+    # tree, so each new command adds to them: 265-286 s alone on the owner's
+    # Mac on main (2026-12-07, M25-48 review) and 433-454 s with M25-39's
+    # command, against the 300 s guard. Measured, not a hang.
+    "lab/core/tests/test_l1_sweep_live.py::test_sweep_on_a_captured_install_changes_nothing_constructed": 1200,
+    "lab/core/tests/test_l1_sweep_live.py::test_sweep_with_a_questiedb_changes_nothing_constructed": 1200,
 }
 
 # The lab-addon grader mutation probes (M15-21): review probes that copy
