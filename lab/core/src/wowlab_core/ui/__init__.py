@@ -196,12 +196,19 @@ and at most one `flavor`, a flavor folder's exact name; anything else is
 does: the install it finds by itself, that flavor's product and version
 (`cascfiles.character_path`, which checks each name as a safe folder name),
 so a model of another build is never served (L5); the character's folder
-must be in the install; the file is read only through
-`cascfiles.read_character` (the checks `char model` makes before it writes
+must be in the install; the file is opened only through
+`cascfiles.open_character` (the checks `char model` makes before it writes
 there, no link followed, a regular file with one link, at most
 `MAX_CHAR_MODEL_BYTES`, a glTF 2.0 header whose length is its size) and
-sent as `model/gltf-binary`. No model, or one that fails a check, is 404
-`not_found`, which names no path, and the page shows the banner's art. The
+copied to the socket a MiB at a time as `model/gltf-binary`, never held
+whole (HEAD reads only its header). `GET /api/char-model-facts`, with the
+same query and checks, answers the facts file `char model` writes beside
+the model (`<character>.json`, its `CharModelFacts`: the record's save
+time, the stand-in look and the sentences on likeness, pose and sheathed
+items), at most `_MAX_CHAR_FACTS_BYTES`, only when it is one JSON object;
+the page shows one caveat from it with the model. No model or facts, or
+one that fails a check, is 404 `not_found`, which names no path, and the
+page shows the banner's art. The
 model is made only by a run of `char model` (with `out` refused, below),
 which the page starts on the player's click. The CSP's `connect-src` and
 `img-src` gain `blob:`, and nothing else does: the loader reads the
@@ -2281,6 +2288,11 @@ _LIVE = "/api/live"
 # The paperdoll's 3D model (M25-43): the `.glb` `char model` wrote for one
 # character, at the path the server builds from the query's folder names.
 _CHAR_MODEL = "/api/char-model"
+# Its facts file (`char model`'s `CharModelFacts`), by the same query.
+_CHAR_MODEL_FACTS = "/api/char-model-facts"
+_MAX_CHAR_FACTS_BYTES = 64 * 1024
+# How much of the model is copied to the socket at a time.
+_COPY_CHUNK = 1024 * 1024
 _CHAR_MODEL_NAMES = ("account", "realm", "character")
 _CHAR_MODEL_FIELDS = frozenset({"token", "flavor", *_CHAR_MODEL_NAMES})
 # The art route (M23-09, ADR-0041 (4)): one image of the art store, named by
@@ -2321,16 +2333,17 @@ _LIVE_NO_INSTALL = (
 )
 
 
-def _char_model_body(account: str, realm: str, character: str, flavor: str | None) -> bytes:
-    """The paperdoll's model (M25-43): the `.glb` `char model` wrote for
-    one character, read from the path the server builds, never one a
-    request names. The install is the one wowlab finds by itself; `flavor`
-    names one of its flavor folders exactly (else 400), and with none named
-    it must have one. The build folder is that flavor's product and version
+def _char_model_target(
+    account: str, realm: str, character: str, flavor: str | None
+) -> tuple[Path, Path]:
+    """Where `char model` wrote one character's model (M25-43), and its
+    build folder: the path the server builds, never one a request names.
+    The install is the one wowlab finds by itself; `flavor` names one of its
+    flavor folders exactly (else 400), and with none named it must have one.
+    The build folder is that flavor's product and version
     (`cascfiles.character_path`, which checks each folder name), so another
     build's model is never served (L5). The character's folder must be in
-    the install, and the file is read by `cascfiles.read_character`.
-    Anything else is 404 `not_found`. Reads only."""
+    the install. Anything else is 404 `not_found`. Reads only."""
     from wowlab_core import cascfiles, install
     from wowlab_core.errors import WowlabError
 
@@ -2358,11 +2371,43 @@ def _char_model_body(account: str, realm: str, character: str, flavor: str | Non
         raise _RefusedError(404, "not_found") from None
     if not stat.S_ISDIR(held.st_mode):
         raise _RefusedError(404, "not_found")
+    return target, folder
+
+
+def _char_model_file(
+    account: str, realm: str, character: str, flavor: str | None
+) -> tuple[IO[bytes], int]:
+    """The paperdoll's model (M25-43), opened by `cascfiles.open_character`
+    at `_char_model_target`, with its size; the caller copies and closes
+    it. None found is 404 `not_found`."""
+    from wowlab_core import cascfiles
+
+    target, folder = _char_model_target(account, realm, character, flavor)
     try:
-        data = cascfiles.read_character(target, folder, MAX_CHAR_MODEL_BYTES)
+        opened = cascfiles.open_character(target, folder, MAX_CHAR_MODEL_BYTES)
     except (OSError, ValueError):
-        data = None
-    if data is None:
+        opened = None
+    if opened is None:
+        raise _RefusedError(404, "not_found")
+    return opened
+
+
+def _char_model_facts(account: str, realm: str, character: str, flavor: str | None) -> bytes:
+    """The facts file beside the paperdoll's model (M25-43, `char model`'s
+    `CharModelFacts`), read by `cascfiles.read_character_facts` at most
+    `_MAX_CHAR_FACTS_BYTES`, and only when it is one JSON object. None found
+    is 404 `not_found`."""
+    from wowlab_core import cascfiles
+
+    target, folder = _char_model_target(account, realm, character, flavor)
+    try:
+        data = cascfiles.read_character_facts(
+            cascfiles.facts_path(target), folder, _MAX_CHAR_FACTS_BYTES
+        )
+        parsed = json.loads(data) if data is not None else None
+    except (OSError, ValueError):
+        parsed = None
+    if data is None or not isinstance(parsed, dict):
         raise _RefusedError(404, "not_found")
     return data
 
@@ -2543,8 +2588,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._looks_page()
         elif path == _LIVE:
             self._live()
-        elif path == _CHAR_MODEL:
-            self._char_model()
+        elif path in (_CHAR_MODEL, _CHAR_MODEL_FACTS):
+            self._char_model(path)
         elif _ART_ROUTE.fullmatch(path):
             self._art(path)
         elif _SITE_ICON_ROUTE.fullmatch(path):
@@ -2595,12 +2640,14 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return
         self._reply(200, body, "application/json; charset=utf-8")
 
-    def _char_model(self) -> None:
-        """`GET /api/char-model`: the token, `account`, `realm` and
-        `character` (folder names, each once and not empty) and at most one
-        `flavor` in the query, and nothing else; the `.glb` the server finds
-        for them (`_char_model_body`), or 404 `not_found`, which names no
-        path."""
+    def _char_model(self, path: str) -> None:
+        """`GET /api/char-model` and `/api/char-model-facts`: the token,
+        `account`, `realm` and `character` (folder names, each once and not
+        empty) and at most one `flavor` in the query, and nothing else; the
+        `.glb` the server finds for them (`_char_model_file`), copied to the
+        socket a MiB at a time and never held whole, or its facts file
+        (`_char_model_facts`); else 404 `not_found`, which names no path.
+        HEAD reads only the model's header."""
         query = self.path.partition("?")[2]
         if "#" in query:
             self._error(400, "bad_request")
@@ -2619,14 +2666,37 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         ):
             self._error(400, "bad_request")
             return
+        who = (given["account"], given["realm"], given["character"], given.get("flavor") or None)
         try:
-            body = _char_model_body(
-                given["account"], given["realm"], given["character"], given.get("flavor") or None
-            )
+            if path == _CHAR_MODEL_FACTS:
+                facts = _char_model_facts(*who)
+            else:
+                handle, size = _char_model_file(*who)
         except _RefusedError as refused:
             self._error(refused.status, refused.code)
             return
-        self._reply(200, body, "model/gltf-binary")
+        if path == _CHAR_MODEL_FACTS:
+            self._reply(200, facts, "application/json")
+            return
+        with handle:
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "model/gltf-binary")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            left = size
+            try:
+                while left > 0:
+                    chunk = handle.read(min(_COPY_CHUNK, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except OSError:
+                return
 
     def _art(self, path: str) -> None:
         """`GET /api/art/<sha256>.<ext>`: the path and nothing else (no
@@ -2687,7 +2757,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if path != "/api/run":
             if (
                 path in static_files()
-                or path in (_LOOKS_PAGE, _ICON, _LIVE, _CHAR_MODEL)
+                or path in (_LOOKS_PAGE, _ICON, _LIVE, _CHAR_MODEL, _CHAR_MODEL_FACTS)
                 or _ART_ROUTE.fullmatch(path)
                 or _SITE_ICON_ROUTE.fullmatch(path)
                 or path in _vendor()

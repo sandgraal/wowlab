@@ -6093,14 +6093,25 @@ character's `.glb` from `GET /api/char-model` (session key; the query holds
 only the account, realm and character folder names and at most one flavor
 folder; the server builds the path from the flavor's product and version,
 so another build's model is never served, and reads it through
-`cascfiles.read_character`); with none yet it runs `char model` once as a
+`cascfiles.open_character`, and copies it to the socket a MiB at a time);
+with none yet it runs `char model` once as a
 plain run and reads again; "Draw again" runs it again; "Show the art" goes
 back. No model, a failed run or a browser that cannot draw leaves the
 banner's art with the sentence why. The `.glb` is served whole and its PNGs
 are not: the loader reads the embedded textures through `blob:` addresses,
 which the CSP allows in `connect-src` and `img-src` only (ADR-0034's
 amendment, "Yes, allow blob:"). The choice holds for the page session; the
-model is not read at first paint.
+model is not read at first paint. The page never shows the model without
+one caveat from what `char model` said: a run in the default place also
+writes `<character>.json` beside the `.glb` (`CharModelFacts`), served by
+`GET /api/char-model-facts` with the same query and checks, and the page
+shows the stand-in sentence when the look is a stand-in, else "Gear as of
+the last logout or /reload (date)", else why no gear was drawn; a model
+with no facts file gets "Drawn from the last logout or /reload; not an
+exact picture of the character in game." The likeness, rest-pose and
+sheathed-items sentences are behind Notes. A run stopped at the page's
+two-minute limit says the downloaded tables are kept and that the command
+line has no limit.
 
 ### 17.9 Tickets and order
 

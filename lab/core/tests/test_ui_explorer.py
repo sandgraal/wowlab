@@ -275,7 +275,9 @@ def test_the_explorer_page_is_served_with_a_csp_that_hashes_it(server: Any) -> N
         *viewer_script_sources(),
     ]
     assert directives["style-src"] == [_sha(styles[0]), _sha(lookspage._STYLE)]
-    assert directives["connect-src"] == ["'self'"]
+    # M25-43 (ADR-0034's amendment of 2026-12-07): `blob:`, the textures
+    # inside the paperdoll's model, in connect-src and img-src only.
+    assert directives["connect-src"] == ["'self'", "blob:"]
     assert directives["frame-ancestors"] == ["'none'"]
     assert directives["form-action"] == ["'none'"]  # round 1 on #226
     assert directives["base-uri"] == ["'none'"]
@@ -287,6 +289,7 @@ def test_the_explorer_page_is_served_with_a_csp_that_hashes_it(server: Any) -> N
         "'self'",
         "https://wow.zamimg.com",
         "https://render.worldofwarcraft.com",
+        "blob:",  # M25-43
     ]
     flat = " ".join(" ".join(v) for k, v in directives.items() if k != "img-src")
     # `data:` appears only as the whole value of `font-src`.
@@ -390,6 +393,8 @@ def test_no_external_url_appears_in_the_page(server: Any) -> None:
         "/api/looks-page",
         "/api/live",  # M22-05: the Live view's poll
         "/api/art/add",  # M25-04: Use my image, the picture as the body
+        "/api/char-model",  # M25-43: the paperdoll's 3D model, by folder names
+        "/api/char-model-facts",  # M25-43: the facts `char model` wrote beside it
     }
     # M25-16 (ADR-0034): one dynamic import, the model viewer's, of the six
     # names the import map resolves to the vendored three.js
@@ -603,6 +608,10 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # only reads, each on a click or a drop (graded in test_ui_advise.py).
         ("char", "advise"),
         ("char", "proposal"),
+        # M25-43: the paperdoll's Show in 3D (with no model yet) and Draw
+        # again run `char model`, which writes only into wowlab's data folder
+        # (`out` refused); graded in test_ui_char_model.py.
+        ("char", "model"),
         # M22-20: the Practice tab runs the read `log practice`, and on a
         # click its one-time `db2 fetch SpellCooldowns` into wowlab's cache.
         ("log", "practice"),

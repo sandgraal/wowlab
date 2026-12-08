@@ -4,9 +4,11 @@ amendments of 2026-12-07, ADR-0033).
 The server: `GET /api/char-model` needs the session key and answers the
 `.glb` `char model` wrote for one character, at the path the server builds
 from the query's folder names (`account`, `realm`, `character`, at most one
-`flavor`) and the flavor's product and version, read through
-`cascfiles.read_character`; anything else is 400 or a 404 that names no
-path. The CSP gains `blob:` in `connect-src` and `img-src` and nowhere else.
+`flavor`) and the flavor's product and version, opened by
+`cascfiles.open_character` and copied, never held whole;
+`GET /api/char-model-facts` answers the facts file `char model` writes
+beside it, by the same query and checks; anything else is 400 or a 404
+that names no path. The CSP gains `blob:` in `connect-src` and `img-src` and nowhere else.
 
 The page: "Show in 3D" under the paperdoll reads the model and gives it to
 the `<wowlab-model>` in the centre; with no model it runs `char model` once
@@ -35,6 +37,7 @@ import os
 import re
 import shutil
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -48,10 +51,10 @@ import test_ui_viewer as viewer
 from _browser import no_browser
 from test_ui_account import both, no_env_flavor  # noqa: F401 - the fixtures
 from test_ui_art_page import scene  # noqa: F401 - the fixture
-from test_ui_character import ACCOUNT, NEWER, OLDER, timed  # noqa: F401 - the fixture
+from test_ui_character import ACCOUNT, NEWER, NEWER_NS, OLDER, timed  # noqa: F401 - the fixture
 from test_ui_explorer import FLAVOR
 
-from wowlab_core import cascfiles, gltf, png, ui
+from wowlab_core import cascfiles, charmodel, cli, gltf, png, ui
 from wowlab_core import install as discovery
 
 home = first_stage.home
@@ -59,6 +62,7 @@ install = first_stage.install
 server = first_stage.server
 
 ROUTE = "/api/char-model"
+FACTS_ROUTE = "/api/char-model-facts"
 MODEL = ["char", "model"]
 _TEMPLATES = Path(ui.__file__).resolve().parent / "templates"
 _SCRIPT = _TEMPLATES / "page.js"
@@ -144,11 +148,13 @@ def _query(character: str, **extra: str) -> str:
     return urlencode({k: v for k, v in fields.items() if v is not None})
 
 
-def _get(server_: Any, query: str, method: str = "GET", token: bool = True) -> Any:
+def _get(
+    server_: Any, query: str, method: str = "GET", token: bool = True, route: str = ROUTE
+) -> Any:
     port = int(server_.port)
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
     try:
-        target = ROUTE + "?" + query
+        target = route + "?" + query
         if token:
             target += ("&" if query else "") + f"token={server_.token}"
         connection.request(method, target, headers={"Host": f"127.0.0.1:{port}"})
@@ -188,6 +194,7 @@ def test_the_route_serves_the_planted_model_constructed(server: Any, install: Pa
     assert reply.headers["Cross-Origin-Resource-Policy"] == "same-origin"
     head = _get(server, _query(NEWER), method="HEAD")
     assert head.status == 200 and head.body == b""
+    assert head.headers["Content-Type"] == "model/gltf-binary"
     assert head.headers["Content-Length"] == str(len(data))
     # With one flavor folder, the flavor may be left out.
     assert _get(server, _query(NEWER, flavor=None)).body == data  # type: ignore[arg-type]
@@ -333,26 +340,79 @@ def test_a_model_over_the_cap_is_a_404_constructed(
 
 
 def test_the_route_answers_only_get_and_head(server: Any) -> None:
-    reply = first_stage._send(server, "POST", ROUTE, b"{}")
-    assert (reply.status, reply.json()) == (405, {"error": "method_not_allowed"})
+    for route in (ROUTE, FACTS_ROUTE):
+        reply = first_stage._send(server, "POST", route, b"{}")
+        assert (reply.status, reply.json()) == (405, {"error": "method_not_allowed"})
 
 
-def test_read_character_reads_only_what_check_character_allows_constructed(
+def test_open_character_opens_only_what_check_character_allows_constructed(
     home: Path, tmp_path: Path
 ) -> None:
-    """`cascfiles.read_character` on its own: the bytes of a good file,
-    None for a missing one and for a target outside `characters/`."""
+    """`cascfiles.open_character` on its own: a good file opened at its
+    start with its size; None for a missing one, one over the limit, and a
+    target outside `characters/`."""
     data = _textured_cuboid_constructed()
     target = cascfiles.character_path("wow_constructed", "1.2.3.4", "A", "R", "C")
     folder = cascfiles.build_dir("wow_constructed", "1.2.3.4")
-    assert cascfiles.read_character(target, folder, 1 << 20) is None
+    assert cascfiles.open_character(target, folder, 1 << 20) is None
     target.parent.mkdir(parents=True)
     target.write_bytes(data)
-    assert cascfiles.read_character(target, folder, 1 << 20) == data
-    assert cascfiles.read_character(target, folder, len(data) - 1) is None
+    opened = cascfiles.open_character(target, folder, 1 << 20)
+    assert opened is not None
+    with opened[0] as handle:
+        assert opened[1] == len(data) and handle.read() == data
+    assert cascfiles.open_character(target, folder, len(data) - 1) is None
     outside = folder / "elsewhere.glb"
     outside.write_bytes(data)
-    assert cascfiles.read_character(outside, folder, 1 << 20) is None
+    assert cascfiles.open_character(outside, folder, 1 << 20) is None
+    facts = cascfiles.facts_path(target)
+    assert facts == target.with_name("C.json")
+    assert cascfiles.read_character_facts(facts, folder, 1 << 10) is None
+    facts.write_bytes(b'{"constructed": true}')
+    assert cascfiles.read_character_facts(facts, folder, 1 << 10) == b'{"constructed": true}'
+    assert cascfiles.read_character_facts(facts, folder, 4) is None
+
+
+def test_the_facts_route_serves_the_facts_beside_the_model_constructed(
+    server: Any, install: Path
+) -> None:
+    """The facts file beside the model, by the same query: one JSON object,
+    as `application/json`; missing, not an object, or over its cap, 404."""
+    target = _plant(install, NEWER, _textured_cuboid_constructed())
+    facts = cascfiles.facts_path(target)
+    assert _get(server, _query(NEWER), route=FACTS_ROUTE).status == 404
+    body = json.dumps(_facts()).encode()
+    facts.write_bytes(body)
+    reply = _get(server, _query(NEWER), route=FACTS_ROUTE)
+    assert reply.status == 200 and reply.body == body
+    assert reply.headers["Content-Type"] == "application/json"
+    assert reply.headers["Content-Security-Policy"] == ui._shell()[1]
+    for bad in (b"[1, 2]", b"not json", b"{" + b" " * (64 * 1024) + b"}"):
+        facts.write_bytes(bad)
+        reply = _get(server, _query(NEWER), route=FACTS_ROUTE)
+        assert (reply.status, reply.json()) == (404, {"error": "not_found"}), bad[:20]
+    # The same query rules and the same key.
+    assert _get(server, _query(NEWER) + "&path=x", route=FACTS_ROUTE).status == 400
+    assert _get(server, _query(NEWER), route=FACTS_ROUTE, token=False).status == 403
+    from urllib.parse import urlencode
+
+    dots = urlencode({"account": ACCOUNT, "realm": "1", "character": ".."})
+    no_dots = _get(server, dots, route=FACTS_ROUTE)
+    assert no_dots.status == 404
+
+
+def test_a_large_model_is_streamed_whole_constructed(
+    server: Any, install: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Constructed: a model of several copy chunks arrives byte for byte;
+    the reader opens it and reads only its header before the copy."""
+    base = _textured_cuboid_constructed()
+    pad = 3 * 1024 * 1024 + 5
+    data = base[:8] + (len(base) + pad).to_bytes(4, "little") + base[12:] + b"\0" * pad
+    _plant(install, NEWER, data)
+    reply = _get(server, _query(NEWER))
+    assert reply.status == 200 and reply.body == data
+    assert reply.headers["Content-Length"] == str(len(data))
 
 
 def test_the_real_char_model_fails_on_the_capture_and_the_route_stays_404(
@@ -390,20 +450,35 @@ def test_blob_is_in_connect_src_and_img_src_only(server: Any) -> None:
 
 _VIEW = r"""
 // The paperdoll's model (M25-43): GET /api/char-model answers from the
-// scenario's `char_model` statuses in turn (404 once they run out); a
+// scenario's `char_model` statuses in turn (404 once they run out), GET
+// /api/char-model-facts with the scenario's `char_facts` (404 without); a
+// `char model` run stops at its time limit when the scenario says so; a
 // `<wowlab-model>` is a stand-in whose `show` records what it was given and
 // draws unless the scenario says it cannot.
 const modelReplies = (scenario.char_model || []).slice();
 const modelShows = [];
 const modelFetch = ctx.fetch;
 ctx.fetch = async (url, opts) => {
-  if (String(url).startsWith("/api/char-model")) {
-    const headers = opts && opts.headers ? Object.assign({}, opts.headers) : {};
-    requests.push({ url: String(url), body: null, key: headers["X-Wowlab-Session"] === undefined ? null : "sent",
-      credentials: opts ? opts.credentials : null });
+  const text = String(url);
+  const headers = opts && opts.headers ? Object.assign({}, opts.headers) : {};
+  const seen = () => requests.push({ url: text, body: null, key: headers["X-Wowlab-Session"] === undefined ? null : "sent",
+    credentials: opts ? opts.credentials : null });
+  if (text.startsWith("/api/char-model-facts?")) {
+    seen();
+    const facts = scenario.char_facts;
+    const found = facts !== undefined && facts !== null;
+    return { ok: found, status: found ? 200 : 404, json: async () => (found ? facts : { error: "not_found" }) };
+  }
+  if (text.startsWith("/api/char-model?")) {
+    seen();
     const status = modelReplies.length ? modelReplies.shift() : 404;
     return { ok: status === 200, status: status, json: async () => ({ error: "not_found" }),
       arrayBuffer: async () => "constructed glb bytes " + modelShows.length };
+  }
+  const body = opts && opts.body ? JSON.parse(opts.body) : null;
+  if (scenario.model_timed_out && text.startsWith("/api/run") && body && body.command.join(" ") === "char model") {
+    requests.push({ url: text, body: body });
+    return { ok: true, status: 200, json: async () => ({ exit_code: -9, timed_out: true, truncated: false, stdout: "", stderr: "" }) };
   }
   return modelFetch(url, opts);
 };
@@ -428,6 +503,8 @@ function model3dView() {
   const figure = first("doll-figure");
   const button = (c) => { const b = first(c); return b ? { text: b.textContent, hidden: b.hidden, disabled: b.disabled } : null; };
   const note = first("doll-3d-note");
+  const caveat = first("doll-3d-caveat");
+  const notes = first("doll-3d-notes");
   return {
     centre: centre ? centre.className : null,
     inCentre: centre ? centre.children.map((c) => c.tagName + "." + c.className) : null,
@@ -437,6 +514,8 @@ function model3dView() {
     barAfterDoll: (() => { const bar = first("doll-3d"); const doll = first("doll"); return Boolean(bar && doll && box.children.indexOf(bar) > box.children.indexOf(doll)); })(),
     show: button("doll-3d-show"), again: button("doll-3d-again"), art: button("doll-3d-art"),
     note: note ? { text: note.textContent, role: note.getAttribute("role") } : null,
+    caveat: caveat ? { text: caveat.textContent, hidden: caveat.hidden } : null,
+    notes: notes ? { hidden: notes.hidden, lines: notes.children.map((c) => c.tagName + ": " + c.textContent) } : null,
     shows: modelShows.slice(),
   };
 }
@@ -478,15 +557,19 @@ def _views(out: dict[str, Any]) -> list[dict[str, Any]]:
     return [s for s in out["steps"] if "model3d" in s]
 
 
-def _get_url(character: str) -> str:
+def _get_url(character: str, route: str = ROUTE) -> str:
     realm, name = _split(character)
     from urllib.parse import urlencode
 
     return (
-        ROUTE
+        route
         + "?"
         + urlencode({"account": ACCOUNT, "realm": realm, "character": name, "flavor": FLAVOR})
     )
+
+
+def _facts_url(character: str) -> str:
+    return _get_url(character, FACTS_ROUTE)
 
 
 def _model_run_ok(scenario: dict[str, Any], character: str) -> None:
@@ -511,11 +594,44 @@ def _model_run_real(scenario: dict[str, Any], server_: Any, character: str) -> d
     return run
 
 
-SHOWN = "Drag to turn it, scroll or pinch to zoom. Draw again after a change of gear or look."
-NONE = (
-    "No 3D model of this character yet: Show in 3D draws one from the game's files on this "
-    "computer."
+def _facts(**changes: Any) -> dict[str, Any]:
+    """Constructed facts, as `char model` writes them (its own model and
+    sentences), for the record saved at NEWER_NS."""
+    facts = cli.CharModelFacts(
+        version="1.60.1.70959",
+        character=NEWER,
+        gear_saved_ns=NEWER_NS,
+        gear_drawn=True,
+        gear_why=None,
+        stand_in=None,
+        rest_pose=charmodel.REST_POSE,
+        likeness=charmodel.LIKENESS,
+        sheathed=cli._SHEATHED,
+    ).model_dump(mode="json")
+    facts.update(changes)
+    return facts
+
+
+def _local(ns: int) -> str:
+    """`localTime` of page.js: the browser's local time, as the CLI writes it."""
+    return datetime.fromtimestamp(ns / 1e9, tz=UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
+SHOWN = (
+    "Drag to turn it, scroll or pinch to zoom. Draw again after you change gear or look and "
+    "then log out or /reload."
 )
+NONE = (
+    "No 3D model of this character for this game version yet: Show in 3D draws one from the "
+    "game's files on this computer."
+)
+TIMED_OUT = (
+    "Stopped at the page's two-minute limit before the model was drawn. The game tables already "
+    "downloaded are kept: Show in 3D again continues, or run `wowlab char model` in a terminal, "
+    "which has no limit."
+)
+NO_FACTS = "Drawn from the last logout or /reload; not an exact picture of the character in game."
+NO_SESSION = ui._NO_SESSION.strip()
 OFF_BUTTONS = {
     "show": {"text": "Show in 3D", "hidden": False, "disabled": False},
     "again": {"text": "Draw again", "hidden": True, "disabled": False},
@@ -526,10 +642,15 @@ SHOWN_BUTTONS = {
     "again": {"text": "Draw again", "hidden": False, "disabled": False},
     "art": {"text": "Show the art", "hidden": False, "disabled": False},
 }
+HIDDEN_FACTS = {"caveat": {"text": "", "hidden": True}, "notes": {"hidden": True, "lines": []}}
 
 
 def _buttons(view: dict[str, Any]) -> dict[str, Any]:
     return {k: view[k] for k in ("show", "again", "art")}
+
+
+def _said(view: dict[str, Any]) -> dict[str, Any]:
+    return {k: view[k] for k in ("caveat", "notes")}
 
 
 def test_the_centre_holds_the_art_and_the_model_and_nothing_runs_first(
@@ -548,41 +669,110 @@ def test_the_centre_holds_the_art_and_the_model_and_nothing_runs_first(
     assert shown["bar"] is True and shown["barAfterDoll"] is True
     assert _buttons(shown) == OFF_BUTTONS
     assert shown["note"] == {"text": "", "role": None}
+    assert _said(shown) == HIDDEN_FACTS
     assert shown["shows"] == []
     assert not [r for r in out["requests"] if r["url"].startswith(ROUTE)]
     assert not [r for r in out["requests"] if r["body"] and r["body"].get("command") == MODEL]
 
 
-def test_a_saved_model_is_shown_with_no_run_constructed(scene: Any, tmp_path: Path) -> None:
+def test_a_saved_model_is_shown_with_its_gear_date_and_notes_constructed(
+    scene: Any, tmp_path: Path
+) -> None:
     """Show in 3D with a model there: one GET for the picked character's
     folder names, with the session key and no credentials, its bytes given
-    to the model; the art steps aside; Draw again and Show the art."""
+    to the model; then its facts. The art steps aside; the one caveat is
+    the date the gear is as of, and likeness, pose and sheathed items are
+    behind Notes."""
     scenario = scene([{"char_tab": True}, {"model3d": "doll-3d-show"}])
     scenario["char_model"] = [200]
+    scenario["char_facts"] = _facts()
     out = _drive(tmp_path / "node", scenario)
     [view] = _views(out)
     shown = view["model3d"]
+    asked = {"body": None, "key": "sent", "credentials": "omit"}
     assert view["newRequests"] == [
-        {"url": _get_url(NEWER), "body": None, "key": "sent", "credentials": "omit"}
+        {"url": _get_url(NEWER), **asked},
+        {"url": _facts_url(NEWER), **asked},
     ]
     assert shown["shows"] == ["constructed glb bytes 0"]
     assert shown["centre"] == "doll-centre doll-3d-on" and shown["modelHidden"] is False
     assert _buttons(shown) == SHOWN_BUTTONS
     assert shown["note"] == {"text": SHOWN, "role": "status"}
+    assert _said(shown) == {
+        "caveat": {
+            "text": f"Gear as of the last logout or /reload ({_local(NEWER_NS)}).",
+            "hidden": False,
+        },
+        "notes": {
+            "hidden": False,
+            "lines": [
+                "summary: Notes",
+                f"p: {charmodel.LIKENESS}",
+                f"p: {charmodel.REST_POSE}",
+                f"p: {cli._SHEATHED}",
+            ],
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("changes", "caveat"),
+    [
+        ({"stand_in": "constructed stand-in sentence"}, "constructed stand-in sentence"),
+        (
+            {"gear_drawn": False, "gear_why": "constructed reason"},
+            "No gear drawn: constructed reason.",
+        ),
+    ],
+)
+def test_the_caveat_is_the_stand_in_or_why_no_gear_constructed(
+    scene: Any, tmp_path: Path, changes: dict[str, Any], caveat: str
+) -> None:
+    scenario = scene([{"char_tab": True}, {"model3d": "doll-3d-show"}])
+    scenario["char_model"] = [200]
+    scenario["char_facts"] = _facts(sheathed=None, **changes)
+    [view] = _views(_drive(tmp_path / "node", scenario))
+    assert view["model3d"]["caveat"] == {"text": caveat, "hidden": False}
+    assert view["model3d"]["notes"]["lines"] == [
+        "summary: Notes",
+        f"p: {charmodel.LIKENESS}",
+        f"p: {charmodel.REST_POSE}",
+    ]
+
+
+def test_a_model_without_facts_says_the_fixed_caveat_constructed(
+    scene: Any, tmp_path: Path
+) -> None:
+    """A model with no facts file beside it (one drawn before facts were
+    written): the fixed caveat, no notes."""
+    scenario = scene([{"char_tab": True}, {"model3d": "doll-3d-show"}])
+    scenario["char_model"] = [200]
+    [view] = _views(_drive(tmp_path / "node", scenario))
+    assert [r["url"] for r in view["newRequests"]] == [_get_url(NEWER), _facts_url(NEWER)]
+    assert _said(view["model3d"]) == {
+        "caveat": {"text": NO_FACTS, "hidden": False},
+        "notes": {"hidden": True, "lines": []},
+    }
 
 
 def test_no_model_yet_runs_char_model_once_then_shows_it_constructed(
     scene: Any, tmp_path: Path
 ) -> None:
     """Show in 3D with no model: GET (404), one `char model` run for the
-    character, GET again, shown."""
+    character, GET again, shown, its facts read."""
     scenario = scene([{"char_tab": True}, {"model3d": "doll-3d-show"}])
     scenario["char_model"] = [404, 200]
+    scenario["char_facts"] = _facts()
     _model_run_ok(scenario, NEWER)
     out = _drive(tmp_path / "node", scenario)
     [view] = _views(out)
     asked = view["newRequests"]
-    assert [r["url"] for r in asked] == [_get_url(NEWER), "/api/run", _get_url(NEWER)]
+    assert [r["url"] for r in asked] == [
+        _get_url(NEWER),
+        "/api/run",
+        _get_url(NEWER),
+        _facts_url(NEWER),
+    ]
     assert asked[1]["body"] == {"command": MODEL, "params": art_page._one(NEWER)}
     assert view["model3d"]["shows"] == ["constructed glb bytes 0"]
     assert _buttons(view["model3d"]) == SHOWN_BUTTONS
@@ -606,6 +796,21 @@ def test_a_failed_run_leaves_the_art_with_its_reason(
     assert shown["figureIn"] is True
     assert _buttons(shown) == OFF_BUTTONS
     assert shown["note"] == {"text": run["stderr"].strip(), "role": "alert"}
+    assert _said(shown) == HIDDEN_FACTS
+
+
+def test_a_run_stopped_at_the_time_limit_says_so_constructed(scene: Any, tmp_path: Path) -> None:
+    """Constructed: the run stops at the page's limit (a first run that
+    downloads every game table can). The art stays; the sentence says the
+    tables are kept and how to go on."""
+    scenario = scene([{"char_tab": True}, {"model3d": "doll-3d-show"}])
+    scenario["char_model"] = [404]
+    scenario["model_timed_out"] = True
+    [view] = _views(_drive(tmp_path / "node", scenario))
+    assert [r["url"] for r in view["newRequests"]] == [_get_url(NEWER), "/api/run"]
+    assert view["model3d"]["note"] == {"text": TIMED_OUT, "role": "alert"}
+    assert _buttons(view["model3d"]) == OFF_BUTTONS
+    assert view["model3d"]["modelHidden"] is True
 
 
 def test_a_viewer_that_cannot_draw_leaves_the_art_constructed(scene: Any, tmp_path: Path) -> None:
@@ -621,20 +826,24 @@ def test_a_viewer_that_cannot_draw_leaves_the_art_constructed(scene: Any, tmp_pa
     assert shown["centre"] == "doll-centre" and shown["modelHidden"] is True
     assert _buttons(shown) == OFF_BUTTONS
     assert shown["note"] == {"text": "This browser cannot draw 3D here.", "role": "alert"}
+    assert _said(shown) == HIDDEN_FACTS
 
 
-def test_a_read_that_fails_otherwise_runs_nothing_constructed(scene: Any, tmp_path: Path) -> None:
-    """A refusal that is not "no model" (here 403) runs nothing: the art and
-    one sentence."""
+@pytest.mark.parametrize(
+    ("status", "words"),
+    [(403, NO_SESSION), (500, "The 3D model could not be read from wowlab.")],
+)
+def test_a_read_that_fails_otherwise_runs_nothing_constructed(
+    scene: Any, tmp_path: Path, status: int, words: str
+) -> None:
+    """A refusal that is not "no model" runs nothing: the art and one
+    sentence; a 403 is the page's own sentence for a lost session."""
     scenario = scene([{"char_tab": True}, {"model3d": "doll-3d-show"}])
-    scenario["char_model"] = [403]
+    scenario["char_model"] = [status]
     out = _drive(tmp_path / "node", scenario)
     [view] = _views(out)
     assert [r["url"] for r in view["newRequests"]] == [_get_url(NEWER)]
-    assert view["model3d"]["note"] == {
-        "text": "The 3D model could not be read from wowlab.",
-        "role": "alert",
-    }
+    assert view["model3d"]["note"] == {"text": words, "role": "alert"}
     assert _buttons(view["model3d"]) == OFF_BUTTONS
 
 
@@ -649,20 +858,27 @@ def test_draw_again_runs_then_shows_and_show_the_art_goes_back_constructed(
     ]
     scenario = scene(steps)
     scenario["char_model"] = [200, 200]
+    scenario["char_facts"] = _facts()
     _model_run_ok(scenario, NEWER)
     out = _drive(tmp_path / "node", scenario)
     first, again, back = _views(out)
     assert first["model3d"]["shows"] == ["constructed glb bytes 0"]
-    assert [r["url"] for r in again["newRequests"]] == ["/api/run", _get_url(NEWER)]
+    assert [r["url"] for r in again["newRequests"]] == [
+        "/api/run",
+        _get_url(NEWER),
+        _facts_url(NEWER),
+    ]
     assert again["newRequests"][0]["body"] == {"command": MODEL, "params": art_page._one(NEWER)}
     assert again["model3d"]["shows"] == ["constructed glb bytes 0", "constructed glb bytes 1"]
     assert _buttons(again["model3d"]) == SHOWN_BUTTONS
+    assert again["model3d"]["caveat"]["hidden"] is False
     # Show the art: no request, the model cleared and hidden, the art back.
     assert back["newRequests"] == []
     assert back["model3d"]["shows"][-1] == "clear"
     assert back["model3d"]["centre"] == "doll-centre" and back["model3d"]["modelHidden"] is True
     assert _buttons(back["model3d"]) == OFF_BUTTONS
     assert back["model3d"]["note"] == {"text": "", "role": "status"}
+    assert _said(back["model3d"]) == HIDDEN_FACTS
 
 
 def test_another_character_shows_its_model_without_a_run_constructed(
@@ -688,6 +904,7 @@ def test_another_character_shows_its_model_without_a_run_constructed(
     assert not [r for r in picked if r["body"] and r["body"].get("command") == MODEL]
     assert later["model3d"]["note"] == {"text": NONE, "role": "status"}
     assert _buttons(later["model3d"]) == OFF_BUTTONS
+    assert _said(later["model3d"]) == HIDDEN_FACTS
 
 
 def test_no_bar_when_char_model_is_not_offered_constructed(scene: Any, tmp_path: Path) -> None:
@@ -702,20 +919,27 @@ def test_no_bar_when_char_model_is_not_offered_constructed(scene: Any, tmp_path:
 
 
 def test_the_page_names_no_file_and_reads_the_model_only_from_its_route() -> None:
-    """The model's address is the route and the four folder-name fields;
-    the run's parameters are the character, account and flavor alone (no
-    `out`); the page holds no game rule about what is drawn."""
+    """The model's and its facts' addresses are their routes and the four
+    folder-name fields; the run's parameters are the character, account and
+    flavor alone (no `out`); the page holds no game rule about what is
+    drawn. A new character page bumps the sequence, so nothing in flight
+    lands on it."""
     script = _SCRIPT.read_text(encoding="utf-8")
     block = script[
         script.index("const doll3d = {") : script.index(
             "// ─── the ", script.index("const doll3d = {")
         )
     ]
-    assert block.count("fetch(") == 1 and 'const DOLL_MODEL = "/api/char-model";' in block
+    assert block.count("fetch(") == 2
+    assert block.count('fetch(api("/api/char-model") + dollQuery(w), ') == 1
+    assert block.count('fetch(api("/api/char-model-facts") + dollQuery(w), ') == 1
     assert "new URLSearchParams({ account: w.account, realm: w.realm, character: w.name })" in block
     assert 'runJson(["char", "model"], params, false, true)' in block
     assert "out" not in re.findall(r"params\.(\w+) =", block) and "no_held" not in block
-    assert 'credentials: "omit", headers: keyed()' in block
+    assert block.count('credentials: "omit", headers: keyed()') == 2
+    clear = script[script.index("function clearCharacter() {") :]
+    assert "clearDoll3d();" in clear[: clear.index("\n  }\n")]
+    assert "function clearDoll3d() {\n    doll3d.seq += 1;" in block
 
 
 def test_the_centre_is_hidden_below_40rem_unless_the_model_is_drawn() -> None:
@@ -786,6 +1010,7 @@ try {
       return (again && !again.hidden) || (note && note.getAttribute("role") === "alert");
     }, null, { timeout: 120000 });
     out.note = await page.evaluate(() => document.querySelector("#char-gear .doll-3d-note").textContent);
+    out.caveat = await page.evaluate(() => document.querySelector("#char-gear .doll-3d-caveat").textContent);
     out.state = await page.evaluate(() => {
       const centre = document.querySelector("#char-gear .doll-centre");
       const el = centre.querySelector("wowlab-model");
@@ -853,6 +1078,10 @@ def test_in_a_browser_the_paperdoll_draws_a_textured_model_constructed(
                     continue
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
+                cascfiles.facts_path(target).write_text(
+                    json.dumps(_facts(stand_in="constructed stand-in sentence")),
+                    encoding="utf-8",
+                )
                 planted += 1
     assert planted
     script = tmp_path / "m25-43-paperdoll.js"
@@ -874,6 +1103,7 @@ def test_in_a_browser_the_paperdoll_draws_a_textured_model_constructed(
     # Nothing before the click: no model read, no three.js.
     assert out["beforeShow"] == []
     assert out["note"] == SHOWN, (out["note"], out["violations"], out["console"])
+    assert out["caveat"] == "constructed stand-in sentence"
     state = out["state"]
     assert state["drawn"] is True and state["cls"] == "doll-centre doll-3d-on"
     assert state["figureShown"] is False
@@ -882,6 +1112,6 @@ def test_in_a_browser_the_paperdoll_draws_a_textured_model_constructed(
     # The texture, read through a blob: address, coloured the model.
     assert state["red"] > 0.5 * state["pixels"], state
     assert out["back"] == {"cls": "doll-centre", "figureShown": True, "modelHidden": True}
-    assert out["requests"].count(ROUTE) == 1
+    assert out["requests"].count(ROUTE) == 1 and out["requests"].count(FACTS_ROUTE) == 1
     assert out["refused"] == [] and out["failed"] == [], (out["refused"], out["failed"])
     assert out["violations"] == [] and out["console"] == [], (out["violations"], out["console"])

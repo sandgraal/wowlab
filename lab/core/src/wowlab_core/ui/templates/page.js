@@ -1620,6 +1620,7 @@
   function clearCharacter() {
     for (const id of CHAR_BOXES) byId(id).replaceChildren();
     clearDressing();
+    clearDoll3d();
     clearPurist();
     clearSim();
     clearAdvise();
@@ -1913,12 +1914,14 @@
   // (the page never names a file), and, when there is none yet, runs
   // `char model` once (a plain run: it reads the game's files and writes
   // only to wowlab's data folder) and reads it again. "Draw again" runs it
-  // again, after a change of gear or look. Whatever cannot be shown (no
-  // model, a failed run, a browser that cannot draw it) leaves the art, with
-  // one sentence why. The choice holds for the page session: a character
-  // picked later shows its model when it has one, without a run. What is
-  // drawn was decided in Python when the file was written; nothing here
-  // holds a game rule.
+  // again, after a change of gear or look. With the model, one caveat from
+  // the facts `char model` wrote beside it (GET /api/char-model-facts): the
+  // stand-in look, else the date the gear is as of; the rest is behind
+  // Notes. Whatever cannot be shown (no model, a failed run, a browser that
+  // cannot draw it) leaves the art, with one sentence why. The choice holds
+  // for the page session: a character picked later shows its model when it
+  // has one, without a run. What is drawn was decided in Python when the
+  // file was written; nothing here holds a game rule.
   const doll3d = {
     on: false, // the player asked for the 3D model this page session
     seq: 0, // the latest read or run; an earlier one shows nothing
@@ -1926,11 +1929,23 @@
     model: null,
     bar: null,
   };
-  const DOLL_MODEL = "/api/char-model";
-  const DOLL_SHOWN = "Drag to turn it, scroll or pinch to zoom. Draw again after a change of gear or look.";
-  const DOLL_NONE = "No 3D model of this character yet: Show in 3D draws one from the game's files on this computer.";
+  const DOLL_SHOWN =
+    "Drag to turn it, scroll or pinch to zoom. Draw again after you change gear or look and then log out or /reload.";
+  const DOLL_NONE =
+    "No 3D model of this character for this game version yet: Show in 3D draws one from the game's files on this computer.";
   const DOLL_DRAWING =
-    "Drawing the 3D model from the game's files on this computer. The first time for a game version it downloads the game tables it needs, which takes a while.";
+    "Drawing the 3D model from the game's files on this computer. The first time for a game version it downloads the game tables it needs from wago.tools, which takes a while.";
+  const DOLL_TIMED_OUT =
+    "Stopped at the page's two-minute limit before the model was drawn. The game tables already downloaded are kept: Show in 3D again continues, or run `wowlab char model` in a terminal, which has no limit.";
+  const DOLL_NO_FACTS = "Drawn from the last logout or /reload; not an exact picture of the character in game.";
+
+  // A new character page: nothing in flight lands on it.
+  function clearDoll3d() {
+    doll3d.seq += 1;
+    doll3d.centre = null;
+    doll3d.model = null;
+    doll3d.bar = null;
+  }
 
   function dollCentre() {
     const centre = make("div");
@@ -1952,7 +1967,8 @@
   }
 
   // The bar under the paperdoll, when `char model` is offered and a
-  // character is picked: its buttons and its one sentence.
+  // character is picked: its buttons, its one sentence, the model's one
+  // caveat and its notes.
   function dollModelBar() {
     doll3d.bar = null;
     const command = offeredCommands.find((c) => c && samePath(c.path, ["char", "model"]));
@@ -1972,8 +1988,14 @@
     art2d.addEventListener("click", () => dollModelOff());
     const note = make("p");
     note.className = "doll-3d-note";
-    bar.append(show, again, art2d, note);
-    doll3d.bar = { box: bar, show: show, again: again, art: art2d, note: note };
+    const caveat = make("p");
+    caveat.className = "doll-3d-caveat";
+    caveat.hidden = true;
+    const notes = make("details");
+    notes.className = "doll-3d-notes";
+    notes.hidden = true;
+    bar.append(show, again, art2d, note, caveat, notes);
+    doll3d.bar = { box: bar, show: show, again: again, art: art2d, note: note, caveat: caveat, notes: notes };
     return bar;
   }
 
@@ -1986,8 +2008,39 @@
     bar.again.hidden = state !== "shown";
     bar.art.hidden = state !== "shown";
     for (const b of [bar.show, bar.again, bar.art]) b.disabled = state === "busy";
+    if (state !== "shown") dollModelFacts(null);
     if (words) announce(bar.note, words, Boolean(isAlert));
     else bar.note.textContent = "";
+  }
+
+  // The model's one caveat and its notes, from its facts (`char model`'s
+  // CharModelFacts), or the fixed caveat when there are none (`undefined`);
+  // `null` hides both.
+  function dollModelFacts(facts) {
+    const bar = doll3d.bar;
+    if (!bar) return;
+    bar.caveat.hidden = facts === null;
+    bar.notes.hidden = facts === null;
+    bar.notes.replaceChildren();
+    if (facts === null) {
+      bar.caveat.textContent = "";
+      return;
+    }
+    const f = facts && typeof facts === "object" ? facts : {};
+    const said = (v) => (typeof v === "string" && v ? visible(v) : null);
+    let caveat = said(f.stand_in);
+    if (!caveat && f.gear_drawn === true && typeof f.gear_saved_ns === "number") {
+      caveat = "Gear as of the last logout or /reload (" + localTime(f.gear_saved_ns) + ").";
+    } else if (!caveat && f.gear_drawn === false && said(f.gear_why)) {
+      caveat = "No gear drawn: " + said(f.gear_why) + ".";
+    }
+    bar.caveat.textContent = caveat || DOLL_NO_FACTS;
+    const lines = [said(f.likeness), said(f.rest_pose), said(f.sheathed)].filter((t) => t);
+    if (!lines.length) {
+      bar.notes.hidden = true;
+      return;
+    }
+    bar.notes.append(make("summary", "Notes"), ...lines.map((t) => make("p", t)));
   }
 
   // The art again, with the sentence why, if any.
@@ -2004,13 +2057,17 @@
     dollModelBack("");
   }
 
+  function dollQuery(w) {
+    const query = new URLSearchParams({ account: w.account, realm: w.realm, character: w.name });
+    if (w.flavor) query.set("flavor", w.flavor);
+    return "?" + query.toString();
+  }
+
   // GET /api/char-model for `w`: { status, bytes }; status 0 when the
   // request did not complete.
   async function dollModelRead(w) {
-    const query = new URLSearchParams({ account: w.account, realm: w.realm, character: w.name });
-    if (w.flavor) query.set("flavor", w.flavor);
     try {
-      const reply = await fetch(api(DOLL_MODEL) + "?" + query.toString(), { cache: "no-store", credentials: "omit", headers: keyed() });
+      const reply = await fetch(api("/api/char-model") + dollQuery(w), { cache: "no-store", credentials: "omit", headers: keyed() });
       if (!reply.ok) return { status: reply.status, bytes: null };
       return { status: reply.status, bytes: await reply.arrayBuffer() };
     } catch (_) {
@@ -2018,12 +2075,32 @@
     }
   }
 
-  // One `char model` run for `w`; its error, or null.
+  // GET /api/char-model-facts for `w`: the facts object, or undefined.
+  async function dollFactsRead(w) {
+    try {
+      const reply = await fetch(api("/api/char-model-facts") + dollQuery(w), { cache: "no-store", credentials: "omit", headers: keyed() });
+      if (!reply.ok) return undefined;
+      const facts = await reply.json();
+      return facts && typeof facts === "object" ? facts : undefined;
+    } catch (_) {
+      return undefined;
+    }
+  }
+
+  // One `char model` run for `w`: null, or the sentence why it failed.
   async function dollModelRun(w) {
     const params = { character: w.realm + "/" + w.name, account: w.account };
     if (w.flavor) params.flavor = w.flavor;
     const ran = await runJson(["char", "model"], params, false, true);
+    if (ran.timedOut) return DOLL_TIMED_OUT;
     return ran.error ? ran.error : null;
+  }
+
+  // Why a read of the model came back without one, or null for "none yet".
+  function dollReadWords(got) {
+    if (got.status === 404) return null;
+    if (got.status === 403) return NO_SESSION;
+    return "The 3D model could not be read from wowlab.";
   }
 
   // Shows `w`'s model from the server, or the art with the sentence why.
@@ -2044,9 +2121,11 @@
       got = await dollModelRead(w);
       if (seq !== doll3d.seq) return;
     }
-    if (got.status === 404) return dollModelBack(DOLL_NONE);
-    if (!got.bytes) return dollModelBack("The 3D model could not be read from wowlab.", true);
-    await dollModelDrawn(got.bytes, seq);
+    if (!got.bytes) {
+      const why = dollReadWords(got);
+      return why ? dollModelBack(why, true) : dollModelBack(DOLL_NONE);
+    }
+    await dollModelDrawn(w, got.bytes, seq);
   }
 
   // "Draw again": one `char model` run, then the model it wrote.
@@ -2060,13 +2139,13 @@
     if (failed) return dollModelBack(failed, true);
     const got = await dollModelRead(w);
     if (seq !== doll3d.seq) return;
-    if (!got.bytes) return dollModelBack("The 3D model could not be read from wowlab.", true);
-    await dollModelDrawn(got.bytes, seq);
+    if (!got.bytes) return dollModelBack(dollReadWords(got) || DOLL_NONE, true);
+    await dollModelDrawn(w, got.bytes, seq);
   }
 
-  // The model in the centre, over the art; the art again when the element
-  // cannot draw it, with the sentence the element gave.
-  async function dollModelDrawn(bytes, seq) {
+  // The model in the centre, over the art, with its caveat; the art again
+  // when the element cannot draw it, with the sentence the element gave.
+  async function dollModelDrawn(w, bytes, seq) {
     const model = doll3d.model;
     if (!model || typeof model.show !== "function") return dollModelBack("This browser cannot draw 3D here.", true);
     model.hidden = false;
@@ -2074,7 +2153,10 @@
     const drawn = await model.show(bytes);
     if (seq !== doll3d.seq) return;
     if (!drawn) return dollModelBack(model.textContent || "The 3D model could not be shown.", true);
+    const facts = await dollFactsRead(w);
+    if (seq !== doll3d.seq) return;
     dollModelState("shown", DOLL_SHOWN);
+    dollModelFacts(facts);
   }
 
   // The slot's label, with the quality in words so it does not rest on colour.

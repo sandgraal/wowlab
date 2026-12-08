@@ -98,10 +98,34 @@ class CharModelPng(_Out):
     not_drawn: list[int]
 
 
+class CharModelFacts(_Out):
+    """The facts file `char model` writes beside a model in its default
+    place, `<character>.json` (M25-43), for `wowlab ui`, which shows the
+    model with what the text output says of it: `version` (the game
+    version the model was drawn for), `gear_saved_ns` (the record's last
+    save, at logout or /reload), `gear_drawn` and `gear_why` (why no gear
+    was drawn, else None), `stand_in` (the sentence for a look that is not
+    the character's, else None), `rest_pose`, `likeness` and `sheathed` (the
+    sentence for items drawn sheathed, else None)."""
+
+    schema_version: Literal[1] = 1
+    version: str
+    character: str
+    gear_saved_ns: int
+    gear_drawn: bool
+    gear_why: str | None
+    stand_in: str | None
+    rest_pose: str
+    likeness: str
+    sheathed: str | None
+
+
 class CharModelReport(_Out):
     """`wowlab char model --json`: the model written (`path`, its `outcome`:
     `written`, `replaced` (a re-run over the default place), or
     `already_there` (an `--out` file with the same bytes, nothing written)),
+    `facts_path` (the facts file beside a model in its default place,
+    `CharModelFacts`; None with `--out`),
     the PNGs beside it and any older PNG of this character removed, the
     `.glb`'s facts, the plan in brief, every model and whether it was
     placed (a held item drawn sheathed carries `sheathed`, its
@@ -128,6 +152,7 @@ class CharModelReport(_Out):
     mtime_ns: int
     path: str
     outcome: Literal["written", "replaced", "already_there"]
+    facts_path: str | None
     glb: gltf.GlbFacts
     pngs: list[CharModelPng]
     removed: list[str]
@@ -245,23 +270,26 @@ def _partly(exc: Exception, done: list[str], rest: list[str]) -> CliError:
 
 
 def _write_default(
-    built: charmodel.CharModel, glb: Path, folder: Path
+    built: charmodel.CharModel, glb: Path, folder: Path, facts: bytes
 ) -> tuple[Literal["written", "replaced"], list[tuple[charmodel.PngOut, Path]], list[str]]:
     """Write the PNGs, remove this character's older PNGs this run does not
-    make, then write the `.glb`. Every target and every older PNG is checked
+    make, then write the `.glb`, then its facts file (`facts`, M25-43).
+    Every target and every older PNG is checked
     first, so a refusal there writes nothing; a failure after the first
     write says which files are new and which are not: an unreached file is
     "(old)" only when one was there before the first write, else "(not
     written)"."""
     pngs = [(p, _png_path(glb, p.name)) for p in built.pngs]
     stale = _stale_pngs(glb, {path.name for _, path in pngs})
-    for path in (glb, *(path for _, path in pngs), *stale):
+    facts_path = cascfiles.facts_path(glb)
+    for path in (glb, facts_path, *(path for _, path in pngs), *stale):
         cascfiles.check_character(path, folder)
     existed = os.path.lexists(glb)
     steps: list[tuple[str, Path, bytes | None]] = [
         *(("write", path, p.png) for p, path in pngs),
         *(("remove", path, None) for path in stale),
         ("write", glb, built.glb),
+        ("write", facts_path, facts),
     ]
     there = {path: os.path.lexists(path) for _, path, _ in steps}
     done: list[str] = []
@@ -332,6 +360,29 @@ def _plan_brief(plan: renderplan.RenderPlan) -> CharModelPlan:
         items=len(plan.items),
         item_models=len(plan.item_models),
     )
+
+
+def _model_facts(
+    plan: renderplan.RenderPlan,
+    built: charmodel.CharModel,
+    version: str,
+    character: str,
+    saved_ns: int,
+) -> bytes:
+    """The facts file's bytes (`CharModelFacts`, M25-43)."""
+    sheathed = any(m.what == "item" and m.placed and m.sheathed for m in built.models)
+    facts = CharModelFacts(
+        version=version,
+        character=character,
+        gear_saved_ns=saved_ns,
+        gear_drawn=plan.gear.source == "record",
+        gear_why=None if plan.gear.source == "record" else plan.gear.why,
+        stand_in=charmodel.stand_in_words(plan.look),
+        rest_pose=charmodel.REST_POSE,
+        likeness=charmodel.LIKENESS,
+        sheathed=_SHEATHED if sheathed else None,
+    )
+    return (facts.model_dump_json(indent=1) + "\n").encode("utf-8")
 
 
 def _look_words(look: renderplan.LookAsOf, saved: str) -> str:
@@ -443,7 +494,8 @@ def char_model(
     removed: list[str] = []
     outcome: Literal["written", "replaced", "already_there"]
     if out is None:
-        outcome, pngs, removed = _write_default(built, glb, folder)
+        facts = _model_facts(plan, built, index.version, f"{realm}/{who}", target.mtime_ns)
+        outcome, pngs, removed = _write_default(built, glb, folder, facts)
     else:
         outcome, pngs = _write_out(built, glb, folder)
     seconds["write"] = time.perf_counter() - clock
@@ -459,6 +511,7 @@ def char_model(
         mtime_ns=target.mtime_ns,
         path=str(glb),
         outcome=outcome,
+        facts_path=str(cascfiles.facts_path(glb)) if out is None else None,
         glb=built.facts,
         pngs=[
             CharModelPng(
