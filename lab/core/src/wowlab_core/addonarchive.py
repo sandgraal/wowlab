@@ -306,7 +306,14 @@ def _open_zip(data: bytes, max_entries: int = _MAX_ENTRIES) -> zipfile.ZipFile:
         )
     try:
         return zipfile.ZipFile(io.BytesIO(data))
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, ValueError, OSError, EOFError) as exc:
+    except (
+        zipfile.BadZipFile,
+        zipfile.LargeZipFile,
+        ValueError,
+        OSError,
+        EOFError,
+        NotImplementedError,
+    ) as exc:
         raise ArchiveRefusedError(f"the archive is damaged ({exc})") from None
 
 

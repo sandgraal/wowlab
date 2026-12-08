@@ -434,3 +434,12 @@ def test_an_oversized_toc_is_read_for_its_head_only_constructed(
     [folder] = addonarchive.unpack(data).folders
     assert folder.version == "9"
     assert folder.requires == ("Lib1",)
+
+
+def test_an_entry_needing_a_newer_zip_version_is_refused_constructed() -> None:
+    # Security round 3: zipfile raises NotImplementedError for a central
+    # record whose version needed to extract is over 63; that is a refusal.
+    data = bytearray(_zip(TOC))
+    at = data.index(b"PK\x01\x02")
+    struct.pack_into("<H", data, at + 6, 64)
+    _refused(bytes(data), "damaged")
