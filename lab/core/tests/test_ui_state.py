@@ -25,6 +25,8 @@ import test_ui_account as hub_tab
 import test_ui_home as home_tab
 from test_ui_explorer import _run, _script, _send
 
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
 both = hub_tab.both
 home = hub_tab.home
 server = hub_tab.server
@@ -35,6 +37,12 @@ WARLOCK = hub_tab.WARLOCK
 ACCOUNT = hub_tab.ACCOUNT
 LAUNCH_ACCOUNT = hub_tab.LAUNCH_ACCOUNT
 PLAN = ["state", "plan"]
+CHAR_DIR = f"WTF/Account/{hub_tab.LAUNCH_ACCOUNT}/{hub_tab.WARLOCK}"
+SAVED = (
+    "As the game last saved them, when it last exited; only the settings each file li"
+    "sts are compared."
+)
+NO_RECORD = "wowlab has no lab-addon record saying which key bindings the character uses."
 
 _VIEW = r"""
 function stateView() {
@@ -107,10 +115,10 @@ def test_the_card_shows_the_drift_of_the_desired_state_constructed(
     state, bodies = _state(tmp_path, _scenario(server))
     assert "status-warn" in state["cls"].split()
     assert state["title"] == "2 settings differ from your desired state"
-    assert state["detail"] == "For Sandgraal-Rizzen."
+    assert state["detail"] == " ".join(["For Sandgraal-Rizzen.", SAVED, NO_RECORD])
     assert state["items"] == [
         "Sandgraal-Rizzen: CVar farclip is “8000”, the file wants “6000”",
-        "Sandgraal-Rizzen: key Q is “MULTIACTIONBAR1BUTTON1”, the file wants “JUMP”",
+        "Sandgraal-Rizzen: character key Q is “MULTIACTIONBAR1BUTTON1”, the file wants “JUMP”",
     ]
     # One run, with no parameter: the page names no file, flavor or account.
     plans = [b for b in bodies if b["command"] == PLAN]
@@ -153,7 +161,9 @@ def test_a_long_drift_lists_five_and_points_at_the_command_constructed(
     state, _ = _state(tmp_path, _scenario(server))
     assert state["title"] == "7 settings differ from your desired state"
     assert len(state["items"]) == 5
-    assert state["items"][0] == "Sandgraal-Rizzen: CVar wanted0 is not set, the file wants “1”"
+    assert state["items"][0] == (
+        "Sandgraal-Rizzen: CVar wanted0 has no line (the game's default), the file wants “1”"
+    )
     assert state["detail"].endswith("wowlab state plan lists everything.")
 
 
@@ -202,5 +212,58 @@ def test_the_ui_never_names_a_path_for_state(server: Any, both: Path, tmp_path: 
     assert not out.exists()
     assert _run(server, PLAN, {"file": str(out)}).status == 403
     # The page itself runs `state plan` only, from the literal array.
-    assert 'runJson(["state", "plan"], {}, false, true)' in _script()
+    assert 'runJson(["state", "plan"], {}, true, true)' in _script()
     assert '"state", "import"' not in _script()
+
+
+def test_the_card_marks_the_set_not_in_use_and_names_a_macro_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Domain D2 and D8: with the 71139 capture's lab-addon record (the
+    character's key bindings in use), a key in the account set is marked not
+    in use; a macro is named by its first line, then its id."""
+    record = FIXTURES / "macos-71139" / "forever" / CHAR_DIR / "SavedVariables" / "WowLab.lua"
+    lab = both / FOREVER / CHAR_DIR / "SavedVariables" / "WowLab.lua"
+    lab.write_bytes(record.read_bytes())
+    path = _import(server)
+    _edit(path, "[account_bindings]\n", '[account_bindings]\n"F" = "JUMP"\n')
+    _edit(
+        path,
+        'body = "#showtooltip Summon Succubus\\n/cast Summon Succubus"',
+        'body = "#showtooltip Summon Succubus\\n/cast Summon Imp"',
+    )
+    state, _ = _state(tmp_path, _scenario(server))
+    assert state["items"] == [
+        "Sandgraal-Rizzen: account key F (not in use) has no line (the game's default), "
+        "the file wants \u201cJUMP\u201d",
+        "Sandgraal-Rizzen: macro \u201c#showtooltip Summon Succubus\u201d (010000000000001D): "
+        "its text differs",
+    ]
+    assert NO_RECORD not in state["detail"]
+
+
+def test_an_addon_reads_as_addon_constructed(server: Any, both: Path, tmp_path: Path) -> None:
+    """Code review C2: the card says "addon", the player's word."""
+    path = _import(server)
+    _edit(path, "[addons]\n", '[addons]\n"NotInstalled" = "enabled"\n')
+    state, _ = _state(tmp_path, _scenario(server))
+    assert state["items"] == [
+        "Sandgraal-Rizzen: addon NotInstalled has no line (the game's default), "
+        "the file wants \u201cenabled\u201d"
+    ]
+
+
+def test_a_plan_that_exits_1_still_draws_its_report_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """A file `state plan` cannot compare makes it exit 1 with its report;
+    the card counts that file and still shows the others."""
+    path = _import(server)
+    (path.parent / "broken.toml").write_text("format = ", encoding="utf-8")
+    scenario = home_tab._scenario(server, [{"state": True}])
+    run = hub_tab._run_of(server, PLAN, {})
+    assert run["exit_code"] == 1
+    scenario["runs"].append(run)
+    state, _ = _state(tmp_path, scenario)
+    assert state["title"] == "Your settings match your desired state"
+    assert "1 desired-state file could not be compared." in state["detail"]

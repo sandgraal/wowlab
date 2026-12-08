@@ -589,9 +589,11 @@ mcp_app = typer.Typer(
 )
 app.add_typer(mcp_app, name="mcp", short_help="A local MCP server for your own Claude Code.")
 state_app = typer.Typer(
-    help="Desired state: one character's settings (CVars, key bindings, macros and the "
-    "addons it loads) kept as a TOML file in wowlab's data folder, and where the game's "
-    "files now differ from it. Nothing here changes the game folder.",
+    help="Desired state: one character's settings kept as a TOML file in wowlab's data "
+    "folder (the CVars this computer's Config.wtf holds for every character of this flavor, "
+    "the account's and the character's key bindings and macros, and the addons this "
+    "character folder's AddOns.txt turns on), and where the game's files now differ from it. "
+    "Nothing here changes the game folder.",
     no_args_is_help=True,
 )
 app.add_typer(

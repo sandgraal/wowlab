@@ -484,7 +484,9 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
         "out": (
             False,
             "from the UI the file goes only to its default place in wowlab's data folder",
-        )
+        ),
+        # Security review: the page never writes over a file the player edited.
+        "replace": (True, "from the UI a desired-state file already there is never written over"),
     },
     ("state", "plan"): {
         "file": (False, "from the UI only the files in wowlab's data folder are planned")

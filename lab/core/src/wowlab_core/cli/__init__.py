@@ -3195,7 +3195,22 @@ if TYPE_CHECKING:
         spy_show as spy_show,
     )
     from wowlab_core.cli._cmd_state import (
+        _DESIRED_BINDINGS as _DESIRED_BINDINGS,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _DESIRED_MACROS as _DESIRED_MACROS,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _DESIRED_NO_LINE as _DESIRED_NO_LINE,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _DESIRED_NO_RECORD as _DESIRED_NO_RECORD,
+    )
+    from wowlab_core.cli._cmd_state import (
         _DESIRED_NOTES as _DESIRED_NOTES,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _DESIRED_OTHER_COPY as _DESIRED_OTHER_COPY,
     )
     from wowlab_core.cli._cmd_state import (
         _DESIRED_READERS as _DESIRED_READERS,
@@ -3231,13 +3246,28 @@ if TYPE_CHECKING:
         _state_counts as _state_counts,
     )
     from wowlab_core.cli._cmd_state import (
+        _state_flavor_gone as _state_flavor_gone,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _state_in_use as _state_in_use,
+    )
+    from wowlab_core.cli._cmd_state import (
         _state_plan_one as _state_plan_one,
     )
     from wowlab_core.cli._cmd_state import (
         _state_read as _state_read,
     )
     from wowlab_core.cli._cmd_state import (
+        _state_settings as _state_settings,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _state_twins as _state_twins,
+    )
+    from wowlab_core.cli._cmd_state import (
         _state_value as _state_value,
+    )
+    from wowlab_core.cli._cmd_state import (
+        _state_what as _state_what,
     )
     from wowlab_core.cli._cmd_state import (
         state_import as state_import,

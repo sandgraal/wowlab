@@ -161,7 +161,8 @@ REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, str]] = {
     # M25-37: a desired-state file goes only to its default place, and only
     # the files there are planned; the page never names a path.
     ("state", "import"): {
-        "out": "from the UI the file goes only to its default place in wowlab's data folder"
+        "out": "from the UI the file goes only to its default place in wowlab's data folder",
+        "replace": "from the UI a desired-state file already there is never written over",
     },
     ("state", "plan"): {"file": "from the UI only the files in wowlab's data folder are planned"},
     # M23-08 (security review): dropping every pin has no confirm step.

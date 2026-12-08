@@ -69,13 +69,17 @@ def user_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _round_trip(taken: desiredstate.Capture) -> None:
     text = desiredstate.to_toml(taken.state)
-    # The standard library reads what the writer wrote, to the same document.
-    assert desiredstate.DesiredState.model_validate(tomllib.loads(text)) == taken.state
+    # The standard library reads what the writer wrote, to the same document
+    # (its fields: what capture withheld is never in the file).
+    read = desiredstate.DesiredState.model_validate(tomllib.loads(text))
+    assert read.model_dump() == taken.state.model_dump()
     back = desiredstate.from_toml(text)
-    assert back == taken.state
+    assert back.model_dump() == taken.state.model_dump()
+    if not taken.skipped:
+        assert back == taken.state
     # Planned against the files it came from, nothing differs or is unlisted.
     found = desiredstate.drift(back, taken.state)
-    assert found.items == []
+    assert found.items == [] and found.withheld == []
     assert set(found.unlisted.values()) == {0}
 
 
@@ -359,3 +363,43 @@ def test_read_file_refuses_a_link_and_a_big_file_constructed(tmp_path: Path) -> 
     big.write_bytes(b"#" * (desiredstate.MAX_STATE_BYTES + 1))
     with pytest.raises(desiredstate.StateFileError):
         desiredstate.read_file(big)
+
+
+def test_a_file_that_nests_too_deeply_is_refused_not_a_crash_constructed() -> None:
+    """Security review S1: tomllib recurses on nesting; the error is the file's."""
+    with pytest.raises(desiredstate.StateFileError, match="nests too deeply"):
+        desiredstate.from_toml("x = " + "[" * 5000 + "]" * 5000 + "\n")
+
+
+def test_what_capture_withheld_is_never_drift_constructed() -> None:
+    """Domain D3: a CVar holding bytes that are not UTF-8, and a macro with
+    no END, are reported as withheld, not as missing from the game."""
+    config = wtfconfig.parse_config(b'SET foo "a\xffb"\n')
+    macros = wtfconfig.parse_macros(b'VER 3 0000000000000002 " " "2"\r\n/y\r\n')
+    have = _state(config=config, character_macros=macros).state
+    want = desiredstate.DesiredState(
+        flavor="_forever_",
+        account="LABACCOUNTA",
+        character="1/Sandgraal-Rizzen",
+        cvars={"FOO": "ab"},
+        character_macros=[
+            desiredstate.StateMacro(id="0000000000000002", name=" ", icon="2", body="/y")
+        ],
+    )
+    found = desiredstate.drift(want, have)
+    assert found.items == []
+    assert [(w.section, w.name) for w in found.withheld] == [
+        ("cvars", "foo"),
+        ("character_macros", "0000000000000002"),
+    ]
+
+
+def test_a_macro_is_labelled_by_its_name_else_its_first_line_constructed() -> None:
+    def label(name: str, body: str) -> str:
+        return desiredstate.macro_label(
+            desiredstate.StateMacro(id="7", name=name, icon="1", body=body)
+        )
+
+    assert label("Pet", "/cast x") == "Pet"
+    assert label(" ", "\n  #showtooltip\n/cast x") == "#showtooltip"
+    assert label(" ", "") == "7"

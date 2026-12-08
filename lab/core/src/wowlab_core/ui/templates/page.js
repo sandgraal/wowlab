@@ -9863,21 +9863,29 @@
   // wowlab's data folder (the page never names one) and compares each with
   // the game's files. The card counts what differs and lists the first few
   // settings in words; `wowlab state plan` in a terminal lists them all.
-  // A character is named by its folder's name, never its realm folder or
-  // account; every value goes in through textContent.
+  // A run that exits 1 (a file it could not compare) still prints its
+  // report, which the card reads. A character is named by its folder's
+  // name, never its realm folder or account; every value goes in through
+  // textContent.
   const STATE_SHOWN = 5;
   const STATE_VALUE_MAX = 60;
+  // The player's word for an addon. Also a file-map row's id, so this one
+  // literal is the one test_ui_explorer.py lets through, as it does
+  // ADDON_INSTALL; it is a word on the card, not a row.
+  const STATE_ADDON_WORD = "addon";
   const STATE_WORDS = {
     cvars: "CVar",
     account_bindings: "account key",
-    character_bindings: "key",
-    addons: "AddOn",
+    character_bindings: "character key",
+    addons: STATE_ADDON_WORD,
     account_macros: "account macro",
     character_macros: "macro",
   };
+  const STATE_NO_LINE = "no line (the game's default)";
+  const STATE_SAVED = "As the game last saved them, when it last exited; only the settings each file lists are compared.";
 
   async function takeHomeState() {
-    const reply = await runJson(["state", "plan"], {}, false, true);
+    const reply = await runJson(["state", "plan"], {}, true, true);
     const report = reply.data;
     homeView.state = report && typeof report === "object" && Array.isArray(report.files)
       ? { report: report }
@@ -9886,9 +9894,9 @@
   }
 
   function stateValue(value) {
-    if (typeof value !== "string") return "not set";
+    if (typeof value !== "string") return STATE_NO_LINE;
     const text = visible(value);
-    return "\u201c" + (text.length > STATE_VALUE_MAX ? text.slice(0, STATE_VALUE_MAX) + "…" : text) + "\u201d";
+    return "“" + (text.length > STATE_VALUE_MAX ? text.slice(0, STATE_VALUE_MAX) + "…" : text) + "”";
   }
 
   function stateWho(plan) {
@@ -9896,15 +9904,25 @@
     return visible(who.slice(who.lastIndexOf("/") + 1));
   }
 
+  function stateCut(text) {
+    const shown = visible(text);
+    return shown.length > STATE_VALUE_MAX ? shown.slice(0, STATE_VALUE_MAX) + "…" : shown;
+  }
+
   function stateLine(plan, item) {
     const word = STATE_WORDS[item.section] || "setting";
-    const what = word + " " + visible(String(item.name));
     const macro = item.section === "account_macros" || item.section === "character_macros";
+    // A macro by its name, or its first line when the name is blank, then its id.
+    const label = macro && typeof item.label === "string" && item.label !== ""
+      ? "“" + stateCut(item.label) + "” (" + visible(String(item.name)) + ")"
+      : visible(String(item.name));
+    const what = word + " " + label + (item.in_use === false ? " (not in use)" : "");
     let says;
     if (macro && typeof item.field !== "string") says = what + " is not in the game";
     else if (macro && item.field === "body") says = what + ": its text differs";
     else if (macro) says = what + ": its " + visible(String(item.field)) + " is " + stateValue(item.have) +
       ", the file wants " + stateValue(item.want);
+    else if (typeof item.have !== "string") says = what + " has " + STATE_NO_LINE + ", the file wants " + stateValue(item.want);
     else says = what + " is " + stateValue(item.have) + ", the file wants " + stateValue(item.want);
     return stateWho(plan) + ": " + says;
   }
@@ -9932,13 +9950,16 @@
     if (!plans.length) {
       statusLook(card, "status-wait");
       title.textContent = "No desired state kept yet";
-      detail.textContent = "wowlab state import --character <name> keeps a character's CVars, key bindings, " +
-        "macros and addons as a file. This card then shows what changed since.";
+      detail.textContent = "wowlab state import --character <name> keeps a character's key bindings, macros " +
+        "and addons, and the CVars this computer's Config.wtf holds for every character of this flavor, as a " +
+        "file. This card then shows where the game's files differ from it.";
       return;
     }
     const compared = plans.filter((p) => p.error === null);
     const failed = plans.length - compared.length;
     const unread = compared.filter((p) => objects(p.unread).length > 0).length;
+    const unknownSet = compared.filter((p) => p.bindings_in_use === null &&
+      objects(p.drift).some((d) => d.section === "account_bindings" || d.section === "character_bindings")).length;
     const items = [];
     for (const plan of compared) for (const item of objects(plan.drift)) items.push([plan, item]);
     const parts = [];
@@ -9954,8 +9975,10 @@
     } else {
       title.textContent = "wowlab could not compare your desired state";
     }
+    if (compared.length) parts.push(STATE_SAVED);
     if (failed) parts.push(pluralWord(failed, " desired-state file") + " could not be compared.");
-    if (unread) parts.push("Some game files could not be read, so their settings were not compared.");
+    if (unread) parts.push("Some of the game's settings could not be read, so they were not compared.");
+    if (unknownSet) parts.push("wowlab has no lab-addon record saying which key bindings the character uses.");
     if (items.length > STATE_SHOWN || failed || unread) parts.push("wowlab state plan lists everything.");
     detail.textContent = parts.join(" ");
     for (const [plan, item] of items.slice(0, STATE_SHOWN)) list.appendChild(make("li", stateLine(plan, item)));

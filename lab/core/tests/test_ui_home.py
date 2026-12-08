@@ -670,7 +670,7 @@ def test_the_home_runs_only_names_fetch_and_char_history() -> None:
     assert runs == [
         '["names", "fetch"], { flavor: flavor }, true, true',
         # M25-37: the desired-state card's one read (graded in test_ui_state.py).
-        '["state", "plan"], {}, false, true',
+        '["state", "plan"], {}, true, true',
         '["char", "kept"], params, true, true',
         '["char", "history"], params, true, true',
     ]

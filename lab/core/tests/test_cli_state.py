@@ -80,9 +80,9 @@ def _import(*more: str) -> dict[str, Any]:
     return report
 
 
-def _plan(*more: str) -> dict[str, Any]:
+def _plan(*more: str, code: int = 0) -> dict[str, Any]:
     result = run("state", "plan", "--json", *more)
-    assert result.exit_code == 0, (result.stdout, result.stderr)
+    assert result.exit_code == code, (result.stdout, result.stderr)
     report: dict[str, Any] = json.loads(result.stdout)
     return report
 
@@ -130,19 +130,22 @@ def test_plan_reports_each_edit_to_the_file(root: Path, user_data: Path) -> None
     _edit(path, '"Q" = "MULTIACTIONBAR1BUTTON1"', '"Q" = "JUMP"')
     _edit(path, '"textLocale" = "enUS"\n', "")
     _edit(path, "[addons]\n", '[addons]\n"NotInstalled" = "enabled"\n')
+    _edit(path, "[cvars]\n", '[cvars]\n"wantedOne" = "1"\n')
     [one] = _plan()["files"]
     got = [(d["section"], d["name"], d["want"], d["have"]) for d in one["drift"]]
     assert got == [
+        ("cvars", "wantedOne", "1", None),
         ("cvars", "farclip", "6000", "8000"),
         ("character_bindings", "Q", "JUMP", "MULTIACTIONBAR1BUTTON1"),
         ("addons", "NotInstalled", "enabled", None),
     ]
     assert {c["section"]: c["count"] for c in one["unlisted"]}["cvars"] == 1
     text = run("state", "plan").stdout
-    assert "3 settings differ from this file" in text
+    assert "4 settings differ from this file" in text
+    assert 'CVar wantedOne: file "1", game (no line: set elsewhere or the client default)' in text
     assert 'CVar farclip: file "6000", game "8000"' in text
     assert 'character key Q: file "JUMP", game "MULTIACTIONBAR1BUTTON1"' in text
-    assert 'addon NotInstalled: file "enabled", game not set' in text
+    assert 'addon NotInstalled: file "enabled", game no line (the game\'s default)' in text
     assert "not in the file, so not compared: 1 CVar" in text
 
 
@@ -229,8 +232,12 @@ def test_a_damaged_or_foreign_file_is_reported_not_fatal_constructed(
         good.read_text(encoding="utf-8").replace(f'character = "{WHO}"', 'character = "1/Nobody"'),
         encoding="utf-8",
     )
-    files = {Path(f["file"]).name: f for f in _plan()["files"]}
+    deep = good.parent / "deep.toml"
+    deep.write_text("x = " + "[" * 5000 + "]" * 5000 + "\n", encoding="utf-8")
+    # Exit 1, and every file is still in the report: the good one planned.
+    files = {Path(f["file"]).name: f for f in _plan(code=1)["files"]}
     assert files[good.name]["error"] is None
+    assert "nests too deeply" in files["deep.toml"]["error"]
     assert "is not TOML" in files["broken.toml"]["error"]
     assert "Nobody" in files["gone.toml"]["error"]
     assert files["gone.toml"]["drift"] == []
@@ -277,3 +284,115 @@ def test_plan_runs_while_the_game_runs(root: Path, monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(psutil, "process_iter", lambda *a, **k: iter([Running()]))
     assert _plan()["files"][0]["drift"] == []
+
+
+def test_a_named_file_that_cannot_be_compared_is_reported_and_fails_constructed(
+    root: Path, tmp_path: Path
+) -> None:
+    """Code review C4: `--file` with filters never hides the file named."""
+    bad = tmp_path / "bad.toml"
+    bad.write_text("format = ", encoding="utf-8")
+    [one] = _plan("--file", str(bad), "--character", "X", code=1)["files"]
+    assert "is not TOML" in one["error"]
+    text = run("state", "plan", "--file", str(bad), "--character", "X")
+    assert text.exit_code == 1
+    assert "No desired-state file" not in text.stdout
+    assert "not compared:" in text.stdout
+    good = Path(_import()["file"])
+    [other] = _plan("--file", str(good), "--character", "Someone", code=1)["files"]
+    assert other["error"] == f"this file is for {WHO} ({FLAVOR}), not --character Someone"
+
+
+def test_a_setting_the_game_holds_as_bytes_is_unread_not_missing_constructed(root: Path) -> None:
+    """Domain D3: a CVar whose value in the game is not UTF-8 is named in
+    `unread` with why, and is never drift ("no line")."""
+    path = Path(_import()["file"])
+    _edit(path, '"farclip" = "8000"', '"farclip" = "6000"')
+    config = root / FLAVOR / "WTF" / "Config.wtf"
+    config.write_bytes(config.read_bytes().replace(b'SET farclip "8000"', b'SET farclip "8\xff"'))
+    [one] = _plan()["files"]
+    assert [d["name"] for d in one["drift"]] == []
+    assert [(u["section"], u["name"]) for u in one["unread"]] == [("cvars", "farclip")]
+    assert "not UTF-8" in one["unread"][0]["reason"]
+    assert one["unread"][0]["file"] == "WTF/Config.wtf"
+    text = run("state", "plan").stdout
+    assert "CVar farclip was not compared:" in text
+
+
+def test_a_renamed_flavor_folder_is_named_never_remapped_constructed(root: Path) -> None:
+    """Domain D5: the file records the product; when its flavor folder is
+    gone the plan says so and names the folder with the same product."""
+    report = _import()
+    path = Path(report["file"])
+    product = report["product"]
+    assert product and tomllib.loads(path.read_text(encoding="utf-8"))["product"] == product
+    _edit(path, f'flavor = "{FLAVOR}"', 'flavor = "_forever_beta_"')
+    [one] = _plan(code=1)["files"]
+    assert one["error"] == (
+        "this file was imported from the flavor folder '_forever_beta_', which this game "
+        "folder no longer has (a beta folder is renamed at launch); run wowlab state import "
+        f"again, or change flavor = in the file to one of: {FLAVOR} ({FLAVOR} has the same "
+        f"product, {product})"
+    )
+    assert one["drift"] == []
+
+
+def test_the_bindings_set_in_use_comes_from_the_record(root: Path) -> None:
+    """Domain D2: with the lab-addon record of the 71139 capture (its binding
+    set is the character's), drift in the account set is marked not in use;
+    without a record the plan says it cannot tell."""
+    path = Path(_import()["file"])
+    _edit(path, '"Q" = "MULTIACTIONBAR1BUTTON1"', '"Q" = "JUMP"')
+    _edit(path, "[account_bindings]\n", '[account_bindings]\n"F" = "JUMP"\n')
+    [plain] = _plan()["files"]
+    assert plain["bindings_in_use"] is None
+    assert plain["notes"][0] == (
+        "wowlab has no lab-addon record saying which key bindings this character uses"
+    )
+    assert {d["in_use"] for d in plain["drift"]} == {None}
+    record = FIXTURES / "macos-71139" / "forever" / CHAR_DIR / "SavedVariables" / "WowLab.lua"
+    shutil.copy2(record, root / FLAVOR / CHAR_DIR / "SavedVariables" / "WowLab.lua")
+    [one] = _plan()["files"]
+    assert one["bindings_in_use"] == "character"
+    assert [(d["section"], d["name"], d["in_use"]) for d in one["drift"]] == [
+        ("account_bindings", "F", False),
+        ("character_bindings", "Q", True),
+    ]
+    assert not any("lab-addon record" in n for n in one["notes"])
+    text = run("state", "plan").stdout
+    assert "account key F (not in use): file" in text
+
+
+def test_a_macro_is_shown_by_its_first_line_and_id(root: Path) -> None:
+    """Domain D8: the real names are one space, so a macro is shown by the
+    first line of its body, then its id."""
+    path = Path(_import()["file"])
+    assert 'name = " "' in path.read_text(encoding="utf-8")
+    _edit(
+        path,
+        'body = "#showtooltip Summon Succubus\\n/cast Summon Succubus"',
+        'body = "#showtooltip Summon Succubus\\n/cast Summon Imp"',
+    )
+    [one] = _plan()["files"]
+    [d] = one["drift"]
+    assert (d["name"], d["field"], d["label"]) == (
+        "010000000000001D",
+        "body",
+        "#showtooltip Summon Succubus",
+    )
+    text = run("state", "plan").stdout
+    assert 'character macro "#showtooltip Summon Succubus" (010000000000001D), body:' in text
+    assert "1 setting differs from this file" in text
+
+
+def test_the_import_says_the_caveat_and_the_twin_addons_file(root: Path) -> None:
+    """Domain D4 and D6: the saved-at-exit caveat shows without --notes; an
+    account with the character's other AddOns.txt gets a note naming it."""
+    twin = root / FLAVOR / "WTF" / "Account" / ACCOUNT / "Rizzen" / "Sandgraal"
+    twin.mkdir(parents=True)
+    (twin / "AddOns.txt").write_bytes(b"Questie: enabled\r\n")
+    result = run("state", "import", "--character", WHO)
+    assert result.exit_code == 0, result.stderr
+    assert "this is what the game last saved" in result.stdout
+    report = _import("--replace", "--character", WHO)
+    assert any("Rizzen/Sandgraal/AddOns.txt is another AddOns.txt" in n for n in report["notes"])

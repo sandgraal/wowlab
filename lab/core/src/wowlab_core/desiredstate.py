@@ -41,7 +41,14 @@ from pathlib import Path
 from typing import Literal
 
 import platformdirs
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    field_validator,
+)
 
 from wowlab_core import snapshot, wtfconfig
 from wowlab_core.errors import WowlabError
@@ -69,6 +76,7 @@ __all__ = [
     "drift",
     "from_toml",
     "list_files",
+    "macro_label",
     "read_file",
     "to_toml",
     "write",
@@ -135,15 +143,25 @@ class _Model(BaseModel):
 
 class StateMacro(_Model):
     """One macro. `id` is the record's id in `macros-cache.txt` (the `VER`
-    line's second field), which is what a macro is matched by: the real
-    captures leave every macro's name empty. `body` is the macro's lines
-    joined by LF, with no final break, the text the client shows
-    **[verify]** (`wtfconfig.Macro`)."""
+    line's second field), which is what a macro is matched by: in the real
+    captures every macro's name is `" "`, one space, so names do not tell
+    macros apart. Whether the client gives a deleted macro's id to a new
+    one is **[verify]**: if it does, a file may match a different macro of
+    the same id. `body` is the macro's lines joined by LF, with no final
+    break, the text the client shows **[verify]** (`wtfconfig.Macro`)."""
 
     id: str = Field(min_length=1)
     name: str
     icon: str
     body: str
+
+
+class Skipped(_Model):
+    """A setting `capture` left out, and why."""
+
+    section: Section
+    name: str  # as the file spells it, with any byte that is not UTF-8 escaped
+    reason: str
 
 
 def _fold(name: str) -> str:
@@ -162,6 +180,12 @@ class DesiredState(_Model):
     flavor: str = Field(min_length=1)  # the flavor folder, as discovered (L6)
     account: str = Field(min_length=1)  # the account folder under WTF/Account/
     character: str = Field(min_length=3)  # "<realm folder>/<character folder>"
+    # The flavor's product code from its .flavor.info, as discovered when
+    # the file was written (L6); it names the flavor when its folder is
+    # renamed (a beta folder is renamed at launch). None: not recorded.
+    product: str | None = None
+    # When `state import` wrote the file (UTC, ISO 8601), not when the game
+    # last wrote its own files.
     imported_at: str | None = None
     cvars: dict[str, str] = {}
     account_bindings: dict[str, str] = {}
@@ -197,19 +221,21 @@ class DesiredState(_Model):
             raise ValueError(f"macro id {twins[0]!r} is listed more than once")
         return value
 
+    # The settings `capture` saw in the game's files but could not keep
+    # (`Skipped`), by section and compared name: `drift` reports them as
+    # withheld, never as missing. Never read from or written to a file.
+    _withheld: dict[str, dict[str, Skipped]] = PrivateAttr(default_factory=dict)
+
     def count(self, section: Section) -> int:
         return len(getattr(self, section))
 
+    def withheld(self, section: Section, name: str) -> Skipped | None:
+        """The setting `capture` left out under this name, if any."""
+        key = _fold(name) if section in ("cvars", "addons") else name
+        return self._withheld.get(section, {}).get(key)
+
 
 # ─── capture: what the install says now ─────────────────────────────────────
-
-
-class Skipped(_Model):
-    """A setting `capture` left out, and why."""
-
-    section: Section
-    name: str  # as the file spells it, with any byte that is not UTF-8 escaped
-    reason: str
 
 
 class Capture(_Model):
@@ -234,24 +260,45 @@ def _shown(name: str) -> str:
     return name.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
 
 
+_Withheld = dict[str, dict[str, Skipped]]
+
+
 def _macros(
-    doc: wtfconfig.MacrosDocument | None, section: Section, skipped: list[Skipped]
+    doc: wtfconfig.MacrosDocument | None,
+    section: Section,
+    skipped: list[Skipped],
+    withheld: _Withheld,
 ) -> list[StateMacro]:
     out: dict[str, StateMacro] = {}
+    held = withheld.setdefault(section, {})
     for m in doc.macros if doc is not None else ():
         body = "\n".join(m.body_lines)
-        if not m.complete:
-            skipped.append(Skipped(section=section, name=_shown(m.macro_id), reason=_INCOMPLETE))
-        elif not _is_text(m.macro_id, m.name, m.icon, body):
-            skipped.append(Skipped(section=section, name=_shown(m.macro_id), reason=_NOT_TEXT))
+        why = (
+            _INCOMPLETE
+            if not m.complete
+            else _NOT_TEXT
+            if not _is_text(m.macro_id, m.name, m.icon, body)
+            else None
+        )
+        if why is not None:
+            item = Skipped(section=section, name=_shown(m.macro_id), reason=why)
+            skipped.append(item)
+            held[m.macro_id] = item
+            out.pop(m.macro_id, None)
         else:
             # A file that repeats an id: the last record, as for a key.
             out[m.macro_id] = StateMacro(id=m.macro_id, name=m.name, icon=m.icon, body=body)
+            held.pop(m.macro_id, None)
     return list(out.values())
 
 
 def _pairs(
-    entries: Iterable[tuple[str, str]], section: Section, skipped: list[Skipped], *, fold: bool
+    entries: Iterable[tuple[str, str]],
+    section: Section,
+    skipped: list[Skipped],
+    withheld: _Withheld,
+    *,
+    fold: bool,
 ) -> dict[str, str]:
     """Each name's last value (a file that sets one twice means its last
     line), under the spelling of its first line; folded names when `fold`."""
@@ -267,8 +314,11 @@ def _pairs(
         else:
             value_of.pop(key, None)
             bad.add(key)
+    held = withheld.setdefault(section, {})
     for key in sorted(bad, key=list(spelling).index):
-        skipped.append(Skipped(section=section, name=_shown(spelling[key]), reason=_NOT_TEXT))
+        item = Skipped(section=section, name=_shown(spelling[key]), reason=_NOT_TEXT)
+        skipped.append(item)
+        held[key] = item
     return {spelling[k]: v for k, v in value_of.items() if k not in bad}
 
 
@@ -283,26 +333,33 @@ def capture(
     addons: wtfconfig.AddonsDocument | None,
     account_macros: wtfconfig.MacrosDocument | None,
     character_macros: wtfconfig.MacrosDocument | None,
+    product: str | None = None,
     imported_at: str | None = None,
 ) -> Capture:
     """The state the parsed files hold, as a desired-state document. A file
-    that is not there (None) gives an empty section."""
+    that is not there (None) gives an empty section. A setting TOML cannot
+    hold is left out, listed in `skipped`, and kept on the document as
+    withheld, so `drift` never reports it as missing from the game."""
     skipped: list[Skipped] = []
+    withheld: _Withheld = {}
     state = DesiredState(
         flavor=flavor,
         account=account,
         character=character,
+        product=product,
         imported_at=imported_at,
         cvars=_pairs(
             ((c.name, c.value) for c in (config.cvars if config else ())),
             "cvars",
             skipped,
+            withheld,
             fold=True,
         ),
         account_bindings=_pairs(
             ((b.key, b.action) for b in (account_bindings.bindings if account_bindings else ())),
             "account_bindings",
             skipped,
+            withheld,
             fold=False,
         ),
         character_bindings=_pairs(
@@ -312,17 +369,20 @@ def capture(
             ),
             "character_bindings",
             skipped,
+            withheld,
             fold=False,
         ),
         addons=_pairs(
             ((s.name, s.state) for s in (addons.states if addons else ())),
             "addons",
             skipped,
+            withheld,
             fold=True,
         ),
-        account_macros=_macros(account_macros, "account_macros", skipped),
-        character_macros=_macros(character_macros, "character_macros", skipped),
+        account_macros=_macros(account_macros, "account_macros", skipped, withheld),
+        character_macros=_macros(character_macros, "character_macros", skipped, withheld),
     )
+    state._withheld = {k: v for k, v in withheld.items() if v}
     return Capture(state=state, skipped=skipped)
 
 
@@ -363,12 +423,14 @@ _HEADER = (
     "# The file manages what it lists: remove a line to stop managing that setting.",
 )
 _COMMENTS: Mapping[Section, str] = {
-    "cvars": "# WTF/Config.wtf: settings for every character on this computer.",
+    "cvars": (
+        "# The CVars this computer's WTF/Config.wtf holds for every character of this flavor."
+    ),
     "account_bindings": "# The account's key bindings (bindings-cache.wtf).",
     "character_bindings": (
         "# This character's own key bindings, used when character-specific key bindings are on."
     ),
-    "addons": "# This character's AddOns.txt: which addons it loads.",
+    "addons": "# The addons this character folder's AddOns.txt turns on (or off).",
     "account_macros": "# The account's macros (macros-cache.txt), matched by id.",
     "character_macros": "# This character's macros (macros-cache.txt), matched by id.",
 }
@@ -383,6 +445,8 @@ def to_toml(state: DesiredState) -> str:
     lines.append(f"flavor = {_quote(state.flavor)}")
     lines.append(f"account = {_quote(state.account)}")
     lines.append(f"character = {_quote(state.character)}")
+    if state.product is not None:
+        lines.append(f"product = {_quote(state.product)}")
     if state.imported_at is not None:
         lines.append(f"imported_at = {_quote(state.imported_at)}")
     for section in _TABLES:
@@ -420,6 +484,8 @@ def from_toml(text: str, where: str = "the text") -> DesiredState:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise StateFileError(f"{where} is not TOML: {exc}") from None
+    except RecursionError:
+        raise StateFileError(f"{where} is not TOML wowlab reads: it nests too deeply") from None
     if data.get("format") != STATE_FORMAT:
         raise StateFileError(f'{where} is not a desired-state file (no format = "{STATE_FORMAT}")')
     if data.get("version") != STATE_VERSION:
@@ -447,37 +513,69 @@ class DriftItem(_Model):
     field: Literal["name", "icon", "body"] | None = None
     want: str
     have: str | None
+    # A macro's words for a player: its name when it is not blank, else the
+    # first line of its body (the file's); None for any other setting.
+    label: str | None = None
+    # A key binding's set: whether the character uses it (the lab-addon
+    # record's binding set); None when unknown or not a key binding.
+    in_use: bool | None = None
 
 
 class Drift(_Model):
     items: list[DriftItem]
+    # Settings the file lists that the game has but `capture` could not
+    # read as text: not compared, never reported as missing.
+    withheld: list[Skipped]
     # Per section, the settings the install has that the file does not list.
     unlisted: dict[Section, int]
 
 
 def _table_drift(
-    section: Section, want: Mapping[str, str], have: Mapping[str, str], *, fold: bool
+    section: Section,
+    want: Mapping[str, str],
+    have: DesiredState,
+    withheld: list[Skipped],
+    *,
+    fold: bool,
 ) -> tuple[list[DriftItem], int]:
     key = _fold if fold else (lambda s: s)
-    now = {key(k): v for k, v in have.items()}
+    now = {key(k): v for k, v in getattr(have, section).items()}
     listed = {key(k) for k in want}
-    items = [
-        DriftItem(section=section, name=name, want=value, have=now.get(key(name)))
-        for name, value in want.items()
-        if now.get(key(name)) != value
-    ]
+    items: list[DriftItem] = []
+    for name, value in want.items():
+        held = have.withheld(section, name)
+        if held is not None:
+            withheld.append(held)
+        elif now.get(key(name)) != value:
+            items.append(DriftItem(section=section, name=name, want=value, have=now.get(key(name))))
     return items, sum(1 for k in now if k not in listed)
 
 
+def macro_label(m: StateMacro) -> str:
+    """A macro in a player's words: its name when it is not blank, else the
+    first line of its body that is not blank, else its id."""
+    if m.name.strip():
+        return m.name.strip()
+    for line in m.body.split("\n"):
+        if line.strip():
+            return line.strip()
+    return m.id
+
+
 def _macro_drift(
-    section: Section, want: Sequence[StateMacro], have: Sequence[StateMacro]
+    section: Section, want: Sequence[StateMacro], have: DesiredState, withheld: list[Skipped]
 ) -> tuple[list[DriftItem], int]:
-    now = {m.id: m for m in have}
+    now = {m.id: m for m in getattr(have, section)}
     items: list[DriftItem] = []
     for m in want:
+        held = have.withheld(section, m.id)
+        if held is not None:
+            withheld.append(held)
+            continue
         there = now.get(m.id)
+        label = macro_label(m)
         if there is None:
-            items.append(DriftItem(section=section, name=m.id, want=m.body, have=None))
+            items.append(DriftItem(section=section, name=m.id, want=m.body, have=None, label=label))
             continue
         for part in ("name", "icon", "body"):
             if getattr(m, part) != getattr(there, part):
@@ -488,6 +586,7 @@ def _macro_drift(
                         field=part,
                         want=getattr(m, part),
                         have=getattr(there, part),
+                        label=label,
                     )
                 )
     listed = {m.id for m in want}
@@ -500,22 +599,24 @@ def drift(want: DesiredState, have: DesiredState, *, skip: Iterable[Section] = (
     not be read) are not compared."""
     skipped = set(skip)
     items: list[DriftItem] = []
+    withheld: list[Skipped] = []
     unlisted: dict[Section, int] = {}
     for section in SECTIONS:
         if section in skipped:
             continue
         if section in _MACRO_SECTIONS:
-            found, extra = _macro_drift(section, getattr(want, section), getattr(have, section))
+            found, extra = _macro_drift(section, getattr(want, section), have, withheld)
         else:
             found, extra = _table_drift(
                 section,
                 getattr(want, section),
-                getattr(have, section),
+                have,
+                withheld,
                 fold=section in ("cvars", "addons"),
             )
         items += found
         unlisted[section] = extra
-    return Drift(items=items, unlisted=unlisted)
+    return Drift(items=items, withheld=withheld, unlisted=unlisted)
 
 
 # ─── the files, under the user data directory ───────────────────────────────
@@ -566,7 +667,7 @@ def _walk(folder: Path, depth: int) -> Iterator[Path]:
     except OSError:
         return
     for entry in entries:
-        if entry.is_symlink():
+        if entry.is_symlink() or entry.is_junction():
             continue
         if entry.is_dir(follow_symlinks=False) and depth > 0:
             yield from _walk(Path(entry.path), depth - 1)

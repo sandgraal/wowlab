@@ -147,7 +147,7 @@ it), *refused* (with the reason), or *not offered*.
 | `mcp log` | `--last`, `--json` (always given) | Commands form only: the log of what your Claude Code asked wowlab mcp for has no panel yet |
 | `mcp allow` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
 | `mcp deny` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
-| `state import` | `--character`, `--account`, `--out` (refused: from the UI the file goes only to its default place in wowlab's data folder), `--replace`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Characters home shows what differs from your desired-state files; keeping a character's settings as one is the form's, to wowlab's data folder only |
+| `state import` | `--character`, `--account`, `--out` (refused: from the UI the file goes only to its default place in wowlab's data folder), `--replace` (refused: from the UI a desired-state file already there is never written over), `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Characters home shows what differs from your desired-state files; keeping a character's settings as one is the form's, to wowlab's data folder only |
 | `state plan` | `--file` (refused: from the UI only the files in wowlab's data folder are planned), `--character`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > All characters > Desired state (status card: what differs from your desired-state files) |
 
 ## Controls
