@@ -2,8 +2,10 @@
 fights, for the Character page's Codex.
 
 It reads what wowlab's crew database already keeps (`crewdb`, under the
-user data directory) and never syncs the crew book into it, so nothing is
-written anywhere: the battleground and arena results of the game account's
+user data directory). It never syncs the book; when the database is older
+than this version of wowlab, opening it brings it up to the current schema
+(a copy is kept first). It reads the battleground and arena results of the
+game account's
 crew book (the book is the game account's, and does not say which
 character played a match, so these are every character's), and this
 character's open-world encounters and battleground killing blows, which a
@@ -221,8 +223,9 @@ def char_pvp(
     account's battleground and arena results, and this character's
     open-world fights and battleground killing blows from the combat logs
     `crew scan-log` read, with its notable fights, newest first. Without
-    --character, the character whose WowLab.lua was written last. Reads
-    only: the crew book is not synced.
+    --character, the character whose WowLab.lua was written last. It never
+    syncs the book; when the database is older than this version of wowlab,
+    opening it brings it up to the current schema (a copy is kept first).
 
     \f
     JSON: CharPvpReport."""
