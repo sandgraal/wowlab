@@ -37,6 +37,15 @@ graded on constructed records built to that shape and on an owner-run
   packed only when the game has `C_EncodingUtil`; otherwise it stays a
   table. One other realm still a table is packed a frame after each login.
   The string's bytes, after Lua's escapes, are the CBOR.
+- Seen on the owner's Auctionator 352 save (Forever, 2026-12-08, db
+  version 8), and not in version 321's source: a realm's table can be
+  chunked, `{serialized = true, [1] = <string>, ..., [N] = <string>}`,
+  each numbered string one CBOR map of up to 10 000 items (a map with a
+  two-byte length). The chunks are decoded in number order and merged;
+  the numbers must run 1..N with no gap, every chunk must be a string
+  holding a map, and an item key in two chunks refuses the file. Another
+  key in such a table is counted as unknown. The realm's report counts
+  the chunks (`chunks`) and marks it packed.
 - A realm's table maps an item key (`dbKey`) to the item's record. A
   record that is itself a string is one item serialized as CBOR (a format
   of an older Auctionator that `InitializeDatabase` still reverses).
@@ -194,6 +203,8 @@ class RealmPrices:
     days_without_high: int  # a day in `l` or `a` with none in `h` (Auctionator lists only `h`)
     rounded: int  # prices or counts with a fraction, floored to copper (or to a whole count)
     unknown_fields: int  # fields of an item's record other than m, h, l and a
+    # (and keys of a chunked realm's table other than the flag and the parts)
+    chunks: int  # the numbered CBOR parts of Auctionator 352's chunked form; 0 otherwise
 
 
 # ─── CBOR (RFC 8949), bounded ───────────────────────────────────────────────
@@ -442,11 +453,56 @@ def _rows_of(key: str, record: dict[object, object]) -> _Item:
     return _Item(rows, skipped, orphan, rounded, unknown)
 
 
+_SERIALIZED_FLAG: Final = "serialized"
+
+
+def _chunked(value: object) -> bool:
+    """Whether a realm's table is Auctionator 352's chunked form: it holds
+    `serialized = true`."""
+    return isinstance(value, dict) and value.get(_SERIALIZED_FLAG) is True
+
+
+def _unchunk(value: dict[object, object]) -> tuple[dict[object, object], int, int]:
+    """A chunked realm's items: each numbered string decoded as CBOR, in
+    number order, and the maps merged; the number of chunks; and the keys
+    of the table that are neither the flag nor a chunk number (counted as
+    unknown fields). The numbers must run 1..N with no gap, every chunk
+    must be a string holding a CBOR map, and an item key in two chunks is
+    refused (Auctionator writes each item once). Raises `AuctionatorError`
+    (`CborError` for a chunk that is not CBOR)."""
+    numbers = sorted(k for k in value if isinstance(k, int) and not isinstance(k, bool) and k > 0)
+    other = sum(1 for k in value if k != _SERIALIZED_FLAG and k not in numbers)
+    if not numbers:
+        raise AuctionatorError("a realm's price data is marked packed but holds no part")
+    if numbers != list(range(1, len(numbers) + 1)):
+        raise AuctionatorError("a realm's packed price data has a gap in its numbered parts")
+    items: dict[object, object] = {}
+    for number in numbers:
+        chunk = value[number]
+        if not isinstance(chunk, str):
+            raise AuctionatorError(f"part {number} of a realm's packed price data is not a string")
+        decoded = decode_cbor(chunk.encode("utf-8", "surrogateescape"))
+        if not isinstance(decoded, dict):
+            raise AuctionatorError(f"part {number} of a realm's packed price data is not a table")
+        if any(k in items for k in decoded):
+            raise AuctionatorError(
+                f"part {number} of a realm's packed price data repeats an item of an earlier part"
+            )
+        items.update(decoded)
+    return items, len(numbers), other
+
+
 def _realm(name: str, value: object, budget: int = MAX_ROWS) -> RealmPrices:
     encoded = isinstance(value, str)
+    chunks = 0
+    table_unknown = 0
     if encoded:
         assert isinstance(value, str)
         value = decode_cbor(value.encode("utf-8", "surrogateescape"))
+    elif _chunked(value):
+        assert isinstance(value, dict)
+        value, chunks, table_unknown = _unchunk(value)
+        encoded = True
     entries: Iterable[tuple[object, object]]
     if isinstance(value, dict):
         entries = value.items()
@@ -455,7 +511,8 @@ def _realm(name: str, value: object, budget: int = MAX_ROWS) -> RealmPrices:
     else:
         raise AuctionatorError(f"the price data of realm {name!r} is not a table")
     rows: list[PriceRow] = []
-    items = skipped_items = skipped_days = orphan_days = rounded = unknown = 0
+    items = skipped_items = skipped_days = orphan_days = rounded = 0
+    unknown = table_unknown
     for raw_key, record in entries:
         if raw_key == _REALM_VERSION_KEY:
             continue
@@ -491,6 +548,7 @@ def _realm(name: str, value: object, budget: int = MAX_ROWS) -> RealmPrices:
         days_without_high=orphan_days,
         rounded=rounded,
         unknown_fields=unknown,
+        chunks=chunks,
     )
 
 

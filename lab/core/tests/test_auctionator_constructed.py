@@ -301,3 +301,80 @@ def test_the_lua_string_helper_matches_the_parser_constructed() -> None:
     [assignment] = doc.assignments
     assert isinstance(assignment.value, luadata.LuaString)
     assert assignment.value.data == raw
+
+
+# ─── Auctionator 352's chunked realm (seen on the owner's save, 2026-12-08) ──
+
+
+def _chunk(items: dict[str, object]) -> bytes:
+    """One CBOR map with a two-byte length header (`b9`), as the real chunks
+    are written, whatever the count."""
+    body = b"".join(cbor(k) + cbor(v) for k, v in items.items())
+    return b"\xb9" + len(items).to_bytes(2, "big") + body
+
+
+def test_a_chunked_realm_is_decoded_part_by_part_and_merged_constructed() -> None:
+    """CONSTRUCTED: the shape the owner's Auctionator 352 save showed
+    (structure only, 2026-12-08): a legacy realm key, and a table of
+    `serialized = true` and numbered CBOR strings."""
+    first = {k: v for k, v in REALM_TABLE.items() if k in ("2589", "gr:15211:of the Bear")}
+    second = {k: v for k, v in REALM_TABLE.items() if k not in first}
+    realm = {"serialized": True, 1: _chunk(first), 2: _chunk(second)}
+    db = auctionator.parse(auctionator_file({"Inventa Alliance": realm}))
+    [r] = db.realms
+    assert (r.realm, r.encoded, r.chunks, r.items, r.unknown_fields) == (
+        "Inventa Alliance",
+        True,
+        2,
+        4,
+        0,
+    )
+    whole = auctionator.parse(auctionator_file({"Inventa Alliance": REALM_TABLE}))
+    assert _rows(db, "Inventa Alliance") == _rows(whole, "Inventa Alliance")
+    assert whole.realms[0].chunks == 0
+
+
+def test_a_chunked_realm_counts_other_keys_and_odd_item_keys_constructed() -> None:
+    realm = {"serialized": True, 1: _chunk({"q:1": item({DAY: 3}), "4": item({DAY: 4})}), "x": 1}
+    db = auctionator.parse(auctionator_file({"R F": realm}))
+    [r] = db.realms
+    assert r.unknown_fields == 1
+    kinds = sorted(auctionator.key_kind(k)[0] for k, _ in _rows(db, "R F"))
+    assert kinds == ["item", "other"]  # an unknown key shape is counted, not refused
+
+
+@pytest.mark.parametrize(
+    ("realm", "words"),
+    [
+        ({"serialized": True, 1: _chunk({"1": item({DAY: 1})}), 3: _chunk({})}, "a gap"),
+        ({"serialized": True, 1: 42}, "part 1 .* is not a string"),
+        ({"serialized": True}, "holds no part"),
+        ({"serialized": True, 1: cbor([1, 2])}, "part 1 .* is not a table"),
+        (
+            {
+                "serialized": True,
+                1: _chunk({"1": item({DAY: 1})}),
+                2: _chunk({"1": item({DAY: 2})}),
+            },
+            "repeats an item",
+        ),
+    ],
+    ids=["gap", "not-a-string", "no-chunks", "not-a-map", "repeated-item"],
+)
+def test_a_chunked_realm_out_of_shape_is_refused_constructed(
+    realm: dict[object, object], words: str
+) -> None:
+    with pytest.raises(auctionator.AuctionatorError, match=words):
+        auctionator.parse(auctionator_file({"R F": realm}))
+
+
+def test_a_chunk_that_is_not_cbor_is_refused_constructed() -> None:
+    with pytest.raises(CborError):
+        auctionator.parse(auctionator_file({"R F": {"serialized": True, 1: b"\xb9\x27\x10"}}))
+
+
+def test_chunks_count_against_the_row_limit_constructed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(auctionator, "MAX_ROWS", 8)
+    realm = {"serialized": True, 1: _chunk(dict(REALM_TABLE))}  # 9 rows
+    with pytest.raises(auctionator.AuctionatorError, match="more than 8 item days"):
+        auctionator.parse(auctionator_file({"R F": realm}))

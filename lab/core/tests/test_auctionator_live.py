@@ -15,8 +15,9 @@ compared before and after (L1: nothing is written in it).
 It also prints, as counts, which of Auctionator's two forms the file uses
 (realm keys ending in a faction or holding a space, and the item keys of
 each kind; docs/LAB_FORMATS.md §4.5 marks this [verify] for Forever), and
-asserts that no day was skipped, no record holds a field beyond m, h, l
-and a, and no item key is of an unknown kind.
+asserts that no day was skipped and no record holds a field beyond m, h,
+l and a; item keys of no known kind are counted and printed, not refused
+(the owner's Auctionator 352 save held one).
 
 It prints counts only: never a price, an item, a realm, a name, a path or
 the account folder. Every assertion is on a plain boolean or count, so a
@@ -75,6 +76,7 @@ def test_sync_reads_the_real_auctionator_file(
         realms = [r for f in report["files"] for r in f["realms"]]
         errors = sum(1 for f in report["files"] if f["error"] is not None)
         encoded = sum(1 for r in realms if r["encoded"])
+        chunks = sum(r["chunks"] for r in realms)
         items = sum(r["items"] for r in realms)
         rows = sum(r["rows"] for r in realms)
         skipped_items = sum(r["skipped_items"] for r in realms)
@@ -103,7 +105,7 @@ def test_sync_reads_the_real_auctionator_file(
         versions = sorted({f["db_version"] for f in report["files"]}, key=str)
         print(
             f"flavor {index}: {count} file(s), {errors} error(s), {len(names)} realm key(s) "
-            f"({faction} ending in a faction, {spaced} with a space), {encoded} packed, "
+            f"({faction} ending in a faction, {spaced} with a space), {encoded} packed in {chunks} chunk(s), "
             f"{items} items, {rows} rows, {skipped_items} items and {skipped_days} days "
             f"skipped, {rounded} rounded, {unknown} unknown fields, key kinds "
             f"{dict(sorted(kinds.items()))}, versions {versions}, "
@@ -114,8 +116,9 @@ def test_sync_reads_the_real_auctionator_file(
         assert rows > 0, f"flavor {index}: no rows"
         assert skipped_days == 0, f"flavor {index}: {skipped_days} days skipped"
         assert unknown == 0, f"flavor {index}: {unknown} unknown record fields"
-        others = kinds["other"]
-        assert others == 0, f"flavor {index}: {others} item keys of no known kind"
+        # A key of no known kind is kept and counted, not asserted away: the
+        # owner's 352 save held one (structure read, 2026-12-08). The print
+        # above says how many.
         store = Path(report["store"])
         outside = not store.is_relative_to(found.root)
         assert outside, "the store is inside the install"

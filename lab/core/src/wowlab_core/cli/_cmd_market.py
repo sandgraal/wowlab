@@ -130,7 +130,9 @@ class MarketSyncRealm(_Out):
     """One realm of one file: what Auctionator's file held (`items`,
     `rows`, and what was skipped: `skipped_items`, `skipped_days`,
     `days_without_high`, counts only; `rounded`, prices floored to copper;
-    `unknown_fields`, record fields wowlab does not read) and what the sync did to wowlab's book
+    `unknown_fields`, record fields wowlab does not read; `chunks`, the
+    numbered packed parts Auctionator 352 splits a realm into, 0 when it
+    does not) and what the sync did to wowlab's book
     for it (`rows_added`, `rows_changed`, `rows_unchanged`, `rows_total`,
     `items_total`). `encoded`: Auctionator had packed the realm's data into
     one string (it does so at logout)."""
@@ -144,6 +146,7 @@ class MarketSyncRealm(_Out):
     days_without_high: int
     rounded: int
     unknown_fields: int
+    chunks: int
     rows_added: int
     rows_changed: int
     rows_unchanged: int
@@ -237,6 +240,7 @@ def market_sync(
                     days_without_high=realm.days_without_high,
                     rounded=realm.rounded,
                     unknown_fields=realm.unknown_fields,
+                    chunks=realm.chunks,
                     **done,
                     **totals,
                 )

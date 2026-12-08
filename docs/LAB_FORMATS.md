@@ -305,6 +305,32 @@ AUCTIONATOR_PRICE_DATABASE = {
   hold `version = 2`, which is not an item. An item whose value is a
   string is an older Auctionator's per-item CBOR, which
   `InitializeDatabase` still reverses; it is read the same way.
+- **Seen on the owner's Auctionator 352 save, Forever, 2026-12-08, db
+  version 8** (its structure only, read by the owner's session; no value
+  committed): the realm key is the legacy form, `"<Realm> <Faction>"`, and
+  the realm's value is a chunked table, not in version 321's source:
+
+  ```
+  ["<Realm> <Faction>"] = {
+  	["serialized"] = true,
+  	[1] = "<CBOR string>",
+  	[2] = "<CBOR string>",
+  	...
+  },
+  ```
+
+  (How the client spells the numbered entries, `[n] =` or positional, was
+  not recorded; both load to the same keys.) Each numbered string is one
+  CBOR map (`b9` and a two-byte length: 10 000
+  items, the last chunk the rest; about 470 to 855 KB each) of item key to
+  the record below, with exactly the fields `a`, `h`, `l` and `m`. The
+  first chunk's keys were 2078 plain ids, 7921 `gr:` keys and one of no
+  shape wowlab knows. The reader decodes the chunks in number order and
+  merges them; the numbers must run 1..N with no gap, every chunk must be a
+  string holding a map, and an item key in two chunks refuses the file
+  (Auctionator writes each item once). Another key in such a table is
+  counted as an unknown field. The sync report counts the chunks
+  (`chunks`) and marks the realm packed.
 - An item key is the item id (`"2589"`), `"p:<species>"` for a battle pet,
   or gear as above. The plain item number holds every listing of the item,
   at every item level and suffix together, beside any `g:` or `gr:` key for
