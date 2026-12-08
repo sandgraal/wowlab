@@ -136,6 +136,8 @@ it), *refused* (with the reason), or *not offered*.
 | `talents import-char` | `NAME`, `--character`, `--account`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Character page's Talents panel shows a character's talents with saved plans laid over them; plans are made, listed and compared from the form |
 | `talents decode` | `STRING`, `--tree`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Character page's Talents panel shows a character's talents with saved plans laid over them; plans are made, listed and compared from the form |
 | `talents char` | `--character`, `--account`, `--fetch`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Talents: Show the talents; Characters > Character > Talents: download the talent tables |
+| `market sync` | `--root`, `--flavor`, `--account`, `--json` (always given), `--notes` | Characters > Economy > Economy (opening the tab); Characters > Economy > Sync from Auctionator |
+| `market history` | `ITEMS`, `--flavor`, `--account`, `--realm`, `--days`, `--limit`, `--json` (always given), `--notes` | Characters > Economy > Economy (opening the tab); Characters > Economy > Sync from Auctionator; Characters > Economy > Show its history; Characters > Economy > A sudden move's Chart |
 | `mcp log` | `--last`, `--json` (always given) | Commands form only: the log of what your Claude Code asked wowlab mcp for has no panel yet |
 | `mcp allow` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
 | `mcp deny` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
@@ -199,6 +201,10 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Practice | Practice log | `practice-log` | `log practice` |
 | Characters > Practice | Compare other segments with this one, then a segment's Compare | `practice-pin` | `log practice` |
 | Characters > Practice | Download spell timings | `practice-fetch` | `db2 fetch` |
+| Characters > Economy | Economy (opening the tab) | `tab-economy` | `market sync`, `market history` |
+| Characters > Economy | Sync from Auctionator | `economy-sync` | `market sync`, `market history` |
+| Characters > Economy | Show its history | `economy-show` | `market history` |
+| Characters > Economy | A sudden move's Chart | `economy-chart-open` | `market history` |
 | Backups | Take a backup now | `backup-now` | `snap create`, `snap diff` |
 | Backups | Restore this backup… (opens its form) | `backup-restore` | `snap restore` |
 | Backups | Undo the last change… (opens its form) | `backup-undo` | `undo` |
@@ -221,4 +227,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `addons crashes`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (108) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (110) |

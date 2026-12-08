@@ -241,6 +241,77 @@ copied). Field names are Spy's.
   region-wide unique names (`Region RP-PvP` on the capture), else the
   realm's name.
 
+### 4.5 The Auctionator addon's price database (M25-35)
+
+Auctionator is a third-party auction-house addon. `wowlab_core.auctionator`
+reads one table of its account-wide file,
+`WTF/Account/<acct>/SavedVariables/Auctionator.lua`, through `luadata`
+(§4.1), read-only, for `wowlab market sync`. **No real capture**: the scrub
+tool refuses the owner's file (the packed price strings below read as
+thousands of email addresses to it), so the reader is graded on
+constructed records and an owner-run `@live` test (owner decision
+2026-12-08, an L8 exception for this reader only). The shape is taken from
+Auctionator's public source, version 321 (`## Version: 321`, interface
+120005), read in a public mirror of the addon on 2026-12-08:
+`Source/Variables/Main.lua` (`InitializeDatabase`),
+`Source/Database/Mixin.lua` (`SetPrice`, `GetPriceHistory`),
+`Source/Utilities/DBKeyFromLink.lua` and
+`Source_ModernAH/Utilities/DBKeyFromBrowseResult.lua`, and
+`Source/Constants/Main.lua` (`SCAN_DAY_0`). The owner's install runs
+version 352 (its CurseForge record, §17); a change between 321 and 352 is
+not known.
+
+```
+AUCTIONATOR_PRICE_DATABASE = {
+	["__dbversion"] = 8,
+	["<realm>"] = "<CBOR bytes, Lua-escaped>",   -- packed at logout
+	["<other realm>"] = {                        -- or a table
+		["version"] = 2,
+		["<item key>"] = {
+			["m"] = <last seen lowest price>,
+			["h"] = { ["<day>"] = <highest lowest price that day>, },
+			["l"] = { ["<day>"] = <lowest lowest price that day>, },
+			["a"] = { ["<day>"] = <most on sale at once that day>, },
+		},
+	},
+}
+```
+
+- `__dbversion` is 8 (`VERSION_KEY_SERIALIZED`); any other is read the same
+  way, with a warning.
+- A realm key is the connected realms' root name
+  (`GetConnectedRealmRoot`). At `PLAYER_LOGOUT` Auctionator replaces the
+  current realm's table with `C_EncodingUtil.SerializeCBOR(table)` (older
+  clients: `LibCBOR-1.0`'s `Serialize`), and other realms' tables are packed
+  the same way a frame after login, so a saved file normally holds strings.
+  The string's bytes after the Lua escapes (§4.2) are one CBOR item
+  (RFC 8949). A realm table may hold `version = 2`, which is not an item.
+  An item whose value is a string is an older Auctionator's per-item CBOR,
+  which `InitializeDatabase` still reverses; it is read the same way.
+- An item key is the item id (`"2589"`), `"p:<species>"` for a battle pet,
+  `"g:<item>:<item level>"` for gear at or over Auctionator's item-level
+  threshold, or `"gr:<item>:<suffix text>"` for gear with a random suffix
+  on the legacy auction house.
+- A day is a whole number of days since `SCAN_DAY_0 =
+  time({year=2020, month=1, day=1, hour=0})`: local midnight of 2020-01-01
+  on the machine that scanned. Day keys are strings (`tostring(day)`).
+  `l` holds a day only when it differs from `h` (the low is then the
+  high); `a` is missing in records from before December 2020. Prices are
+  copper. Auctionator prunes days older than its `PRICE_HISTORY_DAYS`
+  setting.
+- No seller, buyer or character name is in the price database: `SetPrice`
+  records only the prices and the count.
+
+Not in the source, and checked only by the owner-run `@live` test
+(`test_auctionator_live.py`): whether `SerializeCBOR` writes a Lua string
+as a CBOR byte string or a text string (both are read), whether it ever
+writes an indefinite length (refused, with the byte offset), and whether a
+whole-number price can come back as a CBOR float (one that is whole is read
+as the number). The decoder reads definite-length integers, byte and text
+strings, arrays, maps, tags (the tag number is not used), `false`, `true`,
+`null`, `undefined` and floats, bounded by a nesting depth of 16, every
+length checked against the bytes left, and one item per byte at most.
+
 ## 5. `Config.wtf` and `config-cache.wtf`
 
 One CVar per line: `SET name "value"`. Value is always quoted; an embedded

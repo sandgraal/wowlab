@@ -80,17 +80,17 @@ _MARKET_KEYS = (
     "g: with an item number and an item level for gear, or gr: with an item number and a "
     "name ending for gear of the old auction house."
 )
-_SYNC_NOTES = [_MARKET_SOURCE, _MARKET_KEPT, _MARKET_NAMES, _MARKET_DAYS]
-_HISTORY_NOTES = [_MARKET_FIGURES, _MARKET_MOVES, _MARKET_KEYS, _MARKET_DAYS, _MARKET_NAMES]
+_MARKET_SYNC_NOTES = [_MARKET_SOURCE, _MARKET_KEPT, _MARKET_NAMES, _MARKET_DAYS]
+_MARKET_HISTORY_NOTES = [_MARKET_FIGURES, _MARKET_MOVES, _MARKET_KEYS, _MARKET_DAYS, _MARKET_NAMES]
 
-_DAYS_DEFAULT = 60
-_DAYS_MAX = 3650
-_LIMIT_DEFAULT = 20
-_LIMIT_MAX = 500
-_ITEMS_MAX = 50
+_MARKET_DAYS_DEFAULT = 60
+_MARKET_DAYS_MAX = 3650
+_MARKET_LIMIT_DEFAULT = 20
+_MARKET_LIMIT_MAX = 500
+_MARKET_ITEMS_MAX = 50
 
 
-def _money(copper: int | None) -> str:
+def _market_money(copper: int | None) -> str:
     """Copper as gold, silver and copper (`12g 3s 4c`); `none` for None."""
     if copper is None:
         return "none"
@@ -233,19 +233,19 @@ def market_sync(
         written=changed,
         files=out_files,
         warnings=warnings,
-        notes=list(_SYNC_NOTES),
+        notes=list(_MARKET_SYNC_NOTES),
     )
     if json_out:
         _emit(report)
     else:
-        _say_sync(report, notes_out)
+        _say_market_sync(report, notes_out)
     for path in failed:
         _say_err(f"wowlab: {path} could not be read; the other files were synced")
     if failed:
         raise typer.Exit(EXIT_ERROR)
 
 
-def _say_sync(report: MarketSyncReport, notes_out: bool) -> None:
+def _say_market_sync(report: MarketSyncReport, notes_out: bool) -> None:
     if not report.files:
         _say(
             "No Auctionator price data: no account of this game version has an Auctionator.lua. "
@@ -332,7 +332,7 @@ class MarketHistoryReport(_Out):
     notes: list[str]
 
 
-def _matches(key: str, asked: str) -> bool:
+def _market_matches(key: str, asked: str) -> bool:
     if key == asked:
         return True
     if asked.isascii() and asked.isdigit():
@@ -341,7 +341,7 @@ def _matches(key: str, asked: str) -> bool:
     return False
 
 
-def _item(key: str, days: Sequence[marketstore.Day], shown: int) -> MarketItem:
+def _market_item(key: str, days: Sequence[marketstore.Day], shown: int) -> MarketItem:
     kind, item_id = auctionator.key_kind(key)
     moves = marketstore.moves(days)
     newest_move, median = marketstore.move_of(days, len(days) - 1)
@@ -369,7 +369,7 @@ def _item(key: str, days: Sequence[marketstore.Day], shown: int) -> MarketItem:
     )
 
 
-def _size(item: MarketItem) -> float:
+def _market_size(item: MarketItem) -> float:
     """How large the newest day's move is, for the order."""
     if item.median is None or item.median <= 0 or not item.points:
         return 0.0
@@ -402,17 +402,19 @@ def market_history(
     ] = None,
     days: Annotated[
         int,
-        typer.Option("--days", min=1, max=_DAYS_MAX, help="Show at most this many newest days."),
-    ] = _DAYS_DEFAULT,
+        typer.Option(
+            "--days", min=1, max=_MARKET_DAYS_MAX, help="Show at most this many newest days."
+        ),
+    ] = _MARKET_DAYS_DEFAULT,
     limit: Annotated[
         int,
         typer.Option(
             "--limit",
             min=1,
-            max=_LIMIT_MAX,
+            max=_MARKET_LIMIT_MAX,
             help="With no item named: show at most this many items per realm.",
         ),
-    ] = _LIMIT_DEFAULT,
+    ] = _MARKET_LIMIT_DEFAULT,
     json_out: JsonOpt = False,
     notes_out: NotesOpt = False,
 ) -> None:
@@ -423,8 +425,8 @@ def market_history(
     \f
     JSON: MarketHistoryReport."""
     asked = list(items or [])
-    if len(asked) > _ITEMS_MAX:
-        raise typer.BadParameter(f"name at most {_ITEMS_MAX} items", param_hint="ITEM")
+    if len(asked) > _MARKET_ITEMS_MAX:
+        raise typer.BadParameter(f"name at most {_MARKET_ITEMS_MAX} items", param_hint="ITEM")
     store_path = marketstore.default_path()
     store = marketstore.read(store_path)
     found: set[str] = set()
@@ -437,12 +439,12 @@ def market_history(
             or (realm is not None and k.realm != realm)
         ):
             continue
-        every = [_item(key, d, days) for key, d in book.items.items() if d]
-        moved = sorted((i for i in every if i.move is not None), key=_size, reverse=True)
+        every = [_market_item(key, d, days) for key, d in book.items.items() if d]
+        moved = sorted((i for i in every if i.move is not None), key=_market_size, reverse=True)
         if asked:
             shown = []
             for item in every:
-                hits = [a for a in asked if _matches(item.key, a)]
+                hits = [a for a in asked if _market_matches(item.key, a)]
                 if hits:
                     found.update(hits)
                     shown.append(item)
@@ -469,15 +471,15 @@ def market_history(
         not_found=[a for a in asked if a not in found],
         days=days,
         books=books,
-        notes=list(_HISTORY_NOTES),
+        notes=list(_MARKET_HISTORY_NOTES),
     )
     if json_out:
         _emit(report)
         return
-    _say_history(report, notes_out)
+    _say_market_history(report, notes_out)
 
 
-def _say_history(report: MarketHistoryReport, notes_out: bool) -> None:
+def _say_market_history(report: MarketHistoryReport, notes_out: bool) -> None:
     if not report.books:
         _say("No price history yet: run wowlab market sync after Auctionator has scanned.")
     for book in report.books:
@@ -495,7 +497,9 @@ def _say_history(report: MarketHistoryReport, notes_out: bool) -> None:
             for p in item.points:
                 mark = f"  {p.move}" if p.move else ""
                 count = "" if p.available is None else f"  {p.available} on sale"
-                _say(f"    {p.date}  low {_money(p.low)}  high {_money(p.high)}{count}{mark}")
+                _say(
+                    f"    {p.date}  low {_market_money(p.low)}  high {_market_money(p.high)}{count}{mark}"
+                )
     for missing in report.not_found:
         _say(f"Not in the price history: {missing}")
     _say_notes(report.notes, notes_out, keep=[report.store])

@@ -196,6 +196,8 @@ EXCLUDED: dict[str, str] = {
     "addons updates": "asks GitHub about addon releases",
     "addons key set": "asks for an addon site's key and writes wowlab's settings folder",
     "addons key remove": "removes an addon site's key from wowlab's settings folder",
+    # M25-35: the price history; `market history` runs, reading it only.
+    "market sync": "writes wowlab's price history in its user data directory",
     # M25-40: lab-mcp (test_mcp.py grades these and `wowlab mcp` itself).
     "mcp allow": "needs a terminal and writes wowlab's settings folder",
     "mcp deny": "writes wowlab's settings folder",
@@ -839,6 +841,8 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         # the archives (M25-22).
         sweep.cli("addons", "scan", *fl, "--json")
         sweep.cli("addons", "crashes", *fl, "--json")
+        # Reads only wowlab's own price history (M25-35).
+        sweep.cli("market", "history", *fl, "--json")
         # Reads the flavor's QuestieDB and the cached item and zone tables
         # (M22-08); never `--fetch`, so it never goes online. Exit 1 where
         # there is nothing to search.
