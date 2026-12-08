@@ -99,6 +99,7 @@ it), *refused* (with the reason), or *not offered*.
 | `char advise` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: the packet to copy |
 | `char proposal` | `TEXT`, `--file` (refused: from the UI a proposal is dropped into the page, not read from a file), `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: drop or choose a proposal file; Keybinds > Your changes: Check and show the plan, then Confirm |
 | `char pvp` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Open the codex (a printable book of the character) |
+| `char spells` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Spells: Show the spells |
 | `char link set` | `ADDRESS`, `--character`, `--site`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Edit links (saved addresses): save, forget |
 | `char link list` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the Character tab shows the character's saved addresses, from char gear; addresses kept for a character folder that is gone are listed only here |
 | `char link forget` | `--character`, `--site`, `--kind`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Edit links (saved addresses): save, forget |
@@ -182,6 +183,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Twink | `char-twink-panel` | `char twink` |
 | Characters > Character | Talents: Show the talents | `char-talent-show` | `talents char` |
 | Characters > Character | Talents: download the talent tables | `char-talent-fetch` | `talents char` |
+| Characters > Character | Spells: Show the spells | `char-spells-show` | `char spells` |
 | Characters > Character | History | `char-history-panel` | `char history` |
 | Characters > Character | Open the codex (a printable book of the character) | `char-codex-button` | `char pvp`, `talents char`, `char history` |
 | Characters > Character | Fetch from Blizzard (the saved profile: portrait, gear differences) | `bnet-char-fetch` | `blizzard show`, `blizzard fetch` |
@@ -239,4 +241,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `addons crashes`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (117) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (118) |

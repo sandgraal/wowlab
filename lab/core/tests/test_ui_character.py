@@ -100,6 +100,9 @@ READS = {
     # M25-39: the Codex, on a click of Open the codex: the PvP record, read
     # from wowlab's crew database with no sync (test_ui_codex.py).
     ("char", "pvp"),
+    # M25-31: the Spells panel, on a click of Show the spells; it reads the
+    # record and the cached game tables only, and downloads nothing.
+    ("char", "spells"),
 }
 # M21-03: the saved-links panel's buttons run the plan of `char link set`
 # or `char link forget` (a dry run); a confirmed run needs the server's token.
