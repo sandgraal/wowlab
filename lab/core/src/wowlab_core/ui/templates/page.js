@@ -1589,6 +1589,7 @@
     twink.params = Object.assign({}, params);
     byId("char-twink-show").disabled = false;
     byId("char-talent-show").disabled = false;
+    byId("char-spells-show").disabled = false; // M25-31
     // The saved armory profile (M25-07): read after the rest, never fetched.
     charBnetFor(entry.label, flavor ? { flavor: flavor } : {});
     artPaint();
@@ -1630,6 +1631,7 @@
     character.params = null;
     clearTwink();
     clearTalentTree();
+    clearSpells(); // M25-31
     clearCharBnet();
     art.portrait = null;
     byId("char-banner").className = "char-banner";
@@ -4364,6 +4366,218 @@
     const spent = talentInt(overlay.spent);
     talentSay("Plan " + visible(String(overlay.name)) + ": " + (spent === null ? "?" : spent) + " points spent; " + verdict + ". A number pair on a talent is its recorded rank, then the plan's.", false);
   });
+
+  // ─── the Spells panel (M25-31) ───
+  // Laid out from `wowlab char spells --json`, run only when the reader
+  // presses Show the spells (nothing is downloaded: an icon shows only when
+  // the game tables for this version are already in wowlab's cache). Each
+  // spellbook tab is a list, and each spell a row: its icon in a box of
+  // fixed size (`picture`), its name, on its Wowhead page when the report
+  // gives one (in one of page.html's static links, handed out in the order
+  // the rows are drawn, and only for an address `outsideAddress` passes for
+  // Wowhead; else plain text), the client's subtext (a rank such as Rank 2,
+  // or a label such as Racial or Passive) and the keys that reach it, or a
+  // macro that may cast it, or that none does. A hidden or guild tab and an
+  // off-spec spell are marked. "No key only" keeps the rows the report's
+  // `no_key` names. The report's notes are listed under the panel, the
+  // first of them what the record cannot show when it applies. Every word about a spell is the report's, as
+  // text only (`visible`); this script decides nothing about the spellbook.
+  // Like the Talents panel, it is hidden on a character kept only in a
+  // backup, and Show the spells is off until a character is picked.
+  const SPELL_LINK_COUNT = 300;
+  const spellLinks = [];
+  for (let at = 0; at < SPELL_LINK_COUNT; at += 1) spellLinks.push(byId("char-spells-wowhead-" + at));
+  const spellBook = { seq: 0, report: null };
+
+  function spellSay(text, isError) {
+    const node = byId("char-spells-status");
+    node.textContent = text;
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  // Every static link of the panel hidden, with no address and no words.
+  function hideSpellLinks() {
+    for (const spellAnchor of spellLinks) {
+      if (!spellAnchor) continue;
+      hideOutside(spellAnchor);
+      spellAnchor.textContent = "";
+    }
+  }
+
+  function resetSpellView() {
+    spellBook.seq += 1;
+    spellBook.report = null;
+    hideSpellLinks();
+    byId("char-spells").replaceChildren();
+    byId("char-spells-notes").replaceChildren();
+    spellSay("", false);
+  }
+
+  // Before a pick: the panel shown, Show the spells off until a listed
+  // character is picked (`pickCharacter` turns it on; a kept page hides the panel).
+  function clearSpells() {
+    resetSpellView();
+    byId("char-spells-panel").hidden = false;
+    byId("char-spells-show").disabled = true;
+  }
+
+  async function loadSpells() {
+    if (!character.params) return;
+    const seq = ++spellBook.seq;
+    const params = Object.assign({}, character.params);
+    spellSay("Reading the spellbook…", false);
+    charSay("Reading the spellbook…", false);
+    byId("char-spells-show").disabled = true;
+    const reply = await runJson(["char", "spells"], params);
+    if (seq !== spellBook.seq) return;
+    byId("char-spells-show").disabled = false;
+    const report = reply.data;
+    if (reply.error || !report || typeof report !== "object" || !Array.isArray(report.spells)) {
+      const why = reply.error ? shown(reply.error) : "wowlab char spells printed something this page does not know.";
+      spellSay(why, true);
+      charSay(why, true);
+      return;
+    }
+    spellBook.report = report;
+    drawSpells();
+    charSay("The spellbook is shown in the Spells panel.", false);
+  }
+
+  const spellInt = (v) => (typeof v === "number" && Number.isInteger(v) ? v : null);
+  const spellText = (v) => (typeof v === "string" && v ? visible(v) : null);
+
+  // What the row says of a spell's keys, from the report's own fields.
+  function spellKeys(s) {
+    if (s.type === "FutureSpell") return "Not yet learned";
+    if (s.type === "Flyout") return "A flyout";
+    if (s.type === "PetAction") return "A pet action";
+    if (s.passive === true) return "Passive";
+    const keys = objects(s.keys).filter((k) => typeof k.key === "string" && k.key);
+    if (keys.length) {
+      const said = (k) => visible(k.key) + (k.direct === true ? " (bound straight to it)" : k.through_macro === true ? " (a macro)" : "");
+      return "Keys: " + keys.map(said).join(", ");
+    }
+    if (s.rank_has_key === true) return "No key; another rank has one";
+    // The report's `action_slots`, read by key: the text-only scan forbids
+    // the property-access spelling of a form's action.
+    const given = s["action_slots"];
+    const slots = Array.isArray(given) ? given.filter((n) => spellInt(n) !== null) : [];
+    if (s.on_unfollowed_page === true && slots.length) {
+      return "On action slot " + slots.join(", ") + ", on a page shown by paging, a stance or a form; keys not followed";
+    }
+    const macros = objects(s.macro_keys).filter((k) => typeof k.key === "string" && k.key && typeof k.macro === "string");
+    if (macros.length) {
+      return "No key of its own; may be cast by a macro on " + macros.map((k) => visible(k.key) + " (" + visible(k.macro) + ")").join(", ");
+    }
+    if (slots.length) return "On action slot " + slots.join(", ") + ", no key";
+    return "No key";
+  }
+
+  // A row's key words, with "off-spec" after them for an off-spec spell.
+  function spellState(s) {
+    return spellKeys(s) + (s.off_spec === true ? "; off-spec" : "");
+  }
+
+  // One spell's row: `pool.next` is the next static link (null when all
+  // are drawn), and `pool.used()` moves past it once it is pointed.
+  function spellRow(s, pool) {
+    const li = make("li");
+    li.className = "spell-row";
+    if (s.passive === true || s.type === "FutureSpell") li.classList.add("spell-quiet");
+    const name = spellText(s.name) || "Spellbook item " + s.slot;
+    const link = s.link && typeof s.link === "object" ? s.link : null;
+    const spellAnchor = link && typeof link.url === "string" ? pool.next() : null;
+    let label = null;
+    if (spellAnchor && pointOutside(spellAnchor, link.url, "wowhead")) {
+      pool.used();
+      spellAnchor.textContent = name;
+      spellAnchor.title = "Wowhead: this spell's page, in a new tab";
+      label = spellAnchor;
+    } else {
+      label = make("span", name);
+      label.className = "spell-name";
+      if (link && typeof link.why === "string" && link.why) label.title = "No Wowhead link: " + visible(link.why);
+    }
+    const words = make("div");
+    words.className = "spell-words";
+    words.appendChild(label);
+    const sub = spellText(s.subtext);
+    if (sub) {
+      const subtext = make("span", sub);
+      subtext.className = "spell-subtext";
+      words.appendChild(subtext);
+    }
+    const keys = make("span", spellState(s));
+    keys.className = "spell-keys";
+    words.appendChild(keys);
+    li.append(picture(s.icon, "icon"), words);
+    return li;
+  }
+
+  // A tab's heading: its number (the record keeps no tab name), and
+  // whether the record marks it hidden or a guild tab.
+  function spellTabWords(report, tab) {
+    const line = objects(report.skill_lines).find((l) => l.index === tab) || {};
+    const marks = [];
+    if (line.hidden === true) marks.push("hidden");
+    if (line.guild === true) marks.push("guild");
+    return "Tab " + tab + (marks.length ? " (" + marks.join(", ") + ")" : "");
+  }
+
+  function drawSpells() {
+    const report = spellBook.report;
+    const box = byId("char-spells");
+    box.replaceChildren();
+    byId("char-spells-notes").replaceChildren();
+    hideSpellLinks();
+    if (!report) return;
+    const absent = spellText(report.absent);
+    if (absent) {
+      spellSay("No spellbook: " + absent + ".", false);
+      return;
+    }
+    const onlyNoKey = byId("char-spells-nokey").checked === true;
+    const noKey = new Set(Array.isArray(report.no_key) ? report.no_key.filter((n) => spellInt(n) !== null) : []);
+    const spells = objects(report.spells).filter((s) => spellInt(s.slot) !== null && spellInt(s.skill_line) !== null);
+    const kept = spells.filter((s) => !onlyNoKey || noKey.has(s.slot));
+    let at = 0;
+    const pool = {
+      next: () => (at < spellLinks.length && spellLinks[at] ? spellLinks[at] : null),
+      used: () => {
+        at += 1;
+      },
+    };
+    const tabs = [];
+    for (const s of kept) if (!tabs.includes(s.skill_line)) tabs.push(s.skill_line);
+    for (const tab of tabs) {
+      const part = make("section");
+      part.className = "spell-tab";
+      part.appendChild(make("h4", spellTabWords(report, tab)));
+      const list = make("ul");
+      list.className = "spell-list";
+      for (const s of kept) if (s.skill_line === tab) list.appendChild(spellRow(s, pool));
+      part.appendChild(list);
+      box.appendChild(part);
+    }
+    const said = [spells.length + (spells.length === 1 ? " item" : " items") + " in the spellbook"];
+    const keysAbsent = spellText(report.keys_absent);
+    if (keysAbsent) said.push("keys not placed: " + keysAbsent);
+    else {
+      said.push(noKey.size + (noKey.size === 1 ? " active spell has" : " active spells have") + " no key");
+      const via = Array.isArray(report.may_be_via_macro) ? report.may_be_via_macro.filter((n) => spellInt(n) !== null).length : 0;
+      if (via) said.push(via + " more may be cast by a macro only");
+    }
+    if (onlyNoKey && !kept.length) said.push("none to show");
+    spellSay(said.join("; ") + ".", false);
+    const notes = byId("char-spells-notes");
+    for (const why of [...texts(report.notes), report.incomplete, report.no_key_caveat, report.icons_absent]) {
+      const text = spellText(why);
+      if (text) notes.appendChild(make("li", text));
+    }
+  }
+
+  byId("char-spells-show").addEventListener("click", () => loadSpells());
+  byId("char-spells-nokey").addEventListener("change", () => drawSpells());
 
   // ─── the keys and macros panels (M14-09, §16.3) ───
   // Laid out from `char binds --json` and `char macros --json`. A key's
@@ -10193,6 +10407,7 @@
     // A kept character is not in the game folder: no twink run (M22-06).
     byId("char-twink-panel").hidden = true;
     byId("char-talent-panel").hidden = true;
+    byId("char-spells-panel").hidden = true; // M25-31
     byId("char-header").replaceChildren(charTitle(name));
     charSay("Reading " + name + " from your backup…", false);
     const params = { character: row.realm_folder + "/" + row.label, account: row.account, flavor: row.flavor };
