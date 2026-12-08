@@ -533,9 +533,10 @@ def read_character(target: Path, folder: Path, limit: int) -> bytes | None:
         target = check_character(target, folder)
     except CascOutError:
         return None
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     try:
-        fd = os.open(target, flags)
+        fd = os.open(
+            target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        )
     except OSError:
         return None
     with os.fdopen(fd, "rb") as handle:

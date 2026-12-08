@@ -51,10 +51,11 @@ from test_ui_art_page import scene  # noqa: F401 - the fixture
 from test_ui_character import ACCOUNT, NEWER, OLDER, timed  # noqa: F401 - the fixture
 from test_ui_explorer import FLAVOR
 
-from wowlab_core import cascfiles, gltf, install, png, ui
+from wowlab_core import cascfiles, gltf, png, ui
+from wowlab_core import install as discovery
 
 home = first_stage.home
-installed = first_stage.install
+install = first_stage.install
 server = first_stage.server
 
 ROUTE = "/api/char-model"
@@ -70,7 +71,7 @@ def _split(character: str) -> tuple[str, str]:
 
 def _build(root: Path) -> tuple[str, str]:
     """The captured flavor's product and version, as discovery reads them."""
-    [flavor] = [f for f in install.discover(root).flavors if f.folder == FLAVOR]
+    [flavor] = [f for f in discovery.discover(root).flavors if f.folder == FLAVOR]
     assert flavor.product and flavor.version
     return flavor.product, flavor.version.strip()
 
@@ -169,13 +170,13 @@ def _snapshot(root: Path) -> dict[str, tuple[int, int]]:
 # ─── the server ──────────────────────────────────────────────────────────────
 
 
-def test_the_route_serves_the_planted_model_constructed(server: Any, installed: Path) -> None:
+def test_the_route_serves_the_planted_model_constructed(server: Any, install: Path) -> None:
     """A constructed model at the path `char model` writes is served whole,
     as `model/gltf-binary`, with the headers every response carries; HEAD
     gives the headers alone. The install is not touched."""
     data = _textured_cuboid_constructed()
-    _plant(installed, NEWER, data)
-    before = _snapshot(installed)
+    _plant(install, NEWER, data)
+    before = _snapshot(install)
     reply = _get(server, _query(NEWER))
     assert reply.status == 200, reply.body[:200]
     assert reply.body == data
@@ -190,22 +191,22 @@ def test_the_route_serves_the_planted_model_constructed(server: Any, installed: 
     assert head.headers["Content-Length"] == str(len(data))
     # With one flavor folder, the flavor may be left out.
     assert _get(server, _query(NEWER, flavor=None)).body == data  # type: ignore[arg-type]
-    assert _snapshot(installed) == before
+    assert _snapshot(install) == before
 
 
-def test_the_route_needs_the_session_key(server: Any, installed: Path) -> None:
-    _plant(installed, NEWER, _textured_cuboid_constructed())
+def test_the_route_needs_the_session_key(server: Any, install: Path) -> None:
+    _plant(install, NEWER, _textured_cuboid_constructed())
     reply = _get(server, _query(NEWER), token=False)
     assert (reply.status, reply.json()) == (403, {"error": "token"})
     wrong = _get(server, _query(NEWER) + "&token=wrong", token=False)
     assert (wrong.status, wrong.json()) == (403, {"error": "token"})
 
 
-def test_no_model_is_a_404_that_names_no_path(server: Any, installed: Path) -> None:
+def test_no_model_is_a_404_that_names_no_path(server: Any, install: Path) -> None:
     """No model yet: the page's cue to offer or run `char model`."""
     reply = _get(server, _query(NEWER))
     assert (reply.status, reply.json()) == (404, {"error": "not_found"})
-    target, _ = _model_path(installed, NEWER)
+    target, _ = _model_path(install, NEWER)
     assert str(target) not in reply.body.decode() and "casc" not in reply.body.decode()
 
 
@@ -219,11 +220,18 @@ def test_no_model_is_a_404_that_names_no_path(server: Any, installed: Path) -> N
         "account=a&realm=r&character=c&path=%2Fetc%2Fpasswd",  # another field
         "account=a&realm=r&character=c&flavor=_retail_",  # no such flavor folder
         "account=a&realm=r&character=c&flavor=x&flavor=y",
-        "account=a&realm=r&character=c#frag",
     ],
 )
-def test_a_query_that_is_not_exactly_the_fields_is_refused(server: Any, query: str) -> None:
+def test_a_query_that_is_not_exactly_the_fields_is_refused(
+    server: Any, install: Path, query: str
+) -> None:
     reply = _get(server, query)
+    assert (reply.status, reply.json()) == (400, {"error": "bad_request"})
+
+
+def test_a_fragment_is_refused(server: Any, install: Path) -> None:
+    _plant(install, NEWER, _textured_cuboid_constructed())
+    reply = _get(server, _query(NEWER) + f"&token={server.token}#frag", token=False)
     assert (reply.status, reply.json()) == (400, {"error": "bad_request"})
 
 
@@ -240,10 +248,10 @@ def test_a_query_that_is_not_exactly_the_fields_is_refused(server: Any, query: s
     ],
 )
 def test_names_that_are_not_safe_folder_names_find_nothing_constructed(
-    server: Any, installed: Path, account: str, realm: str, character: str
+    server: Any, install: Path, account: str, realm: str, character: str
 ) -> None:
     """Constructed hostile names: none is joined into a path; each is 404."""
-    _plant(installed, NEWER, _textured_cuboid_constructed())
+    _plant(install, NEWER, _textured_cuboid_constructed())
     from urllib.parse import urlencode
 
     query = urlencode({"account": account, "realm": realm, "character": character})
@@ -252,19 +260,19 @@ def test_names_that_are_not_safe_folder_names_find_nothing_constructed(
 
 
 def test_a_model_for_a_folder_the_install_does_not_have_is_not_served_constructed(
-    server: Any, installed: Path
+    server: Any, install: Path
 ) -> None:
     """Constructed: a model under `characters/` for a character folder that
     is not in the install is never served."""
-    _plant(installed, "1/Nobodyhere-Labrealmg", _textured_cuboid_constructed())
+    _plant(install, "1/Nobodyhere-Labrealmg", _textured_cuboid_constructed())
     reply = _get(server, _query("1/Nobodyhere-Labrealmg"))
     assert (reply.status, reply.json()) == (404, {"error": "not_found"})
 
 
-def test_a_model_of_another_build_is_not_served_constructed(server: Any, installed: Path) -> None:
+def test_a_model_of_another_build_is_not_served_constructed(server: Any, install: Path) -> None:
     """L5: the build folder is the flavor's own version; a model drawn for
     another build is not this one's."""
-    _plant(installed, NEWER, _textured_cuboid_constructed(), version="1.0.0.1")
+    _plant(install, NEWER, _textured_cuboid_constructed(), version="1.0.0.1")
     reply = _get(server, _query(NEWER))
     assert (reply.status, reply.json()) == (404, {"error": "not_found"})
 
@@ -303,21 +311,21 @@ def _hostile_file(kind: str, target: Path, tmp_path: Path) -> None:
     "kind", ["link", "hard_link", "folder", "not_glb", "short", "version_1", "tiny"]
 )
 def test_a_file_that_is_not_a_model_to_serve_is_a_404_constructed(
-    server: Any, installed: Path, tmp_path: Path, kind: str
+    server: Any, install: Path, tmp_path: Path, kind: str
 ) -> None:
     """Constructed: a link, a file with another hard link, a folder, bytes
     that are not a glTF 2.0 binary or whose header length is not its size."""
-    target, _ = _model_path(installed, NEWER)
+    target, _ = _model_path(install, NEWER)
     _hostile_file(kind, target, tmp_path)
     reply = _get(server, _query(NEWER))
     assert (reply.status, reply.json()) == (404, {"error": "not_found"})
 
 
 def test_a_model_over_the_cap_is_a_404_constructed(
-    server: Any, installed: Path, monkeypatch: pytest.MonkeyPatch
+    server: Any, install: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     data = _textured_cuboid_constructed()
-    _plant(installed, NEWER, data)
+    _plant(install, NEWER, data)
     monkeypatch.setattr(ui, "MAX_CHAR_MODEL_BYTES", len(data) - 1)
     assert _get(server, _query(NEWER)).status == 404
     monkeypatch.setattr(ui, "MAX_CHAR_MODEL_BYTES", len(data))
