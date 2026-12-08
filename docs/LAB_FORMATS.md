@@ -306,9 +306,10 @@ AUCTIONATOR_PRICE_DATABASE = {
   string is an older Auctionator's per-item CBOR, which
   `InitializeDatabase` still reverses; it is read the same way.
 - An item key is the item id (`"2589"`), `"p:<species>"` for a battle pet,
-  or gear as above. The plain item id also holds gear under the item-level
-  threshold, every level and suffix in one row, so a move there may be a
-  different version of the item.
+  or gear as above. The plain item number holds every listing of the item,
+  at every item level and suffix together, beside any `g:` or `gr:` key for
+  the same listing (`DBKeyFromLink` returns both, and each is saved); a move
+  there may only be a different version of the item selling.
 - A day is a whole number of days since `SCAN_DAY_0 =
   time({year=2020, month=1, day=1, hour=0})`, computed once when
   Auctionator loads (`daysSinceZero`, at login or `/reload`): the day of

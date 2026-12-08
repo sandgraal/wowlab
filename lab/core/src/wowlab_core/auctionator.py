@@ -42,8 +42,10 @@ graded on constructed records built to that shape and on an owner-run
   of an older Auctionator that `InitializeDatabase` still reverses).
   A realm table may also hold `version` (2): it is not an item.
 - An item key is the item id (`"12345"`), a battle pet's species
-  (`"p:<species>"`), or gear as above. The plain item id also holds gear
-  below the item-level threshold, every level and suffix together.
+  (`"p:<species>"`), or gear as above. The plain item number holds every
+  listing of the item, at every item level and suffix together, beside any
+  `g:` or `gr:` key for the same listing; a move there may only be a
+  different version of the item selling.
 - An item's record is `{m = <last seen lowest price>, h = {[day] = <highest
   lowest price of the day>}, l = {[day] = <lowest lowest price of the
   day>}, a = {[day] = <most of it on sale at once that day>}}`. `l` holds a
@@ -536,6 +538,7 @@ def read_database(values: dict[str, object]) -> Database:
         )
     realms: list[RealmPrices] = []
     unnamed = 0
+    used = 0  # rows of the realms read so far, against MAX_ROWS
     for key, value in table.items():
         if key == _DB_VERSION_KEY:
             continue
@@ -543,7 +546,8 @@ def read_database(values: dict[str, object]) -> Database:
         if name is None:
             unnamed += 1
             continue
-        realm = _realm(name, value, MAX_ROWS - sum(len(r.rows) for r in realms))
+        realm = _realm(name, value, MAX_ROWS - used)
+        used += len(realm.rows)
         realms.append(realm)
     if unnamed:
         warnings.append(f"{unnamed} realm key(s) were not text wowlab keeps and were not read")

@@ -323,6 +323,25 @@ def test_money_follows_the_command_lines_rule_constructed(
     assert opened["moves"][0][2:4] == ["1,234g 56s 78c", "1g 4c"]
 
 
+def test_what_was_not_read_is_one_line_per_realm_constructed(
+    server: Any, two: Path, tmp_path: Path
+) -> None:
+    _put(two, auctionator_file({REALM: REALM_TABLE}))
+    scenario = _scenario(server, [{"economy_tab": True}])
+    run = _run(scenario, SYNC, {"flavor": FLAVOR})
+    report = json.loads(run["stdout"])
+    realm = report["files"][0]["realms"][0]
+    realm.update(skipped_items=0, skipped_days=3, days_without_high=0, rounded=1, unknown_fields=2)
+    run["stdout"] = json.dumps(report)
+    out = _drive(tmp_path / "node", scenario)
+    [opened] = out["steps"]
+    assert opened["synced"] == [
+        "Inventa: 4 items and 9 days of prices read, 9 new; the history keeps 9 days of 4 items.",
+        "Inventa: 3 days not read, 1 price rounded down to copper, 2 record fields wowlab does "
+        "not read.",
+    ]
+
+
 # ─── what the tab may do ─────────────────────────────────────────────────────
 
 

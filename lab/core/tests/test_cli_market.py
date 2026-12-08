@@ -279,3 +279,23 @@ def test_money_is_written_by_one_rule_constructed() -> None:
         "1,234g 56s 78c",
     ]
     assert _market_money(None) == "none"
+
+
+def test_sync_text_says_what_was_not_read_constructed(env: Env) -> None:
+    realm = {
+        "1": {"h": {str(DAY): 10.5, "soon": 3}, "a": {str(DAY + 9): 1}, "seller": "x"},
+        "2": 42,
+        "3": item({DAY: 7}),
+    }
+    env.put(FILE, auctionator_file({"Inventa": cbor(realm), "Fakerealm": REALM_TABLE}))
+    [f] = env.sync()["files"]
+    counts = {r["realm"]: r for r in f["realms"]}["Inventa"]
+    assert [counts[k] for k in ("skipped_items", "skipped_days", "days_without_high")] == [1, 1, 1]
+    assert (counts["rounded"], counts["unknown_fields"]) == (1, 1)
+    lines = env.run("market", "sync").output.splitlines()
+    assert (
+        "Inventa: 1 item not read, 1 day not read, 1 day with a low or a count but no high "
+        "price, left out, 1 price rounded down to copper, 1 record field wowlab does not read"
+    ) in lines
+    # A realm read whole gets no such line; a count of zero is never said.
+    assert not [line for line in lines if line.startswith("Fakerealm: ") and "not read" in line]

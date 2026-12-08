@@ -13462,6 +13462,19 @@
     byId("economy-notes").replaceChildren(...list.map((n) => make("li", visible(n))));
   }
 
+  // What a realm's data held that was not read as it stood, the counts
+  // above zero only, as `market sync` writes it; "" when every count is zero.
+  function economyProblems(r) {
+    const parts = [
+      [r.skipped_items, " item", "not read"],
+      [r.skipped_days, " day", "not read"],
+      [r.days_without_high, " day", "with a low or a count but no high price, left out"],
+      [r.rounded, " price", "rounded down to copper"],
+      [r.unknown_fields, " record field", "wowlab does not read"],
+    ].filter(([n]) => (economyNum(n) || 0) > 0).map(([n, noun, what]) => pluralWord(n, noun) + " " + what);
+    return parts.length ? visible(String(r.realm)) + ": " + parts.join(", ") + "." : "";
+  }
+
   function drawSynced(report) {
     const lines = [];
     const files = Array.isArray(report.files) ? report.files : [];
@@ -13483,6 +13496,8 @@
           pluralWord(economyNum(r.rows) || 0, " day") + " of prices read, " + grouped(economyNum(r.rows_added) || 0) +
           " new; the history keeps " + pluralWord(economyNum(r.rows_total) || 0, " day") + " of " +
           pluralWord(economyNum(r.items_total) || 0, " item") + ".");
+        const problems = economyProblems(r);
+        if (problems) lines.push(problems);
       }
     }
     for (const w of Array.isArray(report.warnings) ? report.warnings : []) {

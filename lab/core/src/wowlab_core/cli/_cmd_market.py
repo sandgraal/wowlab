@@ -85,9 +85,10 @@ _MARKET_MOVES = (
 _MARKET_KEYS = (
     "An item is named by Auctionator's key: the item number, p: and a pet's species number, "
     "g: with an item number and an item level for gear of a high enough level, or gr: with an "
-    "item number and a name ending for gear of the old auction house. Gear under the "
-    "item-level line is kept under its plain item number, every level and name ending "
-    "together, so a move there may only be a different version of the item selling."
+    "item number and a name ending for gear of the old auction house. The plain item number "
+    "holds every listing of the item, at every item level and suffix together, beside any g: "
+    "or gr: key for the same listing; a move there may only be a different version of the "
+    "item selling."
 )
 _MARKET_SYNC_NOTES = [_MARKET_SOURCE, _MARKET_KEPT, _MARKET_NAMES, _MARKET_DAYS]
 _MARKET_HISTORY_NOTES = [
@@ -269,6 +270,24 @@ def market_sync(
         raise typer.Exit(EXIT_ERROR)
 
 
+def _market_problems(r: MarketSyncRealm) -> str | None:
+    """One line of what was not read as it stood in a realm's data, the
+    counts above zero only (the Economy tab writes the same line); None
+    when every count is zero."""
+    parts = [
+        f"{_plural(n, noun)} {what}"
+        for n, noun, what in (
+            (r.skipped_items, "item", "not read"),
+            (r.skipped_days, "day", "not read"),
+            (r.days_without_high, "day", "with a low or a count but no high price, left out"),
+            (r.rounded, "price", "rounded down to copper"),
+            (r.unknown_fields, "record field", "wowlab does not read"),
+        )
+        if n > 0
+    ]
+    return f"{r.realm}: " + ", ".join(parts) if parts else None
+
+
 def _say_market_sync(report: MarketSyncReport, notes_out: bool) -> None:
     if not report.files:
         _say(
@@ -287,6 +306,9 @@ def _say_market_sync(report: MarketSyncReport, notes_out: bool) -> None:
                 f"{r.rows_added} new, {r.rows_changed} merged; "
                 f"{_plural(r.rows_total, 'day')} of {_plural(r.items_total, 'item')} kept"
             )
+            problems = _market_problems(r)
+            if problems is not None:
+                _say(problems)
     for warning in report.warnings:
         _say(warning)
     if report.written:
