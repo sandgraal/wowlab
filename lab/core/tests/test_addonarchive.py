@@ -320,27 +320,70 @@ def test_an_archive_is_kept_by_its_hash_outside_any_install(
 # ─── review round 1 (S2, D2, D9) ─────────────────────────────────────────────
 
 
-def _zip64_count(data: bytes, count: int) -> bytes:
-    """Constructed: `data` with a ZIP64 end record and locator put before
-    its end record, which then says 0xFFFF entries, the ZIP64 record `count`."""
+def _counts(data: bytes, count: int) -> bytes:
+    """Constructed: `data` with its end record's two entry counts set to
+    `count`, whatever its central directory holds."""
+    out = bytearray(data)
+    at = out.rindex(b"PK\x05\x06")
+    struct.pack_into("<HH", out, at + 8, count, count)
+    return bytes(out)
+
+
+def _zip64(data: bytes, count: int, locator_to: int | None = None) -> bytes:
+    """Constructed: `data` with a ZIP64 end record (saying `count` entries,
+    and the directory's true size and offset) and its locator put before the
+    end record, which then says 0xFFFF entries. The locator points at the
+    ZIP64 record, or at `locator_to` (a mismatch)."""
     at = data.rindex(b"PK\x05\x06")
     head, eocd = data[:at], bytearray(data[at:])
     cd_size, cd_offset = struct.unpack_from("<II", eocd, 12)
-    zip64 = struct.pack(
+    record = struct.pack(
         "<4sQHHIIQQQQ", b"PK\x06\x06", 44, 45, 45, 0, 0, count, count, cd_size, cd_offset
     )
-    locator = struct.pack("<4sIQI", b"PK\x06\x07", 0, len(head), 1)
+    where = len(head) if locator_to is None else locator_to
+    locator = struct.pack("<4sIQI", b"PK\x06\x07", 0, where, 1)
     struct.pack_into("<HH", eocd, 8, 0xFFFF, 0xFFFF)
-    return head + zip64 + locator + bytes(eocd)
+    return head + record + locator + bytes(eocd)
 
 
-def test_the_entry_count_is_read_before_zipfile_parses_anything_constructed() -> None:
-    data = _zip(TOC, LUA)
-    assert addonarchive.entry_count(data) == 2
-    assert addonarchive.entry_count(_zip64_count(data, 10**9)) == 10**9
-    _refused(_zip64_count(data, 10**9), "says it lists 1,000,000,000 entries")
-    with pytest.raises(ArchiveRefusedError, match="says it lists 2 entries"):
-        addonarchive._open_zip(data, max_entries=1)
+def _five() -> bytes:
+    return _zip(TOC, *((f"Foo/f{i}.lua", b"") for i in range(4)))
+
+
+def test_the_central_directory_is_counted_by_walking_it_constructed() -> None:
+    data = _five()
+    assert addonarchive.entry_count(data) == 5
+    assert addonarchive.entry_count(data, stop=2) == 3  # the walk stops past `stop`
+    assert addonarchive.entry_count(_zip64(data, 5)) == 5
+
+
+def test_an_end_record_that_understates_the_count_is_refused_constructed() -> None:
+    # R1 (a): the end record says one entry; the directory holds five, more
+    # than the cap given, and the walk counts the directory, not the claim.
+    lying = _counts(_five(), 1)
+    assert addonarchive.entry_count(lying) == 5
+    with pytest.raises(ArchiveRefusedError, match="lists more than 3 entries"):
+        addonarchive._open_zip(lying, max_entries=3)
+
+
+def test_a_zip64_record_with_a_mismatched_locator_is_refused_constructed() -> None:
+    # R1 (b): the end record says 0xFFFF, the locator points somewhere else,
+    # and the ZIP64 record where zipfile reads it says 0 entries.
+    mismatched = _zip64(_five(), 0, locator_to=0)
+    assert addonarchive.entry_count(mismatched) == 5
+    with pytest.raises(ArchiveRefusedError, match="lists more than 3 entries"):
+        addonarchive._open_zip(mismatched, max_entries=3)
+
+
+def test_a_claim_of_many_entries_over_a_short_directory_is_read_constructed() -> None:
+    # The claim alone does not decide: the directory holds two.
+    got = addonarchive.unpack(_zip64(_zip(TOC, LUA), 10**9))
+    assert got.files == 2
+
+
+def test_the_entry_cap_names_its_limit_constructed() -> None:
+    with pytest.raises(ArchiveRefusedError, match="more than 1 entries, wowlab's limit"):
+        addonarchive._open_zip(_zip(TOC, LUA), max_entries=1)
 
 
 def test_a_wrapper_folder_says_to_unpack_by_hand_constructed() -> None:
@@ -361,3 +404,33 @@ def test_dependencies_are_read_from_the_tocs_as_text_constructed() -> None:
     [folder] = addonarchive.unpack(data).folders
     assert folder.requires == ("Lib1", "Lib2", "Lib3")
     assert folder.optional == ("Opt",)
+
+
+def test_the_singular_dependency_directives_are_read_too_constructed() -> None:
+    # E2: `## RequiredDep:` and `## OptionalDep:` (that the client reads
+    # them is not yet confirmed; they are taken so none is missed).
+    data = _zip(("Foo/Foo.toc", b"## RequiredDep: Lib1\n## OptionalDep: Opt\n"))
+    [folder] = addonarchive.unpack(data).folders
+    assert folder.requires == ("Lib1",)
+    assert folder.optional == ("Opt",)
+
+
+def test_an_oversized_toc_is_read_for_its_head_only_constructed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # R2: a TOC over the limit is never inflated whole.
+    big = (
+        b"## Version: 9\n## Dependencies: Lib1\nFoo.lua\n"
+        + b"## X-Data: "
+        + b"a" * (addonarchive.MAX_TOC_BYTES + 10)
+        + b"\n"
+    )
+    data = _zip(("Foo/Foo.toc", big))
+
+    def whole(*args: object) -> bytes:
+        raise AssertionError("the oversized TOC was inflated whole")
+
+    monkeypatch.setattr(addonarchive, "_read_member", whole)
+    [folder] = addonarchive.unpack(data).folders
+    assert folder.version == "9"
+    assert folder.requires == ("Lib1",)

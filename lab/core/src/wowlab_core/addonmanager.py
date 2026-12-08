@@ -31,9 +31,10 @@ installed it.
 
 **Which game version.** Records and pins are kept per game version, by
 the install's folder and the product code `.flavor.info` gives (from
-discovery, L6), so they survive a flavor folder's rename (a beta's folder
-changes at launch); a flavor with no product code is keyed by its folder's
-path, which is also read as a fallback.
+discovery, L6), with the flavor folder's path as a fallback, so they are
+kept across a folder rename that keeps the product code; a beta's launch
+has changed both (wow_classic_beta to wowf), and then records and pins
+start empty. A flavor with no product code is keyed by its folder's path.
 
 **Pins.** `pin` keeps a folder's installed version in the same file;
 `addons update` (Update all) skips a pinned folder, one changed locally,
@@ -42,8 +43,10 @@ the player names it, each with a note. Pins change nothing in the install.
 
 **A folder a newer release dropped** is removed only when no other
 installed addon requires it: the remaining folders' TOCs (and the new
-release's) are read as text for `## Dependencies:`, `## RequiredDeps:` and
-any `## Dep…:` (required) and `## OptionalDeps:` (optional). A required
+release's) are read as text for `## Dependencies:`, `## RequiredDeps:`, any
+`## Dep…:` (required) and `## OptionalDeps:` (optional), and the singular
+`## RequiredDep:` and `## OptionalDep:`, which the client is not yet
+confirmed to read. A required
 folder is kept, naming who requires it; one only named as optional is
 removed, naming who named it.
 
@@ -339,6 +342,18 @@ def _is_link(path: Path, st: os.stat_result) -> bool:
 
 
 def _read_regular(path: Path, limit: int) -> bytes:
+    """The whole regular file at `path`, read without following a link;
+    refused when it is larger than `limit`."""
+    data, more = _read_head(path, limit)
+    if more:
+        raise AddonManagerError(f"{path} is larger than {limit:,} bytes")
+    return data
+
+
+def _read_head(path: Path, limit: int) -> tuple[bytes, bool]:
+    """The first `limit` bytes of the regular file at `path`, and whether
+    there is more: opened without following a link, checked by `fstat` to
+    be the file `lstat` saw, and never read past `limit + 1` bytes."""
     try:
         seen = longpath.lstat(path)
     except OSError as exc:
@@ -356,9 +371,7 @@ def _read_regular(path: Path, limit: int) -> bytes:
         if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino) != (seen.st_dev, seen.st_ino):
             raise AddonManagerError(f"{path} changed while it was opened")
         data = handle.read(limit + 1)
-    if len(data) > limit:
-        raise AddonManagerError(f"{path} is larger than {limit:,} bytes")
-    return data
+    return data[:limit], len(data) > limit
 
 
 def _sha_of(path: Path) -> str:
@@ -442,22 +455,11 @@ def installed_version(folder: Path) -> str | None:
 def _toc_doc(path: Path) -> TocDocument | None:
     """An installed TOC, read as text: whole, or its header past
     `MAX_TOC_BYTES`; None when it cannot be read."""
-    limit = addonarchive.MAX_TOC_BYTES
     try:
-        data = _read_regular(path, limit)
+        data, more = _read_head(path, addonarchive.MAX_TOC_BYTES)
     except AddonManagerError:
-        try:
-            st = longpath.lstat(path)
-        except OSError:
-            return None
-        if not stat.S_ISREG(st.st_mode) or st.st_size <= limit:
-            return None
-        try:
-            data = _read_regular(path, st.st_size)
-        except AddonManagerError:
-            return None
-        return parse_toc_header(data[:limit])
-    return parse_toc(data)
+        return None
+    return parse_toc_header(data) if more else parse_toc(data)
 
 
 def _installed_dependencies(folder: Path) -> tuple[list[str], list[str]]:

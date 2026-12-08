@@ -515,7 +515,8 @@ def test_a_dropped_folder_another_addon_requires_is_kept_constructed(
     )
     _serve(github, newer)
     text = " ".join(_run("addons", "install", "Questie").stdout.split())
-    assert "kept QuestieDB" in text and "kept because Questie require it" in text
+    assert "kept QuestieDB" in text
+    assert "left in place because Questie requires it; the new release no longer ships it" in (text)
     report = _report(_ok("addons", "install", "Questie", "--yes", "--json"))
     folders = {f.folder: f for f in report.sources[0].folders}
     assert folders["QuestieDB"].change == "kept"
@@ -604,3 +605,24 @@ def test_a_journal_record_that_is_not_the_install_fails_closed(
 
     with pytest.raises(addonmanager.AddonManagerError, match="is not it"):
         addonmanager._committed_record(Flavor(), "addons install X", made, None)
+
+
+def test_an_installed_oversized_toc_is_read_for_its_head_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # R2: the installed TOC is read through the bounded reader, never whole.
+    toc = tmp_path / "Big.toc"
+    toc.write_bytes(
+        b"## Dependencies: Lib1\n## OptionalDep: Opt\nBig.lua\n"
+        + b"## X-Data: "
+        + b"a" * (addonarchive.MAX_TOC_BYTES + 10)
+        + b"\n"
+    )
+
+    def whole(*args: object) -> bytes:
+        raise AssertionError("the oversized TOC was read whole")
+
+    monkeypatch.setattr(addonmanager, "_read_regular", whole)
+    doc = addonmanager._toc_doc(toc)
+    assert doc is not None and doc.partial
+    assert addonarchive.dependency_names(doc) == (["Lib1"], ["Opt"])

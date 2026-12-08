@@ -321,9 +321,11 @@ def _plan_lines(report: AddonsInstallReport, *, update: bool = False) -> list[st
             if f.change == "remove":
                 words += f"  ({was}; no longer in the release)"
             elif f.change == "kept":
+                verb = "requires" if len(f.needed_by) == 1 else "require"
                 words += (
-                    f"  ({was}; no longer in the release, kept because "
-                    f"{', '.join(f.needed_by)} require it)"
+                    f"  ({was}, from the earlier release, left in place because "
+                    f"{', '.join(f.needed_by)} {verb} it; the new release no longer ships it "
+                    "and may not work with it)"
                 )
             elif f.change == "add":
                 words += f"  (new, {now})"
@@ -344,7 +346,7 @@ def _plan_lines(report: AddonsInstallReport, *, update: bool = False) -> list[st
                     f"{_UNDER}named as optional by {', '.join(f.optional_for)}, which load "
                     "without it"
                 )
-            if not f.tracked and f.change in ("update", "unchanged"):
+            if not f.tracked and f.change in ("update", "remove"):
                 lines.append(_UNDER + _UNTRACKED_NOTE)
             if f.changed_locally:
                 lines.append(

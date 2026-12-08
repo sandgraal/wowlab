@@ -1649,12 +1649,15 @@ wowlab addons pin [ADDON] [--off] [--json]
   whether its files were changed, and files not in the release are deleted.
   Records and pins are keyed by the install's folder and the flavor's
   product code (from discovery), with the flavor folder's path as a
-  fallback, so a folder rename keeps them.
+  fallback: kept across a folder rename that keeps the product code; a
+  beta's launch has changed both (wow_classic_beta to wowf), and then
+  records and pins start empty.
 - A folder an earlier install from the same repository put in, which the
   release no longer holds, is removed, unless another addon that stays
   (installed, or in the release) requires it: the TOCs are read as text for
   `## Dependencies:`, `## RequiredDeps:` and any `## Dep…:` (required) and
-  `## OptionalDeps:` (optional). A required folder is kept, naming who
+  `## OptionalDeps:` (optional); also the singular `## RequiredDep:` and
+  `## OptionalDep:`, which the client is **[verify]** to read. A required folder is kept, naming who
   requires it; one named only as optional is removed, naming who named it.
 - Under the gate's locks every folder is listed and every unchanged file
   read again; a difference rolls back. The journal record taken as the

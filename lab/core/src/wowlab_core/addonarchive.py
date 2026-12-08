@@ -158,8 +158,9 @@ class ArchiveFolder(_Model):
     bytes: int
     version: str | None  # the first `## Version:` of its TOCs, in name order
     # The folders its TOCs name as required (`## Dependencies:`,
-    # `## RequiredDeps:`, any `## Dep…:`) and as optional (`## OptionalDeps:`),
-    # read as text from every TOC named after it.
+    # `## RequiredDeps:`, `## RequiredDep:`, any `## Dep…:`) and as optional
+    # (`## OptionalDeps:`, `## OptionalDep:`), read as text from every TOC
+    # named after it (`dependency_names`).
     requires: tuple[str, ...] = ()
     optional: tuple[str, ...] = ()
 
@@ -244,31 +245,64 @@ _EOCD64_LOCATOR = b"PK\x06\x07"
 _EOCD_SEARCH = 22 + 0xFFFF  # the record and the longest comment
 
 
-def entry_count(data: bytes) -> int | None:
-    """The entry count the end-of-central-directory record states (its
-    ZIP64 record's, when there is one), read with `struct` before `zipfile`
-    parses anything; None when no record is found."""
+_CENTRAL = b"PK\x01\x02"
+_CENTRAL_HEAD = 46  # a central-directory record's fixed part
+
+
+def _end_record(data: bytes) -> int | None:
+    """Where the end-of-central-directory record is, found as `zipfile`
+    finds it: the last 22 bytes when there is no comment, else the last
+    signature within the longest comment's reach."""
+    if len(data) >= 22 and data[-22:-18] == _EOCD and data[-2:] == b"\x00\x00":
+        return len(data) - 22
     at = data.rfind(_EOCD, max(0, len(data) - _EOCD_SEARCH))
-    if at < 0 or at + 22 > len(data):
+    return None if at < 0 or at + 22 > len(data) else at
+
+
+def entry_count(data: bytes, stop: int | None = None) -> int | None:
+    """How many records the central directory holds, counted by walking it
+    with `struct`, where `zipfile` will read it: from the end record's size
+    and offset (the ZIP64 record's when its locator sits where `zipfile`
+    looks, 20 bytes before the end record, the record 56 bytes before
+    that), whatever count either record states. The walk stops once it
+    passes `stop`. None when there is no end record or the directory is not
+    where the records say; `zipfile` then refuses the archive itself."""
+    at = _end_record(data)
+    if at is None:
         return None
-    (count,) = struct.unpack_from("<H", data, at + 10)
+    size_cd, offset_cd = struct.unpack_from("<II", data, at + 12)
+    concat = at - size_cd - offset_cd
     locator = at - 20
     if locator >= 0 and data[locator : locator + 4] == _EOCD64_LOCATOR:
-        (where,) = struct.unpack_from("<Q", data, locator + 8)
-        if where + 56 <= len(data) and data[where : where + 4] == _EOCD64:
-            (count64,) = struct.unpack_from("<Q", data, where + 32)
-            return int(max(count, count64))
-        return None if count == 0xFFFF else int(count)
-    return int(count)
+        where = locator - 56
+        if where >= 0 and data[where : where + 4] == _EOCD64:
+            size_cd, offset_cd = struct.unpack_from("<QQ", data, where + 40)
+            concat = at - size_cd - offset_cd - 56 - 20
+    start = offset_cd + concat
+    end = start + size_cd
+    if start < 0 or end > len(data):
+        return None
+    count = 0
+    pos = start
+    while pos + _CENTRAL_HEAD <= end:
+        if data[pos : pos + 4] != _CENTRAL:
+            return None
+        names, extra, comment = struct.unpack_from("<HHH", data, pos + 28)
+        pos += _CENTRAL_HEAD + names + extra + comment
+        count += 1
+        if stop is not None and count > stop:
+            return count
+    return count
 
 
 def _open_zip(data: bytes, max_entries: int = _MAX_ENTRIES) -> zipfile.ZipFile:
     if not data.startswith(_ZIP_MAGIC):
         raise ArchiveRefusedError("the download is not a zip archive; wowlab installs only zip")
-    count = entry_count(data)
+    count = entry_count(data, stop=max_entries)
     if count is not None and count > max_entries:
         raise ArchiveRefusedError(
-            f"the archive says it lists {count:,} entries, over wowlab's limit; it was not read"
+            f"the archive's central directory lists more than {max_entries:,} entries, "
+            "wowlab's limit; it was not read"
         )
     try:
         return zipfile.ZipFile(io.BytesIO(data))
@@ -361,17 +395,30 @@ def _read_member(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
     return b"".join(chunks)
 
 
+def _read_head(zf: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) -> bytes:
+    """The first `limit` bytes of one file, and no more inflated."""
+    try:
+        with zf.open(info) as handle:
+            return handle.read(limit)
+    except (zipfile.BadZipFile, NotImplementedError, ValueError, OSError, EOFError) as exc:
+        raise ArchiveRefusedError(
+            f"{info.orig_filename!r} in the archive could not be read ({exc})"
+        ) from None
+
+
 def dependency_names(doc: TocDocument) -> tuple[list[str], list[str]]:
     """The folders a TOC names as required (`## Dependencies:`,
-    `## RequiredDeps:`, any `## Dep…:`) and as optional (`## OptionalDeps:`),
-    read as text (LAB_FORMATS §3), in order, once each."""
+    `## RequiredDeps:`, `## RequiredDep:`, any `## Dep…:`) and as optional
+    (`## OptionalDeps:`, `## OptionalDep:`), read as text (LAB_FORMATS §3),
+    in order, once each. That the client reads the singular forms is not
+    yet confirmed; they are taken so a dependency is never missed."""
     required: list[str] = []
     optional: list[str] = []
     for directive in doc.directives:
         key = directive.key.strip().casefold()
-        if key == "optionaldeps":
+        if key in ("optionaldeps", "optionaldep"):
             into = optional
-        elif key.startswith("dep") or key == "requireddeps":
+        elif key.startswith(("dep", "requireddep")):
             into = required
         else:
             continue
@@ -394,7 +441,7 @@ def _toc_facts(
     for toc in sorted(tocs):
         info = files[f"{folder}/{toc}"]
         if info.file_size > MAX_TOC_BYTES:
-            doc = parse_toc_header(_read_member(zf, info)[:MAX_TOC_BYTES])
+            doc = parse_toc_header(_read_head(zf, info, MAX_TOC_BYTES))
         else:
             doc = parse_toc(_read_member(zf, info))
         value = doc.get("Version")
