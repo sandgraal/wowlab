@@ -173,7 +173,6 @@ def test_no_key_lists_each_unbound_learned_spell_once(root: Path) -> None:
     names = [by_slot[n].name for n in rep.no_key]
     assert names == [
         "Attack",
-        "Shoot",
         "Banish",
         "Create Firestone",
         "Create Healthstone",
@@ -190,17 +189,101 @@ def test_no_key_lists_each_unbound_learned_spell_once(root: Path) -> None:
         "Summon Voidwalker",
         "Unending Breath",
         "Amplify Curse",
-        "Corruption",
         "Drain Mana",
-        "Immolate",
         "Searing Pain",
     ]
     # The last rank listed stands for the spell.
-    assert by_slot[rep.no_key[names.index("Immolate")]].subtext == "Rank 4"
+    assert by_slot[rep.no_key[names.index("Searing Pain")]].subtext == "Rank 2"
     # Passive spells, the flyout and any spell with a keyed rank are left out.
     for n in rep.no_key:
         s = by_slot[n]
         assert s.type == "Spell" and s.passive is False and not s.rank_has_key
+        assert s.macro_keys == []
+
+
+def test_a_macro_on_a_keyed_slot_may_cast_the_spells_its_body_names(root: Path) -> None:
+    """Slot 2 is a macro showing Bane of Agony on key 2; the record's
+    macros whose bodies name Bane of Agony are `1Button` (a /castsequence of
+    Bane of Agony, Corruption, Immolate and !Shoot) and `Bane of Agony`, so
+    Corruption, Immolate and Shoot may be cast by a macro on 2."""
+    rep = report()
+    by_slot = {s.slot: s for s in rep.spells}
+    assert [by_slot[n].name for n in rep.may_be_via_macro] == ["Shoot", "Corruption", "Immolate"]
+    assert by_slot[rep.may_be_via_macro[2]].subtext == "Rank 4"
+    corruption = _by_name(rep, "Corruption", "Rank 3")
+    assert corruption.keys == [] and not corruption.rank_has_key
+    assert [(k.key, k.macro, k.slot) for k in corruption.macro_keys] == [("2", "1Button", 2)]
+    # Health Funnel's rank 2 is on a keyed macro slot of its own; the `All
+    # Pet` macro that names it also names Phase Shift, which this warlock's
+    # spellbook does not hold: nothing is invented for it.
+    assert not [s for s in rep.spells if s.name == "Phase Shift"]
+
+
+def test_bound_straight_and_addon_buttons_constructed(root: Path) -> None:
+    """CONSTRUCTED: a character bindings-cache.wtf binding F straight to
+    `Corruption(Rank 2)`, J to `Demon Skin` with no rank, G to the macro
+    `Immolate` and H to an addon's button (a CLICK binding)."""
+    folder = root / FLAVOR / "WTF" / "Account" / "LABACCOUNTA" / "1" / "Sandgraal-Rizzen"
+    (folder / "bindings-cache.wtf").write_bytes(
+        b"BINDINGMODE 0\r\n"
+        b"bind F SPELL Corruption(Rank 2)\r\n"
+        b"bind J SPELL Demon Skin\r\n"
+        b"bind G MACRO Immolate\r\n"
+        b"bind H CLICK Bar1Button3:LeftButton\r\n"
+    )
+    rep = report()
+    two = _by_name(rep, "Corruption", "Rank 2")
+    assert [(k.key, k.slot, k.direct) for k in two.keys] == [("F", None, True)]
+    assert _by_name(rep, "Corruption", "Rank 1").keys == []
+    assert _by_name(rep, "Corruption", "Rank 1").rank_has_key is True
+    # No rank named: each rank the spellbook lists is reached.
+    for sub in ("Rank 1", "Rank 2"):
+        assert [k.key for k in _by_name(rep, "Demon Skin", sub).keys] == ["J"]
+    immolate = _by_name(rep, "Immolate", "Rank 4")
+    assert ("G", "Immolate", None) in [(k.key, k.macro, k.slot) for k in immolate.macro_keys]
+    by_slot = {s.slot: s for s in rep.spells}
+    names = {by_slot[n].name for n in rep.no_key}
+    assert "Demon Skin" not in names and "Corruption" not in names
+    assert [by_slot[n].name for n in rep.may_be_via_macro] == ["Shoot", "Immolate"]
+    # The addon's button leads the notes: what it casts is not recorded.
+    assert rep.notes[0] == (
+        "1 key presses an addon's button (such as an action-bar addon's); what those buttons "
+        "cast is not recorded, so a spell listed with no key may be on one of them."
+    )
+    text = ok("char", "spells").stdout
+    assert "  Corruption, Rank 2 (6222): keys: F (bound straight to it)" in text.splitlines()
+
+
+def test_a_spell_only_on_an_unfollowed_page_is_not_said_to_have_no_key_constructed(
+    root: Path,
+) -> None:
+    """CONSTRUCTED: the record's Drain Mana slot moved from 65 to 13, a
+    main-bar page shown by paging, a stance or a form."""
+    path = root / FLAVOR / RECORD
+    text = path.read_bytes()
+    assert text.count(b'["slot"] = 65,') == 1
+    path.write_bytes(text.replace(b'["slot"] = 65,', b'["slot"] = 13,'))
+    rep = report()
+    mana = _by_name(rep, "Drain Mana", "Rank 1")
+    assert mana.action_slots == [13] and mana.on_unfollowed_page is True
+    assert mana.slot not in rep.no_key and mana.slot not in rep.may_be_via_macro
+    out = ok("char", "spells").stdout.splitlines()
+    assert (
+        "  Drain Mana, Rank 1 (5138): on action slot 13, on a page shown by paging, a stance "
+        "or a form; keys not followed"
+    ) in out
+
+
+def test_the_enum_member_none_is_no_kind_constructed(root: Path) -> None:
+    """CONSTRUCTED: Attack's type set to 0, the record's `None` member."""
+    path = root / FLAVOR / RECORD
+    text = path.read_bytes()
+    old = b'["spell_name"] = "Attack",\r\n["type"] = 1,'
+    assert text.count(old) == 1
+    path.write_bytes(text.replace(old, b'["spell_name"] = "Attack",\r\n["type"] = 0,'))
+    rep = report()
+    attack = _by_name(rep, "Attack")
+    assert attack.type is None and isinstance(attack.link, cli.NoLink)
 
 
 def test_without_the_icon_tables_there_are_no_icons_and_nothing_is_fetched(
@@ -251,7 +334,12 @@ def test_the_text_lists_each_tab_and_the_spells_with_no_key(root: Path) -> None:
     assert "  Summon Demon: a flyout" in lines
     assert "  Banish, Rank 1 (710): on action slot 68, no key" in lines
     no_key = [line for line in lines if line.startswith("Spells with no key: ")]
-    assert no_key and no_key[0].endswith("Corruption, Drain Mana, Immolate, Searing Pain")
+    assert no_key and no_key[0].endswith("Amplify Curse, Drain Mana, Searing Pain")
+    assert "May be cast by a macro only: Shoot, Corruption, Immolate" in lines
+    assert (
+        "  Corruption, Rank 3 (6223): no key of its own; may be cast by a macro on 2 (1Button)"
+        in (lines)
+    )
     assert lines[-1] == "4 notes: --notes shows them"
     assert unmarked(out) == out
 
@@ -259,7 +347,8 @@ def test_the_text_lists_each_tab_and_the_spells_with_no_key(root: Path) -> None:
 def test_the_notes_say_what_a_key_is_and_when_the_record_was_saved(root: Path) -> None:
     out = ok("char", "spells", "--notes").stdout
     assert "Notes:" in out and "--notes shows" not in out
-    assert "a key bound straight to a spell, or an action-bar addon's button, is not seen" in out
+    assert "when it is bound straight to the spell" in out
+    assert "a label such as Racial or Passive" in out
     assert "nothing is fetched to find them" in out
     assert unmarked(out) == out
 

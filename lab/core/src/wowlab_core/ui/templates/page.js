@@ -4366,9 +4366,12 @@
   // fixed size (`picture`), its name, on its Wowhead page when the report
   // gives one (in one of page.html's static links, handed out in the order
   // the rows are drawn, and only for an address `outsideAddress` passes for
-  // Wowhead; else plain text), its rank (the client's subtext) and the keys
-  // that reach it, or that none does. "No key only" keeps the rows the
-  // report's `no_key` names. Every word about a spell is the report's, as
+  // Wowhead; else plain text), the client's subtext (a rank such as Rank 2,
+  // or a label such as Racial or Passive) and the keys that reach it, or a
+  // macro that may cast it, or that none does. A hidden or guild tab and an
+  // off-spec spell are marked. "No key only" keeps the rows the report's
+  // `no_key` names. The report's notes are listed under the panel, the
+  // first of them what the record cannot show when it applies. Every word about a spell is the report's, as
   // text only (`visible`); this script decides nothing about the spellbook.
   // Like the Talents panel, it is hidden on a character kept only in a
   // backup, and Show the spells is off until a character is picked.
@@ -4442,12 +4445,25 @@
     if (s.passive === true) return "Passive";
     const keys = objects(s.keys).filter((k) => typeof k.key === "string" && k.key);
     if (keys.length) {
-      return "Keys: " + keys.map((k) => visible(k.key) + (k.through_macro === true ? " (a macro)" : "")).join(", ");
+      const said = (k) => visible(k.key) + (k.direct === true ? " (bound straight to it)" : k.through_macro === true ? " (a macro)" : "");
+      return "Keys: " + keys.map(said).join(", ");
     }
     if (s.rank_has_key === true) return "No key; another rank has one";
     const slots = Array.isArray(s.action_slots) ? s.action_slots.filter((n) => spellInt(n) !== null) : [];
+    if (s.on_unfollowed_page === true && slots.length) {
+      return "On action slot " + slots.join(", ") + ", on a page shown by paging, a stance or a form; keys not followed";
+    }
+    const macros = objects(s.macro_keys).filter((k) => typeof k.key === "string" && k.key && typeof k.macro === "string");
+    if (macros.length) {
+      return "No key of its own; may be cast by a macro on " + macros.map((k) => visible(k.key) + " (" + visible(k.macro) + ")").join(", ");
+    }
     if (slots.length) return "On action slot " + slots.join(", ") + ", no key";
     return "No key";
+  }
+
+  // A row's key words, with "off-spec" after them for an off-spec spell.
+  function spellState(s) {
+    return spellKeys(s) + (s.off_spec === true ? "; off-spec" : "");
   }
 
   // One spell's row: `pool.next` is the next static link (null when all
@@ -4468,21 +4484,32 @@
     } else {
       label = make("span", name);
       label.className = "spell-name";
-      if (link && typeof link.why === "string" && link.why) label.title = "No Wowhead link: " + visible(link.why);    }
+      if (link && typeof link.why === "string" && link.why) label.title = "No Wowhead link: " + visible(link.why);
+    }
     const words = make("div");
     words.className = "spell-words";
     words.appendChild(label);
     const sub = spellText(s.subtext);
     if (sub) {
-      const rank = make("span", sub);
-      rank.className = "spell-rank";
-      words.appendChild(rank);
+      const subtext = make("span", sub);
+      subtext.className = "spell-subtext";
+      words.appendChild(subtext);
     }
-    const keys = make("span", spellKeys(s));
+    const keys = make("span", spellState(s));
     keys.className = "spell-keys";
     words.appendChild(keys);
     li.append(picture(s.icon, "icon"), words);
     return li;
+  }
+
+  // A tab's heading: its number (the record keeps no tab name), and
+  // whether the record marks it hidden or a guild tab.
+  function spellTabWords(report, tab) {
+    const line = objects(report.skill_lines).find((l) => l.index === tab) || {};
+    const marks = [];
+    if (line.hidden === true) marks.push("hidden");
+    if (line.guild === true) marks.push("guild");
+    return "Tab " + tab + (marks.length ? " (" + marks.join(", ") + ")" : "");
   }
 
   function drawSpells() {
@@ -4513,7 +4540,7 @@
     for (const tab of tabs) {
       const part = make("section");
       part.className = "spell-tab";
-      part.appendChild(make("h4", "Tab " + tab));
+      part.appendChild(make("h4", spellTabWords(report, tab)));
       const list = make("ul");
       list.className = "spell-list";
       for (const s of kept) if (s.skill_line === tab) list.appendChild(spellRow(s, pool));
@@ -4523,11 +4550,15 @@
     const said = [spells.length + (spells.length === 1 ? " item" : " items") + " in the spellbook"];
     const keysAbsent = spellText(report.keys_absent);
     if (keysAbsent) said.push("keys not placed: " + keysAbsent);
-    else said.push(noKey.size + (noKey.size === 1 ? " learned spell has" : " learned spells have") + " no key");
+    else {
+      said.push(noKey.size + (noKey.size === 1 ? " active spell has" : " active spells have") + " no key");
+      const via = Array.isArray(report.may_be_via_macro) ? report.may_be_via_macro.filter((n) => spellInt(n) !== null).length : 0;
+      if (via) said.push(via + " more may be cast by a macro only");
+    }
     if (onlyNoKey && !kept.length) said.push("none to show");
     spellSay(said.join("; ") + ".", false);
     const notes = byId("char-spells-notes");
-    for (const why of [report.incomplete, report.no_key_caveat, report.icons_absent]) {
+    for (const why of [...texts(report.notes), report.incomplete, report.no_key_caveat, report.icons_absent]) {
       const text = spellText(why);
       if (text) notes.appendChild(make("li", text));
     }

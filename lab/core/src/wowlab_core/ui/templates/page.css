@@ -732,7 +732,7 @@ span.gear-name { cursor: auto; }
 .spell-quiet { color: var(--muted); }
 .spell-words { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .spell-name { font-weight: 600; }
-.spell-rank, .spell-keys { font-size: 13px; color: var(--muted); }
+.spell-subtext, .spell-keys { font-size: 13px; color: var(--muted); }
 /* Blizzard profiles (M22-11) */
 .bnet-intro { margin: 0 0 var(--space-2); }
 .bnet-status { margin: var(--space-2) 0; }

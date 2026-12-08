@@ -57,7 +57,7 @@ function spellView() {
       id: label && label.tagName === "a" ? label.id : null,
       href: label && typeof label.href === "string" ? label.href : null,
       title: label ? label.title || null : null,
-      rank: part("spell-rank"),
+      rank: part("spell-subtext"),
       keys: part("spell-keys"),
       quiet: has(li, "spell-quiet"),
       icon: img ? String(img.src) : null,
@@ -207,7 +207,10 @@ def test_show_the_spells_draws_the_real_spellbook(
     # One run, the pick's parameters only.
     assert _requests(view) == [{"command": SPELLS, "params": _params()}]
     assert view["panelHidden"] is False and view["statusError"] is False
-    assert view["status"] == "64 items in the spellbook; 22 learned spells have no key."
+    assert view["status"] == (
+        "64 items in the spellbook; 19 active spells have no key; 3 more may be cast by a "
+        "macro only."
+    )
     assert view["tabs"] == ["Tab 1", "Tab 2", "Tab 3", "Tab 4"]
     rows = view["rows"]
     assert len(rows) == 64 and all(r["pics"] == 1 for r in rows)
@@ -233,7 +236,12 @@ def test_show_the_spells_draws_the_real_spellbook(
     assert linked == [f"char-spells-wowhead-{n}" for n in range(63)]
     # No icon tables are cached: every box is empty, and a note says why.
     assert all(r["icon"] is None for r in rows)
-    assert view["notes"] == [report.icons_absent]
+    # The report's notes, then why there are no icons.
+    assert view["notes"] == [*report.notes, report.icons_absent]
+    # A spell a keyed macro's body names, with no key of its own.
+    assert by[("Corruption", "Rank 3")]["keys"] == (
+        "No key of its own; may be cast by a macro on 2 (1Button)"
+    )
 
 
 def test_no_key_only_keeps_the_reports_no_key_spells(
@@ -266,7 +274,7 @@ def test_icons_are_the_reports_addresses(server: Any, install: Path, tmp_path: P
     view = _shown(server, steps, tmp_path, report)["steps"][-1]
     drawn = {r["name"] + " " + str(r["rank"]): r["icon"] for r in view["rows"] if r["icon"]}
     assert drawn == {"Shadow Bolt Rank 4": icon}
-    assert view["notes"] == []
+    assert view["notes"] == report["notes"]
 
 
 def test_a_failed_run_shows_the_cli_s_words(server: Any, install: Path, tmp_path: Path) -> None:
@@ -330,6 +338,7 @@ def test_hostile_spell_text_draws_as_inert_text_constructed(
     first = report["spells"][0]
     first["name"] = hostile
     first["subtext"] = hostile
+    report["notes"] = []
     report["incomplete"] = hostile
     steps = [{"char_tab": True}, {"pick": 0}, {"spell_show": True}]
     out = _shown(server, steps, tmp_path, report)
@@ -339,3 +348,35 @@ def test_hostile_spell_text_draws_as_inert_text_constructed(
     assert view["notes"][0] == escaped
     drawn = json.dumps(out["steps"], ensure_ascii=False)
     assert RLO not in drawn and LSEP not in drawn
+
+
+def test_marks_and_unfollowed_pages_are_the_reports_constructed(
+    server: Any, install: Path, tmp_path: Path
+) -> None:
+    """CONSTRUCTED: the real report with tab 2 marked hidden, tab 3 a guild
+    tab, Banish off-spec, Drain Mana only on an unfollowed page, and a key
+    bound straight to Searing Pain; and an addon's-button caveat leading the
+    notes."""
+    report = json.loads(_stdout(server, SPELLS, _params()))
+    report["skill_lines"][1]["hidden"] = True
+    report["skill_lines"][2]["guild"] = True
+    caveat = "1 key presses an addon's button (constructed)."
+    report["notes"].insert(0, caveat)
+    for s in report["spells"]:
+        if s["name"] == "Banish":
+            s["off_spec"] = True
+        if s["name"] == "Drain Mana":
+            s["on_unfollowed_page"] = True
+            s["action_slots"] = [13]
+        if s["name"] == "Searing Pain" and s["subtext"] == "Rank 1":
+            s["keys"] = [{"key": "F", "slot": None, "through_macro": False, "direct": True}]
+    steps = [{"char_tab": True}, {"pick": 0}, {"spell_show": True}]
+    view = _shown(server, steps, tmp_path, report)["steps"][-1]
+    assert view["tabs"] == ["Tab 1", "Tab 2 (hidden)", "Tab 3 (guild)", "Tab 4"]
+    by = {(r["name"], r["rank"]): r for r in view["rows"]}
+    assert by[("Banish", "Rank 1")]["keys"] == "On action slot 68, no key; off-spec"
+    assert by[("Drain Mana", "Rank 1")]["keys"] == (
+        "On action slot 13, on a page shown by paging, a stance or a form; keys not followed"
+    )
+    assert by[("Searing Pain", "Rank 1")]["keys"] == "Keys: F (bound straight to it)"
+    assert view["notes"][0] == caveat
