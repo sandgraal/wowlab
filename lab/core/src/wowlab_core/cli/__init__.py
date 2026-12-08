@@ -1490,9 +1490,6 @@ if TYPE_CHECKING:
         _SPELLS_NOTES as _SPELLS_NOTES,
     )
     from wowlab_core.cli._cmd_charspells import (
-        _SUFFIX as _SUFFIX,
-    )
-    from wowlab_core.cli._cmd_charspells import (
         _UNFOLLOWED_WORDS as _UNFOLLOWED_WORDS,
     )
     from wowlab_core.cli._cmd_charspells import (
@@ -1572,6 +1569,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_charspells import (
         _spell_words as _spell_words,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _split_suffix as _split_suffix,
     )
     from wowlab_core.cli._cmd_charspells import (
         _tab_words as _tab_words,

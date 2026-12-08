@@ -315,18 +315,22 @@ def test_a_hostile_address_draws_no_link_constructed(
     server: Any, install: Path, tmp_path: Path, url: str
 ) -> None:
     report = json.loads(_stdout(server, SPELLS, _params()))
+    # The first spell with a link (Attack), so a link used up by the
+    # refusal would move every later row to the next static link.
     for s in report["spells"]:
-        if s["spell_id"] == 1088:
+        if s["spell_id"] == 6603:
             s["link"]["url"] = url
             s["icon"] = "https://www.example.test/x.jpg"
     steps = [{"char_tab": True}, {"pick": 0}, {"spell_show": True}]
     view = _shown(server, steps, tmp_path, report)["steps"][-1]
-    bolt = next(r for r in view["rows"] if r["name"] == "Shadow Bolt" and r["rank"] == "Rank 4")
-    assert bolt["tag"] == "span" and bolt["href"] is None
+    attack = next(r for r in view["rows"] if r["name"] == "Attack")
+    assert attack["tag"] == "span" and attack["href"] is None
     # A picture from another host is not drawn; its box stays.
-    assert bolt["icon"] is None and bolt["pics"] == 1
-    # The refused address does not use up a static link.
-    assert sum(1 for r in view["rows"] if r["tag"] == "a") == 62
+    assert attack["icon"] is None and attack["pics"] == 1
+    # The refused address does not use up a static link: the next row takes
+    # the first, and the links drawn are the first 62, in row order.
+    drawn = [r["id"] for r in view["rows"] if r["tag"] == "a"]
+    assert drawn == [f"char-spells-wowhead-{n}" for n in range(62)]
 
 
 def test_hostile_spell_text_draws_as_inert_text_constructed(

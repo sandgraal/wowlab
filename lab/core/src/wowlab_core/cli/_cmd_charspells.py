@@ -194,15 +194,28 @@ _MACRO_LINE = re.compile(r"\s*(/[A-Za-z]+)(.*)", re.DOTALL)
 _MACRO_CASTS = {"/cast": False, "/castsequence": True, "/use": False}
 _CONDITIONS = re.compile(r"\s*(?:\[[^\[\]]*\]\s*)*")
 _RESET = re.compile(r"reset=\S*\s*", re.IGNORECASE)
-_SUFFIX = re.compile(r"\s*\([^()]*\)\s*$")
 _DIRECT_SPELL = re.compile(r"SPELL (.+)", re.DOTALL)
 _SHOW_LINE = re.compile(r"\s*#show(?:tooltip)?\b(.*)", re.DOTALL | re.IGNORECASE)
 _DIRECT_MACRO = re.compile(r"MACRO (.+)", re.DOTALL)
 
 
+def _split_suffix(name: str) -> tuple[str, str | None]:
+    """A name without a trailing parenthesised suffix (`(Rank 2)`, with or
+    without a space before it), and the suffix's inner text, or None when
+    there is none. String scanning only, linear in the name's length."""
+    text = name.rstrip()
+    if not text.endswith(")"):
+        return text, None
+    start = text.rfind("(")
+    inner = text[start + 1 : -1]
+    if start < 0 or "(" in inner or ")" in inner:
+        return text, None
+    return text[:start].rstrip(), inner
+
+
 def _bare(name: str) -> str:
     """A spell name without a parenthesised suffix, compared without case."""
-    return _SUFFIX.sub("", name).strip().casefold()
+    return _split_suffix(name)[0].strip().casefold()
 
 
 def _macro_spells(body: str) -> set[str]:
@@ -346,10 +359,9 @@ def _direct_spell_keys(binds: CharBindsReport) -> list[tuple[str, str, str | Non
         match = _DIRECT_SPELL.fullmatch(row.command)
         if match is None:
             continue
-        name = match.group(1)
-        suffix = _SUFFIX.search(name)
-        rank = suffix.group(0).strip().strip("()").strip().casefold() if suffix else None
-        out.append((row.key, _bare(name), rank or None))
+        base, inner = _split_suffix(match.group(1))
+        rank = inner.strip().casefold() if inner is not None else None
+        out.append((row.key, base.strip().casefold(), rank or None))
     return out
 
 
