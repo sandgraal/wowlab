@@ -58,6 +58,9 @@ ASKS_FIRST = {
     # M21-03: the addresses a player pastes, in the Lab's own links.json.
     "wowlab char link set",
     "wowlab char link forget",
+    # M25-15: the note a player keeps, in the Lab's own notes.json.
+    "wowlab char note set",
+    "wowlab char note clear",
     # M22-07: a held sync into the Lab's own crew database.
     "wowlab crew sync",
 }

@@ -176,6 +176,9 @@ def test_six_is_the_number_the_ui_offers() -> None:
         ("char", "link", "forget"),
         # M22-07: a held crew sync, which changes only wowlab's crew database.
         ("crew", "sync"),
+        # M25-15: the two that change only wowlab's own file of notes.
+        ("char", "note", "set"),
+        ("char", "note", "clear"),
     }
     assert confirmable >= SIX
 

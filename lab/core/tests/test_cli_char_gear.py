@@ -55,6 +55,8 @@ CASES = [
 # Runs committed without their own .build.info and .flavor.info (fixture index).
 FILES_ONLY = ("macos-70425", "macos-70450")
 _WRITTEN = re.compile(r"^Written: \S+ \S+ \S+ (\(the file's modification time.*\))$", re.MULTILINE)
+# M25-15: the strip's heading names the same save time, in local time.
+_AS_OF = re.compile(r"^(As of your last logout or /reload) \(\S+ \S+ \S+\):$", re.MULTILINE)
 
 runner = CliRunner()
 
@@ -102,6 +104,7 @@ def ok(*args: str) -> Any:
 
 def _placeholders(text: str, user_config: Path) -> str:
     text = _WRITTEN.sub(r"Written: <local time> \1", text)
+    text = _AS_OF.sub(r"\1 (<local time>):", text)
     text = text.replace(gear.shipped_slots_path(), "<shipped gear_slots.toml>")
     return text.replace(str(user_config / gear.SLOTS_FILE), "<user gear_slots.toml>")
 

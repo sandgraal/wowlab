@@ -30,7 +30,6 @@ from wowlab_core import (
     layout,
     links,
     linkstore,
-    live,
     lookup,
     luadata,
     macrocheck,
@@ -1717,6 +1716,10 @@ def _today_bags(
         data = _listed(snapshot.read_regular_file, lay, syn.path, limit=luadata.MAX_FILE_BYTES)
     except (WowlabError, luadata.LuaDataError, OSError) as exc:
         return None, f"Syndicator's file could not be read: {exc}"
+    # Imported here: `live` brings the crew book's reader, which no command
+    # but the crew's and the Live view's loads at start (test_cli_crew).
+    from wowlab_core import live
+
     space = live.syndicator_bags(data, _live_names(target), _bag_kinds(version))
     if isinstance(space, str):
         return None, space
