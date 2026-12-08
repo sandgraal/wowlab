@@ -84,7 +84,7 @@ MOVE_RATIO: Final = 1.5
 MOVE_WINDOW: Final = 7
 MOVE_MIN_DAYS: Final = 3
 MOVE_LOOKBACK_DAYS: Final = 14
-_WHAT: Final = "wowlab's price history"
+_WHAT: Final = "wowlab's price history files"
 _TEXT = Field(min_length=1, max_length=auctionator.MAX_KEY_CHARS)
 
 type Day = tuple[int, int, int, int | None]

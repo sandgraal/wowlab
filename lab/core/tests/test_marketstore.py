@@ -156,9 +156,10 @@ def test_a_store_inside_an_install_is_refused_before_anything_is_made(
     (install / marker).write_bytes(b"")
     path = install / "wowlab" / "market" / "prices.json"
     file, _ = marketstore.merge(StoreFile(), KEY, FIRST, now=NOW)
-    with pytest.raises(MarketStoreError, match="inside a game install"):
+    words = "inside a game install .*; wowlab's price history files never live in an install"
+    with pytest.raises(MarketStoreError, match=words):
         marketstore.write(file, path)
-    with pytest.raises(MarketStoreError, match="inside a game install"):
+    with pytest.raises(MarketStoreError, match=words):
         marketstore.read(path)
     assert sorted(p.name for p in install.iterdir()) == [marker]
 
