@@ -146,6 +146,16 @@ def test_the_one_upload_request_is_keyed_and_sends_no_credentials() -> None:
     # picture, so it is cut out before the words are looked for.
     start = script.index("async function checkProposal(")
     elsewhere = script[:start] + script[script.index("\n  }\n", start) :]
+    # M25-43: the paperdoll's model read (`dollModelRead`) takes the bytes of
+    # the server's own GET /api/char-model reply with `arrayBuffer()`, since
+    # three.js's glTF loader parses an ArrayBuffer only. It reads no file the
+    # player picks or drops, so it is cut out too, and only that one call.
+    start = elsewhere.index("async function dollModelRead(")
+    model_read = elsewhere[start : elsewhere.index("\n  }\n", start)]
+    assert model_read.count("arrayBuffer") == 1
+    assert "bytes: await reply.arrayBuffer() }" in model_read
+    assert 'fetch(api("/api/char-model") + dollQuery(w), ' in model_read
+    elsewhere = elsewhere[:start] + elsewhere[elsewhere.index("\n  }\n", start) :]
     for word in ("FileReader", "createObjectURL", "arrayBuffer", ".text()", "readAs"):
         assert word not in elsewhere, word
 
