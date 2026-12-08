@@ -78,8 +78,12 @@ PYTHON3 ?= python3
 test-clean: ## Remove pytest's temp dirs and .pytest_cache, prune the uv cache, print sizes (not while tests run)
 	UV="$(UV)" $(PYTHON3) scripts/clean_test_artifacts.py
 
+# Two format parsers' tests sit beside the modules' other tests rather than
+# under parser/ (they share helpers there); they are named here (M25-52).
+PARSER_TESTS := lab/core/tests/parser lab/core/tests/test_talentstring.py lab/core/tests/test_sharestring.py
+
 test-parser: ## Parser fixtures and round-trip suites — gate for luadata.py and every format parser
-	$(UV) run --frozen pytest -m parser lab/core/tests/parser
+	$(UV) run --frozen pytest -m parser $(PARSER_TESTS)
 
 hooks-test: ## Claude Code hook scripts under 3.12 and 3.9 (hooks run on the system interpreter)
 	$(UV) run --frozen pytest tests/harness

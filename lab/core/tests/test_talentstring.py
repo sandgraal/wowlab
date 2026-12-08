@@ -31,6 +31,9 @@ from wowlab_core.db2lake import Lake
 from wowlab_core.gamedata import GameData
 from wowlab_core.talentstring import LoadoutStringError, SlotNode
 
+# A format parser's tests: `make test-parser` runs this file too (M25-52).
+pytestmark = pytest.mark.parser
+
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 WAGO = FIXTURES / "wago"
 BUILD = "1.60.1.70058"  # the recorded tables read whole

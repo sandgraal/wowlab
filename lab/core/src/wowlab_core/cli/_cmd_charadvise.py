@@ -32,7 +32,12 @@ from typing import Annotated
 import typer
 
 from wowlab_core import advice, bindscoach, layout, macrocheck, proposal
-from wowlab_core.cli._cmd_binds import BindsCoachReport, _binds_coach_run, _coach_record
+from wowlab_core.cli._cmd_binds import (
+    BindsCoachReport,
+    _binds_coach_run,
+    _coach_record,
+    _proposal_text_bytes,
+)
 from wowlab_core.cli._cmd_char import (
     CharBindsReport,
     CharGearReport,
@@ -548,7 +553,7 @@ def _proposal_bytes(text: str | None, file: Path | None) -> bytes:
     if text == "-":
         return typer.get_binary_stream("stdin").read(proposal.MAX_BYTES + 1)
     assert text is not None
-    return text.encode("utf-8", "surrogateescape")
+    return _proposal_text_bytes(text, "TEXT")
 
 
 def _addons_folder(lay: layout.Layout) -> Path | None:
