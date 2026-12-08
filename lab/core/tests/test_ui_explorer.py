@@ -595,6 +595,9 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # M21-08: the Character tab's Copy for WoWSims runs `char sim-export`
         # on a click, never with --out; graded in test_ui_sim_export.py.
         ("char", "sim-export"),
+        # M25-36: its SimulationCraft profile runs `char simc` on a click,
+        # never with --out; graded in test_ui_simc.py.
+        ("char", "simc"),
         # M22-06: the Character tab's Twink panel runs the read `char twink`
         # on a click or a picker change; graded in test_ui_twink.py.
         ("char", "twink"),

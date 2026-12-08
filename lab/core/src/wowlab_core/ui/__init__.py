@@ -73,7 +73,8 @@ proposal it built as `--proposal` text, through the confirm step below,
 M25-19), `casc cat` with `out` in either form, a path
 or `-` for its output (from the UI an extracted file goes only to its
 default place under the user data directory; §17.1, M15-06), `char
-sim-export` with `out` (from the UI the export is shown to copy, M21-08),
+sim-export` and `char simc` with `out` (from the UI the export and the
+SimulationCraft profile are shown to copy, M21-08, M25-36),
 `share show`, `share diff` and `share save` with `file` (from the UI a share
 string is pasted, never read from a file; M22-19), `snap
 export` (it creates one), `snap rm` (the owner's ruling of 2026-11-19
@@ -449,6 +450,8 @@ _REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, tuple[bool, str]]] = {
     ("char", "sim-export"): {
         "out": (False, "from the UI the export is shown to copy, not written")
     },
+    # M25-36: the same for the SimulationCraft profile.
+    ("char", "simc"): {"out": (False, "from the UI the profile is shown to copy, not written")},
     # M22-19: `share show|diff|save --file PATH` reads any text file it is
     # named; from the UI a share string is only pasted into the page.
     ("share", "show"): {

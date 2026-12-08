@@ -1294,6 +1294,20 @@ def test_char_sim_export_out_is_refused(real: Any, recorder: Recorder, out: str)
     assert len(recorder.calls()) == 1
 
 
+@pytest.mark.parametrize("out", ["mine.simc", "-", "../../x.simc", ""])
+def test_char_simc_out_is_refused(real: Any, recorder: Recorder, out: str) -> None:
+    """M25-36: from the UI the SimulationCraft profile is shown to copy;
+    `char simc --out` writes a file in the data folder, so it is refused
+    whatever its value, and `char simc` without it runs."""
+    reply = _run(real, ["char", "simc"], {"out": out, "character": "Sangraal-Sett"})
+    assert (reply.status, reply.error()) == (403, "excluded"), reply.body[:300]
+    assert recorder.calls() == []
+    argv = _argv_of(_run(real, ["char", "simc"], {"character": "Sangraal-Sett"}))
+    parsed = _parsed(_real_tree(), ["char", "simc"], argv)
+    assert (parsed["out"], parsed["character"]) == (None, "Sangraal-Sett"), argv
+    assert len(recorder.calls()) == 1
+
+
 def test_no_shell_is_involved(
     planted: Any, recorder: Recorder, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

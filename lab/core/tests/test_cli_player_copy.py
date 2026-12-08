@@ -472,6 +472,9 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         # left out and the line says how to get them.
         ["char", "sim-export"],
         ["char", "sim-export", "--notes"],
+        # M25-36: the SimulationCraft profile and its note.
+        ["char", "simc"],
+        ["char", "simc", "--notes"],
         # M25-20: the packet is written into the sandbox's data folder.
         ["char", "advise"],
         ["char", "advise", "--notes"],
@@ -490,6 +493,7 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
                 ["char", "macros"],
                 ["char", "history"],
                 ["char", "sim-export"],
+                ["char", "simc"],
                 ["binds", "list"],
                 ["macros", "list"],
                 ["macros", "check"],

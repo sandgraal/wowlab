@@ -213,6 +213,13 @@ CONTROLS: tuple[Control, ...] = (
     ),
     Control(
         "Characters > Character",
+        "SimulationCraft profile: the profile to copy",
+        "char-simc-button",
+        "SimulationCraft profile",
+        ("char simc",),
+    ),
+    Control(
+        "Characters > Character",
         "Ask an assistant: the packet to copy",
         "char-advise-button",
         "Ask an assistant",

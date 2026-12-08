@@ -901,8 +901,9 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         sweep.cli("macros", "list", *ch, "--json")
         sweep.cli("macros", "check", *ch, "--json")
         sweep.cli("sv", "list", *ch, "--json")
-        # M21-08: `char sim-export` reads only without --out, which the sweep never passes.
-        for sub in ("show", "gear", "binds", "macros", "history", "sim-export"):
+        # M21-08: `char sim-export` reads only without --out, which the sweep never passes;
+        # M25-36: `char simc` likewise.
+        for sub in ("show", "gear", "binds", "macros", "history", "sim-export", "simc"):
             sweep.cli("char", sub, *ch, "--json")
         # M21-03: the addresses saved for this character, from wowlab's links.json.
         sweep.cli("char", "link", "list", *ch, "--json")

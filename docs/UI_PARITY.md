@@ -82,6 +82,7 @@ it), *refused* (with the reason), or *not offered*.
 | `char list` | `--account`, `--root`, `--flavor`, `--json` (always given), `--brief`, `--summary`, `--notes` | Header > Game version picker; Characters > All characters > Character cards; Characters > Character > Character picker |
 | `char gear` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Gear; Characters > Character > Open my talents: download the talent tables |
 | `char sim-export` | `--character`, `--account`, `--out` (refused: from the UI the export is shown to copy, not written), `--link`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Copy for WoWSims, Open in WoWSims |
+| `char simc` | `--character`, `--account`, `--out` (refused: from the UI the profile is shown to copy, not written), `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > SimulationCraft profile: the profile to copy |
 | `char twink` | `--character`, `--account`, `--root`, `--flavor`, `--bracket`, `--weights`, `--top`, `--json` (always given), `--notes` | Characters > Character > Twink |
 | `char binds` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Keys: the keyboard map and every key's line |
 | `char macros` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Macros |
@@ -167,6 +168,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | A character kept only in a backup | `char-kept` | `char kept` |
 | Characters > Character | Edit links (saved addresses): save, forget | `char-saved-address` | `char link set`, `char link forget` |
 | Characters > Character | Copy for WoWSims, Open in WoWSims | `char-sim-button` | `char sim-export` |
+| Characters > Character | SimulationCraft profile: the profile to copy | `char-simc-button` | `char simc` |
 | Characters > Character | Ask an assistant: the packet to copy | `char-advise-button` | `char advise` |
 | Characters > Character | Ask an assistant: drop or choose a proposal file | `char-advise-drop` | `char proposal` |
 | Characters > Character | Open my talents: download the talent tables | `char-talents-fetch` | `db2 fetch`, `char gear` |
@@ -222,4 +224,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `addons crashes`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (108) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (109) |

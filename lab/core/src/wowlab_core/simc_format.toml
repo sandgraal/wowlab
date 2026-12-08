@@ -1,0 +1,117 @@
+# What a SimulationCraft profile for simc-forever is written with, for
+# `wowlab char simc` (M25-36, `wowlab_core.simcprofile`).
+#
+# Read by hand on 2026-12-08 from simulationcraft/simc-forever at the commit
+# below (its game data 1.60.1.71309), and from the SimC addon
+# (simulationcraft/simc-addon) at the commit `[addon]` names, the in-game
+# exporter whose profiles simc-forever's own sample profiles are. Nothing is
+# fetched at run time; a newer simc-forever is read again by hand and this
+# file and `[source] commit` change together. Only names and numbers are
+# taken from them, never their code.
+
+[source]
+repository = "https://github.com/simulationcraft/simc-forever"
+commit = "f5b13466e5eb74e5bb03dc5022243898cda19b3c"
+# The files each table below was read from, at that commit.
+read = [
+    "engine/player/player.cpp",
+    "engine/item/item.cpp",
+    "engine/util/util.cpp",
+    "engine/sc_enums.hpp",
+    "profiles/LowLevel/warlock-10.simc",
+    "profiles/LowLevel/paladin-30.simc",
+]
+
+[addon]
+repository = "https://github.com/simulationcraft/simc-addon"
+commit = "52b37fef19ff1eba6eaf6336d93efdd735489459"
+read = ["core.lua", "extras.lua"]
+
+[profile]
+# `spec=`: simc-forever's sample profiles (each a SimC addon export) carry
+# `spec=unknown`, since Forever has one specialization per class and the
+# addon names none of them.
+spec = "unknown"
+
+[modifiers]
+# The item link modifier type whose value is the item's content tuning id,
+# written as `content_tuning=` (core.lua, `ITEM_MOD_TYPE_CONTENT_TUNING`;
+# item.cpp's `content_tuning` option).
+content_tuning = 28
+
+[classes]
+# The character's class id (a ChrClasses row id) = simc's class option name
+# (util.cpp: `translate_class_id`, then `player_type_string`). The profile's
+# first option is `<class>="<name>"`.
+"1" = "warrior"
+"2" = "paladin"
+"3" = "hunter"
+"4" = "rogue"
+"5" = "priest"
+"7" = "shaman"
+"8" = "mage"
+"9" = "warlock"
+"11" = "druid"
+
+[races]
+# The character's race id (a ChrRaces row id) = simc's `race=` name
+# (util.cpp: `translate_race_id`, then `race_type_string`).
+"1" = "human"
+"2" = "orc"
+"3" = "dwarf"
+"4" = "night_elf"
+"5" = "undead"
+"6" = "tauren"
+"7" = "gnome"
+"8" = "troll"
+"9" = "goblin"
+"10" = "blood_elf"
+"11" = "draenei"
+"12" = "dark_iron_dwarf"
+"14" = "maghar_orc"
+"22" = "worgen"
+"24" = "pandaren"
+"25" = "pandaren_alliance"
+"26" = "pandaren_horde"
+"27" = "nightborne"
+"28" = "highmountain_tauren"
+"29" = "void_elf"
+"30" = "lightforged_draenei"
+"31" = "zandalari_troll"
+"32" = "kul_tiran"
+"34" = "dark_iron_dwarf"
+"35" = "vulpera"
+"36" = "maghar_orc"
+"37" = "mechagnome"
+"52" = "dracthyr_alliance"
+"70" = "dracthyr_horde"
+"84" = "earthen_horde"
+"85" = "earthen_alliance"
+"86" = "haranir_alliance"
+"91" = "haranir_horde"
+"95" = "skyborne_alliance"
+"96" = "skyborne_horde"
+
+[slots]
+# The client's inventory slot number (the numbers `gear_slots.toml` names) =
+# simc's option for the item in it (player.cpp, `create_options`; the names
+# the SimC addon writes, extras.lua `simcSlotNames`).
+"1" = "head"
+"2" = "neck"
+"3" = "shoulder"
+"4" = "shirt"
+"5" = "chest"
+"6" = "waist"
+"7" = "legs"
+"8" = "feet"
+"9" = "wrist"
+"10" = "hands"
+"11" = "finger1"
+"12" = "finger2"
+"13" = "trinket1"
+"14" = "trinket2"
+"15" = "back"
+"16" = "main_hand"
+"17" = "off_hand"
+"18" = "ranged"
+"19" = "tabard"

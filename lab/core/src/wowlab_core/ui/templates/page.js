@@ -1359,6 +1359,7 @@
     // WoWSims (M21-08); null for a character kept only in a backup.
     params: null,
     simSeq: 0, // bumped by every export asked for and every clear
+    simcSeq: 0, // bumped by every SimulationCraft profile asked for and every clear (M25-36)
     adviseSeq: 0, // bumped by every packet or check asked for and every clear (M25-20)
     // What `char list` said on stderr when it exited with an error (a row it
     // could not read, a place it could not look inside): the status line
@@ -1622,6 +1623,7 @@
     clearDressing();
     clearPurist();
     clearSim();
+    clearSimc();
     clearAdvise();
     clearKeybinds();
     clearSaved();
@@ -1674,6 +1676,7 @@
     drawDressing(report.dressing);
     drawPurist(report.purist);
     byId("char-sim-button").hidden = false;
+    byId("char-simc-button").hidden = false;
     drawSaved(report.saved_links, params);
     drawTalents(report.talents, params);
     drawProfiles(report.links, report.saved_links);
@@ -3266,6 +3269,77 @@
 
   byId("char-sim-button").addEventListener("click", () => {
     loadSim();
+  });
+
+  // ─── SimulationCraft profile (M25-36) ───
+  // `char simc --json`, run only when the button is clicked, for the
+  // character picked from the game folder (never one kept only in a backup,
+  // and never with --out: the server refuses it). Its `profile.text` is
+  // shown as text beside a Copy button that copies it exactly; what the
+  // profile leaves out is listed, and its note shown, each in the report's
+  // words. wowlab runs no simc: the player pastes the profile into the
+  // SimulationCraft they built themselves.
+  function clearSimc() {
+    character.simcSeq += 1;
+    const button = byId("char-simc-button");
+    button.hidden = true;
+    button.disabled = false;
+    button.setAttribute("aria-expanded", "false");
+    byId("char-simc").hidden = true;
+    byId("char-simc-status").textContent = "";
+    byId("char-simc-text").textContent = "";
+    byId("char-simc-text").hidden = true;
+    byId("char-simc-copy").replaceChildren();
+    byId("char-simc-left").replaceChildren();
+    byId("char-simc-left").hidden = true;
+    byId("char-simc-note").textContent = "";
+  }
+
+  async function loadSimc() {
+    const params = character.params;
+    if (!params || character.kept) return;
+    const seq = character.seq;
+    const mine = ++character.simcSeq;
+    const button = byId("char-simc-button");
+    button.disabled = true;
+    button.setAttribute("aria-expanded", "true");
+    byId("char-simc").hidden = false;
+    byId("char-simc-text").hidden = true;
+    byId("char-simc-copy").replaceChildren();
+    byId("char-simc-left").replaceChildren();
+    byId("char-simc-left").hidden = true;
+    byId("char-simc-note").textContent = "";
+    byId("char-simc-status").textContent = "Writing the profile…";
+    const reply = await runJson(["char", "simc"], params);
+    if (seq !== character.seq || mine !== character.simcSeq) return;
+    button.disabled = false;
+    const report = reply.data;
+    const profile = report && typeof report === "object" ? report.profile : null;
+    if (reply.error || !profile || typeof profile !== "object" || typeof profile.text !== "string" || !profile.text) {
+      byId("char-simc-status").textContent = reply.error
+        ? shown(reply.error)
+        : "wowlab char simc printed something this page does not know.";
+      return;
+    }
+    byId("char-simc-status").textContent = "The character as a SimulationCraft profile for simc-forever:";
+    const text = byId("char-simc-text");
+    // Line by line: its line feeds are the profile's own; anything else unseen shows as a code.
+    text.textContent = profile.text.split("\n").map(visible).join("\n");
+    text.hidden = false;
+    byId("char-simc-copy").replaceChildren(copyButton(profile.text, "Copy the SimulationCraft profile"));
+    const left = objects(profile.left_out).filter((l) => typeof l.what === "string" && typeof l.why === "string");
+    if (left.length) {
+      const list = byId("char-simc-left");
+      for (const l of left) list.appendChild(make("li", "Left out: " + visible(l.what) + ": " + visible(l.why)));
+      list.hidden = false;
+    }
+    // The report's own note, word for word as the CLI and --json give it:
+    // that simc-forever is built by the player and some class models are early.
+    byId("char-simc-note").textContent = typeof profile.note === "string" ? visible(profile.note) : "";
+  }
+
+  byId("char-simc-button").addEventListener("click", () => {
+    loadSimc();
   });
 
   // ─── Ask an assistant (M25-20) ───
