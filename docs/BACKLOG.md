@@ -5080,7 +5080,7 @@ Merge the Progress chart and What changed into one timeline from `char history`:
 
 **Acceptance:** tests on the recorded combat-log fixtures for compare and timeline; UI tests for each view. Reviewed also by `domain-reviewer` (combat-log meaning).
 
-## [ ] M25-48 — Practice: trends and goals
+## [x] M25-48 — Practice: trends and goals
 **Size:** M · **Depends on:** M25-14
 
 - **Trends:** the same numbers across saved practice sessions, with a chart.
@@ -5089,6 +5089,8 @@ Merge the Progress chart and What changed into one timeline from `char history`:
 Saving goes through CLI commands, as ADR-0029 requires of every change the UI makes: `wowlab log practice save` (a segment's numbers) and `wowlab log practice goal set|remove|list`. They write a small JSON store under the user data directory, atomically, never in the install.
 
 **Acceptance:** constructed, labelled sessions for trends and goals; CLI tests for each command; UI tests. Reviewed also by `domain-reviewer`.
+
+*Note 2026-12-08 (conductor):* built in #848 as `log practice-save`, `log practice-goal set|remove|list` and `log practice-trends`: the page runs only Click leaves, so `log practice` stays a leaf rather than becoming a group.
 
 ## [ ] M25-15 — "Today" and notes on the character page
 **Size:** S · **Depends on:** M25-07, M25-11
@@ -5141,7 +5143,7 @@ Keybinds gets its own view (not the reused character view): a drawn keyboard wit
 
 **Acceptance:** UI tests for each edit kind building the expected proposal and the confirm flow; the reflow test (the map becomes a list at 320 px). Reviewed also by `security-reviewer`.
 
-## [ ] M25-44 — Keybinds: coach findings, layout copy, cheat sheet
+## [x] M25-44 — Keybinds: coach findings, layout copy, cheat sheet
 **Size:** M · **Depends on:** M25-19
 
 The `binds coach` findings show on the map (core abilities on hard reaches, duplicates, important spells unbound, movement-key conflicts, modifier overload), each with "Fix" building a proposal. Also: copy a layout from another character (a proposal), a printable cheat sheet, and "unused macros".
@@ -5159,7 +5161,7 @@ ADR-0032 stage one: one self-contained text packet under the data directory (gea
 
 ### Part 4 — The addon manager (ADR-0043, ADR-0044, ADR-0047)
 
-## [ ] M25-21 — The Addons page as a table, with fixes in place
+## [x] M25-21 — The Addons page as a table, with fixes in place
 **Size:** M · **Depends on:** M25-11, M25-41
 
 Replace the patch-day word list with a table: name, version, source (from `addonsource.py`), status chip (OK, made for another version, missing dependency, can't be checked, error), size, last changed, and per-row actions. Issues become cards with a button each, through the guard commands of M25-41 and the confirm flow: disable for a character (`AddOns.txt`), remove orphan SavedVariables, install a missing dependency (once M25-24 lands; until then a link to its page), and "load out of date" (the client's own switch). Backup and restore per addon and for all, through profiles.
@@ -5219,7 +5221,7 @@ The CurseForge reader on M25-24's shared parts, with the player's own CurseForge
 
 **Acceptance:** as M25-24, for CurseForge. Reviewed also by `security-reviewer`.
 
-## [ ] M25-25 — Install and update an addon from an archive
+## [x] M25-25 — Install and update an addon from an archive
 **Size:** M · **Depends on:** M25-24, M25-21
 
 The unpacker and installer of ADR-0043 items 5 and 6: caps, refusals (absolute paths, `..`, links, devices, case clashes), TOC rule per LAB_FORMATS §3, a plan showing version change, folders and file diff, one guard transaction, undo, pins, and "Update all" skipping pinned and patched addons with a note. Buttons on the Addons table.
@@ -5319,12 +5321,16 @@ A new `wowlab market sync` command (run by the player, or by the UI's Economy vi
 
 **Acceptance:** tests on a real Auctionator SavedVariables capture through `scripts/lab_capture.py` with a provenance row (L8); the store's dedup and atomic writes; a UI test. Reviewed also by `domain-reviewer`.
 
+*Amendment 2026-12-08 (owner decision in session, "Test data + live test"):* `scripts/lab_capture.py` refuses the owner's `Auctionator.lua` (2,192 email-shaped runs inside its packed price strings), so the reader is graded on constructed records labelled as constructed plus an owner-run `@live` test, under an L8 exception recorded in AGENTS.md. No real Auctionator bytes enter the repository. The owner's `@live` run on Auctionator 352 (Forever) found the realm stored as `serialized = true` plus numbered CBOR chunks, which the reader now reads (35,595 items, 136,719 rows, no unknown fields). Seller names: none in the price database (Auctionator's own source). "Items you hold or watch" is not built: the Economy view shows sudden moves and the items the player names; a watch list is M25-63.
+
 ## [ ] M25-36 — simc-bridge: a SimulationCraft run from the character page
 **Size:** M · **Depends on:** M25-11
 
 Step one is a spike: does SimulationCraft support Forever's classes and items (the class data simc ships)? Report before building. If it does: `wowlab char simc` writes a simc profile from the character's gear and talents, runs the player's own installed `simc` as a child process per ADR-0048, and stores the result beside the character; the character page shows DPS and the stat weights, and the twink gap panel can use those weights.
 
 **Acceptance:** the spike's report; profile-writer golden tests on the fixtures' character; the runner tested with a stub executable (no simc in CI); refusal tests that the UI cannot run `char simc --set-path`, that a path inside an install or one that is not a regular file is refused, and that a newline, a leading `=` or a control character in a string read from the install cannot add a simc option; simc's working directory and every output path are under the user data directory; an owner `@live` run. Reviewed also by `domain-reviewer` and `security-reviewer`.
+
+*Amendment 2026-12-08 (owner decision in session, "Profile export only"):* the spike found simulationcraft/simc-forever with current Forever data but early class models (the warlock's four spells, an empty mage) and no published binary. This ticket builds only `wowlab char simc`, the profile writer (gear with gems, drop level and content tuning, talents as `class_talents`, ADR-0048 decision-4 escaping and an option allowlist) and a "SimulationCraft profile" panel with Copy. Running simc, `--set-path`, the result store and the DPS and weights panel are M25-64, gated on simc-forever shipping binaries and modelling more classes.
 
 ## [ ] M25-37 — wow-as-code: one desired-state file
 **Size:** L · **Depends on:** M25-18, M25-41, M25-11 · **Sources:** LAB_IDEAS wow-as-code; LAB_PLAN §16.5 · split into import and plan first, apply second, if it grows
@@ -5333,12 +5339,14 @@ A TOML desired-state file (the Lab's data format; no YAML dependency) for CVars,
 
 **Acceptance:** import, plan and apply round-trips on the real WTF fixtures (L4); refusal while the client runs; UI test for drift. Reviewed also by `security-reviewer` and `domain-reviewer`.
 
-## [ ] M25-38 — addon-ready-link: Forever compatibility per addon
+## [x] M25-38 — addon-ready-link: Forever compatibility per addon
 **Size:** XS · **Depends on:** M25-21
 
 Beside each addon in the Addons table, a link to readycheck.fyi's Forever compatibility page for it, added to `link_sites.toml` with its provenance row and built by `links.py` like the other sites, once the site has a stable per-addon address ([verify] first; if it has none, report and close). wowlab does not know which addons the site lists (it fetches nothing from it), so the link is shown for every addon and the site answers.
 
 **Acceptance:** builder tests with recorded examples; addon names that need escaping. Reviewed also by `security-reviewer` (a new outbound site).
+
+*Closed 2026-12-07 (owner, in session: "Close the ticket"):* readycheck.fyi has no stable per-addon address, only `/forever/addons` with anchors of its own making, so there is nothing to link to per addon. Reopen as a new ticket if the site gains one.
 
 ## [ ] M25-39 — codex: a printable book of a character
 **Size:** M · **Depends on:** M25-06, M25-13, M25-47
@@ -5363,7 +5371,7 @@ A "Codex" page per character, made for the browser's print to PDF (print CSS, no
 - **M12-10** (the alt dashboard): the roster cards and the character page now cover it; proposed dropped, owner to confirm in M25-O1.
 - **M16-32/M16-33** (announcement, README first screen): on hold while wowlab stays private.
 
-## [ ] M25-52 — Follow-ups from the look (filed at M25-11)
+## [x] M25-52 — Follow-ups from the look (filed at M25-11)
 **Size:** M · **Depends on:** M25-11 · split if it grows
 
 Small items the look's reviews left, each with a test:
@@ -5381,6 +5389,8 @@ Small items the look's reviews left, each with a test:
 
 **Acceptance:** each item's test, or a dated line here saying why it was dropped.
 
+*Closed 2026-12-08 (conductor):* the small items were built in #844: `/api/run` names a command it could not start; a lone surrogate in a proposal is a usage error; `make test-parser` runs the talent and share string tests; a Blizzard 5xx on a profile stops a portrait run; `talents show` reports `stray_nodes`; the two nits. `crew list` keeps only "last seen since" (owner, 2026-12-07). The larger items moved to their own tickets: M25-56 (Live class icons), M25-57 (Live map art), M25-58 (paperdoll inventory type and enchant/gem names), M25-59 (the banner's logo fill race), M25-60 (one proposal character builder, after a domain decision), M25-61 (one OAuth token per portrait run).
+
 ## [ ] M25-53 — The crew book keeps race and sex by their language-independent names
 **Size:** S · **Depends on:** M25-O1 · **Sources:** M25-08 domain review
 
@@ -5388,7 +5398,7 @@ The lab-addon keeps each crew player's `ChrRaces.ClientFileString` (from `GetPla
 
 **Acceptance:** a real capture with both fields read; an older book still reads.
 
-## [ ] M25-54 — The addon health scan on the Addons table
+## [x] M25-54 — The addon health scan on the Addons table
 **Size:** S · **Depends on:** M25-21, M25-22
 
 A status chip per addon from `addons scan`, through M25-21's `ADDON_EXTRA_CHIPS`, and the flags in the row's detail. The scan took about 20 s on the owner's install after M25-22's review fixes (37 s before them, as LAB_PLAN records), so it runs on a "Scan the addons" click, never on page load, and says how long it took.
@@ -5401,6 +5411,115 @@ A status chip per addon from `addons scan`, through M25-21's `ADDON_EXTRA_CHIPS`
 When a captured report names loaded addons or a module, `crashreport` lists them, and the Addons table shows "crashed N times" on each row named. Until such a report exists, nothing here is built (M25-42's owner decision).
 
 **Acceptance:** the real capture with its provenance row (the capture tool's line allowlist widened under `security-reviewer`); a UI test.
+
+### Follow-ups filed 2026-12-08 (carried past the M25 wave review)
+
+These came out of the M25-52 split and the reviews of M25-15, M25-25, M25-31, M25-35, M25-36, M25-39 and M25-43. None is a dependency of M25-32 or M25-51.
+
+## [ ] M25-56 — Live card: class icons for every class
+**Size:** XS · **Depends on:** M25-10 · **Sources:** M25-52 split
+
+The Live card takes class icons only from the player's own characters; share Crew's per-flavor `art icons` read with Live so every class has its icon.
+
+**Acceptance:** a Live UI test with a class none of the player's characters has.
+
+## [ ] M25-57 — Live card: the match map's art
+**Size:** S · **Depends on:** M25-10 · **Sources:** M25-52 split
+
+The match's instance id to its loading-screen art through `casc` (ADR-0033), shown on the Live card.
+
+**Acceptance:** derived fixtures and constructed tests, an owner `@live` look (ADR-0033). Reviewed also by `domain-reviewer`.
+
+## [ ] M25-58 — Paperdoll: inventory type, enchant and gem names
+**Size:** S · **Depends on:** M25-06 · **Sources:** M25-52 split
+
+`char gear --json` gains each item's inventory type (so a two-hander fills both hands) and the names of its enchant and gems, from cached game data, ids kept beside them.
+
+**Acceptance:** tests on the real gear fixtures with the item tables cached; a UI test for a two-hander. Reviewed also by `domain-reviewer`.
+
+## [ ] M25-59 — The banner's logo fill races the art fetch on a cold store
+**Size:** XS · **Depends on:** M25-03 · **Sources:** #809, M25-52 split
+
+Reproduce the race the #809 review saw, then fix it.
+
+**Acceptance:** a UI test that reproduces it first.
+
+## [ ] M25-60 — One proposal character builder
+**Size:** S · **Depends on:** M25-18, M25-20 · **Sources:** #819 review, M25-52 split
+
+`binds coach --apply` (proposalwrite) and `char proposal`/mcp (advice) build the character apart, and they disagree on real records. A domain decision on which is right comes first; then one builder, or a test that they agree.
+
+**Acceptance:** the domain decision recorded here; tests on the real records. Reviewed also by `domain-reviewer`.
+
+## [ ] M25-61 — One OAuth token per portrait run
+**Size:** S · **Depends on:** M25-09 · **Sources:** M25-09 reviews, M25-52 split
+
+Each portrait fetch is its own `blizzard fetch` process with its own token. A batch form of the command fetches a page of portraits with one token; the Crew tab uses it.
+
+**Acceptance:** CLI tests on recorded replies (one token request per run); a UI test. Reviewed also by `security-reviewer`.
+
+## [ ] M25-62T — [TEST] graders: guard removes an emptied folder
+**Size:** S · **Depends on:** M25-25 · **Sources:** M25-25 code review
+
+`guard` deletes files but never folders, so `addons update` leaves an addon folder empty when a release drops it (M25-25's plan says so). Graders first, for a transaction step that removes an empty folder inside the allowlist, journals it, and puts it back on undo; never a folder that is not empty, outside the allowlist, or a link. Activates the M25-25 review probe `test_review_m25_25_a_removed_folder_is_left_behind_empty.py` (now a strict xfail).
+
+**Acceptance:** expected-failure graders; a different session from M25-62's.
+
+## [ ] M25-62 — [IMPL] guard removes an emptied folder
+**Size:** S · **Depends on:** M25-62T
+
+Implements M25-62T in `guard.py` (load-bearing: the full suite before review), and `addons update` uses it.
+
+**Acceptance:** M25-62T's graders active by marker deletion only; `make ci`. Reviewed also by `security-reviewer`.
+
+## [ ] M25-63 — Economy: a watch list
+**Size:** S · **Depends on:** M25-35 · **Sources:** M25-35 code review
+
+"Items you hold or watch": a watch list under the user data directory (added and removed through CLI commands, ADR-0029), charted on the Economy view; held items if a bag source is read.
+
+**Acceptance:** CLI and UI tests.
+
+## [ ] M25-64 — simc-bridge stage two: run simc
+**Size:** M · **Depends on:** M25-36 · gated on simulationcraft/simc-forever publishing binaries and modelling more classes
+
+The rest of M25-36 as first written: `char simc --set-path`, running the player's own simc as a child process per ADR-0048, the result store, and the DPS and stat-weights panel; the twink gap panel may use the weights. Re-run the spike's class-module check first.
+
+**Acceptance:** as M25-36's original acceptance (the stub runner, the refusals, an owner `@live` run). Reviewed also by `domain-reviewer` and `security-reviewer`.
+
+## [ ] M25-65 — A read-only open of the crew database
+**Size:** S · **Depends on:** M25-39 · **Sources:** M25-39 security review
+
+Readers (`char pvp`, `crew matches`, the mcp crew tools) open the crew database through `crewdb._open`, which writes its settings pragmas, migrates an older schema and creates one in an empty file. Give readers an open with `mode=ro` that runs no pragma and refuses an older or empty database with a message to sync it.
+
+**Acceptance:** tests that a reader leaves an older database byte for byte unchanged and says why. Reviewed also by `security-reviewer`.
+
+## [ ] M25-66 — Split the constructed L1 sweeps into command groups
+**Size:** S · **Depends on:** — · **Sources:** #846 review
+
+The two constructed sweeps in `test_l1_sweep_live.py` run every read command in one test and grow with each command (265–454 s, hence #846's 1200 s guard). Split them into a few groups that each hash the tree before and after and run in parallel, plus one small test that every leaf command is in some group. Drop the #846 timeout overrides.
+
+**Acceptance:** each group well under 300 s; the coverage test.
+
+## [ ] M25-67 — Lab-addon: spellbook tab names and rested XP
+**Size:** S · **Depends on:** M25-O1 · **Sources:** M25-31 and M25-15 reviews
+
+A lab-addon schema bump records each spellbook tab's name (`GetSpellBookSkillLineInfo`) and the character's rested XP, so the Spells panel names its tabs and the Today strip shows rested XP. The reader for both schemas; an owner capture with a provenance row.
+
+**Acceptance:** the real capture; an older record still reads. Reviewed also by `domain-reviewer`.
+
+## [ ] M25-68 — The Addons page's backup shows profile save's warning
+**Size:** XS · **Depends on:** M25-21 · **Sources:** M25-15 code review
+
+`runBackup` on the Addons page drops `profile save`'s "could not confirm the client was closed" note, as "Save a copy" did before M25-15 fixed it. Show it.
+
+**Acceptance:** a UI test.
+
+## [ ] M25-69 — 3D character: tie the facts to the model, and plain errors
+**Size:** XS · **Depends on:** M25-43 · **Sources:** M25-43 reviews
+
+`CharModelFacts` records the `.glb`'s size and hash, and the page shows the fixed caveat when they do not match. `char model`'s error for an unsupported race says so in plain words, not "ChrModel has no row N".
+
+**Acceptance:** tests for both.
 
 ## [ ] M25-O1 — Owner: one batched in-game session for M25
 **Size:** S · **owner** · **Sources:** M19-07, M20-06/M24-O1, M21-O2, M22-O1, M24-review "owed", M12-11

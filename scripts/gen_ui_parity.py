@@ -461,6 +461,30 @@ CONTROLS: tuple[Control, ...] = (
         ("log practice-goal set", "log practice-goal remove"),
     ),
     Control(
+        "Characters > Economy",
+        "Economy (opening the tab)",
+        "tab-economy",
+        "economy",
+        ("market sync", "market history"),
+    ),
+    Control(
+        "Characters > Economy",
+        "Sync from Auctionator",
+        "economy-sync",
+        "economy",
+        ("market sync", "market history"),
+    ),
+    Control(
+        "Characters > Economy", "Show its history", "economy-show", "economy", ("market history",)
+    ),
+    Control(
+        "Characters > Economy",
+        "A sudden move's Chart",
+        "economy-chart-open",
+        "economy",
+        ("market history",),
+    ),
+    Control(
         "Backups",
         "Take a backup now",
         "backup-now",

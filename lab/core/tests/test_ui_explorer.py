@@ -613,6 +613,10 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # M22-20: the Practice tab runs the read `log practice`, and on a
         # click its one-time `db2 fetch SpellCooldowns` into wowlab's cache.
         ("log", "practice"),
+        # M25-35: market sync writes only wowlab's price history under the
+        # user data folder; the market-only check is in test_ui_economy.py.
+        ("market", "sync"),
+        ("market", "history"),
         ("db2", "fetch"),
         # M25-48: and the read `log practice-trends`, its kept sessions and
         # goals from wowlab's practice.json (graded in test_ui_practice_trends.py).
