@@ -689,8 +689,7 @@ def _held_back(sp: addonmanager.SourcePlan, named: set[str]) -> str | None:
 
 @addons_app.command(
     "update",
-    short_help="Update the addons whose latest GitHub release differs from the installed "
-    "version (asks first).",
+    short_help="Update addons whose GitHub release differs (asks first).",
 )
 @_handled
 def addons_update(

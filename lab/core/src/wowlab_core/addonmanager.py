@@ -33,8 +33,8 @@ installed it.
 the install's folder and the product code `.flavor.info` gives (from
 discovery, L6), with the flavor folder's path as a fallback, so they are
 kept across a folder rename that keeps the product code; a beta's launch
-has changed both (wow_classic_beta to wowf), and then records and pins
-start empty. A flavor with no product code is keyed by its folder's path.
+has changed both its folder and its product code, and then records and
+pins start empty. A flavor with no product code is keyed by its folder's path.
 
 **Pins.** `pin` keeps a folder's installed version in the same file;
 `addons update` (Update all) skips a pinned folder, one changed locally,
