@@ -173,9 +173,10 @@ def char_note_set(
     """Keep a note for one of your characters, shown on its character page
     under the banner. A character keeps one note, and a new one replaces it.
 
-    The note belongs to this character's folder in the game folder. If the
-    folder is renamed (a character renamed or moved, a flavor folder
-    renamed), the note is no longer shown for the character.
+    The note is kept by character and realm: this character's folder in
+    the game folder. If the folder or the character is renamed (or moved, or
+    the flavor folder renamed), the note is no longer shown for the
+    character.
 
     The note is kept in a small file in wowlab's own data folder; nothing in
     the game folder changes. Shows the plan and asks first.

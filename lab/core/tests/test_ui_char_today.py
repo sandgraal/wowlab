@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -139,7 +140,8 @@ def test_save_a_copy_runs_profile_save_as_the_commands_tab_would(
     gear = _plan(served, ("char", "gear"), {"root": str(root), "character": "1/Sandgraal-Rizzen"})
     backup = json.loads(gear["stdout"])["today"]["backup"]
     subtree = "WTF/Account/LABACCOUNTA/1/Sandgraal-Rizzen"
-    assert backup == {"subtree": subtree, "name_stem": "Sandgraal-Rizzen"}
+    assert backup["subtree"] == subtree and backup["name_stem"] == "Sandgraal-Rizzen"
+    assert backup["folders"] == ["SavedVariables"] and "macros-cache.txt" in backup["files"]
     name = backup["name_stem"] + "-20261207-090530"
     params: dict[str, object] = {"root": str(root), "name": name, "subtree": [subtree]}
     # The argv the Commands tab builds from these parameters: no --yes, no
@@ -154,6 +156,12 @@ def test_save_a_copy_runs_profile_save_as_the_commands_tab_would(
     report = json.loads(done["stdout"])
     assert report["profile"]["name"] == name and report["profile"]["files"] > 0
     assert all(s.endswith(subtree) for s in report["subtrees"]), report["subtrees"]
+    # What the page says the copy holds is what it holds: the folder's files
+    # and its SavedVariables, less the lab-addon's record.
+    held = {e["path"].split(subtree + "/", 1)[-1] for e in report["entries"] if e["kind"] == "file"}
+    assert set(backup["files"]) <= held
+    assert any(h.startswith("SavedVariables/") for h in held)
+    assert not any(h.endswith("WowLab.lua") for h in held)
     assert _state(root) == before
 
 
@@ -175,6 +183,8 @@ function todayView() {
     hidden: ids["char-today"].hidden,
     itemsHidden: items.hidden,
     items: items.children.map((li) => ({ text: li.textContent, cls: li.className, title: li.title })),
+    when: ids["char-today-when"].textContent,
+    whenHidden: ids["char-today-when"].hidden,
     noteHidden: ids["char-note-text"].hidden,
     note: ids["char-note-text"].textContent,
     noteChildren: ids["char-note-text"].children.length,
@@ -248,9 +258,29 @@ def _prof(skill_line: int, name: str | None, rank: int, cap: int) -> dict[str, A
 
 
 # Constructed: every item present.
+SAVED_NS = 1_765_098_000_000_000_000  # constructed: the record's save time
+
+
+def _local(ns: int) -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ns // 1_000_000_000))
+
+
+def _bags(slots: int, free: int, general: tuple[int, int] | None, nearly: bool) -> dict[str, Any]:
+    return {
+        "slots": slots,
+        "free": free,
+        "general_slots": general[0] if general else None,
+        "general_free": general[1] if general else None,
+        "general_only": general is not None,
+        "nearly_full": nearly,
+        "file": "x/Syndicator.lua",
+    }
+
+
 FULL: dict[str, Any] = {
+    "saved_ns": SAVED_NS,
     "rested_absent": "no file wowlab reads records rested XP",
-    "bags": {"slots": 36, "free": 3, "nearly_full": True, "file": "x/Syndicator.lua"},
+    "bags": _bags(36, 10, (20, 0), True),
     "bags_absent": None,
     "professions": [
         _prof(197, "Tailoring", 133, 150),
@@ -260,10 +290,16 @@ FULL: dict[str, Any] = {
     "professions_absent": None,
     "note": {"text": NOTE, "saved_at": "2026-12-07T12:00:00Z"},
     "note_absent": None,
-    "backup": {"subtree": SUBTREE, "name_stem": "Sangraal-Sett"},
+    "backup": {
+        "subtree": SUBTREE,
+        "name_stem": "Sangraal-Sett",
+        "files": ["config-cache.wtf", "macros-cache.txt"],
+        "folders": ["SavedVariables"],
+    },
 }
 # Constructed: every item absent.
 EMPTY: dict[str, Any] = {
+    "saved_ns": SAVED_NS,
     "rested_absent": "no file wowlab reads records rested XP",
     "bags": None,
     "bags_absent": "Syndicator saves no bags in this account",
@@ -294,10 +330,12 @@ def test_each_item_is_shown_when_present(server: Any, forever: Path, tmp_path: P
     view = _views(_drive(tmp_path / "node", scenario))[-1]
     assert view["hidden"] is False and view["itemsHidden"] is False
     assert [(i["text"], i["cls"]) for i in view["items"]] == [
-        ("Bags nearly full: 3 of 36 slots free", "today-item today-bags"),
-        ("Tailoring: 133 of 150, 17 to the cap", "today-item today-prof"),
-        ("Skill line 185: 75 of 75, at the cap", "today-item today-prof"),
+        ("Bags nearly full: 0 of 20 slots free in general bags", "today-item today-bags"),
+        ("Tailoring: 133, 17 to this rank's cap of 150", "today-item today-prof"),
+        ("Skill line 185: 75, at this rank's cap of 75", "today-item today-prof"),
     ]
+    assert view["whenHidden"] is False
+    assert view["when"] == f"As of your last logout or /reload ({_local(SAVED_NS)})"
     assert view["items"][0]["title"] == "As Syndicator last saved them, at logout or /reload"
     # The note is text: its markup is not made into elements.
     assert view["noteHidden"] is False and view["note"] == NOTE and view["noteChildren"] == 0
@@ -314,16 +352,28 @@ def test_each_item_is_left_out_when_absent(server: Any, forever: Path, tmp_path:
     # The strip stays for the note field; nothing in it says a thing it does not know.
     assert view["hidden"] is False
     assert view["itemsHidden"] is True and view["items"] == []
+    assert view["whenHidden"] is True
     assert view["noteHidden"] is True and view["note"] == "" and view["input"] == ""
     assert view["copyHidden"] is True
     assert view["noteStatus"] == ""
 
 
 def test_bags_not_nearly_full_are_not_an_item(server: Any, forever: Path, tmp_path: Path) -> None:
-    today = dict(EMPTY, bags={"slots": 36, "free": 10, "nearly_full": False, "file": "x"})
+    today = dict(EMPTY, bags=_bags(36, 10, None, False))
     scenario = _with_today(server, [{"char_tab": True}, {"today": True}], today)
     view = _views(_drive(tmp_path / "node", scenario))[-1]
     assert view["items"] == [] and view["itemsHidden"] is True
+
+
+def test_bags_not_told_apart_say_profession_bags_are_counted(
+    server: Any, forever: Path, tmp_path: Path
+) -> None:
+    today = dict(EMPTY, bags=_bags(36, 3, None, True))
+    scenario = _with_today(server, [{"char_tab": True}, {"today": True}], today)
+    view = _views(_drive(tmp_path / "node", scenario))[-1]
+    assert [i["text"] for i in view["items"]] == [
+        "Bags nearly full: 3 of 36 slots free (all bags, profession bags included)"
+    ]
 
 
 def test_no_today_hides_the_strip(server: Any, forever: Path, tmp_path: Path) -> None:
@@ -464,8 +514,12 @@ def test_save_a_copy_confirms_on_the_page_then_runs_profile_save(
     # The click shows what it would save and runs nothing yet.
     assert shown["newRequests"] == [] and shown["copyBoxHidden"] is False
     assert shown["copyPlan"] == (
-        f"Keeps this character's settings files ({SUBTREE}) in wowlab's own store, as {NAME}. "
-        f"Nothing in your game folder changes; wowlab profile apply {NAME} puts them back."
+        f"Keeps this character's folder ({SUBTREE}) in wowlab's own store, as {NAME}: "
+        "config-cache.wtf, macros-cache.txt, SavedVariables (your addons' saved data for this "
+        "character). Not in the copy: the account's shared settings, key bindings and macros, "
+        "other characters, your addons themselves, the lab-addon's own record and the game. A "
+        "copy holds what the game last saved, at your last logout or /reload. Nothing in your "
+        f"game folder changes; wowlab profile apply {NAME} puts it back."
     )
     assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", NAME)
     # Confirm runs the one command, no --yes, no confirm token.

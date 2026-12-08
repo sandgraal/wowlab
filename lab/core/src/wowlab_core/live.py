@@ -67,7 +67,7 @@ import dataclasses
 import os
 import threading
 import time
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -1074,19 +1074,49 @@ def syndicator_items(data: bytes, names: Iterable[str]) -> list[ItemCount] | str
 
 class BagSpace(_Model):
     """How full a character's bags were when Syndicator last saved them
-    (M25-15): `slots` in every bag it lists, `free` of them empty."""
+    (M25-15): `slots` in every bag it lists and `free` of them empty,
+    profession bags included; and the same for the general bags only
+    (`general_slots`, `general_free`: the backpack and each bag `bag_kind`
+    calls general), None when a bag's kind could not be told."""
 
     slots: int
     free: int
+    general_slots: int | None = None
+    general_free: int | None = None
 
 
-def syndicator_bags(data: bytes, names: Iterable[str]) -> BagSpace | str:
+def _count(bag: list[Any]) -> tuple[int, int]:
+    """A bag's slots and its empty ones (a slot without an `itemID`)."""
+    free = 0
+    for slot in bag:
+        item = slot.get("itemID") if isinstance(slot, dict) else None
+        if not isinstance(item, int) or isinstance(item, bool):
+            free += 1
+    return len(bag), free
+
+
+def _bag_item(entry: object) -> int | None:
+    item = entry.get("itemID") if isinstance(entry, dict) else None
+    return item if isinstance(item, int) and not isinstance(item, bool) else None
+
+
+def syndicator_bags(
+    data: bytes, names: Iterable[str], bag_kind: Callable[[int], bool | None] | None = None
+) -> BagSpace | str:
     """The bag space Syndicator's saved file lists for the character named
-    by one of `names`, or why there is none. Syndicator keeps `bags` as one
-    list per bag, each a list of its slots, an empty slot an empty table and
-    a bag place with no bag an empty table too (the `macos` capture: six
-    places, one with no bag). A slot is filled when it holds an `itemID`.
-    Read from one capture (not yet confirmed)."""
+    by one of `names`, or why there is none.
+
+    As the `macos` capture holds it (one capture, not yet confirmed):
+    `bags` is one list per bag place, the backpack first, each a list of its
+    slots, an empty slot an empty table and a place with no bag an empty
+    table too; `containerInfo.bags` lists the bag item in each place after
+    the backpack, in the same order (an empty table where there is none).
+    A slot is filled when it holds an `itemID`.
+
+    `bag_kind(item_id)` says whether a bag item is a general bag (True), a
+    profession or other special bag (False), or cannot tell (None); without
+    it, or when it cannot tell for a bag in use, `general_slots` and
+    `general_free` are None."""
     picked = _syndicator_character(data, names)
     if isinstance(picked, str):
         return picked
@@ -1095,18 +1125,36 @@ def syndicator_bags(data: bytes, names: Iterable[str]) -> BagSpace | str:
         bags = []
     if not isinstance(bags, list):
         return "Syndicator lists no bags for this character"
+    info = picked.get("containerInfo")
+    held = info.get("bags") if isinstance(info, dict) else None
+    if isinstance(held, dict) and not held:
+        held = []
     slots = free = 0
-    for bag in bags:
+    general_slots: int | None = 0
+    general_free: int | None = 0
+    for place, bag in enumerate(bags):
         if not isinstance(bag, list):
             continue  # a place with no bag: an empty table
-        for slot in bag:
-            slots += 1
-            item = slot.get("itemID") if isinstance(slot, dict) else None
-            if not isinstance(item, int) or isinstance(item, bool):
-                free += 1
+        n, empty = _count(bag)
+        slots += n
+        free += empty
+        if general_slots is None or general_free is None:
+            continue
+        if place == 0:
+            general = True  # the backpack
+        elif bag_kind is None or not isinstance(held, list) or place - 1 >= len(held):
+            general = None
+        else:
+            item = _bag_item(held[place - 1])
+            general = bag_kind(item) if item is not None else None
+        if general is None:
+            general_slots = general_free = None
+        elif general:
+            general_slots += n
+            general_free += empty
     if slots == 0:
         return "Syndicator lists no bag slots for this character"
-    return BagSpace(slots=slots, free=free)
+    return BagSpace(slots=slots, free=free, general_slots=general_slots, general_free=general_free)
 
 
 def new_items(before: Sequence[ItemCount], after: Sequence[ItemCount]) -> list[NewItem]:

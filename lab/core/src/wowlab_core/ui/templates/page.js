@@ -3060,9 +3060,11 @@
 
   // ─── Today, the note and Save a copy (M25-15) ───
   // `char gear --json`'s `today`: a strip under the banner with what the
-  // files already say. Bags only when Syndicator's last save shows them
-  // nearly full; each profession's skill against its cap; rested XP never,
-  // since no file records it yet (`rested_absent`). The player's note, kept
+  // files said at the last logout or /reload (`saved_ns`, the time shown).
+  // Bags only when Syndicator's last save shows them nearly full (general
+  // bags when the cached item table tells them apart, else every bag, said
+  // so); each profession's skill against its trained rank's cap; rested XP
+  // never, since no file records it yet (`rested_absent`). The player's note, kept
   // by `char note set|clear` through the plan and Confirm, as the saved
   // links are. "Save a copy of this character" runs `profile save NAME
   // --subtree <the character's folder>`, the command the Commands tab
@@ -3108,6 +3110,8 @@
     clearCopyConfirm();
     byId("char-today-items").replaceChildren();
     byId("char-today-items").hidden = true;
+    byId("char-today-when").textContent = "";
+    byId("char-today-when").hidden = true;
     byId("char-note-text").textContent = "";
     byId("char-note-text").hidden = true;
     byId("char-note-input").value = "";
@@ -3117,11 +3121,19 @@
     byId("char-today").hidden = true;
   }
 
-  // A profession's words: "Tailoring: 133 of 150, 17 to the cap".
+  // A profession's words: "Tailoring: 133, 17 to this rank's cap of 150".
   function todayProfession(p) {
     const name = hubStr(p.name) ? visible(p.name) : typeof p.skill_line === "number" ? "Skill line " + p.skill_line : "A profession";
-    const left = p.to_cap === 0 ? "at the cap" : p.to_cap + " to the cap";
-    return name + ": " + p.rank + " of " + p.max_rank + ", " + left;
+    const left = p.to_cap === 0 ? "at this rank's cap of " + p.max_rank : p.to_cap + " to this rank's cap of " + p.max_rank;
+    return name + ": " + p.rank + ", " + left;
+  }
+
+  // The bags' words: the general bags when they are known, else every bag, said so.
+  function todayBags(bags) {
+    if (bags.general_only === true && typeof bags.general_free === "number" && typeof bags.general_slots === "number") {
+      return "Bags nearly full: " + bags.general_free + " of " + bags.general_slots + " slots free in general bags";
+    }
+    return "Bags nearly full: " + bags.free + " of " + bags.slots + " slots free (all bags, profession bags included)";
   }
 
   function drawTodayItems(data) {
@@ -3129,7 +3141,7 @@
     list.replaceChildren();
     const bags = charObj(data.bags);
     if (bags.nearly_full === true && typeof bags.free === "number" && typeof bags.slots === "number") {
-      const item = make("li", "Bags nearly full: " + bags.free + " of " + bags.slots + " slots free");
+      const item = make("li", todayBags(bags));
       item.className = "today-item today-bags";
       item.title = "As Syndicator last saved them, at logout or /reload";
       list.appendChild(item);
@@ -3142,6 +3154,9 @@
       list.appendChild(item);
     }
     list.hidden = list.children.length === 0;
+    const when = byId("char-today-when");
+    when.textContent = list.hidden ? "" : "As of your last logout or /reload (" + localTime(data.saved_ns) + ")";
+    when.hidden = list.hidden;
   }
 
   function drawNote(note) {
@@ -3166,7 +3181,8 @@
     if (hubStr(data.note_absent)) noteSay(shown(data.note_absent), true);
     const backup = charObj(data.backup);
     if (hubStr(backup.subtree) && hubStr(backup.name_stem)) {
-      today.backup = { subtree: backup.subtree, stem: backup.name_stem };
+      const names = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x !== "") : []);
+      today.backup = { subtree: backup.subtree, stem: backup.name_stem, files: names(backup.files), folders: names(backup.folders) };
       byId("char-copy-button").hidden = false;
     }
     byId("char-today").hidden = false;
@@ -3262,11 +3278,23 @@
     const params = { name: name, subtree: [today.backup.subtree] };
     if (today.flavor) params.flavor = today.flavor;
     today.copy = { params: params };
-    byId("char-copy-plan").textContent =
-      "Keeps this character's settings files (" + visible(today.backup.subtree) + ") in wowlab's own store, as " + name +
-      ". Nothing in your game folder changes; wowlab profile apply " + name + " puts them back.";
+    byId("char-copy-plan").textContent = copyWords(today.backup, name);
     byId("char-copy-confirm").disabled = false;
     byId("char-copy-confirm-box").hidden = false;
+  }
+
+  // What the copy holds, from what the character's folder held when it was
+  // listed, and what it does not: `profile save --subtree` takes that one
+  // folder, less the lab-addon's own record.
+  function copyWords(backup, name) {
+    const held = backup.files.map(visible);
+    if (backup.folders.includes("SavedVariables")) held.push("SavedVariables (your addons' saved data for this character)");
+    for (const f of backup.folders) if (f !== "SavedVariables") held.push(visible(f));
+    const what = held.length ? held.join(", ") : "nothing yet: the folder is empty";
+    return "Keeps this character's folder (" + visible(backup.subtree) + ") in wowlab's own store, as " + name + ": " +
+      what + ". Not in the copy: the account's shared settings, key bindings and macros, other characters, your " +
+      "addons themselves, the lab-addon's own record and the game. A copy holds what the game last saved, at your " +
+      "last logout or /reload. Nothing in your game folder changes; wowlab profile apply " + name + " puts it back.";
   }
 
   async function copyConfirm() {
@@ -3284,7 +3312,9 @@
       return;
     }
     const files = typeof profile.files === "number" ? " (" + profile.files + (profile.files === 1 ? " file)" : " files)") : "";
-    copySay("Saved a copy as the profile " + visible(profile.name) + files + ".", false);
+    // `profile save`'s own caveat (it could not confirm the game was closed), when it gives one.
+    const note = hubStr(reply.note) ? " " + shown(reply.note) : "";
+    copySay("Saved a copy as the profile " + visible(profile.name) + files + "." + note, false);
   }
 
   byId("char-note-plan").addEventListener("click", () => {

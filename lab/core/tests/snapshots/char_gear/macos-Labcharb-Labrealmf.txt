@@ -8,10 +8,13 @@ Level: 10
 Class: not recorded: this record predates the identity section; log in and out on this character with a current lab-addon (wowlab addon install lab updates it)
 Race: not recorded: as for Class
 Spec: spec id 1482 (index 1, from C_SpecializationInfo)
-Today: skill line 197: 7 of 75, 68 points to the cap
-Today: skill line 393: 85 of 150, 65 points to the cap
-Today: skill line 129: 19 of 75, 56 points to the cap
-Today: skill line 185: 11 of 75, 64 points to the cap
+As of your last logout or /reload (2023-11-14 16:13:20 -0600):
+  Rested XP: not recorded (no file wowlab reads records rested XP)
+  Bags: not recorded (Syndicator lists no character of this name)
+  skill line 197: 7, 68 to this rank's cap of 75
+  skill line 393: 85, 65 to this rank's cap of 150
+  skill line 129: 19, 56 to this rank's cap of 75
+  skill line 185: 11, 64 to this rank's cap of 75
 Gear (slots 1 to 19 as the client numbers them, 9 filled):
   slot  1 Head       empty
   slot  2 Neck       empty

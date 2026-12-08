@@ -217,10 +217,15 @@ def test_today_reads_the_bags_from_syndicator_and_the_professions(beta: Path) ->
     report = json.loads(ok("char", "gear", "--json").stdout)
     assert report["character"] == "1/Labchard-Labrealme"
     today = report["today"]
-    # The capture's bags: 36 slots in five bags (a sixth place holds no bag), 10 empty.
+    # The capture's bags: 36 slots in five bags (a sixth place holds no bag),
+    # 10 empty. No item table is cached, so the general bags are not told
+    # apart: every bag counts, profession bags included.
     assert today["bags"] == {
         "slots": 36,
         "free": 10,
+        "general_slots": None,
+        "general_free": None,
+        "general_only": False,
         "nearly_full": False,
         "file": f"WTF/Account/{BETA_ACCOUNT}/SavedVariables/Syndicator.lua",
     }
@@ -238,10 +243,24 @@ def test_today_reads_the_bags_from_syndicator_and_the_professions(beta: Path) ->
     assert today["backup"] == {
         "subtree": f"WTF/Account/{BETA_ACCOUNT}/1/Labchard-Labrealme",
         "name_stem": "Labchard-Labrealme",
+        "files": [],
+        "folders": ["SavedVariables"],
     }
-    text = ok("char", "gear").stdout
-    assert "Today: skill line 182: 8 of 75, 67 points to the cap" in text
-    assert "bags nearly full" not in text
+    assert today["saved_ns"] == 1_800_000_000_000_000_000
+    # The text wraps to the terminal; compared with its spaces run together.
+    text = " ".join(ok("char", "gear").stdout.split())
+    assert (
+        "As of your last logout or /reload (" in text
+        and "Rested XP: not recorded (no file wowlab reads records rested XP) "
+        "Bags: 10 of 36 slots free, all bags, profession bags included (as Syndicator last "
+        "saved them) "
+        "skill line 182: 8, 67 to this rank's cap of 75 "
+        "skill line 393: 88, 62 to this rank's cap of 150 "
+        "skill line 129: 63, 87 to this rank's cap of 150 "
+        "skill line 185: 58, 92 to this rank's cap of 150"
+        in text
+    )
+    assert "nearly full" not in text
     assert _state(beta) == before
 
 
@@ -249,12 +268,62 @@ def test_another_character_is_not_in_syndicator(beta: Path) -> None:
     report = json.loads(ok("char", "gear", "--character", "Labcharb-Labrealmf", "--json").stdout)
     assert report["today"]["bags"] is None
     assert report["today"]["bags_absent"] == "Syndicator lists no character of this name"
+    text = " ".join(ok("char", "gear", "--character", "Labcharb-Labrealmf").stdout.split())
+    assert "Bags: not recorded (Syndicator lists no character of this name)" in text
 
 
 def test_no_syndicator_file_says_so(root: Path) -> None:
     today = json.loads(ok("char", "gear", *_who("--json")).stdout)["today"]
     assert today["bags"] is None
-    assert today["bags_absent"] == "Syndicator saves no bags in this account"
+    assert today["bags_absent"] == "the Syndicator addon saves no bags in this account"
+    assert today["backup"]["files"][:2] == ["AddOns.txt", "bindings-cache.wtf"]
+    assert today["backup"]["folders"] == ["SavedVariables"]
+
+
+# Constructed: the `Item` table rows of the capture's four bag items, as a
+# cached table would give them: the Skinning Satchel and the Mining Pack are
+# containers of a profession subclass (not 0, Bag); Hearthstone is no bag.
+_ITEM_ROWS = [
+    {"ID": "277114", "ClassID": "1", "SubclassID": "7"},
+    {"ID": "277115", "ClassID": "1", "SubclassID": "6"},
+    {"ID": "6948", "ClassID": "15", "SubclassID": "0"},
+]
+
+
+def test_profession_bags_are_not_general_space_on_the_capture(
+    beta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The macos capture's four bags are all profession bags (three
+    Skinning Satchels and a Mining Pack): with the item table, only the
+    backpack's 20 slots count, all of them filled, so the bags are nearly
+    full though 10 profession-bag slots are empty."""
+    from wowlab_core import gamedata
+
+    real = gamedata.cached_rows
+
+    def cached(name: str, version: str, **kw: Any) -> Any:
+        return _ITEM_ROWS if name == "Item" else real(name, version, **kw)
+
+    monkeypatch.setattr(gamedata, "cached_rows", cached)
+    today = json.loads(ok("char", "gear", "--json").stdout)["today"]
+    bags = today["bags"]
+    assert (bags["slots"], bags["free"]) == (36, 10)
+    assert (bags["general_slots"], bags["general_free"]) == (20, 0)
+    assert bags["general_only"] is True and bags["nearly_full"] is True
+    assert (
+        "Bags: nearly full, 0 of 20 slots free in general bags (10 of 36 with profession bags)"
+        " (as Syndicator last saved them)"
+    ) in " ".join(ok("char", "gear").stdout.split())
+
+
+def test_a_bag_the_table_lacks_counts_every_bag(
+    beta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from wowlab_core import gamedata
+
+    monkeypatch.setattr(gamedata, "cached_rows", lambda name, version, **kw: _ITEM_ROWS[:1])
+    bags = json.loads(ok("char", "gear", "--json").stdout)["today"]["bags"]
+    assert bags["general_slots"] is None and bags["general_only"] is False
 
 
 # Constructed: Syndicator's layout as the capture holds it, two bags of four
@@ -295,12 +364,20 @@ def test_nearly_full_bags_show_in_gear_constructed(beta: Path) -> None:
     syn.write_bytes(_syndicator(1))
     today = json.loads(ok("char", "gear", "--json").stdout)["today"]
     assert today["bags"]["nearly_full"] is True and today["bags"]["free"] == 1
-    assert "Today: bags nearly full, 1 of 8 slots free" in ok("char", "gear").stdout
+    assert "Bags: nearly full, 1 of 8 slots free, all bags, profession bags included" in (
+        " ".join(ok("char", "gear").stdout.split())
+    )
 
 
 def test_the_real_syndicator_counts() -> None:
     space = live.syndicator_bags(SYNDICATOR.read_bytes(), ["Labchard Labrealme"])
     assert space == live.BagSpace(slots=36, free=10)
+    # Each bag place after the backpack is told by the bag item in it.
+    kinds = {277114: False, 277115: False}.get  # constructed: the two kinds
+    told = live.syndicator_bags(SYNDICATOR.read_bytes(), ["Labchard Labrealme"], kinds)
+    assert told == live.BagSpace(slots=36, free=10, general_slots=20, general_free=0)
+    every = live.syndicator_bags(SYNDICATOR.read_bytes(), ["Labchard Labrealme"], lambda i: True)
+    assert every == live.BagSpace(slots=36, free=10, general_slots=36, general_free=10)
     assert live.syndicator_bags(SYNDICATOR.read_bytes(), ["Nobody"]) == (
         "Syndicator lists no character of this name"
     )
@@ -308,8 +385,9 @@ def test_the_real_syndicator_counts() -> None:
 
 def test_a_profile_name_stem_is_a_profile_name() -> None:
     assert cli._backup_stem("Labchard-Labrealme") == "Labchard-Labrealme"
-    assert cli._backup_stem("Ündead Ünd") == "ndead-nd"  # constructed
-    assert cli._backup_stem("ÜÜÜ") == "character"
+    assert cli._backup_stem("Ündead") == "Undead"  # constructed
+    assert cli._backup_stem("Ündead Ünd") == "Undead-Und"  # constructed
+    assert cli._backup_stem("神神") == "character"  # constructed: nothing folds to ASCII
     assert len(cli._backup_stem("a" * 80)) == 40
 
 

@@ -838,6 +838,9 @@ if TYPE_CHECKING:
         _CHAR_NOTES as _CHAR_NOTES,
     )
     from wowlab_core.cli._cmd_char import (
+        _CONTAINER_CLASS as _CONTAINER_CLASS,
+    )
+    from wowlab_core.cli._cmd_char import (
         _FIRST_NAME_FOLDER as _FIRST_NAME_FOLDER,
     )
     from wowlab_core.cli._cmd_char import (
@@ -854,6 +857,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _GEAR_SPEC_NOTE as _GEAR_SPEC_NOTE,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _GENERAL_BAG_SUBCLASS as _GENERAL_BAG_SUBCLASS,
     )
     from wowlab_core.cli._cmd_char import (
         _HELD_NOTES as _HELD_NOTES,
@@ -878,9 +884,6 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         _OWN_TIME_SCHEMA as _OWN_TIME_SCHEMA,
-    )
-    from wowlab_core.cli._cmd_char import (
-        _PROFILE_STEM as _PROFILE_STEM,
     )
     from wowlab_core.cli._cmd_char import (
         _RESTED_ABSENT as _RESTED_ABSENT,
@@ -997,7 +1000,13 @@ if TYPE_CHECKING:
         _backup_stem as _backup_stem,
     )
     from wowlab_core.cli._cmd_char import (
+        _bag_kinds as _bag_kinds,
+    )
+    from wowlab_core.cli._cmd_char import (
         _bags_nearly_full as _bags_nearly_full,
+    )
+    from wowlab_core.cli._cmd_char import (
+        _bags_words as _bags_words,
     )
     from wowlab_core.cli._cmd_char import (
         _bare_folders as _bare_folders,
