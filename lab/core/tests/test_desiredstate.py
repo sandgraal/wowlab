@@ -403,3 +403,27 @@ def test_a_macro_is_labelled_by_its_name_else_its_first_line_constructed() -> No
     assert label("Pet", "/cast x") == "Pet"
     assert label(" ", "\n  #showtooltip\n/cast x") == "#showtooltip"
     assert label(" ", "") == "7"
+
+
+@pytest.mark.parametrize(
+    "value",
+    ['"""a\nb"""', "'''a\nb'''", '"""a""""', "'''a''''"],
+    ids=["basic", "literal", "basic-stray-quote", "literal-stray-quote"],
+)
+def test_a_multi_line_string_is_refused_constructed(value: str) -> None:
+    """Security review: the writer never writes one, so any is refused before
+    tomllib reads the file, with its line."""
+    text = _HEAD + "[cvars]\n" + f'"x" = {value}\n'
+    with pytest.raises(
+        desiredstate.StateFileError,
+        match=r"uses a multi-line string, which wowlab's files never hold \(line 7\)",
+    ):
+        desiredstate.from_toml(text)
+
+
+def test_three_quotes_inside_a_string_are_text_constructed() -> None:
+    text = _HEAD + "[cvars]\n" + '"a" = \'"""\'\n' + '"b" = "\\"\\"\\""\n'
+    assert desiredstate.from_toml(text).cvars == {"a": '"""', "b": '"""'}
+    # What the writer writes for such a value reads back.
+    state = desiredstate.from_toml(text)
+    assert desiredstate.from_toml(desiredstate.to_toml(state)) == state

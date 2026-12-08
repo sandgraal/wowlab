@@ -480,13 +480,21 @@ def _problem(exc: ValidationError) -> str:
     return f"{exc.error_count()} problem(s); first at {where}: {first['msg']}"
 
 
-def _too_many_parts(text: str) -> int | None:
-    """The 1-based number of the first line holding more than
-    `MAX_KEY_DOTS` dots outside strings and comments, or None. A plain
-    scanner, linear in the text: `"..."` (with its backslash escapes) and
-    `'...'` end at their quote or the line's end, the two multi-line
-    strings (three quotes of either kind) run across lines, and `#` starts a
-    comment to the line's end."""
+_MULTI_LINE = "uses a multi-line string, which wowlab's files never hold"
+_TOO_MANY_PARTS = "has a key with too many parts"
+
+
+def _prescan(text: str) -> tuple[str, int] | None:
+    """What makes `text` unfit for `tomllib`, and the 1-based line, or None.
+
+    A plain scanner, linear in the text. `"..."` (with its backslash
+    escapes) and `'...'` end at their quote or at the line's end, and `#`
+    starts a comment to the line's end. Three quotes of either kind outside
+    a string open a multi-line string, which `to_toml` never writes: it is
+    refused, so no stray quote after one can hide the rest of a line from
+    the count (security review). A line holding more than `MAX_KEY_DOTS`
+    dots outside strings and comments is refused too: `tomllib` slows
+    sharply on a key of many parts."""
     line = 1
     dots = 0
     i = 0
@@ -501,15 +509,7 @@ def _too_many_parts(text: str) -> int | None:
             end = text.find("\n", i)
             i = n if end < 0 else end
         elif text.startswith('"""', i) or text.startswith("'''", i):
-            close = text[i : i + 3]
-            j = i + 3
-            while j < n and not text.startswith(close, j):
-                j += 2 if close == '"""' and text[j] == "\\" else 1
-            crossed = text.count("\n", i, min(j, n))
-            if crossed:
-                line += crossed
-                dots = 0
-            i = j + 3
+            return _MULTI_LINE, line
         elif ch in "\"'":
             j = i + 1
             while j < n and text[j] != ch and text[j] != "\n":
@@ -519,7 +519,7 @@ def _too_many_parts(text: str) -> int | None:
             if ch == ".":
                 dots += 1
                 if dots > MAX_KEY_DOTS:
-                    return line
+                    return _TOO_MANY_PARTS, line
             i += 1
     return None
 
@@ -527,13 +527,14 @@ def _too_many_parts(text: str) -> int | None:
 def from_toml(text: str, where: str = "the text") -> DesiredState:
     """Read a desired-state document. Raises `StateFileError` with the first
     problem when the text is not TOML or not this file's shape. A file over
-    `MAX_STATE_BYTES`, or with a key of more parts than `MAX_KEY_DOTS`
-    allows, is refused before `tomllib` reads it (security review)."""
+    `MAX_STATE_BYTES`, with a key of more parts than `MAX_KEY_DOTS`
+    allows, or with a multi-line string, is refused before `tomllib` reads
+    it (security review)."""
     if len(text.encode("utf-8", "surrogatepass")) > MAX_STATE_BYTES:
         raise StateFileError(f"{where} is over the {MAX_STATE_BYTES}-byte limit")
-    long_key = _too_many_parts(text)
-    if long_key is not None:
-        raise StateFileError(f"{where} has a key with too many parts (line {long_key})")
+    unfit = _prescan(text)
+    if unfit is not None:
+        raise StateFileError(f"{where} {unfit[0]} (line {unfit[1]})")
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:

@@ -58,6 +58,26 @@ def test_dots_inside_strings_and_comments_do_not_count_constructed() -> None:
         desiredstate.from_toml(many)
 
 
+@pytest.mark.parametrize("opened", ['"""a""""', "'''a''''"], ids=["basic", "literal"])
+def test_a_multi_line_string_with_a_stray_quote_cannot_hide_a_long_key_constructed(
+    opened: str,
+) -> None:
+    """Security review: a multi-line string closed with one quote too many
+    left a stray quote that the scanner took for a string to the line's end,
+    hiding a 20,000-part key from the count (about 4 minutes in tomllib at
+    1 MiB). Any multi-line string is now refused, and fast."""
+    key = ".".join(["a"] * 20_000)
+    text = _HEAD + "y = {p = " + opened + ", " + key + " = 1}\n"
+    assert len(text.encode("utf-8")) < desiredstate.MAX_STATE_BYTES
+    start = time.process_time()
+    with pytest.raises(
+        desiredstate.StateFileError,
+        match=r"uses a multi-line string, which wowlab's files never hold \(line 6\)",
+    ):
+        desiredstate.from_toml(text)
+    assert time.process_time() - start < 1.0
+
+
 def test_the_cap_is_one_mebibyte_constructed() -> None:
     assert desiredstate.MAX_STATE_BYTES == 1024 * 1024
     with pytest.raises(desiredstate.StateFileError, match="byte limit"):
