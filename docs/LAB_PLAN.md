@@ -1637,6 +1637,24 @@ wowlab addons scan [FOLDERS…] [--json] [--notes]
   `scan.api`, whether the documentation was read and why not). The Addons
   page's column is a follow-up ticket (M25-21's `ADDON_EXTRA_CHIPS`, run on
   a click: a whole scan took about 37 s on the owner's install).
+  *Amended 2026-12-07 (M25-54, after its domain and code reviews):* built.
+  The Addons table's "Scan the addons" button (one per flavor) runs `addons
+  scan --json --flavor`, never on page load. Each row gains a chip after
+  `addons check`'s, which alone decide OK: `N kinds of flag` (kinds, not
+  lines: a database addon holds thousands of long lines; very long lines
+  and packed data are marked usual in a data or database addon); `Partly
+  read` when nothing was flagged but `walk_incomplete` is true or a file
+  was not scanned; else `Lua and TOC: nothing flagged`, with `, calls not
+  checked` when `scan.api` was not read. A disclosure in the status cell
+  lists the flags with file and line, what was not read, and the
+  report's note on what the scan reads. The line under the table says when
+  the scan ran (`Scanned at HH:MM`), how long it took (measured by the page
+  around the run) and one caveat, picked as the text output picks it: the
+  API check left out, with `scan.api.reason` in place of "(--json says
+  why)"; else, when a call was flagged, why a flagged call may still work;
+  else what a flag is. A confirmed restore (`profile apply`), `addon
+  install` or its `undo` drops every scan and clears that line. About 20 s
+  on the owner's install after M25-22's review fixes.
 
 `--flavor` selects a flavor when more than one is installed; with exactly one
 it is implied. Every command that prints data has `--json`. Exit codes:

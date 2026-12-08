@@ -41,7 +41,7 @@ it), *refused* (with the reason), or *not offered*.
 | `macros fix` | `--expect` (the plan and Confirm), `--apply` (refused: from the UI a proposal file is not read), `--proposal`, `--account`, `--character`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Your changes: Check and show the plan, then Confirm |
 | `addons list` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Where they came from; Advanced > Explorer > Preview |
 | `addons check` | `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Issues; Advanced > Explorer > Preview |
-| `addons scan` | `FOLDERS`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Addons table's health column is a follow-up ticket; until then the form scans the addons named, or all |
+| `addons scan` | `FOLDERS`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Your addons: Scan the addons (a status chip per addon, the flags in its detail) |
 | `addons disable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: On or off… (a row's, or an issue's), the character, Show the plan, Confirm |
 | `addons enable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: On or off… (a row's, or an issue's), the character, Show the plan, Confirm |
 | `addons updates` | `FOLDERS`, `--all`, `--repo`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Addons table's update buttons come with installing updates in a later change; until then the form asks GitHub about the addons named |
@@ -208,6 +208,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Addons | Issues: Load out of date addons, Confirm | `Load out of date addons` | `cvar set` |
 | Addons | Your addons: Save a copy, Save a copy of all addons | `Save a copy of all addons` | `sv list`, `profile save` |
 | Addons | Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm | `Restore all addons…` | `profile list`, `profile show`, `profile apply` |
+| Addons | Your addons: Scan the addons (a status chip per addon, the flags in its detail) | `Scan the addons` | `addons scan` |
 | Addons | Where they came from | `sources` | `addons list` |
 | Addons | Crashes | `crashes` | `addons crashes` |
 | Addons | Share strings: What is this? | `share-show` | `share show` |
