@@ -564,6 +564,13 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["spy", "list"],
         ["spy", "list", "--notes"],
         ["spy", "show", "Inventeda-Fakerealm"],
+        # M25-35: the sandbox holds no Auctionator file, so sync says so and
+        # the history is empty; test_cli_market.py runs both on a constructed
+        # Auctionator file.
+        ["market", "sync"],
+        ["market", "sync", "--notes"],
+        ["market", "history"],
+        ["market", "history", "--notes"],
         ["db2", "builds"],
         ["db2", "fetch", "ChrClasses", "--build", TABLE_BUILD],
         ["db2", "head", "ChrClasses", "--build", TABLE_BUILD],

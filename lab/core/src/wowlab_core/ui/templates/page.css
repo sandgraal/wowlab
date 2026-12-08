@@ -843,6 +843,10 @@ span.gear-name { cursor: auto; }
 .history-axis { fill: none; stroke: var(--line-strong); stroke-width: 1; }
 .history-line { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linejoin: round; }
 .history-dot { fill: var(--ok); }
+/* the Economy tab (M25-35): a price chart's high line, and a day that moved. */
+.economy-high { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; stroke-linejoin: round; }
+.economy-move { fill: var(--ruin); }
+.economy-chart { max-width: 40rem; margin: 0 0 var(--space-3); }
 .timeline-ilvl { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 3; stroke-linejoin: round; }
 .timeline-ilvl-dot { fill: var(--accent); }
 .history-table { max-width: 100%; overflow-x: auto; margin: 0 0 var(--space-3); }

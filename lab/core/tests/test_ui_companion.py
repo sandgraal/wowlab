@@ -258,7 +258,7 @@ def test_each_section_with_several_views_has_its_own_tabs() -> None:
         r'<nav id="([a-z]+)-tabs" class="tabs" role="tablist"[^>]*>(.*?)</nav>', html, re.S
     )
     assert [(name, re.findall(r'id="tab-([a-z]+)"', body)) for name, body in rows] == [
-        ("characters", ["account", "character", "crew", "lookup", "practice"]),
+        ("characters", ["account", "character", "crew", "lookup", "practice", "economy"]),
         ("advanced", ["explorer", "gaps", "commands", "looks"]),
     ]
     script = _template("page.js")
@@ -266,6 +266,9 @@ def test_each_section_with_several_views_has_its_own_tabs() -> None:
     assert 'advanced: ["explorer", "gaps", "commands", "looks"],' in script
     # M22-20: the Practice view adds itself to the lists, in its own section.
     assert 'SECTIONS.characters.push("practice");' in script
+    # M25-35: so does the Economy view, after it.
+    assert 'SECTIONS.characters.push("economy");' in script
+    assert script.index('push("practice");') < script.index('push("economy");')
 
 
 # ─── About this data ─────────────────────────────────────────────────────────
@@ -285,8 +288,9 @@ _ABOUT = re.compile(
     # The character page's own facts and saves follow its intro (M18-05);
     # the crew book's own sentences follow the Crew tab's (M19-06); what a
     # lookup left out follows the Look up tab's (M22-08); the Practice
-    # tab's standing notes follow its own (M22-20).
-    r'(?:(?!</p>).)+</p>\n(?:<div id="(?P<part>char|crew|lookup|practice)-about" class="(?P=part)-about">\n.*</div>\n)?'
+    # tab's standing notes follow its own (M22-20), and the Economy tab's
+    # its own (M25-35).
+    r'(?:(?!</p>).)+</p>\n(?:<div id="(?P<part>char|crew|lookup|practice|economy)-about" class="(?P=part)-about">\n.*</div>\n)?'
     r"</details>\n</section>\n$",
     flags=re.DOTALL,
 )
@@ -321,6 +325,7 @@ def test_every_view_ends_with_one_closed_about_this_data() -> None:
         "crew-view",
         "lookup-view",
         "practice-view",  # M22-20
+        "economy-view",  # M25-35
         "backups-view",
         "addons-view",
         "live-view",  # M22-05
