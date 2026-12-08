@@ -23,7 +23,14 @@ from pathlib import Path
 
 import platformdirs
 import pytest
-from test_cli_proposal_apply import CAPTURE, CHAR_RECORD, CHARACTER, FLAVOR, RECORD_71139
+from test_cli_proposal_apply import (
+    ACCOUNT_MACROS,
+    CAPTURE,
+    CHAR_RECORD,
+    CHARACTER,
+    FLAVOR,
+    RECORD_71139,
+)
 from typer.testing import CliRunner
 
 from wowlab_core import bindscoach, cli, combatlog, install, labaddon
@@ -104,7 +111,10 @@ def test_constructed_a_button_on_two_keys_keeps_the_cheapest(tmp_path: Path) -> 
         d.detail == "on 3 keys (5, V, NUMPAD8); one is enough unless you mean to press it from each"
     )
     assert _changes(d.fix) == [("unbind", "V", None), ("unbind", "NUMPAD8", None)]
-    assert d.fix is not None and d.fix.words == "keep 5 and unbind V, NUMPAD8"
+    assert (
+        d.fix is not None
+        and d.fix.words == "keep 5 and unbind V, NUMPAD8; if you press it from each, leave it"
+    )
 
 
 def test_constructed_a_duplicate_keeps_a_key_that_is_no_finding(tmp_path: Path) -> None:
@@ -115,9 +125,9 @@ def test_constructed_a_duplicate_keeps_a_key_that_is_no_finding(tmp_path: Path) 
     got = {d.command: d for d in bindscoach.coach(None, rec, _table()).duplicate_keys}
     eight, seven = got["ACTIONBUTTON8"], got["ACTIONBUTTON7"]
     assert [k.key for k in eight.keys] == ["CTRL-SHIFT-1", "8"]
-    assert eight.fix is not None and eight.fix.words == "keep 8 and unbind CTRL-SHIFT-1"
+    assert eight.fix is not None and eight.fix.words.startswith("keep 8 and unbind CTRL-SHIFT-1;")
     assert [k.key for k in seven.keys] == ["SHIFT-A", "7"]
-    assert seven.fix is not None and seven.fix.words == "keep 7 and unbind SHIFT-A"
+    assert seven.fix is not None and seven.fix.words.startswith("keep 7 and unbind SHIFT-A;")
 
 
 def test_constructed_game_commands_on_two_keys_are_not_findings(tmp_path: Path) -> None:
@@ -254,7 +264,7 @@ def test_constructed_binds_coach_says_the_layout_findings_and_fixes(flavor: Path
         "Action buttons on more than one key: 1\n"
         "  ACTIONBUTTON5 (slot 5): on 3 keys (5, V, CTRL-SHIFT-W); one is enough unless you "
         "mean to press it from each\n"
-        "    Fix: keep 5 and unbind V, CTRL-SHIFT-W\n"
+        "    Fix: keep 5 and unbind V, CTRL-SHIFT-W; if you press it from each, leave it\n"
         "Action buttons on a modifier with a movement key: 1\n"
         "  CTRL-SHIFT-W: ACTIONBUTTON5 (slot 5): with Ctrl+Shift held, W presses this instead "
         "of Move Forward\n"
@@ -291,3 +301,122 @@ def test_char_macros_marks_a_macro_on_no_bar_constructed(flavor: Path) -> None:
     assert [m.name for m in rep.macros if m.on_no_bar] == ["Corruption"]
     [marked] = [m for m in rep.macros if m.on_no_bar]
     assert [f.rule for f in marked.findings] == ["not-on-action-bar"]
+    assert not any(m.shared_on_no_bar for m in rep.macros)
+
+
+def test_char_macros_never_marks_an_account_macro_for_removal_constructed(flavor: Path) -> None:
+    """An account macro the record stores (index 2, "Fear"), written into the
+    account's empty macros file: it is on none of this character's bars, but
+    every character of the account shares it, so it is `shared_on_no_bar`,
+    never `on_no_bar`."""
+    # Slot 63 shows Fear, so a macro whose body names Fear cannot be judged:
+    # the stored macro and the file's are given another body (constructed).
+    record = flavor / CHAR_RECORD
+    body = b'"#showtooltip Fear\\n/stopcasting\\n/cast [mod,@focus,harm,nodead][@mouseover,harm,nodead][] Fear\\n"'
+    data = record.read_bytes()
+    assert data.count(body) == 1
+    record.write_bytes(data.replace(body, b'"/sit\\n"'))
+    macros = flavor / ACCOUNT_MACROS
+    assert macros.read_bytes() == b""
+    macros.write_bytes(FEAR)
+    args = ["char", "macros", "--character", f"1/{CHARACTER}", "--flavor", FLAVOR, "--json"]
+    done = runner.invoke(cli.app, args)
+    assert done.exit_code == 0, (done.stdout, done.stderr)
+    rep = cli.CharMacrosReport.model_validate_json(done.stdout)
+    [fear] = [m for m in rep.macros if m.scope == "account"]
+    assert [f.rule for f in fear.findings] == ["not-on-action-bar"]
+    assert (fear.on_no_bar, fear.shared_on_no_bar) == (False, True)
+
+
+# ─── the domain review of 2026-12-07 ─────────────────────────────────────────
+
+FEAR = b'VER 3 0000000000000002 "Fear" "134400"\r\n/sit\r\nEND\r\n'
+
+
+def _left_out(rec: labaddon.CharDB, commands: int, keys: int = 0) -> labaddon.CharDB:
+    """The record with its bindings' left-out counts set (constructed)."""
+    assert isinstance(rec, labaddon.CharDBV3) and isinstance(rec.bindings, labaddon.Bindings)
+    binds = rec.bindings.model_copy(update={"commands_left_out": commands, "keys_left_out": keys})
+    return rec.model_copy(update={"bindings": binds})
+
+
+def test_constructed_a_bar_addons_worth_left_out_makes_no_key_free(tmp_path: Path) -> None:
+    rec = _left_out(_record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1")), 12)
+    got = bindscoach.coach(None, rec, _table())
+    [o] = got.modifier_overload
+    assert o.fix is None
+    assert o.no_fix == (
+        "the bindings record left out 12 commands that are not plain names (an action-bar "
+        "addon's keys), so no key can be called free"
+    )
+    assert bindscoach.FREE_KEY_CAVEAT not in got.caveats
+
+
+@pytest.mark.parametrize(("commands", "keys"), [(1, 0), (0, 1), (11, 3)])
+def test_constructed_some_left_out_says_a_free_key_may_not_be(
+    tmp_path: Path, commands: int, keys: int
+) -> None:
+    rec = _left_out(_record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1")), commands, keys)
+    got = bindscoach.coach(None, rec, _table())
+    assert got.modifier_overload[0].fix is not None
+    assert bindscoach.FREE_KEY_CAVEAT in got.caveats
+
+
+def test_the_real_record_left_nothing_out_and_has_no_free_key_caveat(tmp_path: Path) -> None:
+    got = bindscoach.coach(None, _record(tmp_path), _table())
+    assert bindscoach.FREE_KEY_CAVEAT not in got.caveats
+
+
+def test_constructed_left_out_reaches_the_command(flavor: Path) -> None:
+    """The CLI gives the caveat below a bar's worth left out, and no fix
+    that moves a button from a bar's worth up."""
+    record = flavor / CHAR_RECORD
+    data = record.read_bytes()
+    nl = b"\r\n" if b"\r\n" in data else b"\n"
+    head = b'["command"] = "ACTIONBUTTON8",' + nl + b'["keys"] = {' + nl
+    assert data.count(head) == 1
+    data = data.replace(head, head + b'"CTRL-SHIFT-1",' + nl, 1)
+    at = b'["binding_set"] = 2,' + nl
+    assert data.count(at) == 1
+    args = ["binds", "coach", "--character", f"1/{CHARACTER}", "--flavor", FLAVOR, "--json"]
+    for left, fixed in ((2, True), (20, False)):
+        line = b'["commands_left_out"] = ' + str(left).encode() + b"," + nl
+        record.write_bytes(data.replace(at, at + line, 1))
+        done = runner.invoke(cli.app, args)
+        assert done.exit_code == 0, (done.stdout, done.stderr)
+        rep = cli.BindsCoachReport.model_validate_json(done.stdout)
+        [o] = rep.modifier_overload
+        assert (o.fix is not None) is fixed
+        assert (bindscoach.FREE_KEY_CAVEAT in rep.caveats) is fixed
+        if not fixed:
+            assert o.no_fix is not None
+            assert o.no_fix.startswith("the bindings record left out 20 commands")
+
+
+def test_jump_is_a_movement_key_and_shift_space_is_never_free(tmp_path: Path) -> None:
+    """JUMP is on SPACE in the real record: a table making Shift and SPACE
+    the cheapest keys does not hand SHIFT-SPACE out, and an action button
+    on ALT-SPACE is a movement-key finding."""
+    assert "JUMP" in bindscoach.MOVEMENT_COMMANDS
+    table = _table().model_copy(
+        update={
+            "keys": {"SPACE": 0, "NUMPAD9": 1},
+            "modifiers": {"SHIFT": 0, "CTRL": 9, "ALT": 9, "META": 9},
+        }
+    )
+    rec = _record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1"))
+    [o] = bindscoach.coach(None, rec, table).modifier_overload
+    assert _changes(o.fix)[0] == ("bind", "NUMPAD9", "ACTIONBUTTON8")
+    rec = _record(tmp_path, ("ACTIONBUTTON6", "ALT-SPACE"))
+    [c] = bindscoach.coach(None, rec, _table()).movement_conflicts
+    assert (c.key, c.movement_command) == ("ALT-SPACE", "JUMP")
+    assert c.detail == "with Alt held, SPACE presses this instead of Jump"
+
+
+def test_modifier_words_name_left_right_and_cmd(tmp_path: Path) -> None:
+    rec = _record(tmp_path, ("ACTIONBUTTON8", "LSHIFT-RCTRL-1"), ("ACTIONBUTTON6", "META-LALT-2"))
+    got = {o.key: o.detail for o in bindscoach.coach(None, rec, _table()).modifier_overload}
+    assert got == {
+        "LSHIFT-RCTRL-1": "needs 2 modifiers held at once (Left Shift+Right Ctrl)",
+        "META-LALT-2": "needs 2 modifiers held at once (Cmd (Meta)+Left Alt)",
+    }

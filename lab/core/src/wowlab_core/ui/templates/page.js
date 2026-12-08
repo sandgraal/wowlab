@@ -5726,6 +5726,13 @@
       ". A change you confirm here shows in the findings after your next logout.";
   }
 
+  // Said after a fix or a copy when the changes go to the account's file.
+  const KB_ACCOUNT_WIDE = "This character uses the account's key bindings: these changes reach every character of the account that uses them.";
+
+  function kbAccountWide(text) {
+    return kb.inUse === "account" ? text + " " + KB_ACCOUNT_WIDE : text;
+  }
+
   // A fix's changes added to Your changes, unless a key it binds holds
   // something else now (a change of yours, or a line the record lacks).
   function kbFix(fix) {
@@ -5744,7 +5751,7 @@
     }
     for (const c of changes) kbSetKey(c.key, c.op === "bind" ? c.command : null);
     kbChanged();
-    kbActSay("Added to your changes: " + shown(fix.words) + ".", false);
+    kbActSay(kbAccountWide("Added to your changes: " + shown(fix.words) + "."), false);
   }
 
   // ─── Keybinds: copy another character's keys ───
@@ -5807,6 +5814,7 @@
     }
     let made = 0;
     let left = 0;
+    let kept = 0;
     for (const key of [...new Set([...rows.keys(), ...kb.rows.keys()])].sort()) {
       const row = kbPrimaryOf(rows.get(key) || [], inUse);
       const want = row && row.command !== "NONE" ? row.command : null;
@@ -5815,7 +5823,13 @@
         left += 1;
         continue;
       }
-      if (kbEffective(key) === want) continue;
+      const now = kbEffective(key);
+      if (want === null && now !== null && !kb.commands.has(now)) {
+        // An addon's, a click or a macro command here: never unbound by a copy.
+        kept += 1;
+        continue;
+      }
+      if (now === want) continue;
       kbSetKey(key, want);
       made += 1;
     }
@@ -5824,7 +5838,8 @@
       ? "Copied " + pluralWord(made, " key change") + " from " + name + " into Your changes. A key goes to the same action button; what is on each button stays this character's."
       : "Nothing to copy: these keys are already " + name + "'s.";
     if (left) text += " " + pluralWord(left, " key") + " of " + name + " left as they are here: this character's record lists no key for their commands.";
-    kbActSay(text, false);
+    if (kept) text += " " + pluralWord(kept, " key") + " here run an addon's or a click command and were left as they are.";
+    kbActSay(made ? kbAccountWide(text) : text, false);
   }
 
   byId("kb-copy").addEventListener("click", () => kbCopy());
@@ -5835,7 +5850,9 @@
     const box = byId("kb-unused");
     box.replaceChildren();
     const report = character.macros && character.macros.report;
-    const unused = report ? objects(report.macros).filter((m) => m.on_no_bar === true) : [];
+    const unused = report
+      ? objects(report.macros).filter((m) => (m.on_no_bar === true && m.scope === "character") || (m.shared_on_no_bar === true && m.scope === "account"))
+      : [];
     box.hidden = unused.length === 0;
     if (!unused.length) return;
     box.appendChild(make("h4", "Macros on no action bar: " + unused.length));
@@ -5846,6 +5863,13 @@
       const scope = m.scope === "account" ? "account" : "character";
       const item = make("li");
       item.appendChild(make("span", (scope === "account" ? "Account" : "Character") + " macro “" + visible(String(m.name)) + "”"));
+      if (scope === "account") {
+        const why = make("span", "An account macro is shared by every character of the account; this only checks this character's bars.");
+        why.className = "kb-fix-words";
+        item.appendChild(why);
+        list.appendChild(item);
+        continue;
+      }
       const remove = make("button", "Remove");
       remove.type = "button";
       remove.className = "copy";
@@ -5879,8 +5903,16 @@
       { title: "Shift", mod: "SHIFT" },
       { title: "Ctrl", mod: "CTRL" },
       { title: "Alt", mod: "ALT" },
+      { title: "Cmd (Meta)", mod: "META" },
       { title: "More than one modifier", mod: null },
     ];
+    // A key's table: its one modifier, a left or right one folded into it;
+    // null for two or more.
+    const tableOf = (mods) => {
+      if (mods === "" || mods.includes("-")) return mods === "" ? "" : null;
+      const side = /^[LR](SHIFT|CTRL|ALT|META)$/.exec(mods);
+      return side ? side[1] : mods;
+    };
     const keys = [...kb.rows.keys()];
     const rank = (base) => {
       const at = order.findIndex((k) => k[0] === base);
@@ -5891,7 +5923,7 @@
       const here = keys
         .filter((key) => {
           const split = kbSplit(key);
-          return layer.mod === null ? !KB_LAYERS.some((l) => l.mod === split.mods) : split.mods === layer.mod;
+          return tableOf(split.mods) === layer.mod;
         })
         .map((key) => ({ key: key, row: kbPrimary(key) }))
         .filter((k) => k.row && k.row.command !== "NONE")
@@ -5908,8 +5940,10 @@
       const rows = make("tbody");
       for (const k of here) {
         const line = make("tr");
-        const base = kbSplit(k.key).base;
-        const cap = layer.mod === null ? k.key : caps.get(base) || base;
+        const split = kbSplit(k.key);
+        const base = split.base;
+        // A left or right modifier keeps its full name; the others their cap.
+        const cap = layer.mod === null || split.mods !== layer.mod ? k.key : caps.get(base) || base;
         const head = make("th", visible(cap));
         head.scope = "row";
         line.append(head, make("td", kbWhat(k.row)));
@@ -5920,7 +5954,7 @@
     }
     if (!shownKeys) body.appendChild(charLine("No key is bound.", "char-none"));
     byId("kb-sheet-note").textContent =
-      "The keys as the game loads them now" + (kb.changes.length ? "; your changes are not on it until you confirm them." : ".");
+      "The keys as the game's files have them, saved at the last logout" + (kb.changes.length ? "; your changes are not on it until you confirm them." : ".");
   }
 
   byId("kb-sheet-show").addEventListener("click", () => {

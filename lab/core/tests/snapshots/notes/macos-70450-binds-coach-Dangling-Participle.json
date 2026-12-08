@@ -216,7 +216,8 @@
     }
   ],
   "caveats": [
-    "a spell listed as cast with no bind may be reached by one of the bindings the coach cannot see (said at the top)"
+    "a spell listed as cast with no bind may be reached by one of the bindings the coach cannot see (said at the top)",
+    "a key a fix calls free may be bound through one of the bindings the coach cannot see (said at the top)"
   ],
   "duplicate_keys": [],
   "movement_conflicts": [],

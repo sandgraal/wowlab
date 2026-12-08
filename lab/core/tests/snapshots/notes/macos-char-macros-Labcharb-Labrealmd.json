@@ -65,7 +65,8 @@
       },
       "findings": [],
       "cannot_judge": [],
-      "on_no_bar": false
+      "on_no_bar": false,
+      "shared_on_no_bar": false
     }
   ],
   "cannot_judge": [

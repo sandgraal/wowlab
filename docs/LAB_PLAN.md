@@ -5170,7 +5170,14 @@ like one written by hand. Gear is never edited: the client owns it (ADR-
 from the lab-addon record's bindings alone, with no log: an action button
 on more than one key, on a modifier with a key bound to a movement command
 (`MOVEFORWARD`, `MOVEBACKWARD`, `STRAFELEFT`, `STRAFERIGHT`, `TURNLEFT`,
-`TURNRIGHT`), and on two or more modifiers. Every finding of the coach
+`TURNRIGHT`, `JUMP`; `MOVEANDSTEER` waits for a capture that shows it), and
+on two or more modifiers. When the record leaves out a bar's worth of
+commands (an action-bar addon's keys), no fix moves a button, since no key
+can be called free; below that, the report says a key a fix calls free may
+be bound through a command the record leaves out. `char macros` marks a
+character macro on no bar (`on_no_bar`) and an account macro on none of this
+character's bars apart (`shared_on_no_bar`): an account macro is never
+offered for removal. Every finding of the coach
 carries a fix, the changes of a proposal, or says why it has none: a button
 moves to the cheapest key the record shows free that costs less than the
 cost table's high-cost mark (never `BUTTON1` or `BUTTON2`, nor a modifier on

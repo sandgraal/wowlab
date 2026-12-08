@@ -33,7 +33,7 @@ from typing import Any
 import pytest
 import test_ui_character as char_tab
 import test_ui_keybinds as kbt
-from test_cli_proposal_apply import CHAR_BINDS, CHAR_DIR, CHAR_MACROS, CHAR_RECORD
+from test_cli_proposal_apply import ACCOUNT_MACROS, CHAR_BINDS, CHAR_DIR, CHAR_MACROS, CHAR_RECORD
 from test_ui_explorer import _node, _page_ids
 from test_ui_keybinds import COACH, FIX, PARAMS, Keys, _bodies, _plans_then_confirms, _proposal
 from test_ui_keybinds import keys as keys  # the fixture
@@ -284,12 +284,12 @@ def test_constructed_duplicate_movement_and_modifier_findings_each_fix(
     tail = "; one is enough unless you mean to press it from each"
     assert tab["items"][:5] == [
         f"Action Button 5 (Action Bar) (ACTIONBUTTON5): on 2 keys (5, V){tail}"
-        "FixFix: keep 5 and unbind V",
+        "FixFix: keep 5 and unbind V; if you press it from each, leave it",
         # The key kept is not itself a finding, though it costs more.
         f"Action Button 8 (Action Bar) (ACTIONBUTTON8): on 2 keys (CTRL-SHIFT-1, 8){tail}"
-        "FixFix: keep 8 and unbind CTRL-SHIFT-1",
+        "FixFix: keep 8 and unbind CTRL-SHIFT-1; if you press it from each, leave it",
         f"Action Bar 2 Button 1 (MULTIACTIONBAR1BUTTON1): on 2 keys (Q, SHIFT-W){tail}"
-        "FixFix: keep Q and unbind SHIFT-W",
+        "FixFix: keep Q and unbind SHIFT-W; if you press it from each, leave it",
         "SHIFT-W: Action Bar 2 Button 1 (MULTIACTIONBAR1BUTTON1), with Shift held, W presses "
         "this instead of Move ForwardFixFix: move it to BUTTON5 (cost 1) and unbind SHIFT-W",
         "CTRL-SHIFT-1 (cost 4): Action Button 8 (Action Bar) (ACTIONBUTTON8), needs 2 "
@@ -380,7 +380,11 @@ def test_constructed_copy_another_characters_keys_builds_the_proposal(
     # A key on an addon's command this character's record does not list.
     data += b"bind V MULTIACTIONBAR1BUTTON2\r\nbind K SOMEADDON_TOGGLE\r\n"
     binds.write_bytes(data)
-    before = (keys.flavor / CHAR_BINDS).read_bytes()
+    # This character's key on an addon's command, which the other has no
+    # line for: a copy leaves it alone rather than unbinding it.
+    mine = keys.flavor / CHAR_BINDS
+    mine.write_bytes(mine.read_bytes() + b"bind NUMPAD9 SOMEBAR_BUTTON9\r\n")
+    before = mine.read_bytes()
     out = _drive(
         keys,
         tmp_path / "node",
@@ -402,7 +406,7 @@ def test_constructed_copy_another_characters_keys_builds_the_proposal(
         f"Copied 2 key changes from {OTHER} into Your changes. A key goes to the same action "
         "button; what is on each button stays this character's. 1 key of "
         f"{OTHER} left as they are here: this character's record lists no key for their "
-        "commands."
+        "commands. 1 key here run an addon's or a click command and were left as they are."
     )
     text = _proposal(
         {"op": "bind", "key": "Q", "command": "ACTIONBUTTON5"},
@@ -476,7 +480,7 @@ def test_the_cheat_sheet_lays_out_each_layer_and_prints(keys: Keys, tmp_path: Pa
     assert tab["sheetOn"] is True and tab["sheetHidden"] is True
     assert shown["sheetHidden"] is False and shown["sheetExpanded"] == "true"
     assert shown["sheetTitle"] == "Keys of Sandgraal-Rizzen"
-    assert shown["sheetNote"] == "The keys as the game loads them now."
+    assert shown["sheetNote"] == "The keys as the game's files have them, saved at the last logout."
     tables = {t["caption"]: t["rows"] for t in shown["sheet"]}
     assert list(tables) == ["No modifier", "Shift", "Ctrl", "Alt", "More than one modifier"]
     # In the drawing's order: Esc first, the number row, then Q.
@@ -504,7 +508,8 @@ def test_the_sheet_says_unconfirmed_changes_are_not_on_it(keys: Keys, tmp_path: 
     )
     shown = out["steps"][-1]
     assert shown["sheetNote"] == (
-        "The keys as the game loads them now; your changes are not on it until you confirm them."
+        "The keys as the game's files have them, saved at the last logout; your changes are "
+        "not on it until you confirm them."
     )
     assert ["Q", "Curse of Exhaustion"] in shown["sheet"][0]["rows"]
 
@@ -535,3 +540,82 @@ def test_the_new_page_words_hold_no_marker(words: str) -> None:
     html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
     view = html[html.index('<section id="keybinds-view"') : html.index('<section id="crew-view"')]
     assert words not in view
+
+
+# ─── the domain review of 2026-12-07 ─────────────────────────────────────────
+
+
+def test_constructed_an_account_macro_on_no_bar_is_listed_without_remove(
+    keys: Keys, tmp_path: Path
+) -> None:
+    """An account macro the record stores (index 2), with another body in
+    both (slot 63 shows Fear, which the real body names), written into the
+    account's empty macros file: listed, with why, and no Remove."""
+    record = keys.flavor / CHAR_RECORD
+    body = (
+        b'"#showtooltip Fear\\n/stopcasting\\n'
+        b'/cast [mod,@focus,harm,nodead][@mouseover,harm,nodead][] Fear\\n"'
+    )
+    data = record.read_bytes()
+    assert data.count(body) == 1
+    record.write_bytes(data.replace(body, b'"/sit\\n"'))
+    macros = keys.flavor / ACCOUNT_MACROS
+    assert macros.read_bytes() == b""
+    macros.write_bytes(b'VER 3 0000000000000002 "Fear" "134400"\r\n/sit\r\nEND\r\n')
+    out = _drive(keys, tmp_path / "node", [])
+    (tab,) = out["steps"]
+    assert tab["unused"] == [
+        "Macros on no action bar: 1",
+        "Account macro “Fear”An account macro is shared by every character of the account; "
+        "this only checks this character's bars.",
+    ]
+    assert tab["unusedOn"] == []
+
+
+def test_constructed_account_bindings_say_the_changes_reach_every_character(
+    keys: Keys, tmp_path: Path
+) -> None:
+    """The record's binding set made the account's (constructed): a fix says
+    its changes go to every character that uses the account's keys."""
+    record = keys.flavor / CHAR_RECORD
+    data = record.read_bytes()
+    nl = b"\r\n" if b"\r\n" in data else b"\n"
+    assert data.count(b'["binding_set"] = 2,' + nl) == 1
+    record.write_bytes(data.replace(b'["binding_set"] = 2,' + nl, b'["binding_set"] = 1,' + nl))
+    _add_keys(record, "MULTIACTIONBAR1BUTTON1", "SHIFT-W")
+    out = _drive(keys, tmp_path / "node", [{"kb44_fix": 1}])
+    tab, fixed = out["steps"]
+    assert tab["inUse"].startswith("Keys as the account's bindings file has them")
+    assert fixed["act"] == (
+        "Added to your changes: move it to BUTTON4 (cost 1) and unbind SHIFT-W. This character "
+        "uses the account's key bindings: these changes reach every character of the account "
+        "that uses them."
+    )
+
+
+def test_the_sheet_folds_left_and_right_modifiers_and_has_cmd(keys: Keys, tmp_path: Path) -> None:
+    """Keys added to the character's file (constructed): META-1, LSHIFT-2
+    and RCTRL-3 go to their own modifier's table, CTRL-SHIFT-TAB stays with
+    the combinations."""
+    mine = keys.flavor / CHAR_BINDS
+    mine.write_bytes(
+        mine.read_bytes()
+        + b"bind META-1 ACTIONBUTTON1\r\nbind LSHIFT-2 ACTIONBUTTON2\r\nbind RCTRL-3 ACTIONBUTTON3\r\n"
+    )
+    out = _drive(keys, tmp_path / "node", [{"kb44_click": "kb-sheet-show"}])
+    tables = {t["caption"]: t["rows"] for t in out["steps"][-1]["sheet"]}
+    assert list(tables) == [
+        "No modifier",
+        "Shift",
+        "Ctrl",
+        "Alt",
+        "Cmd (Meta)",
+        "More than one modifier",
+    ]
+    assert [r[0] for r in tables["Cmd (Meta)"]] == ["1"]
+    assert "LSHIFT-2" in [r[0] for r in tables["Shift"]]
+    assert "RCTRL-3" in [r[0] for r in tables["Ctrl"]]
+    assert [r[0] for r in tables["More than one modifier"]] == [
+        "CTRL-SHIFT-TAB",
+        "CTRL-SHIFT-PAGEDOWN",
+    ]

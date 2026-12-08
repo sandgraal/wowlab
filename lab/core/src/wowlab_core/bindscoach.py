@@ -147,12 +147,23 @@ REPORTS: tuple[Report, ...] = ("frequent-on-high-cost", "cast-without-bind", "bo
 MODIFIERS = ("ALT", "CTRL", "SHIFT", "META")
 _SIDES = ("L", "R")
 
-# M25-44: the client's binding commands that move the character while their
-# key is held. An action button on a modifier with one of their keys (SHIFT-W
-# where W is MOVEFORWARD) is pressed instead of moving whenever that modifier
-# is down. Binding command names are the client's, the same on every flavor.
+# M25-44: the client's binding commands that move the character (JUMP too).
+# An action button on a modifier with one of their keys (SHIFT-W where W is
+# MOVEFORWARD) is pressed instead of moving whenever that modifier is down.
+# The names are the ones the real records hold (fixtures/macos-70450/...
+# /Dangling-Participle/SavedVariables/WowLab.lua, and the 70888 and 71139
+# records); that they are the same on every flavor is [verify]. MOVEANDSTEER
+# is left out until a capture shows it.
 MOVEMENT_COMMANDS = frozenset(
-    {"MOVEFORWARD", "MOVEBACKWARD", "STRAFELEFT", "STRAFERIGHT", "TURNLEFT", "TURNRIGHT"}
+    {
+        "MOVEFORWARD",
+        "MOVEBACKWARD",
+        "STRAFELEFT",
+        "STRAFERIGHT",
+        "TURNLEFT",
+        "TURNRIGHT",
+        "JUMP",
+    }
 )
 # The modifiers a fix may put a free key under, in the order it tries them.
 _FREE_MODIFIERS = ("", "SHIFT", "CTRL", "ALT")
@@ -839,6 +850,10 @@ def coach(
 NO_FREE_KEY = (
     "no free key costs less than the high-cost mark of the key-cost table: choose a key yourself"
 )
+FREE_KEY_CAVEAT = (
+    "a key a fix calls free may be bound through one of the bindings the coach cannot see "
+    "(said at the top)"
+)
 _NO_KEY_ON_BUTTON = (
     "no key reaches its action button, and a change can only move a button that already has a "
     "key: give that button a key once in the game's Key Bindings, then move it"
@@ -855,17 +870,29 @@ def _label(command: str) -> str:
     return re.sub(r" \([^()]*\)$", "", label) if label else command
 
 
+_MOD_NAMES = {"SHIFT": "Shift", "CTRL": "Ctrl", "ALT": "Alt", "META": "Cmd (Meta)"}
+
+
 def _mod_words(mods: list[str]) -> str:
-    return "+".join(m.capitalize() for m in mods)
+    """Modifiers as the keyboard names them: `LSHIFT` is "Left Shift"."""
+
+    def one(mod: str) -> str:
+        side = {"L": "Left ", "R": "Right "}.get(mod[:1], "") if mod[1:] in _MOD_NAMES else ""
+        base = mod[1:] if side else mod
+        return side + _MOD_NAMES.get(base, base.capitalize())
+
+    return "+".join(one(m) for m in mods)
 
 
 class _FreeKeys:
     """The keys a fix may move a button to, cheapest first: the cost table's
     keys, with no modifier or with Shift, Ctrl or Alt, that cost less than its
     high-cost mark, that no key of the record holds, and that are not a
-    modifier on a movement key. Each is handed out once."""
+    modifier on a movement key. Each is handed out once. With `blocked`, no
+    key is handed out, and `why` says so."""
 
-    def __init__(self, taken: dict[str, str], costs: CostTable) -> None:
+    def __init__(self, taken: dict[str, str], costs: CostTable, blocked: str | None) -> None:
+        self.why = blocked or NO_FREE_KEY
         moving = {
             base
             for key, command in taken.items()
@@ -887,7 +914,7 @@ class _FreeKeys:
                 if cost.cost < costs.high_cost:
                     found.append((cost.cost, rank, order, cost))
         found.sort(key=lambda f: f[:3])
-        self._left = [f[3] for f in found]
+        self._left = [] if blocked else [f[3] for f in found]
 
     def take(self) -> KeyCost | None:
         return self._left.pop(0) if self._left else None
@@ -897,7 +924,7 @@ def _move(command: str, old: list[str], free: _FreeKeys) -> tuple[Fix | None, st
     """`command` moved from the keys `old` to the next free key."""
     new = free.take()
     if new is None:
-        return None, NO_FREE_KEY
+        return None, free.why
     changes = [FixChange(op="bind", key=new.key, command=command)]
     changes += [FixChange(op="unbind", key=k) for k in old]
     words = f"move it to {new.key} (cost {new.cost}) and unbind {', '.join(old)}"
@@ -912,7 +939,19 @@ def _with_layout(result: CoachResult, binds: labaddon.Bindings, costs: CostTable
     for b in binds.list_:
         for k in b.keys:
             taken.setdefault(k.upper(), b.command)
-    free = _FreeKeys(taken, costs)
+    # Keys bound through commands the record leaves out (an action-bar
+    # addon's) are in no list: past a bar's worth, no key can be called free.
+    left_out, keys_left_out = binds.commands_left_out, binds.keys_left_out
+    blocked = (
+        f"the bindings record left out {left_out} commands that are not plain names (an "
+        "action-bar addon's keys), so no key can be called free"
+        if left_out >= LEFT_OUT_LIMIT
+        else None
+    )
+    caveats = list(result.caveats)
+    if blocked is None and (left_out or keys_left_out):
+        caveats.append(FREE_KEY_CAVEAT)
+    free = _FreeKeys(taken, costs, blocked)
 
     frequent: list[FrequentOnHighCost] = []
     for f in result.frequent_on_high_cost:
@@ -968,7 +1007,10 @@ def _with_layout(result: CoachResult, binds: labaddon.Bindings, costs: CostTable
                     ),
                     fix=Fix(
                         changes=[FixChange(op="unbind", key=k) for k in rest],
-                        words=f"keep {kept.key} and unbind {', '.join(rest)}",
+                        words=(
+                            f"keep {kept.key} and unbind {', '.join(rest)}; if you press it "
+                            "from each, leave it"
+                        ),
                     ),
                     no_fix=None,
                 )
@@ -1015,5 +1057,6 @@ def _with_layout(result: CoachResult, binds: labaddon.Bindings, costs: CostTable
             "duplicate_keys": sorted(duplicates, key=lambda d: d.slot),
             "movement_conflicts": sorted(conflicts, key=lambda c: c.key),
             "modifier_overload": sorted(overload, key=lambda o: o.key),
+            "caveats": caveats,
         }
     )
