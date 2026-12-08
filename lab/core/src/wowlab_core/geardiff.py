@@ -25,9 +25,10 @@ pair's stats summed, and the item level averaged over both hands (a lone
 two-hander fills both, an empty hand counts as nothing). Each hand's weapon
 damage per second is shown on its own there (`dps_yours`, `dps_theirs`),
 never summed, and does not decide the row. A bow, gun or crossbow
-(`RANGED`, `RANGEDRIGHT`) worn in the main hand counts as a two-hander, as
-it is in clients that put it there; Forever's saved fetches hold one only
-in the ranged slot.
+(`RANGED`, `RANGEDRIGHT`) worn in the main hand, with no off-hand item,
+counts as filling both hands, for clients that put ranged weapons in the
+main hand (unconfirmed which); Forever's saved fetches hold one only in
+the ranged slot.
 """
 
 from __future__ import annotations
@@ -66,7 +67,8 @@ _NAMES = {ARMOR: "Armor", DPS: "Damage per second"}
 _MAIN = "MAIN_HAND"
 _OFF = "OFF_HAND"
 _TWO_HANDED = frozenset({"TWOHWEAPON"})
-# A ranged weapon in the main hand fills both hands (see the module note).
+# A ranged weapon in the main hand, with no off-hand item, fills both hands
+# (see the module note; unconfirmed which clients put one there).
 _TWO_HANDED_IN_MAIN = frozenset({"RANGED", "RANGEDRIGHT"})
 _HANDS = "HANDS_PAIR"
 # The paired slots whose two items are matched by item id (Blizzard's slot
@@ -184,15 +186,18 @@ def _gaps(
     return out
 
 
-def _fills_both_hands(item: BnetItem) -> bool:
+def _fills_both_hands(item: BnetItem, *, off_hand: bool) -> bool:
     kind = item.inventory_type
     if kind in _TWO_HANDED:
         return True
-    return kind in _TWO_HANDED_IN_MAIN and _key(item) == _MAIN
+    return not off_hand and kind in _TWO_HANDED_IN_MAIN and _key(item) == _MAIN
 
 
 def _two_hander(items: Sequence[BnetItem]) -> bool:
-    return any(_fills_both_hands(i) for i in items)
+    """Whether one side's hands hold a two-hander (`items` are that side's
+    main-hand and off-hand items)."""
+    off_hand = any(_key(i) == _OFF for i in items)
+    return any(_fills_both_hands(i, off_hand=off_hand) for i in items)
 
 
 def _level(items: Sequence[BnetItem], hands: int) -> float | None:
@@ -281,8 +286,12 @@ def _paired_rows(
     family: list[str], mine: dict[str, list[BnetItem]], other: dict[str, list[BnetItem]]
 ) -> list[SlotDiff]:
     """The two rings (or trinkets) of each side, matched by item id first,
-    then what is left in slot order."""
+    then what is left in slot order. Each row takes the slot of your item
+    (else theirs), or, when an earlier row has it, a slot of the pair still
+    unused, so no slot is named twice."""
     keys = sorted(family)
+    match = _PAIRED.match(keys[0])
+    places = [f"{match.group(1)}_1", f"{match.group(1)}_2"] if match is not None else []
     left = [i for k in keys for i in mine.get(k, [])]
     right = [i for k in keys for i in other.get(k, [])]
     pairs: list[tuple[BnetItem | None, BnetItem | None]] = []
@@ -300,14 +309,20 @@ def _paired_rows(
         pairs.append((a, right.pop(0) if right else None))
     pairs.extend((None, b) for b in right)
     rows: list[SlotDiff] = []
+    used: set[str] = set()
     for one, two in pairs:
         named = one if one is not None else two
         if named is None:
             continue
+        slot = _key(named) or "?"
+        if slot in used:
+            slot = next((k for k in places if k not in used), slot)
+        used.add(slot)
+        name = _name_of(named) if slot == _key(named) else _slot_name(slot, mine, other)
         rows.append(
             _row(
-                _key(named) or "?",
-                _name_of(named),
+                slot,
+                name,
                 [one] if one is not None else [],
                 [two] if two is not None else [],
                 1,

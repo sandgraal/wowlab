@@ -110,6 +110,8 @@ def profile(name: bnet.Name, rows: list[dict[str, Any]] | None, **kw: Any) -> bn
 
 
 def by_slot(diff: geardiff.GearDiff) -> dict[str, geardiff.SlotDiff]:
+    slots = [r.slot for r in diff.slots]
+    assert len(slots) == len(set(slots)), slots  # no slot is named twice
     return {r.slot: r for r in diff.slots}
 
 
@@ -478,3 +480,47 @@ def test_the_headline_counts_the_mixed_slots_constructed() -> None:
     assert geardiff.headline(diff) == (
         "They out-gear you in no slot; 2 slots are mixed (each ahead in something)"
     )
+
+
+def test_a_ring_left_over_takes_the_slot_still_unused_constructed() -> None:
+    mine = [item("FINGER_2", "Band", 6, inv="FINGER", stats={"STAMINA": 2})]
+    theirs = [
+        item("FINGER_1", "Signet", 9, inv="FINGER", stats={"STAMINA": 4}),
+        item("FINGER_2", "Loop", 7, inv="FINGER", stats={"STAMINA": 1}),
+    ]
+    diff = geardiff.compare(profile(YOU, mine), profile(THEM, theirs))
+    rows = by_slot(diff)
+    assert [(r.slot, r.slot_name) for r in diff.slots] == [
+        ("FINGER_2", "Finger 2"),
+        ("FINGER_1", "Finger 1"),
+    ]
+    assert [i.name for i in rows["FINGER_2"].yours] == ["Band"]
+    assert [i.name for i in rows["FINGER_2"].theirs] == ["Signet"]
+    assert rows["FINGER_1"].yours == [] and [i.name for i in rows["FINGER_1"].theirs] == ["Loop"]
+
+
+def test_two_rings_of_yours_against_one_of_theirs_constructed() -> None:
+    mine = [
+        item("FINGER_1", "Signet", 9, inv="FINGER", stats={"STAMINA": 4}),
+        item("FINGER_2", "Loop", 7, inv="FINGER", stats={"STAMINA": 1}),
+    ]
+    theirs = [item("FINGER_2", "Band", 6, inv="FINGER", stats={"STAMINA": 2})]
+    diff = geardiff.compare(profile(YOU, mine), profile(THEM, theirs))
+    rows = by_slot(diff)
+    assert [r.slot for r in diff.slots] == ["FINGER_1", "FINGER_2"]
+    assert [i.name for i in rows["FINGER_1"].theirs] == ["Band"]
+    assert rows["FINGER_1"].verdict == "yours"
+    assert rows["FINGER_2"].theirs == [] and rows["FINGER_2"].verdict == "yours"
+
+
+def test_a_ranged_weapon_with_an_off_hand_is_not_two_handed_constructed() -> None:
+    mine = [
+        item("MAIN_HAND", "Crossbow", 62, inv="RANGEDRIGHT", stats={"AGILITY": 2}),
+        item("OFF_HAND", "Orb", 63, inv="HOLDABLE", stats={"INTELLECT": 2}),
+    ]
+    theirs = [
+        item("MAIN_HAND", "Sword", 64, inv="WEAPON", stats={"AGILITY": 2}),
+        item("OFF_HAND", "Orb", 63, inv="HOLDABLE", stats={"INTELLECT": 2}),
+    ]
+    rows = by_slot(geardiff.compare(profile(YOU, mine), profile(THEM, theirs)))
+    assert list(rows) == ["MAIN_HAND", "OFF_HAND"]
