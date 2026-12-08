@@ -1094,6 +1094,9 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # Save a copy of this character with its Confirm and Cancel, which run
     # `profile save` (it writes only wowlab's backups, never the game folder;
     # test_ui_char_today.py).
+    # M25-31: the Spells panel's Show the spells, which runs the read
+    # `char spells`, and its No key only filter, which runs nothing
+    # (test_ui_spells_panel.py).
     assert named == [
         ("button", "art-mine", "button"),
         ("button", "art-more", "button"),
@@ -1118,6 +1121,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "char-saved-plan", "button"),
         ("button", "char-saved-wcl-report-forget", "button"),
         ("button", "char-sim-button", "button"),
+        ("button", "char-spells-show", "button"),  # M25-31
         ("button", "char-talent-fetch", "button"),
         ("button", "char-talent-show", "button"),
         ("button", "char-talents-fetch", "button"),
@@ -1125,6 +1129,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("input", "art-file", "file"),
         ("input", "char-advise-file", "file"),
         ("input", "char-saved-address", "text"),
+        ("input", "char-spells-nokey", "checkbox"),  # M25-31
         ("select", "art-level", ""),
         ("select", "art-slot", ""),
         ("select", "char-picker", ""),

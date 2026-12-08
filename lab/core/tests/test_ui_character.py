@@ -97,6 +97,9 @@ READS = {
     # pick's parameters only, it downloads nothing (`--fetch` is sent only by
     # the Download the talent tables button, shown when the tables are missing).
     ("talents", "char"),
+    # M25-31: the Spells panel, on a click of Show the spells; it reads the
+    # record and the cached game tables only, and downloads nothing.
+    ("char", "spells"),
 }
 # M21-03: the saved-links panel's buttons run the plan of `char link set`
 # or `char link forget` (a dry run); a confirmed run needs the server's token.
