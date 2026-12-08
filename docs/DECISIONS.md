@@ -365,6 +365,8 @@ The decision itself is unchanged. This amendment only stages it, so that the fir
 
 **Amended by (2026-12-01, ADR-0045; accepted the same day):** one keyless read-only route, `GET /site-icon/<site>.<png|ico>`, serves the shipped site icons. ADR-0046 (accepted the same day) adds one write route, `POST /api/art/add`, that runs `wowlab art add -` with the request body as standard input; it is the first route to pass a body to a command, and no other command may be given standard input this way without a new decision.
 
+*Dated note 2026-12-07 (conductor decision, owner informed in session; built in M25-19, #834):* `binds coach` and `macros fix` take a proposal as text (`--proposal TEXT`) besides a file (`--apply PROPOSAL`, a path). The UI may drive a keybind or macro write only through the text form, run as a plan and then Confirm: the confirm token binds the argv that carries the text, and the plan's `target_sha256` pins the bytes. `apply` stays refused from the UI; no file path is ever taken from the page.
+
 ---
 
 ## ADR-0030 — Languages: one per purpose, each admitted by an ADR
@@ -539,6 +541,8 @@ The owner asked whether `Data/` could also be edited. The conductor recommended 
 - **The [verify] of decision 1, answered.** Chromium, Firefox and WebKit honour the hashes, so the CSP stays hash-only and the scoped `'self'` fallback is not used. WebKit applies the hash and import-map integrity checks only to modules the page imports itself, so the page imports all six files directly, each after the files it imports (`three/core` is added to the import map for that); a test keeps the order.
 - **Layout.** The files sit at `templates/vendor/three/` (the release's `build/` files at its top, `examples/jsm/` files under `addons/`), because the repository's `.gitignore` drops any `build/` folder; bytes and names are unchanged and `PROVENANCE.toml` maps each to its tarball path.
 - **Still closed:** a `.glb` with embedded textures is read through `blob:` addresses, which `connect-src 'self'` refuses; allowing it is a further amendment, for M25-43.
+
+**Amendment 2026-12-07, later (owner decision in session: "Yes, allow blob:"; for M25-43):** the viewer may read textures embedded in the `.glb` files the Lab writes. The CSP gains `blob:` in `connect-src` and `img-src` and nothing else: those are addresses the browser makes itself for bytes it already holds, so no request leaves the machine. Every other rule of this ADR holds: the viewer loads only what the Lab's server serves, the glTF is written by `wowlab_core.gltf`, and no model or texture is fetched from anywhere else. `security-reviewer` grades the CSP change in M25-43.
 
 ---
 
@@ -895,6 +899,8 @@ They skip when Playwright is missing, and CI had none. So they had never run in 
 - Tickets: the addon manager part of M25 (`docs/handoffs/M25-ui-review-proposal.md`), filed after M25's first part.
 
 **Amendment (2026-12-06; the download cap Accepted 2026-12-06 — owner decision in session, "Raise to 200 MiB", answering the conductor's question whether to raise the cap or update Questie by hand; the status edit was made by the conductor on the owner's explicit instruction. The unpacked limits below are the conductor's proportional derivation and stay Proposed until the owner confirms them):** decision 5's download cap is raised from 50 MiB to 200 MiB compressed. Questie's GitHub release archive was about 89 MB on 2026-12-01 (M25-24's recording), so the old cap would have refused it. Proposed with it, so a 200 MiB download can unpack: the unpacked cap rises in the same proportion, from 200 MiB to 800 MiB and from 5,000 to 20,000 files. Every other term of decision 5 stands: content-addressed storage outside the install, and the refusals of absolute paths, `..`, links, devices and case clashes.
+
+**Amendment (2026-12-07; Accepted 2026-12-07 — owner decision in session, "Change them", then "2 GiB / 50,000 files"; the status edit was made by the conductor on the owner's explicit instruction):** the unpacked limits proposed on 2026-12-06 (800 MiB and 20,000 files) are replaced: an archive may unpack to at most 2 GiB and 50,000 files. The 200 MiB download cap stands. Anything over either limit is refused before a byte is written (built in M25-25).
 
 ## ADR-0044 — wowlab may patch a third-party addon's files, through guard, with the player's approval
 

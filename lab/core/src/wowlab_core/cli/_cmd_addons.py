@@ -88,6 +88,9 @@ class AddonsReport(_Out):
     # recorded it (M22-16, M22-25): WowUp's and the CurseForge app's records
     # of this game folder, in that order.
     sources: addonsource.AddonSources
+    # What each folder holds on disk, one per addon in the same order
+    # (M25-21): its files, their bytes and the newest file time.
+    sizes: list[layout.AddonSize]
 
 
 _SOURCES_FOLDERS = (
@@ -114,6 +117,18 @@ _SOURCES_OTHERS = (
     "or by another app, shows as in neither list."
 )
 _SOURCES_NOTES = [_SOURCES_FOLDERS, _SOURCES_STALE, _SOURCES_UPDATE, _SOURCES_OTHERS]
+
+
+def _size_words(size: layout.AddonSize) -> str:
+    """What one folder holds on disk, as `sizes` in --json says it (M25-21)."""
+    if size.files is None or size.bytes is None:
+        return "size not read: wowlab stopped at its limit of entries before this folder"
+    words = f"{_plural(size.files, 'file')}, {_bytes(size.bytes)}"
+    if size.changed_ns is not None:
+        words += f"; newest file time on disk {_source_date(size.changed_ns)}"
+    if not size.complete:
+        words += "; wowlab could not look at all of it (a link, an unreadable entry or its limit)"
+    return words
 
 
 def _source_date(mtime_ns: int) -> str:
@@ -256,7 +271,8 @@ def addons_list(
     json_out: JsonOpt = False,
     notes_out: NotesOpt = False,
 ) -> None:
-    """Every folder under Interface/AddOns/ with its TOC files, and where it
+    """Every folder under Interface/AddOns/ with its TOC files, how many
+    files and bytes it holds and its newest file time on disk, and where it
     came from when the WowUp app or the CurseForge app installed it into this
     game folder: the site, the version, an update the app knew of, and
     whether its record still matches the folder. A folder in neither list is marked,
@@ -269,7 +285,12 @@ def addons_list(
     addons = list(lay.addons())
     files = addonsource.read_managers()
     sources = addonsource.match_sources(addons, files, lay.flavor_path)
-    report = AddonsReport(flavor_folder=chosen.folder, addons=addons, sources=sources)
+    report = AddonsReport(
+        flavor_folder=chosen.folder,
+        addons=addons,
+        sources=sources,
+        sizes=list(lay.addon_sizes(a.name for a in addons)),
+    )
     if json_out:
         _emit(report)
         return
@@ -278,7 +299,7 @@ def addons_list(
     if not addons:
         _say("No addon folders.")
     matches = {(m.manager, m.record_id): m for m in sources.records}
-    for a, where in zip(addons, sources.folders, strict=True):
+    for a, where, size in zip(addons, sources.folders, report.sizes, strict=True):
         toc = next((t for t in a.tocs if t.file == a.selected_toc), None)
         doc = toc.document if toc else None
         title = _ui_text(doc.get("Title") or "") if doc else None
@@ -306,6 +327,7 @@ def addons_list(
         if where.unclaimed:
             bits.append(f"not in {_lists(sources.judged_by)}")
         _say("  ".join(bits))
+        _say(f"    {_size_words(size)}")
     for app in addonsource.MANAGERS:
         elsewhere = [
             m for m in sources.records if m.manager == app and "no_folder_here" in m.stale_why

@@ -376,8 +376,9 @@ _KEPT = (
     # list of sources, with no prose that repeats the cards.)
     "Only Take a backup now writes, with wowlab snap create , and only into wowlab's own store, "
     "never your game folder.",
-    "Addons the game may skip, and saved data no installed addon declares, as wowlab reads them "
-    "from your files. Reads only. Pick a line to see its file in the Explorer.",
+    # M25-21: the Addons view's words now say what the table and its fixes do.
+    "Issues lists the addons the game may skip, and saved data no installed addon declares. "
+    "Pick a name to see its file in the Explorer.",
     "Paths in the install that no file-map row describes, grouped under the row of the folder "
     "they are in and ranked by how many files they hold, then paths only a catch-all row "
     "describes, folders labelled whole and not looked inside, and links, which are never "

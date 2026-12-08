@@ -187,8 +187,9 @@ def test_the_links_are_static_markup_with_no_href() -> None:
     # look, graded in test_ui_purist.py; since M21-07 Open my talents,
     # test_ui_talents.py; M21-05's profile links of other players, one
     # call for all six; and since M22-17 Open in WoWSims,
-    # test_ui_sim_link.py).
-    assert script.count("pointLink(") == 10
+    # test_ui_sim_link.py; and since M25-21 the page of an addon that
+    # needs one not installed, test_ui_addons_table.py).
+    assert script.count("pointLink(") == 11
     assert script.count("function pointLink(link, checked) {") == 1
     for call, checked in (
         ("pointLink(link, checked);", "const checked = dressingAddress(dressing.url);"),
@@ -208,8 +209,12 @@ def test_the_links_are_static_markup_with_no_href() -> None:
         ),
         ("pointLink(anchor, checked);", "const checked = outsideAddress(url, site);"),
         ("pointLink(open, checked);", "const checked = outsideAddress(given.url, SIM_SITE);"),
+        (
+            "pointLink(link, checked);",
+            "const checked = outsideAddress(record.external_url, site);",
+        ),
     ):
-        assert script.count(call) == (3 if call == "pointLink(link, checked);" else 1), call
+        assert script.count(call) == (4 if call == "pointLink(link, checked);" else 1), call
         assert script.count(checked) == 1, checked
         assert script.index(checked) < script.index(call, script.index(checked)), call
     assert script.count('runJson(["char", "twink"], params)') == 1

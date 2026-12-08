@@ -428,7 +428,44 @@ CONTROLS: tuple[Control, ...] = (
         "backups on the Account tab",
         ("undo",),
     ),
-    Control("Addons", "Patch day", "patch-day", "the patch-day card", ("addons check", "sv list")),
+    # M25-21: the patch-day card is the Issues list under the addons table;
+    # every fix button, there and in the table, is the table's part.
+    Control("Addons", "Issues", "patch-day", "the patch-day card", ("addons check", "sv list")),
+    Control(
+        "Addons",
+        "Your addons: On or off… (a row's, or an issue's), the character, Show the plan, Confirm",
+        "addons-act-plan",
+        "the addons table",
+        ("addons disable", "addons enable"),
+    ),
+    Control(
+        "Addons",
+        "Issues: Remove, Remove all of them (saved data no addon declares), Confirm",
+        "Remove all of them",
+        "the addons table",
+        ("sv remove-orphans",),
+    ),
+    Control(
+        "Addons",
+        "Issues: Load out of date addons, Confirm",
+        "Load out of date addons",
+        "the addons table",
+        ("cvar set",),
+    ),
+    Control(
+        "Addons",
+        "Your addons: Save a copy, Save a copy of all addons",
+        "Save a copy of all addons",
+        "the addons table",
+        ("sv list", "profile save"),
+    ),
+    Control(
+        "Addons",
+        "Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm",
+        "Restore all addons…",
+        "the addons table",
+        ("profile list", "profile show", "profile apply"),
+    ),
     Control(
         "Addons", "Where they came from", "sources", "where each addon came from", ("addons list",)
     ),
@@ -493,7 +530,10 @@ field filled in, runs it there, through the plan and Confirm when it writes."""
 # Shared reasons, so one fact is written once.
 _GAME_TABLES = "a look into the game's own tables or files, for checking what wowlab reads"
 _LOOKS = "the saved-looks tools have no panel yet; Advanced > Looks shows the looks page"
-_PROFILES = "profiles have no panel yet; a change goes through the form's plan and Confirm"
+_PROFILES = (
+    "the Addons table keeps and restores addon backups as profiles; deleting a profile has "
+    "no panel yet"
+)
 _STORE = "Backups shows each game version's newest backup; the store's own listing and checks have no panel"
 _WRITE = "a change to the game folder with no panel yet; the form shows its plan before Confirm"
 _TALENTS = (
@@ -509,11 +549,6 @@ FORM_ONLY: Mapping[str, str] = {
     "doctor": "a whole-setup report with no panel of its own; its first-run question is the form's plan and Confirm",
     "sv merge": "an expert's change between two addon data files, by key path; the form shows its plan before Confirm",
     "cvar get": "one setting by name; the Explorer's Preview of a config file lists every setting in it",
-    # M25-41: the addon fixes; the Addons page's buttons for them are M25-21's.
-    "addons disable": "turns an addon off for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm",
-    "addons enable": "turns an addon on for one character; the Addons page's buttons come in a later change, until then the form shows its plan before Confirm",
-    "cvar set": "the game's \"Load out of date AddOns\" box; the Addons page's button comes in a later change, until then the form shows its plan before Confirm",
-    "sv remove-orphans": "removes saved data no installed addon declares; the Addons page's button comes in a later change, until then the form shows its plan before Confirm",
     "macros check": "the macro checks have no panel yet",
     "addon remove": "the Characters home offers installing the lab-addon; removing it is the form's plan and Confirm",
     "db2 builds": _GAME_TABLES,
@@ -523,11 +558,8 @@ FORM_ONLY: Mapping[str, str] = {
     "snap verify": _STORE,
     "snap gc": _STORE,
     "snap import": "it reads a snapshot file named by its path, which no panel picks",
-    "profile save": _PROFILES,
-    "profile list": _PROFILES,
-    "profile show": _PROFILES,
+    # M25-21: the Addons table saves, lists, shows and applies its backups.
     "profile delete": _PROFILES,
-    "profile apply": _PROFILES,
     "looks races": _GAME_TABLES,
     "looks options": _GAME_TABLES,
     "looks save": _LOOKS,
@@ -553,8 +585,8 @@ FORM_ONLY: Mapping[str, str] = {
     "art list": _ART,
     "art clear": _ART,
     "addons updates": (
-        "the Addons table's Check for updates button comes with that table; until then the "
-        "form asks GitHub about the addons named"
+        "the Addons table's update buttons come with installing updates in a later change; "
+        "until then the form asks GitHub about the addons named"
     ),
     "addons scan": (
         "the Addons table's health column is a follow-up ticket; until then the form scans "
@@ -716,6 +748,14 @@ DYNAMIC_RUNS: Mapping[tuple[str, str], str] = {
     ),
     ("the crew book", "postRun({ command: plan.command"): (
         "Confirm posts the command of the plan `crewPlan` ran"
+    ),
+    ("the addons table", "postRun({ command: command"): (
+        "`planAddons` posts the command its caller named, and each caller names `addons "
+        "disable`, `addons enable`, `sv remove-orphans`, `cvar set` or `profile apply` as a "
+        "constant bound to a literal array in the same part"
+    ),
+    ("the addons table", "postRun({ command: plan.command"): (
+        "Confirm posts the command of the plan `planAddons` ran"
     ),
     # M25-19: the plan is `binds coach` or `macros fix`, each a literal array
     # in the same line, picked by whether a key changes.
