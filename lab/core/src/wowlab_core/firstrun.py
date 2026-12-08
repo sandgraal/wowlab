@@ -259,7 +259,8 @@ def intro_lines(*, store_path: Path) -> list[str]:
         "  - Only snap restore, undo, profile apply, sv merge, macros fix, binds coach "
         "--apply, addon install, "
         "addon remove, crew forget, crew rate, crew note, crew send, addons disable, addons "
-        "enable, cvar set and sv remove-orphans change files in your install. Each one shows "
+        "enable, cvar set, sv remove-orphans, addons install and addons update change files "
+        "in your install. Each one shows "
         "what it will change and asks first "
         "(unless you pass --yes), refuses while the game is running, and takes a snapshot "
         "before it writes, so `wowlab undo` can put things back.",
