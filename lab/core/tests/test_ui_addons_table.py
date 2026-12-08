@@ -6,7 +6,9 @@ error), size, last changed and per-row actions; under it, the issues with a
 button each. Every fix is a command with a plan: the page posts the plan run
 (never an answer yes), shows the server's plan lines and Confirm, and
 Confirm posts the plan's own command and parameters with the server's
-token. Backups are profiles.
+token. Backups are profiles. M25-54: Scan the addons runs `addons scan` on
+its click only (the real CLI's report of the captures, whose TOCs name Lua
+files they do not hold), a chip per addon and the flags in the row's detail.
 
 The page is driven under Node with the harness of
 `test_ui_account_patch_day.py` (the Account tab's, over `test_ui_explorer`'s
@@ -32,9 +34,10 @@ from typing import Any
 import pytest
 import test_ui_account as hub_tab
 import test_ui_account_patch_day as card
-from test_ui_explorer import _run, _send
+from test_ui_explorer import RLO, _run, _send
 
 from wowlab_core import ui
+from wowlab_core.cli._cmd_addons import _SCAN_API, _SCAN_FLAGS, _SCAN_LIMITS, _SCAN_NO_API
 
 both = card.both
 home = card.home
@@ -90,6 +93,11 @@ function addonsView() {
       cells: tr.children.slice(1, 6).map((c) => c.textContent),
       titles: tr.children.slice(1, 6).map((c) => c.title),
       chips: tr.all().filter((e) => has(e, "addon-chip")).map((e) => [e.className, e.textContent]),
+      chipTitles: tr.all().filter((e) => has(e, "addon-chip")).map((e) => e.title),
+      // M25-54: the scan's flags, in the status cell's detail.
+      flags: tr.all().filter((e) => e.tagName === "li").map((e) => e.textContent),
+      flagSummary: tr.all().filter((e) => e.tagName === "summary").map((e) => e.textContent),
+      flagLimits: tr.all().filter((e) => has(e, "addon-flags-limits")).map((e) => e.textContent),
       actions: tr.all().filter((e) => e.tagName === "button" && has(e, "addons-do"))
         .map((e) => [e.textContent, e.disabled]),
     })),
@@ -141,6 +149,15 @@ _STEPS = r"""
         const buttons = where.filter((e) => e.tagName === "button" && has(e, "addons-do") && e.textContent === step.addons_do);
         const button = buttons[step.nth || 0];
         if (!button) { out.steps.push({ missing: step.addons_do }); continue; }
+        const before = requests.length;
+        button.fire("click"); await addonsSettle();
+        out.steps.push({ addons: addonsView(), newRequests: requests.slice(before) });
+      } else if (step.addons_scan !== undefined) {
+        // M25-54: the flavor block's Scan the addons.
+        const block = ids["addons-tables"].children.find((b) =>
+          (b.children.find((e) => e.tagName === "h4") || { textContent: null }).textContent === step.addons_scan);
+        const button = (block ? block.all() : []).find((e) => e.tagName === "button" && e.textContent === "Scan the addons");
+        if (!button) { out.steps.push({ missing: "Scan the addons" }); continue; }
         const before = requests.length;
         button.fire("click"); await addonsSettle();
         out.steps.push({ addons: addonsView(), newRequests: requests.slice(before) });
@@ -297,8 +314,13 @@ def test_the_table_lists_every_addon_with_its_columns_constructed(
             "Actions",
         ]
         assert [r["name"] for r in block["rows"]] == [a["name"] for a in check["addons"]]
-        # M25-25: and Update all….
-        assert block["all"] == ["Save a copy of all addons", "Restore all addons…", "Update all…"]
+        # M25-54 adds Scan the addons, one per flavor, after the two backups; M25-25 adds Update all….
+        assert block["all"] == [
+            "Save a copy of all addons",
+            "Restore all addons…",
+            "Scan the addons",
+            "Update all…",
+        ]
         sizes = {s["folder"]: s for s in listed["sizes"]}
         for row in block["rows"]:
             size = sizes[row["name"]]
@@ -373,7 +395,8 @@ def test_each_status_is_a_chip_constructed(server: Any, both: Path, tmp_path: Pa
 
 def test_a_later_check_has_a_place_for_its_chip() -> None:
     script = _SCRIPT.read_text(encoding="utf-8")
-    assert script.count("const ADDON_EXTRA_CHIPS = [];") == 1
+    # M25-54: the scan's chip is the first, and so far the only, further chip.
+    assert script.count("const ADDON_EXTRA_CHIPS = [addonScanChip];") == 1
     assert "for (const more of ADDON_EXTRA_CHIPS) {" in script
 
 
@@ -745,7 +768,9 @@ def test_nothing_new_writes_outside_the_cli_and_its_confirm_step() -> None:
     named = set(re.findall(r'const ADDONS_[A-Z_]+ = \["([a-z-]+)", "([a-z-]+)"\];', section))
     # Each run names one of them, or the command of the plan it confirms.
     calls = re.findall(r"\b(?:runJson|postRun)\(\{? ?(?:command: )?([A-Za-z_.]+)", section)
+    # M25-54 adds `addons scan`, a read, run on its button's click.
     assert set(calls) <= {
+        "ADDONS_SCAN",
         "ADDONS_SV_LIST",
         "ADDONS_SAVE",
         "ADDONS_PROFILES",
@@ -757,6 +782,7 @@ def test_nothing_new_writes_outside_the_cli_and_its_confirm_step() -> None:
         "plan.command",
     }, calls
     assert named == {
+        ("addons", "scan"),
         ("addons", "disable"),
         ("addons", "enable"),
         ("sv", "remove-orphans"),
@@ -1070,3 +1096,322 @@ def test_an_enable_too_long_to_show_names_the_whole_command_constructed(
     assert (
         "run this in a terminal: " + _DISABLE_TEXT.replace(" disable ", " enable ") + " ("
     ) in lines
+
+
+# ─── the scan of each addon's files (M25-54) ─────────────────────────────────
+
+SCAN = ["addons", "scan"]
+_AT = r"Scanned at \d{2}:\d{2}\."
+_TOOK = r"(less than a second|[0-9,]+ seconds?)"
+
+
+def _scan_scenario(server: Any, steps: list[dict[str, Any]]) -> dict[str, Any]:
+    """`_scenario`, with `addons scan` of each flavor as the real CLI printed
+    it through the real server: the captures' TOCs name Lua files the
+    captures do not hold, so every addon there has flags. The synthetic
+    install has no game archives, so the API check is left out."""
+    scenario = _scenario(server, steps)
+    for flavor in (BETA, FOREVER):
+        run = hub_tab._run_of(server, SCAN, {"flavor": flavor})
+        assert run["exit_code"] == 0, run["stderr"]
+        scenario["runs"].append(run)
+    return scenario
+
+
+def _scan_commands(requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    bodies = [r["body"] for r in requests if r["body"] is not None]
+    return [b for b in bodies if b.get("command") == SCAN]
+
+
+def _api_read(report: dict[str, Any]) -> None:
+    """Constructed: the API check as if the documentation had been read."""
+    report["scan"]["api"].update(
+        state="read",
+        version="1.15.8.63829",
+        namespaces=10,
+        functions=100,
+        files=12,
+        unread_files=0,
+        reason=None,
+    )
+    report["notes"] = [_SCAN_FLAGS, _SCAN_LIMITS, _SCAN_API]
+
+
+def _health(name: str, **fields: Any) -> dict[str, Any]:
+    """Constructed: one addon's scan."""
+    health: dict[str, Any] = {
+        "name": name,
+        "files_scanned": 3,
+        "bytes_scanned": 900,
+        "counts": {},
+        "flags": [],
+        "not_scanned": [],
+        "walk_incomplete": False,
+    }
+    health.update(fields)
+    return health
+
+
+def _with_ok_addon(report: dict[str, Any]) -> None:
+    """Constructed: an addon `addons check` finds current, as in
+    `test_each_status_is_a_chip_constructed`."""
+    addons = report["check"]["addons"]
+    ok = copy.deepcopy(addons[0])
+    ok.update(
+        name="Constructed-OK",
+        path="Interface/AddOns/Constructed-OK",
+        out_of_date=False,
+        no_toc_for_client=False,
+        missing_dependencies=[],
+        unloadable_dependencies=[],
+    )
+    for toc in ok["tocs"]:
+        toc["interface_status"] = "matches"
+    ok["counted_tocs"] = [t["file"] for t in ok["tocs"]]
+    addons.append(ok)
+
+
+def test_the_scan_runs_only_on_its_click(server: Any, both: Path, tmp_path: Path) -> None:
+    scenario = _scan_scenario(server, [{"addons_scan": BETA}])
+    out = _drive(tmp_path / "node", scenario)
+    opened = out["steps"][0]
+    # Opening the page reads the addons, never the scan, and no row has a
+    # scan chip or detail yet.
+    assert _scan_commands(opened["newRequests"]) == []
+    for flavor in (BETA, FOREVER):
+        for row in _block(_addons(out), flavor)["rows"]:
+            assert not any(k in c[0] for c in row["chips"] for k in ("flagged", "clean", "partial"))
+            assert row["flags"] == [] and row["flagSummary"] == []
+    # The click runs it once, for its own flavor only.
+    clicked = out["steps"][1]
+    assert _scan_commands(clicked["newRequests"]) == [{"command": SCAN, "params": {"flavor": BETA}}]
+    assert _scan_commands(out["requests"]) == [{"command": SCAN, "params": {"flavor": BETA}}]
+    for row in _block(_addons(out, 1), FOREVER)["rows"]:
+        assert not any("flagged" in c[0] for c in row["chips"])
+
+
+def test_an_addon_with_flags_gets_a_chip_and_its_flags_in_the_detail(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scan_scenario(server, [{"addons_scan": BETA}])
+    report = json.loads(_run_of(scenario, SCAN, BETA)["stdout"])
+    out = _drive(tmp_path / "node", scenario)
+    view = _addons(out, 1)
+    [health] = [a for a in report["scan"]["addons"] if a["name"] == "DBM-Brawlers"]
+    total = sum(health["counts"].values())
+    assert list(health["counts"]) == ["toc_file_missing"] and total > 1 and health["flags"]
+    row = _row(view, BETA, "DBM-Brawlers")
+    # `addons check`'s chips first, then the scan's, which counts the kinds
+    # of flag, not the lines (domain review).
+    assert row["chips"] == [
+        ["addon-chip addon-chip-needs", "Missing dependency"],
+        ["addon-chip addon-chip-late", "Made for another version"],
+        ["addon-chip addon-chip-flagged", "1 kind of flag"],
+    ]
+    assert re.fullmatch(
+        rf"Worth a look, not a verdict: TOC names a missing file {total}\. {_AT}",
+        row["chipTitles"][2],
+    ), row["chipTitles"][2]
+    assert row["flagSummary"] == ["What the scan flagged"]
+    first = health["flags"][0]
+    assert row["flags"][0] == (
+        f"TOC names a missing file: {first['file']}:{first['line']}, {first['detail']}"
+    )
+    assert len(row["flags"]) == len(health["flags"]) + (1 if total > len(health["flags"]) else 0)
+    # What the scan reads at all is in the disclosure, from the report.
+    assert row["flagLimits"] == [_SCAN_LIMITS]
+    flagged = sum(1 for a in report["scan"]["addons"] if a["counts"])
+    names = len(report["scan"]["addons"])
+    # The status line: when, how long, how many, and the one caveat: the API
+    # check was left out, with the report's reason in place of "--json says why".
+    api = report["scan"]["api"]
+    assert api["state"] == "not_read" and api["reason"]
+    assert "(--json says why)" in _SCAN_NO_API
+    caveat = _SCAN_NO_API.replace(" (--json says why).", f" ({api['reason']}).")
+    assert re.fullmatch(
+        rf"Scanned at \d{{2}}:\d{{2}}, in {_TOOK}: {names} addons of {re.escape(BETA)}, "
+        rf"{flagged} with flags\. " + re.escape(caveat),
+        view["status"],
+    ), view["status"]
+
+
+def test_an_addon_without_flags_says_what_was_read_and_keeps_ok_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scan_scenario(server, [{"addons_scan": BETA}])
+
+    def clean(report: dict[str, Any]) -> None:
+        report["scan"]["addons"].append(_health("Constructed-OK"))
+        # A hostile file name in a flag of another addon: shown, never applied.
+        [brawlers] = [a for a in report["scan"]["addons"] if a["name"] == "DBM-Brawlers"]
+        brawlers["flags"][0]["file"] = "Brawl" + RLO + "ers.toc"
+
+    _edit(scenario, CHECK, BETA, _with_ok_addon)
+    _edit(scenario, SCAN, BETA, clean)
+    out = _drive(tmp_path / "node", scenario)
+    view = _addons(out, 1)
+    row = _row(view, BETA, "Constructed-OK")
+    # Not a clean bill of health: which files were read, and, with the API
+    # check left out, that calls were not checked (domain review).
+    assert row["chips"] == [
+        ["addon-chip addon-chip-ok", "OK"],
+        ["addon-chip addon-chip-clean", "Lua and TOC: nothing flagged, calls not checked"],
+    ]
+    assert re.fullmatch(
+        r"The scan read its 3 Lua files and its TOC files as text and flagged nothing in them; "
+        r"it does not read XML files, and it cannot tell whether the addon works\. Calls were "
+        rf"not checked against the game's API documentation\. {_AT}",
+        row["chipTitles"][1],
+    ), row["chipTitles"][1]
+    assert row["flags"] == [] and row["flagSummary"] == []
+    assert _row(view, BETA, "DBM-Brawlers")["flags"][0].startswith(
+        "TOC names a missing file: Brawl⟨U+202E⟩ers.toc:"
+    )
+    # Before the click, the same addon has only OK.
+    assert _row(_addons(out), BETA, "Constructed-OK")["chips"] == [
+        ["addon-chip addon-chip-ok", "OK"]
+    ]
+
+
+def test_with_the_api_checked_the_caveat_is_what_a_flag_is_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scan_scenario(server, [{"addons_scan": BETA}])
+
+    def read(report: dict[str, Any]) -> None:
+        _api_read(report)
+        report["scan"]["addons"].append(_health("Constructed-OK"))
+
+    _edit(scenario, CHECK, BETA, _with_ok_addon)
+    _edit(scenario, SCAN, BETA, read)
+    out = _drive(tmp_path / "node", scenario)
+    view = _addons(out, 1)
+    assert _row(view, BETA, "Constructed-OK")["chips"][1] == [
+        "addon-chip addon-chip-clean",
+        "Lua and TOC: nothing flagged",
+    ]
+    assert "Calls were not checked" not in _row(view, BETA, "Constructed-OK")["chipTitles"][1]
+    assert view["status"].endswith(" with flags. " + _SCAN_FLAGS), view["status"]
+
+
+def test_a_flagged_call_makes_the_caveat_why_it_may_still_work_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scan_scenario(server, [{"addons_scan": BETA}])
+
+    def call(report: dict[str, Any]) -> None:
+        _api_read(report)
+        flag = {
+            "kind": "api_not_documented",
+            "file": "Core.lua",
+            "line": 7,
+            "detail": "C_Constructed.Missing() is not in the documentation",
+        }
+        report["scan"]["addons"].append(
+            _health("Constructed-OK", counts={"api_not_documented": 1}, flags=[flag])
+        )
+
+    _edit(scenario, CHECK, BETA, _with_ok_addon)
+    _edit(scenario, SCAN, BETA, call)
+    out = _drive(tmp_path / "node", scenario)
+    view = _addons(out, 1)
+    assert view["status"].endswith(" with flags. " + _SCAN_API), view["status"]
+
+
+def test_long_lines_and_packed_data_are_usual_in_a_database_addon_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scan_scenario(server, [{"addons_scan": BETA}])
+
+    def database(report: dict[str, Any]) -> None:
+        flags = [
+            {
+                "kind": "long_line",
+                "file": "Data.lua",
+                "line": 1,
+                "detail": "a line of 90,000 bytes",
+            },
+            {"kind": "encoded_blob", "file": "Data.lua", "line": 2, "detail": "a packed string"},
+        ]
+        counts = {"long_line": 3120, "encoded_blob": 2}
+        report["scan"]["addons"].append(_health("Constructed-OK", counts=counts, flags=flags))
+
+    _edit(scenario, CHECK, BETA, _with_ok_addon)
+    _edit(scenario, SCAN, BETA, database)
+    out = _drive(tmp_path / "node", scenario)
+    row = _row(_addons(out, 1), BETA, "Constructed-OK")
+    # Two kinds, not 3,122 lines.
+    assert row["chips"][1] == ["addon-chip addon-chip-flagged", "2 kinds of flag"]
+    usual = " (usual in a data or database addon)"
+    assert row["chipTitles"][1].startswith(
+        f"Worth a look, not a verdict: very long lines 3,120{usual}, packed data 2{usual}. "
+    )
+    assert row["flags"][:2] == [
+        f"very long lines: Data.lua:1, a line of 90,000 bytes{usual}",
+        f"packed data: Data.lua:2, a packed string{usual}",
+    ]
+    assert row["flags"][2] == "and 3,120 more of the same kinds"
+
+
+def test_a_folder_not_read_whole_is_partly_read_not_clean_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scan_scenario(server, [{"addons_scan": BETA}])
+
+    def partial(report: dict[str, Any]) -> None:
+        report["scan"]["addons"].append(_health("Constructed-OK", walk_incomplete=True))
+        report["scan"]["addons"].append(
+            _health(
+                "Constructed-None",
+                not_scanned=[{"file": "Big.lua", "reason": "larger than the scan reads"}],
+            )
+        )
+
+    def two(report: dict[str, Any]) -> None:
+        _with_ok_addon(report)
+        none = copy.deepcopy(report["check"]["addons"][-1])
+        none.update(name="Constructed-None", path="Interface/AddOns/Constructed-None")
+        report["check"]["addons"].append(none)
+
+    _edit(scenario, CHECK, BETA, two)
+    _edit(scenario, SCAN, BETA, partial)
+    out = _drive(tmp_path / "node", scenario)
+    view = _addons(out, 1)
+    walked = _row(view, BETA, "Constructed-OK")
+    assert walked["chips"][1] == ["addon-chip addon-chip-partial", "Partly read"]
+    assert walked["flagSummary"] == ["What the scan could not read"]
+    assert walked["flags"] == [
+        "Part of the folder was not read: a link, which is never followed, a folder wowlab "
+        "could not open, or more than it reads in one folder."
+    ]
+    skipped = _row(view, BETA, "Constructed-None")
+    assert skipped["chips"][1] == ["addon-chip addon-chip-partial", "Partly read"]
+    assert skipped["flags"] == ["Not read: Big.lua, larger than the scan reads"]
+
+
+def test_a_scan_that_fails_says_why_and_draws_no_chip_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    scenario = _scan_scenario(server, [{"addons_scan": BETA}])
+    run = _run_of(scenario, SCAN, BETA)
+    run.update(exit_code=1, stdout="", stderr="wowlab: the addons could not be scanned")
+    out = _drive(tmp_path / "node", scenario)
+    view = _addons(out, 1)
+    assert view["status"] == "wowlab: the addons could not be scanned"
+    for row in _block(view, BETA)["rows"]:
+        assert not any(k in c[0] for c in row["chips"] for k in ("flagged", "clean", "partial"))
+
+
+def test_a_restore_an_install_and_its_undo_drop_the_scans() -> None:
+    script = _SCRIPT.read_text(encoding="utf-8")
+    # The confirmed restore (the probe of the code review drives it), the
+    # confirmed addon install and the confirmed undo of it: each may change
+    # the addons' files, so each drops the scans and their line.
+    assert script.count("dropAddonScans();") == 3
+    assert "if (plan.command === ADDONS_APPLY) dropAddonScans();" in script
+    install = script[script.index("  async function confirmAddon() {") :]
+    install = install[: install.index("\n  }\n")]
+    assert "dropAddonScans();" in install
+    undo = script[script.index("  async function confirmAddonUndo() {") :]
+    undo = undo[: undo.index("\n  }\n")]
+    assert "dropAddonScans();" in undo

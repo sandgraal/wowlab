@@ -482,6 +482,14 @@ CONTROLS: tuple[Control, ...] = (
         "the addons table",
         ("profile list", "profile show", "profile apply"),
     ),
+    # M25-54: the scan runs on its button only, never when the page opens.
+    Control(
+        "Addons",
+        "Your addons: Scan the addons (a status chip per addon, the flags in its detail)",
+        "Scan the addons",
+        "the addons table",
+        ("addons scan",),
+    ),
     Control(
         "Addons", "Where they came from", "sources", "where each addon came from", ("addons list",)
     ),
@@ -600,10 +608,6 @@ FORM_ONLY: Mapping[str, str] = {
     "casc cat": _GAME_TABLES,
     "art list": _ART,
     "art clear": _ART,
-    "addons scan": (
-        "the Addons table's health column is a follow-up ticket; until then the form scans "
-        "the addons named, or all"
-    ),
     "mcp log": "the log of what your Claude Code asked wowlab mcp for has no panel yet",
 }
 """Commands the UI offers in the Commands form only, each with why it has no
