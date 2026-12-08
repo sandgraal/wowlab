@@ -481,8 +481,10 @@ def test_the_print_rules_show_the_book_alone_at_any_page_size() -> None:
     css = _css()
     # No page size is named: the browser's (A4, Letter or any other) holds.
     assert "@page" not in css and not re.search(r"(?<![-\w])size\s*:", css)
-    block = css[css.index("@media print {") :]
-    block = block[: block.index("\n}\n") + 3]
+    # M25-39 merge: another @media print block (the keybinds sheet's, M25-44)
+    # now comes first, so the codex's own block is the one holding its rule.
+    blocks = [b[: b.index("\n}\n") + 3] for b in css.split("@media print {")[1:]]
+    block = next(b for b in blocks if ".codex-bar" in b)
     assert ".codex-bar, #codex-view > .about { display: none; }" in block
     # The book alone, on screen and printed: everything else is hidden
     # while it is open.
