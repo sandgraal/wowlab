@@ -636,6 +636,10 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # writes only into wowlab's game-table cache and table database
         # (graded in test_ui_talent_panel.py).
         ("talents", "char"),
+        # M25-31: the Character page's Spells panel runs `char spells`, which
+        # reads the record and the cached game tables only (graded in
+        # test_ui_spells_panel.py).
+        ("char", "spells"),
         # M18-06: a character kept only in a backup opens from the read
         # `char kept`; graded in test_ui_kept.py.
         ("char", "kept"),

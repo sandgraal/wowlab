@@ -726,6 +726,14 @@ span.gear-name { cursor: auto; }
 .talent-node:hover { background: var(--hover); }
 .talent-node-ranked { color: var(--text); border-color: var(--order-border); }
 .talent-node[aria-pressed="true"] { background: var(--selected); }
+/* The Spells panel (M25-31) */
+.spell-tab h4 { margin: var(--space-3) 0 var(--space-1); font-size: 14px; color: var(--muted); }
+.spell-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-1); }
+.spell-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-row); }
+.spell-quiet { color: var(--muted); }
+.spell-words { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.spell-name { font-weight: 600; }
+.spell-subtext, .spell-keys { font-size: 13px; color: var(--muted); }
 /* Blizzard profiles (M22-11) */
 .bnet-intro { margin: 0 0 var(--space-2); }
 .bnet-status { margin: var(--space-2) 0; }

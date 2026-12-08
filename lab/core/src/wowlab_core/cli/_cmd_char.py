@@ -2914,6 +2914,15 @@ def _char_binds_run(
     character: str | None, account: str | None, root: Path | None, flavor: str | None
 ) -> tuple[CharBindsReport, layout.Account]:
     """`char binds`'s report and the account it read (for `char advise` too)."""
+    report, acct, _, _ = _char_binds_read(character, account, root, flavor)
+    return report, acct
+
+
+def _char_binds_read(
+    character: str | None, account: str | None, root: Path | None, flavor: str | None
+) -> tuple[CharBindsReport, layout.Account, labaddon.CharDB | None, install.Flavor]:
+    """`_char_binds_run`, with the record it read and the flavor (M25-31:
+    `char spells` reads its spellbook from the same record)."""
     _, chosen, lay = _open_char(root, flavor, account)
     acct = _select_account(lay, account)
     target, how, record, record_error = _coach_record(lay, acct, character)
@@ -2972,7 +2981,7 @@ def _char_binds_run(
         cannot_compare=found.cannot_compare,
         notes=[*found.notes, _CHAR_NOTES[0]],
     )
-    return report, acct
+    return report, acct, record, chosen
 
 
 @char_app.command("binds", short_help="What each key does for one character.")

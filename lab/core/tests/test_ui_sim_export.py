@@ -141,8 +141,9 @@ def test_the_button_is_static_markup_and_its_one_link_names_no_origin() -> None:
     # M25-12 added the twink gap side panel's planner link and twenty
     # Wowhead links (test_ui_twink_gaps.py), and M25-21 the Addons page's
     # link to the page of an addon that needs a missing one
-    # (test_ui_addons_table.py).
-    assert len(re.findall(r"<a\b", page)) == 41 + 1 + 21
+    # (test_ui_addons_table.py). M25-31 added the Spells panel's three
+    # hundred Wowhead links (test_ui_spells_panel.py).
+    assert len(re.findall(r"<a\b", page)) == 41 + 1 + 21 + 300
     assert page.count('<a id="char-sim-open"') == 1
 
 
