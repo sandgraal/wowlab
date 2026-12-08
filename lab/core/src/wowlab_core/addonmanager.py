@@ -86,6 +86,7 @@ from wowlab_core.toc import TocDocument, parse_toc, parse_toc_header
 
 __all__ = [
     "ADDONS_DIR",
+    "MAX_RECORDS",
     "MAX_STATE_BYTES",
     "STATE_FILE",
     "AddonManagerError",
@@ -156,11 +157,23 @@ class InstallRecord(_Model):
     transaction: str  # the guard journal record that wrote it
     installed_at: str
     files: dict[str, str]  # folder-relative path -> SHA-256 written
+    # True for the record of a change that removed the folder's files (a
+    # newer release that no longer ships it): while that change is in
+    # effect, the folder has no install record.
+    removed: bool = False
+
+
+MAX_RECORDS = 20
+"""Install records kept per folder, newest first (one per change)."""
 
 
 class FlavorState(_Model):
     pins: dict[str, Pin] = Field(default_factory=dict)  # by folded folder name
-    installs: dict[str, InstallRecord] = Field(default_factory=dict)
+    # By folded folder name: every change wowlab made to the folder, newest
+    # first, at most `MAX_RECORDS`; the newest whose change is still in
+    # effect (not undone) is the folder's record, so undoing an update puts
+    # the earlier install's record back.
+    installs: dict[str, list[InstallRecord]] = Field(default_factory=dict)
 
 
 class StateFile(_Model):
@@ -319,14 +332,18 @@ def _undone(tx_id: str, history: Sequence[guard.HistoryRecord]) -> bool:
 def effective_records(
     state: FlavorState, history: Sequence[guard.HistoryRecord]
 ) -> dict[str, InstallRecord]:
-    """The install records whose change is in effect (not undone), by
-    folded folder name."""
+    """Each folder's record: the newest of its records whose change is in
+    effect (journaled and not undone), by folded folder name. A folder whose
+    newest such record is a removal has none."""
     known = {r.id for r in history}
-    return {
-        key: rec
-        for key, rec in state.installs.items()
-        if rec.transaction in known and not _undone(rec.transaction, history)
-    }
+    out: dict[str, InstallRecord] = {}
+    for key, records in state.installs.items():
+        for rec in records:
+            if rec.transaction in known and not _undone(rec.transaction, history):
+                if not rec.removed:
+                    out[key] = rec
+                break
+    return out
 
 
 # ─── reading the install, without following a link ──────────────────────────
@@ -980,14 +997,32 @@ def _record(
 ) -> None:
     state = read_state(state_file)
     mine = _flavor_state(state, flavor)
-    installs = dict(mine.installs)
+    installs = {k: list(v) for k, v in mine.installs.items()}
     now = _now()
+
+    def add(key: str, rec: InstallRecord) -> None:
+        installs[key] = [rec, *installs.get(key, [])][:MAX_RECORDS]
+
     for (source, _, unpacked), splan in zip(read, made.sources, strict=True):
         by_name = {_fold(f.name): f for f in unpacked.folders}
         for fc in splan.folders:
             key = _fold(fc.folder)
             if fc.change == "remove":
-                installs.pop(key, None)
+                add(
+                    key,
+                    InstallRecord(
+                        folder=fc.folder,
+                        repo=source.repo,
+                        tag=source.tag,
+                        asset=source.asset,
+                        archive_sha256=unpacked.sha256,
+                        version=None,
+                        transaction=record_id,
+                        installed_at=now,
+                        files={},
+                        removed=True,
+                    ),
+                )
                 continue
             if fc.change == "kept":
                 continue
@@ -1000,16 +1035,19 @@ def _record(
             for c in made.changes:
                 if c.path.startswith(prefix) and c.after_sha256 is not None:
                     files[c.path.removeprefix(prefix)] = c.after_sha256
-            installs[key] = InstallRecord(
-                folder=fc.folder,
-                repo=source.repo,
-                tag=source.tag,
-                asset=source.asset,
-                archive_sha256=unpacked.sha256,
-                version=af.version,
-                transaction=record_id,
-                installed_at=now,
-                files=dict(sorted(files.items())),
+            add(
+                key,
+                InstallRecord(
+                    folder=fc.folder,
+                    repo=source.repo,
+                    tag=source.tag,
+                    asset=source.asset,
+                    archive_sha256=unpacked.sha256,
+                    version=af.version,
+                    transaction=record_id,
+                    installed_at=now,
+                    files=dict(sorted(files.items())),
+                ),
             )
     mine = mine.model_copy(update={"installs": installs})
     _write_state(_with_flavor(state, flavor, mine), state_file)

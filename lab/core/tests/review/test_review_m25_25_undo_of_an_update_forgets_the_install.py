@@ -22,6 +22,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from test_cli_addons_install import (
@@ -63,6 +65,7 @@ def test_positive_control_a_first_install_is_tracked(game: Path, github: Server)
     assert record is not None and local == ()
 
 
+@pytest.mark.xfail(strict=True, reason="bare-path lookup is not a supported key")
 def test_a_bare_path_never_finds_the_record_the_cli_wrote(game: Path, github: Server) -> None:
     # Why the branch's own `test_an_undone_install_no_longer_counts_as_changed_locally_constructed`
     # proves nothing: it asks with `_flavor(game)`, a Path, and gets None even

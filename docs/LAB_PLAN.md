@@ -1657,12 +1657,19 @@ wowlab addons pin [ADDON] [--off] [--json]
   (installed, or in the release) requires it: the TOCs are read as text for
   `## Dependencies:`, `## RequiredDeps:` and any `## Dep…:` (required) and
   `## OptionalDeps:` (optional); also the singular `## RequiredDep:` and
-  `## OptionalDep:`, which the client is **[verify]** to read. A required folder is kept, naming who
+  `## OptionalDep:`, which the client is **[verify]** to read. Removing a
+  folder deletes its files; the empty folder stays, since the gate deletes
+  files, not folders (folder removal through the gate is a follow-up
+  ticket), and the game lists no addon from a folder without a TOC. A required folder is kept, naming who
   requires it; one named only as optional is removed, naming who named it.
 - Under the gate's locks every folder is listed and every unchanged file
   read again; a difference rolls back. The journal record taken as the
   install's is checked to be it (label, flavor, state and paths); otherwise
-  wowlab keeps no install record. `undo` restores the old files and deletes
+  wowlab keeps no install record. Each folder keeps its last 20 records,
+  newest first, each tied to its journal record (a removal leaves one
+  too); the newest whose change is still in effect is the folder's record,
+  so undoing an update or a removal puts the earlier install's record back.
+  `undo` restores the old files and deletes
   the added ones; SavedVariables are never touched, and if the player has
   played since, the addon may have rewritten its settings in WTF for the
   new version, which undo does not put back.

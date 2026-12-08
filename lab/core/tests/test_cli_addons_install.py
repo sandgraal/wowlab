@@ -367,8 +367,13 @@ def test_an_undone_install_no_longer_counts_as_changed_locally_constructed(
     game: Path, github: Server
 ) -> None:
     _ok("addons", "install", "Questie", "--yes")
+    # Looked up as the CLI does, by the discovered flavor (review F3: a bare
+    # path misses the product-keyed record, so it proved nothing).
+    [found] = [f for f in install.read_install(game).flavors if f.folder == FLAVOR]
+    record, _, _ = addonmanager.folder_state(found, "Questie")
+    assert record is not None  # positive control: the install is tracked
     _ok("undo", "--yes")
-    record, _, local = addonmanager.folder_state(_flavor(game), "Questie")
+    record, _, local = addonmanager.folder_state(found, "Questie")
     assert record is None and local == ()
 
 
@@ -557,7 +562,8 @@ def test_the_done_line_names_what_was_installed_and_removed_constructed(
     # D5: what undo does not put back.
     assert "undo does not put those back" in plan
     second = " ".join(_ok("addons", "install", "Questie", "--yes").stdout.split())
-    assert "Installed Questie; removed QuestieDB." in second
+    # Review F2: the gate deletes files, not folders.
+    assert "Installed Questie; removed the files of QuestieDB." in second
 
 
 def test_the_prompt_asks_to_make_the_changes_constructed(game: Path, github: Server) -> None:

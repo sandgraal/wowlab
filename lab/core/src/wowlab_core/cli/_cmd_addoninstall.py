@@ -319,7 +319,10 @@ def _plan_lines(report: AddonsInstallReport, *, update: bool = False) -> list[st
             if f.pinned:
                 words += " (pinned)"
             if f.change == "remove":
-                words += f"  ({was}; no longer in the release)"
+                words += (
+                    f" (its files; the empty folder stays, and the game lists no addon from a "
+                    f"folder without a TOC)  ({was}; no longer in the release)"
+                )
             elif f.change == "kept":
                 verb = "requires" if len(f.needed_by) == 1 else "require"
                 words += (
@@ -426,7 +429,7 @@ def _finish(
     gone = [f.folder for f in folders if f.change == "remove"]
     said = f"Installed {', '.join(put) or 'nothing new'}"
     if gone:
-        said += f"; removed {', '.join(gone)}"
+        said += f"; removed the files of {', '.join(gone)}"
     _say(
         said + ". The change takes effect the next time you start the game. `wowlab undo` puts "
         "the old files back (SavedVariables were not touched)."
