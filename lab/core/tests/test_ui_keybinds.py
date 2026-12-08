@@ -338,6 +338,8 @@ def test_keybinds_is_a_view_of_its_own_with_the_map(keys: Keys, tmp_path: Path) 
     assert {k["key"]: k for k in alt["map"]}["ALT-I"]["cls"] == "kb-key kb-addoncmd"
     # Reading the view ran only reads: no write, no confirm.
     bodies = [b for st in out["steps"] for b in _bodies(st)]
+    # M25-44: the coach runs only on Ask the coach, so opening Keybinds runs
+    # none of these.
     assert not [b for b in bodies if "confirm" in b or b["command"] in (COACH, FIX, CHECK)]
     assert keys.history() == ()
 
