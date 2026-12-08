@@ -5174,7 +5174,12 @@ on more than one key, on a modifier with a key bound to a movement command
 on two or more modifiers. When the record leaves out a bar's worth of
 commands (an action-bar addon's keys), no fix moves a button, since no key
 can be called free; below that, the report says a key a fix calls free may
-be bound through a command the record leaves out. `char macros` marks a
+be bound through a command the record leaves out. A key the bindings file
+the game loads for the character binds (the file `bindings_in_use` names,
+read as data) is never free, so an addon's click key the record does not
+list is not offered; when that file cannot be read, a schema-5 record's
+report says a key a fix calls free may be bound to an action-bar addon's
+button. `char macros` marks a
 character macro on no bar (`on_no_bar`) and an account macro on none of this
 character's bars apart (`shared_on_no_bar`): an account macro is never
 offered for removal. Every finding of the coach

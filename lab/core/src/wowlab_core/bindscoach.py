@@ -78,6 +78,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+from collections.abc import Mapping
 from importlib import resources
 from pathlib import Path
 from typing import Any, Literal
@@ -617,8 +618,13 @@ def coach(
     *,
     no_record: str = f"no lab-addon record ({GET_RECORD})",
     no_log: str = "no combat log",
+    file_binds: Mapping[str, str] | None = None,
 ) -> CoachResult:
-    """The three reports for one log's casts and one character's record."""
+    """The three reports for one log's casts and one character's record.
+    `file_binds` is every `bind KEY ACTION` line of the bindings file the
+    game loads for the character (key to action, as the file has them), or
+    None when that file could not be read: a key bound there, to a click, a
+    macro, a spell or an item the record may not list, is never free (M25-44)."""
     names, subtexts, no_book = spellbook(record)
     sections = _sections(record, no_record)
     total = counts.mine if counts is not None else 0
@@ -842,7 +848,7 @@ def coach(
     )
     if isinstance(sections, str):
         return result.model_copy(update={"layout_cannot_judge": sections})
-    return _with_layout(result, sections[1], costs)
+    return _with_layout(result, sections[1], costs, file_binds)
 
 
 # ─── the layout and the fixes (M25-44) ───────────────────────────────────────
@@ -853,6 +859,10 @@ NO_FREE_KEY = (
 FREE_KEY_CAVEAT = (
     "a key a fix calls free may be bound through one of the bindings the coach cannot see "
     "(said at the top)"
+)
+FREE_KEY_ADDON_CAVEAT = (
+    "a key a fix calls free may be bound to an action-bar addon's button, which the record may "
+    "not list"
 )
 _NO_KEY_ON_BUTTON = (
     "no key reaches its action button, and a change can only move a button that already has a "
@@ -931,7 +941,12 @@ def _move(command: str, old: list[str], free: _FreeKeys) -> tuple[Fix | None, st
     return Fix(changes=changes, words=words), None
 
 
-def _with_layout(result: CoachResult, binds: labaddon.Bindings, costs: CostTable) -> CoachResult:
+def _with_layout(
+    result: CoachResult,
+    binds: labaddon.Bindings,
+    costs: CostTable,
+    file_binds: Mapping[str, str] | None,
+) -> CoachResult:
     """The three layout reports, judged from the record's bindings alone, and
     a fix for each finding that has one. A key is taken when the record lists
     it for any command; the record's keys are the game's at the last logout."""
@@ -939,6 +954,12 @@ def _with_layout(result: CoachResult, binds: labaddon.Bindings, costs: CostTable
     for b in binds.list_:
         for k in b.keys:
             taken.setdefault(k.upper(), b.command)
+    # A key the game's bindings file binds is taken too: a bar addon's click
+    # keys may be in no record (schema 5 counts nothing left out). A cleared
+    # key (NONE) is not.
+    for key, action in (file_binds or {}).items():
+        if action.upper() != "NONE":
+            taken.setdefault(key.upper(), action)
     # Keys bound through commands the record leaves out (an action-bar
     # addon's) are in no list: past a bar's worth, no key can be called free.
     left_out, keys_left_out = binds.commands_left_out, binds.keys_left_out
@@ -951,6 +972,8 @@ def _with_layout(result: CoachResult, binds: labaddon.Bindings, costs: CostTable
     caveats = list(result.caveats)
     if blocked is None and (left_out or keys_left_out):
         caveats.append(FREE_KEY_CAVEAT)
+    elif blocked is None and file_binds is None and isinstance(binds, labaddon.BindingsV5):
+        caveats.append(FREE_KEY_ADDON_CAVEAT)
     free = _FreeKeys(taken, costs, blocked)
 
     frequent: list[FrequentOnHighCost] = []

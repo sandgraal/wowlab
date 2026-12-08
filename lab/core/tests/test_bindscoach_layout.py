@@ -420,3 +420,95 @@ def test_modifier_words_name_left_right_and_cmd(tmp_path: Path) -> None:
         "LSHIFT-RCTRL-1": "needs 2 modifiers held at once (Left Shift+Right Ctrl)",
         "META-LALT-2": "needs 2 modifiers held at once (Cmd (Meta)+Left Alt)",
     }
+
+
+# ─── the re-check of 2026-12-07: keys the game's bindings file holds ─────────
+
+CLICK_LINE = b"bind SHIFT-Q CLICK BT4Button1:LeftButton\r\n"
+
+
+def _without_shift_q(data: bytes) -> bytes:
+    """The record with SHIFT-Q taken off its one command (constructed): a
+    bar addon's click key the record does not list."""
+    nl = b"\r\n" if b"\r\n" in data else b"\n"
+    assert data.count(b'"SHIFT-Q",' + nl) == 1
+    return data.replace(b'"SHIFT-Q",' + nl, b"", 1)
+
+
+def test_constructed_a_key_the_bindings_file_binds_is_never_free(tmp_path: Path) -> None:
+    """With Shift free of cost and only Q listed, SHIFT-Q is the one cheap
+    key; the file the game loads binds it to an addon's button."""
+    path = tmp_path / "rec" / "WowLab.lua"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(_without_shift_q(RECORD_71139.read_bytes()))
+    data = path.read_bytes()
+    nl = b"\r\n" if b"\r\n" in data else b"\n"
+    head = b'["command"] = "ACTIONBUTTON8",' + nl + b'["keys"] = {' + nl
+    path.write_bytes(data.replace(head, head + b'"CTRL-SHIFT-1",' + nl, 1))
+    rec = labaddon.read_char(path, root=tmp_path)
+    table = _table().model_copy(
+        update={"keys": {"Q": 1}, "modifiers": {"SHIFT": 0, "CTRL": 9, "ALT": 9, "META": 9}}
+    )
+    # Without the file, SHIFT-Q looks free (the test bites).
+    [o] = bindscoach.coach(None, rec, table).modifier_overload
+    assert _changes(o.fix)[0] == ("bind", "SHIFT-Q", "ACTIONBUTTON8")
+    got = bindscoach.coach(None, rec, table, file_binds={"SHIFT-Q": "CLICK BT4Button1:LeftButton"})
+    [o] = got.modifier_overload
+    assert o.fix is None and o.no_fix == bindscoach.NO_FREE_KEY
+    assert bindscoach.FREE_KEY_ADDON_CAVEAT not in got.caveats
+    # A key the file clears (NONE) stays free.
+    [o] = bindscoach.coach(None, rec, table, file_binds={"SHIFT-Q": "NONE"}).modifier_overload
+    assert _changes(o.fix)[0] == ("bind", "SHIFT-Q", "ACTIONBUTTON8")
+
+
+def test_without_the_bindings_file_a_schema_5_record_says_a_free_key_may_not_be(
+    tmp_path: Path,
+) -> None:
+    got = bindscoach.coach(None, _record(tmp_path), _table())
+    assert got.caveats == [bindscoach.FREE_KEY_ADDON_CAVEAT]
+    assert "(said at the top)" not in bindscoach.FREE_KEY_ADDON_CAVEAT
+    got = bindscoach.coach(None, _record(tmp_path), _table(), file_binds={})
+    assert bindscoach.FREE_KEY_ADDON_CAVEAT not in got.caveats
+
+
+def test_constructed_binds_coach_never_offers_a_key_the_file_binds_to_a_click(
+    flavor: Path, tmp_path: Path
+) -> None:
+    """The command reads the character's bindings file (the one its record
+    names) and leaves SHIFT-Q out; a cost table of the player's own makes
+    SHIFT-Q the first cheap key."""
+    from test_cli_proposal_apply import CHAR_BINDS
+
+    record = flavor / CHAR_RECORD
+    data = _without_shift_q(record.read_bytes())
+    nl = b"\r\n" if b"\r\n" in data else b"\n"
+    for command, key in (("ACTIONBUTTON8", "CTRL-SHIFT-1"), ("ACTIONBUTTON6", "CTRL-SHIFT-2")):
+        head = b'["command"] = "' + command.encode() + b'",' + nl + b'["keys"] = {' + nl
+        data = data.replace(head, head + b'"' + key.encode() + b'",' + nl, 1)
+    record.write_bytes(data)
+    costs = tmp_path / "userconfig" / "wowlab" / bindscoach.COSTS_FILE
+    costs.parent.mkdir(parents=True, exist_ok=True)
+    costs.write_text(
+        "[coach]\nhigh_cost = 2\n[modifiers]\nSHIFT = 0\n"
+        '[keys]\n"1" = 9\n"2" = 9\n"3" = 9\n"4" = 9\nBUTTON4 = 9\nBUTTON5 = 9\n',
+        encoding="utf-8",
+    )
+    args = ["binds", "coach", "--character", f"1/{CHARACTER}", "--flavor", FLAVOR, "--json"]
+
+    def offered() -> list[str]:
+        done = runner.invoke(cli.app, args)
+        assert done.exit_code == 0, (done.stdout, done.stderr)
+        rep = cli.BindsCoachReport.model_validate_json(done.stdout)
+        assert bindscoach.FREE_KEY_ADDON_CAVEAT not in rep.caveats
+        return [
+            c.key
+            for o in rep.modifier_overload
+            if o.fix is not None
+            for c in o.fix.changes
+            if c.op == "bind"
+        ]
+
+    assert "SHIFT-Q" in offered()  # the file does not bind it yet
+    binds = flavor / CHAR_BINDS
+    binds.write_bytes(binds.read_bytes() + CLICK_LINE)
+    assert "SHIFT-Q" not in offered()

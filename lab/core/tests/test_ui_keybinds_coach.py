@@ -406,7 +406,7 @@ def test_constructed_copy_another_characters_keys_builds_the_proposal(
         f"Copied 2 key changes from {OTHER} into Your changes. A key goes to the same action "
         "button; what is on each button stays this character's. 1 key of "
         f"{OTHER} left as they are here: this character's record lists no key for their "
-        "commands. 1 key here run an addon's or a click command and were left as they are."
+        "commands. 1 key here runs an addon's or a click command and was left as it is."
     )
     text = _proposal(
         {"op": "bind", "key": "Q", "command": "ACTIONBUTTON5"},

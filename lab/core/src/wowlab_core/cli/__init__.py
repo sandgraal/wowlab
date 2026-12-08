@@ -727,6 +727,9 @@ if TYPE_CHECKING:
         _coach_default_record as _coach_default_record,
     )
     from wowlab_core.cli._cmd_binds import (
+        _coach_file_binds as _coach_file_binds,
+    )
+    from wowlab_core.cli._cmd_binds import (
         _coach_log as _coach_log,
     )
     from wowlab_core.cli._cmd_binds import (

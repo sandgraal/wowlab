@@ -630,6 +630,30 @@ ApplyExpectOpt = Annotated[
 ]
 
 
+def _coach_file_binds(
+    lay: layout.Layout,
+    acct: layout.Account,
+    record: labaddon.CharDB | None,
+    folder: Folder | None,
+) -> dict[str, str] | None:
+    """Every `bind KEY ACTION` of the bindings file the game loads for the
+    character (the one `--apply` writes), read as data, or None when the
+    record cannot name it or it cannot be read (M25-44): the coach never
+    calls a key bound there free."""
+    in_use = _bindings_in_use(record)
+    if in_use is None or (in_use == "character" and folder is None):
+        return None
+    where = None if in_use == "account" else folder
+    try:
+        read = _read_wtf(lay, acct, where, "bindings-cache.wtf", wtfconfig.BINDINGS_BUDGET)
+        if read.data is None:
+            return None
+        doc = wtfconfig.parse_bindings(read.data)
+    except (CliError, OSError, ValueError):
+        return None
+    return {b.key: b.action for b in doc.bindings}
+
+
 def _binds_coach_run(
     account: str | None,
     character: str | None,
@@ -665,7 +689,12 @@ def _binds_coach_run(
     else:
         no_record = f"no lab-addon record ({bindscoach.GET_RECORD})"
     result = bindscoach.coach(
-        counts, record, costs.table, no_record=no_record, no_log=f"{_NO_LOG}. {_COMBATLOG_ON}"
+        counts,
+        record,
+        costs.table,
+        no_record=no_record,
+        no_log=f"{_NO_LOG}. {_COMBATLOG_ON}",
+        file_binds=_coach_file_binds(lay, acct, record, folder),
     )
     report = BindsCoachReport(
         flavor_folder=chosen.folder,

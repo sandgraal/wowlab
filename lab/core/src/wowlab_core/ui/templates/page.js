@@ -5838,7 +5838,11 @@
       ? "Copied " + pluralWord(made, " key change") + " from " + name + " into Your changes. A key goes to the same action button; what is on each button stays this character's."
       : "Nothing to copy: these keys are already " + name + "'s.";
     if (left) text += " " + pluralWord(left, " key") + " of " + name + " left as they are here: this character's record lists no key for their commands.";
-    if (kept) text += " " + pluralWord(kept, " key") + " here run an addon's or a click command and were left as they are.";
+    if (kept) {
+      text += " " + pluralWord(kept, " key") + (kept === 1
+        ? " here runs an addon's or a click command and was left as it is."
+        : " here run an addon's or a click command and were left as they are.");
+    }
     kbActSay(made ? kbAccountWide(text) : text, false);
   }
 
