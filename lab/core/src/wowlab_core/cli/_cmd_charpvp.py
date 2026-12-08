@@ -17,9 +17,9 @@ either way; the first kill on record is read over all of them.
 
 import time
 from collections.abc import Sequence
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from wowlab_core import crewbook, crewdb, labaddon
+from wowlab_core import labaddon
 from wowlab_core.cli._cmd_char import _picked_words
 from wowlab_core.cli._common import (
     AccountOpt,
@@ -43,6 +43,11 @@ from wowlab_core.cli._common import (
     _select_account,
     char_app,
 )
+
+if TYPE_CHECKING:
+    # The crew reader is imported only when `char pvp` runs, so no other
+    # command loads it (test_cli_crew.py, test_crewdb.py).
+    from wowlab_core import crewdb
 
 PVP_FIGHTS_SHOWN = 25
 """`char pvp` lists at most this many notable fights, the newest
@@ -156,6 +161,8 @@ def _pvp_guid_of(record: labaddon.CharDB) -> tuple[str | None, str | None]:
     """The character's game id from its record, or None and why."""
     if isinstance(record, labaddon.CharDBV5) and isinstance(record.identity, labaddon.IdentityV5):
         guid = record.identity.guid
+        from wowlab_core import crewbook
+
         if isinstance(guid, str) and crewbook.guid_shaped(guid):
             return guid, None
     return None, _PVP_NO_GUID
@@ -174,7 +181,7 @@ def _pvp_names(keys: Sequence[str]) -> str:
     return ", ".join(keys[:-1]) + " and " + keys[-1]
 
 
-def _pvp_fight_words(e: crewdb.CrewWorldEncounterRow) -> str:
+def _pvp_fight_words(e: "crewdb.CrewWorldEncounterRow") -> str:
     where = e.zone if e.zone else "a zone not recorded"
     parts = []
     if e.your_kills:
@@ -186,7 +193,7 @@ def _pvp_fight_words(e: crewdb.CrewWorldEncounterRow) -> str:
     return f"In {where}: " + "; ".join(parts)
 
 
-def _pvp_tallies(found: Sequence[crewdb.CrewMatchRow]) -> list[PvpMatchTally]:
+def _pvp_tallies(found: "Sequence[crewdb.CrewMatchRow]") -> list[PvpMatchTally]:
     out: list[PvpMatchTally] = []
     for kind in ("bg", "arena", "shuffle"):
         mine = [m for m in found if m.kind == kind]
@@ -253,6 +260,8 @@ def char_pvp(
 
     database: PvpDatabase = "read"
     database_words: str | None = None
+    from wowlab_core import crewdb
+
     found: list[crewdb.CrewMatchRow] = []
     encounters: list[crewdb.CrewWorldEncounterRow] = []
     blows: list[crewdb.CrewBattlegroundKillRow] = []

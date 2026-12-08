@@ -1383,7 +1383,7 @@ main:has(> #codex-view:not([hidden])) > :not(#codex-view) { display: none; }
 .codex-mark { flex: none; width: 96px; height: 96px; overflow: hidden; border-radius: 50%; border: 2px solid var(--line-strong); display: flex; align-items: center; justify-content: center; }
 .codex-mark img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .codex-mark img[hidden] { display: none; }
-.codex-mark .card-level { width: 100%; height: 100%; border: 0; border-radius: 50%; font-size: 32px; }
+.codex-mark .art-mark { width: 100%; height: 100%; border: 0; border-radius: 50%; font-size: 32px; }
 .codex-who { flex: 1; min-width: 0; }
 .codex-title { margin: 0; font-family: var(--font-display); font-size: 28px; line-height: 36px; overflow-wrap: anywhere; unicode-bidi: isolate; }
 .codex-part { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
@@ -1407,7 +1407,7 @@ main:has(> #codex-view:not([hidden])) > :not(#codex-view) { display: none; }
   .codex-book { padding: var(--space-3); }
 }
 @media print {
-  .codex-bar { display: none; }
+  .codex-bar, #codex-view > .about { display: none; }
   main:has(> #codex-view:not([hidden])) { max-width: none; margin: 0; padding: 0; }
   main > #codex-view { padding: 0; }
   .codex-book { max-width: none; margin: 0; padding: 0; border: 0; color: var(--ink); background: var(--paper); }

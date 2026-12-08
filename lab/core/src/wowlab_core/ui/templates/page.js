@@ -2291,6 +2291,7 @@
     cards: [], // [row, class box, race box, spec box] of every card drawn
     boxes: null, // the banner's `hero` (the art) and `mark`, and the paperdoll's `figure`
     portrait: null, // the picked character's saved portrait address, or null
+    markFor: null, // the banner mark's picture and slot, for the codex (M25-39)
     pics: new WeakMap(), // a box: its picture and that picture's address
     ground: "", // the background's address, "" for the gradient
     groundSeq: 0,
@@ -2501,7 +2502,9 @@
     artInto(boxes.hero, hero);
     artInto(boxes.figure, hero);
     const mark = ready(ART_MARK);
-    artMark(boxes.mark, slots.get(mark), mark);
+    // The codex (M25-39) draws the same mark through `artMark` again.
+    art.markFor = { c: slots.get(mark), slot: mark };
+    artMark(boxes.mark, art.markFor.c, mark);
     const w = artWho();
     byId("art-open").hidden = !w || !artOffered();
     if (!w || w.k != art.pickFor) byId("art-pick").hidden = true;
@@ -4383,7 +4386,6 @@
   // browser's own print; the style sheet's print rules show the book alone.
   const codex = { seq: 0 };
   const CODEX_BOXES = ["codex-mark", "codex-line", "codex-gear", "codex-profs", "codex-talents", "codex-journal", "codex-pvp", "codex-foot"];
-  const CODEX_ART = /^\/api\/art\/[0-9a-f]{64}\.(png|jpg|webp)$/;
   const CODEX_KINDS = { bg: "Battlegrounds", arena: "Arena matches", shuffle: "Solo shuffles" };
 
   function codexSay(text, isError) {
@@ -4483,25 +4485,13 @@
     const flavor = charFlavor(entry);
     const kind = [level !== null ? "Level " + level : null, cardWho(row)].filter((x) => x).join(" ");
     byId("codex-line").textContent = [kind, flavor ? visible(gameWords(flavor)) : null].filter((x) => x).join(" · ");
-    const mark = byId("codex-mark");
-    const portrait = checkedImage(art.portrait, "portrait");
-    const markArt = art.pics.get(byId("char-mark"));
-    if (portrait) {
-      mark.appendChild(portrait);
-    } else if (markArt && CODEX_ART.test(markArt.address)) {
-      const img = make("img");
-      img.alt = "";
-      img.decoding = "async";
-      img.addEventListener("error", () => {
-        img.hidden = true;
-      });
-      pointArt(img, markArt.address);
-      mark.appendChild(img);
-    } else {
-      const frame = make("span", level !== null ? String(level) : "?");
-      frame.className = "codex-level card-level";
-      mark.appendChild(frame);
-    }
+    // The banner's own mark, drawn again through `artMark` (its one check
+    // for each picture): the saved portrait, else the stored crest or class
+    // icon, else the level in the frame.
+    const box = make("span", level !== null ? String(level) : "?");
+    byId("codex-mark").replaceChildren(box);
+    const shownMark = art.markFor || { c: null, slot: "class_icon" };
+    artMark(box, shownMark.c, shownMark.slot);
   }
 
   // The gear as the character sheet lays it out (the paperdoll's columns,

@@ -483,7 +483,7 @@ def test_the_print_rules_show_the_book_alone_at_any_page_size() -> None:
     assert "@page" not in css and not re.search(r"(?<![-\w])size\s*:", css)
     block = css[css.index("@media print {") :]
     block = block[: block.index("\n}\n") + 3]
-    assert ".codex-bar { display: none; }" in block
+    assert ".codex-bar, #codex-view > .about { display: none; }" in block
     # The book alone, on screen and printed: everything else is hidden
     # while it is open.
     assert (
