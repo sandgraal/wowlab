@@ -81,6 +81,8 @@ function adviseView() {
     expanded: button.getAttribute("aria-expanded"),
     boxHidden: ids["char-advise"].hidden,
     status: ids["char-advise-status"].textContent,
+    statusError: ids["char-advise-status"].classList.contains("error"),
+    statusRole: ids["char-advise-status"].getAttribute("role"),
     charStatus: ids["char-status"].textContent,
     textHidden: ids["char-advise-text"].hidden,
     text: ids["char-advise-text"].textContent,
@@ -212,6 +214,30 @@ def test_a_failed_or_strange_run_shows_words_and_no_drop_target_constructed(
         [clicked] = _steps(_drive(tmp_path / "node", scenario))
         assert clicked["status"] == "wowlab char advise printed something this page does not know."
         assert clicked["dropHidden"] is True and clicked["textHidden"] is True
+
+
+def test_a_failed_runs_line_is_styled_as_an_error_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """M25-52: the packet's error line carries the `error` class the page
+    paints in the error colour, and loses it on the next good run; it is
+    still no live region (the tab's one is char-status)."""
+    css = (_TEMPLATES / "page.css").read_text(encoding="utf-8")
+    assert "#char-advise-status.error { color: var(--ruin); }" in css
+    scenario = _scenario(server, [{"advise": "click"}])
+    [run] = _runs(scenario, ADVISE)
+    good = dict(run)
+    run.update(exit_code=1, stdout="", stderr="no WowLab.lua in that folder")
+    [failed] = _steps(_drive(tmp_path / "failed", scenario))
+    assert failed["status"] == "no WowLab.lua in that folder"
+    assert failed["statusError"] is True and failed["statusRole"] is None
+    run.update(exit_code=0, stdout='{"text": 5}', stderr="")
+    [strange] = _steps(_drive(tmp_path / "strange", scenario))
+    assert strange["statusError"] is True
+    run.update(good)
+    [clicked] = _steps(_drive(tmp_path / "good", scenario))
+    assert clicked["status"].startswith("Copy this packet")
+    assert clicked["statusError"] is False and clicked["statusRole"] is None
 
 
 # ─── the drop target ─────────────────────────────────────────────────────────
