@@ -28,7 +28,7 @@ TEMPLATES = Path(ui.__file__).parent / "templates"
 INSTALL = ROOT / "docs" / "INSTALL.md"
 
 SENTENCE = (
-    "Reading never changes anything. Sixteen commands can change game files; each shows "
+    "Reading never changes anything. Eighteen commands can change game files; each shows "
     "a plan and runs only when you confirm, after a snapshot."
 )
 
@@ -55,6 +55,9 @@ SIX = {
     ("addons", "enable"),
     ("cvar", "set"),
     ("sv", "remove-orphans"),
+    # M25-25: an addon's release archive.
+    ("addons", "install"),
+    ("addons", "update"),
 }
 
 # Leaves that change game files from a terminal only: the page refuses
