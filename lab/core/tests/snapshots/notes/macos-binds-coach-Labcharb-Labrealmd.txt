@@ -30,4 +30,4 @@ Cannot judge because: no lab-addon record: no WowLab.lua in
   /reload.
 No spellbook record: casts match slots by spell id only, so a spell cast at
   another rank's id than the one on the bar reads as cast with no bind.
-7 notes: --notes shows them
+8 notes: --notes shows them

@@ -431,7 +431,14 @@ What to look for:
   press Confirm with the game closed, and `wowlab undo` puts it back.
   The keys and macros are the answers `wowlab char binds` and
   `wowlab char macros` give, keys as the bindings file the game loads for
-  that character has them.
+  that character has them. Ask the coach runs `wowlab binds coach`; what
+  it found is listed under the map and its keys are marked on it: spells cast often on
+  a hard reach, spells cast with no key, a button on more than one key, on
+  a modifier with a movement key or on two or more modifiers. Fix adds a
+  finding's changes to the list. Copy their keys adds the changes that give
+  this character another one's keys, Macros on no action bar lists macros
+  you may remove, and Cheat sheet shows the keys one table a modifier, to
+  print.
 - **Looks.** The page `wowlab looks page` writes into wowlab's own data
   folder: the races, body types, classes and customization options of the
   build's tables, and your saved looks checked against that build. It
