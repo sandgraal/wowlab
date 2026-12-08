@@ -675,6 +675,7 @@ def test_the_looks_tab_starts_hidden_and_runs_nothing_until_asked(
         "crew",
         "lookup",
         "practice",
+        "economy",  # M25-35
         "explorer",
         "gaps",
         "commands",

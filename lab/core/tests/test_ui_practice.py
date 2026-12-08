@@ -19,12 +19,14 @@ _JS = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
 
 def _section() -> str:
     start = _JS.index("// ─── practice (M22-20) ───")
-    return _JS[start : _JS.index("\n  load();\n})();", start)]
+    # M25-35: the Economy section follows Practice; the section ends there.
+    return _JS[start : _JS.index("// ─── economy (M25-35) ───", start)]
 
 
 def _view() -> str:
     start = _HTML.index('<section id="practice-view"')
-    return _HTML[start : _HTML.index('<section id="backups-view"', start)]
+    # M25-35: the Economy view follows Practice's.
+    return _HTML[start : _HTML.index('<section id="economy-view"', start)]
 
 
 def test_the_tab_sits_under_characters_and_starts_hidden() -> None:
