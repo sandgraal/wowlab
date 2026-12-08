@@ -80,6 +80,11 @@ and an owner-run `@live` test. Term 3 of that ADR, which kept every real
 crew record out of the repository, was lifted on 2026-11-23 (owner
 decision), so a real crew capture with a provenance row is allowed again
 and preferred where one exists.
+A third, granted by the owner on 2026-12-08 (M25-35): the reader of
+Auctionator's saved price data is graded on constructed records, labelled,
+and an owner-run `@live` test against the owner's install. The capture tool
+refuses the real file (its packed price strings hold thousands of
+email-shaped runs), so no real Auctionator bytes enter the repository.
 
 ## Where truth lives
 

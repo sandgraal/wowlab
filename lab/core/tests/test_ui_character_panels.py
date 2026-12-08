@@ -1081,6 +1081,9 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # writing only wowlab's game-table cache), and its Plan over it picker,
     # which runs nothing (test_ui_talent_panel.py). Since M25-12, the twink
     # gap side panel's Close, which runs nothing (test_ui_twink_gaps.py).
+    # M25-31: the Spells panel's Show the spells, which runs the read
+    # `char spells`, and its No key only filter, which runs nothing
+    # (test_ui_spells_panel.py).
     assert named == [
         ("button", "art-mine", "button"),
         ("button", "art-more", "button"),
@@ -1099,6 +1102,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "char-saved-plan", "button"),
         ("button", "char-saved-wcl-report-forget", "button"),
         ("button", "char-sim-button", "button"),
+        ("button", "char-spells-show", "button"),  # M25-31
         ("button", "char-talent-fetch", "button"),
         ("button", "char-talent-show", "button"),
         ("button", "char-talents-fetch", "button"),
@@ -1106,6 +1110,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("input", "art-file", "file"),
         ("input", "char-advise-file", "file"),
         ("input", "char-saved-address", "text"),
+        ("input", "char-spells-nokey", "checkbox"),  # M25-31
         ("select", "art-level", ""),
         ("select", "art-slot", ""),
         ("select", "char-picker", ""),
