@@ -64,7 +64,8 @@
         "reason": "cannot place: no action-bar record: no lab-addon record: no WowLab.lua in 1/Labcharb-Labrealmd. Character folders in account 90000001#6 that have one: 1/Labcharb-Labrealmf, 1/Labchard-Labrealmg. If none is listed: install the lab-addon (wowlab addon install lab), log in on the character, then log out or /reload."
       },
       "findings": [],
-      "cannot_judge": []
+      "cannot_judge": [],
+      "on_no_bar": false
     }
   ],
   "cannot_judge": [
