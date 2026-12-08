@@ -1408,7 +1408,13 @@ def test_a_restore_an_install_and_its_undo_drop_the_scans() -> None:
     # confirmed addon install and the confirmed undo of it: each may change
     # the addons' files, so each drops the scans and their line.
     assert script.count("dropAddonScans();") == 3
-    assert "if (plan.command === ADDONS_APPLY) dropAddonScans();" in script
+    # M25-25: a confirmed `addons install` or `addons update` from the
+    # table changes the addons' files too, so the same line drops the scans
+    # for all three plans.
+    assert (
+        "if (plan.command === ADDONS_APPLY || plan.command === ADDONS_INSTALL || "
+        "plan.command === ADDONS_UPDATE) dropAddonScans();"
+    ) in script
     install = script[script.index("  async function confirmAddon() {") :]
     install = install[: install.index("\n  }\n")]
     assert "dropAddonScans();" in install
