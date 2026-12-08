@@ -1,0 +1,239 @@
+"""`auctionator`: Auctionator's price database read as data (M25-35).
+
+CONSTRUCTED INPUT, every test (owner decision 2026-12-08, L8 exception for
+the Auctionator reader). The records are built by `_auctionator_build` to
+the shape of Auctionator's public source, version 321 (its docstring names
+the files and the mirror); no real Auctionator byte is in the repository.
+The owner-run `@live` test (`test_auctionator_live.py`) reads the real file.
+Every test id ends in `_constructed`.
+"""
+
+from __future__ import annotations
+
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _auctionator_build import DAY, REALM_TABLE, auctionator_file, cbor, item, lua_string
+
+from wowlab_core import auctionator, luadata
+from wowlab_core.auctionator import CborError, PriceRow
+
+
+def _rows(db: auctionator.Database, realm: str) -> dict[tuple[str, int], PriceRow]:
+    [found] = [r for r in db.realms if r.realm == realm]
+    return {(r.key, r.day): r for r in found.rows}
+
+
+# ─── the shape ───────────────────────────────────────────────────────────────
+
+
+def test_a_realm_kept_as_a_table_is_read_constructed() -> None:
+    db = auctionator.parse(auctionator_file({"Inventa": REALM_TABLE}))
+    assert db.found and db.db_version == 8 and db.warnings == ()
+    [realm] = db.realms
+    assert (realm.realm, realm.encoded, realm.items) == ("Inventa", False, 4)
+    rows = _rows(db, "Inventa")
+    assert len(rows) == 5 + 2 + 1 + 1
+    # `l` only where it differs from `h`: the low falls back to the high.
+    assert rows["2589", DAY] == PriceRow("2589", DAY, 120, 120, 40)
+    assert rows["2589", DAY + 1] == PriceRow("2589", DAY + 1, 110, 130, 55)
+    # No `a` at all (records before December 2020): no count.
+    assert rows["p:39", DAY + 3] == PriceRow("p:39", DAY + 3, 9000, 9000, None)
+    assert rows["gr:15211:of the Bear", DAY].high == 31000
+
+
+def test_a_realm_packed_as_a_cbor_byte_string_is_read_constructed() -> None:
+    packed = cbor(REALM_TABLE)
+    db = auctionator.parse(auctionator_file({"Inventa": packed}))
+    [realm] = db.realms
+    assert realm.encoded and realm.items == 4
+    table = auctionator.parse(auctionator_file({"Inventa": REALM_TABLE}))
+    assert _rows(db, "Inventa") == _rows(table, "Inventa")
+
+
+def test_a_realm_packed_with_text_strings_reads_the_same_constructed() -> None:
+    a = auctionator.parse(auctionator_file({"R": cbor(REALM_TABLE, text=True)}))
+    b = auctionator.parse(auctionator_file({"R": cbor(REALM_TABLE)}))
+    assert _rows(a, "R") == _rows(b, "R")
+
+
+def test_whole_number_floats_and_number_day_keys_read_as_numbers_constructed() -> None:
+    record = {"7": item({DAY: 50, DAY + 1: 60}, {DAY + 1: 40}, {DAY: 2}, int_days=True)}
+    db = auctionator.parse(auctionator_file({"R": cbor(record, floats=True)}))
+    rows = _rows(db, "R")
+    assert rows["7", DAY + 1] == PriceRow("7", DAY + 1, 40, 60, None)
+    assert rows["7", DAY] == PriceRow("7", DAY, 50, 50, 2)
+    assert all(type(v) is int for r in rows.values() for v in (r.day, r.low, r.high))
+
+
+def test_every_byte_survives_the_lua_escapes_constructed() -> None:
+    # Prices chosen so the CBOR holds `"`, `\`, CR, LF, NUL, DEL, `@` and
+    # bytes over 0x7F: each is escaped or written raw as the client does.
+    prices = {DAY + i: v for i, v in enumerate((0x22, 0x5C, 0x0D, 0x0A, 0x7F, 0x40, 0xFF, 0x80))}
+    record = {"9": item(prices, available={DAY: 0})}
+    packed = cbor(record)
+    for byte in (b'"', b"\\", b"\r", b"\n", b"\x7f", b"@", b"\xff", b"\x80", b"\x00"):
+        assert byte in packed
+    db = auctionator.parse(auctionator_file({"R": packed}))
+    rows = _rows(db, "R")
+    assert {d: r.high for (_, d), r in rows.items()} == prices
+
+
+def test_an_item_left_in_the_older_per_item_format_is_read_constructed() -> None:
+    realm = {"version": 2, "11": cbor(item({DAY: 5})), "12": item({DAY: 6})}
+    db = auctionator.parse(auctionator_file({"R": realm}))
+    [r] = db.realms
+    assert r.items == 2 and r.skipped_items == 0  # `version` is not an item
+    assert {k for k, _ in _rows(db, "R")} == {"11", "12"}
+
+
+def test_several_realms_each_their_own_constructed() -> None:
+    db = auctionator.parse(auctionator_file({"A": REALM_TABLE, "B": cbor({"3": item({DAY: 9})})}))
+    assert [(r.realm, r.encoded) for r in db.realms] == [("A", False), ("B", True)]
+    assert [(k, r.day) for (k, _), r in _rows(db, "B").items()] == [("3", DAY)]
+
+
+def test_what_is_not_kept_is_counted_not_read_constructed() -> None:
+    bad_key = "x\x07y"
+    realm: dict[object, object] = {
+        "1": item({DAY: 10}, available={DAY + 5: 3}),  # a count with no `h` that day
+        "2": "not a record",  # a string that is not CBOR
+        "3": 42,  # not a table
+        bad_key: item({DAY: 1}),  # a control character in the key
+        "4": {"h": {str(DAY): -5, "soon": 3, str(DAY + 1): 1.5, str(DAY + 2): 7}},
+    }
+    db = auctionator.parse(auctionator_file({"R": cbor(realm)}))
+    [r] = db.realms
+    assert r.items == 2
+    assert r.skipped_items == 3
+    assert r.skipped_days == 3
+    assert r.days_without_high == 1
+    assert sorted(k for k, _ in _rows(db, "R")) == ["1", "4"]
+
+
+def test_key_kinds_constructed() -> None:
+    assert auctionator.key_kind("2589") == ("item", 2589)
+    assert auctionator.key_kind("p:39") == ("pet", 39)
+    assert auctionator.key_kind("g:15211:18") == ("gear", 15211)
+    assert auctionator.key_kind("gr:15211:of the Bear") == ("gear_suffix", 15211)
+    assert auctionator.key_kind("q:1") == ("other", None)
+    assert auctionator.day_date(0) == date(2020, 1, 1)
+    assert auctionator.day_date(DAY) == date(2025, 12, 30)
+
+
+def test_an_unknown_database_version_is_read_with_a_warning_constructed() -> None:
+    db = auctionator.parse(auctionator_file({"R": REALM_TABLE}, db_version=9))
+    assert db.db_version == 9 and len(db.realms) == 1
+    [warning] = db.warnings
+    assert "version 9" in warning
+
+
+def test_a_file_with_no_price_database_has_no_realm_constructed() -> None:
+    db = auctionator.parse(b"\r\nAUCTIONATOR_SAVEDVARS = {\r\n}\r\n")
+    assert not db.found and db.realms == ()
+    db = auctionator.parse(b"\r\nAUCTIONATOR_PRICE_DATABASE = nil\r\n")
+    assert not db.found
+
+
+def test_a_price_database_that_is_not_a_table_is_refused_constructed() -> None:
+    with pytest.raises(auctionator.AuctionatorError, match="not a table"):
+        auctionator.parse(b'\r\nAUCTIONATOR_PRICE_DATABASE = "x"\r\n')
+    with pytest.raises(auctionator.AuctionatorError, match="realm 'R'"):
+        auctionator.parse(auctionator_file({"R": cbor(5)}))
+
+
+def test_lua_code_in_the_file_is_refused_not_run_constructed() -> None:
+    with pytest.raises(luadata.LuaDataError):
+        auctionator.parse(b'\r\nAUCTIONATOR_PRICE_DATABASE = { ["R"] = os.exit() }\r\n')
+
+
+def test_the_file_finder_takes_only_account_files_constructed() -> None:
+    from wowlab_core.layout import SavedVariablesFile
+
+    def f(path: str, scope: str, backup: bool = False) -> SavedVariablesFile:
+        return SavedVariablesFile(
+            path=path,
+            scope=scope,  # type: ignore[arg-type]
+            addon="Auctionator",
+            blizzard=False,
+            backup=backup,
+            account="A",
+            realm_folder="1" if scope == "character" else None,
+            character_folder="X-Y" if scope == "character" else None,
+            size=1,
+            mtime_ns=1,
+            entry_id=None,
+        )
+
+    files = [
+        f("WTF/Account/A/SavedVariables/Auctionator.lua", "account"),
+        f("WTF/Account/A/SavedVariables/Auctionator.lua.bak", "account", True),
+        f("WTF/Account/A/1/X-Y/SavedVariables/Auctionator.lua", "character"),
+    ]
+    assert [x.path for x in auctionator.auctionator_files(files)] == [files[0].path]
+    assert auctionator.auctionator_files(files, "B") == []
+
+
+# ─── CBOR bounds (hostile input) ─────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("data", "words"),
+    [
+        (b"\x9f\x01\xff", "indefinite length"),
+        (b"\x5f\x41a\xff", "indefinite length"),
+        (b"\x1c", "reserved"),
+        (b"\x9a\xff\xff\xff\xff", "longer than the bytes left"),
+        (b"\xba\xff\xff\xff\xff", "longer than the bytes left"),
+        (b"\x5a\xff\xff\xff\xff", "ends early"),
+        (b"\x18", "ends early"),
+        (b"\x01\x02", "after the first item"),
+        (b"\xa1\x81\x01\x01", "array or a map"),
+        (b"\xf8\x10", "simple value"),
+        (b"\xff", "break"),
+        (b"", "ends early"),
+    ],
+    ids=lambda v: v.hex() if isinstance(v, bytes) else v,
+)
+def test_cbor_that_is_not_decoded_is_refused_with_its_offset_constructed(
+    data: bytes, words: str
+) -> None:
+    with pytest.raises(CborError, match=words) as caught:
+        auctionator.decode_cbor(data)
+    assert "CBOR at byte " in str(caught.value)
+
+
+def test_cbor_nesting_is_bounded_constructed() -> None:
+    deep = b"\x81" * (auctionator.MAX_CBOR_DEPTH + 1) + b"\x01"
+    with pytest.raises(CborError, match="nested deeper"):
+        auctionator.decode_cbor(deep)
+    ok = b"\x81" * auctionator.MAX_CBOR_DEPTH + b"\x01"
+    assert auctionator.decode_cbor(ok) is not None
+
+
+def test_cbor_values_constructed() -> None:
+    assert auctionator.decode_cbor(b"\x20") == -1
+    assert auctionator.decode_cbor(b"\xf5") is True
+    assert auctionator.decode_cbor(b"\xf7") is None
+    assert auctionator.decode_cbor(b"\xf9\x3c\x00") == 1.0
+    assert auctionator.decode_cbor(b"\xfa\x3f\xc0\x00\x00") == 1.5
+    assert auctionator.decode_cbor(b"\xc1\x01") == 1  # a tag wraps its item
+    assert auctionator.decode_cbor(b"\x42\xff\x00") == "\udcff\x00"
+
+
+def test_a_hostile_realm_string_is_refused_not_run_constructed() -> None:
+    with pytest.raises(CborError):
+        auctionator.parse(auctionator_file({"R": b"\x9f" * 3}))
+
+
+def test_the_lua_string_helper_matches_the_parser_constructed() -> None:
+    raw = bytes(range(256))
+    doc = luadata.parse(b"\r\nX = " + lua_string(raw) + b"\r\n")
+    [assignment] = doc.assignments
+    assert isinstance(assignment.value, luadata.LuaString)
+    assert assignment.value.data == raw

@@ -76,6 +76,12 @@ _PLANS_DIR = (
     "directory's talents/ folder, which save() refuses before and after creating it when it "
     "or any folder above it holds .build.info or .flavor.info"
 )
+_MARKETSTORE = "lab/core/src/wowlab_core/marketstore.py"
+_MARKET_FILE = (
+    "the price history (M25-35): only market/prices.json in the user data directory (or the "
+    "path a test gives), whose folder write() refuses, before and after creating it, when it or "
+    "any folder above it holds .build.info or .flavor.info"
+)
 _LINKSTORE = "lab/core/src/wowlab_core/linkstore.py"
 _LINKS_FILE = (
     "saved links (M21-03): only links.json in the user data directory (or the path a test "
@@ -457,6 +463,14 @@ ALLOWED: dict[tuple[str, str], str] = {
     + "; a new temp name beside the file (x mode)",
     (_LINKSTORE, "temporary.replace(path)"): _LINKS_FILE + "; the temp file onto it, whole",
     (_LINKSTORE, "temporary.unlink(missing_ok=True)"): _LINKS_FILE + "; its own temp file",
+    (_MARKETSTORE, "from wowlab_core.snapshot import make_private_dirs"): _MARKET_FILE
+    + "; imports the folder maker for that file's folder only",
+    (_MARKETSTORE, "make_private_dirs(folder)"): _MARKET_FILE
+    + "; the file's folder and its missing parents (0700 under the user data directory)",
+    (_MARKETSTORE, 'with temporary.open("xb") as out:'): _MARKET_FILE
+    + "; a new temp name beside the file (x mode)",
+    (_MARKETSTORE, "temporary.replace(path)"): _MARKET_FILE + "; the temp file onto it, whole",
+    (_MARKETSTORE, "temporary.unlink(missing_ok=True)"): _MARKET_FILE + "; its own temp file",
     (_ARTSTORE, "from wowlab_core.snapshot import make_private_dirs"): _ART_DIR
     + "; imports the folder maker for the art folder only",
     (_ARTSTORE, "make_private_dirs(self.images_dir)"): _ART_DIR
