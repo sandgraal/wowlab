@@ -182,6 +182,11 @@ def test_six_is_the_number_the_ui_offers() -> None:
         # M25-15: the two that change only wowlab's own file of notes.
         ("char", "note", "set"),
         ("char", "note", "clear"),
+        # M25-48: the practice sessions and goals, which change only wowlab's
+        # own practice.json, never a game file.
+        ("log", "practice-save"),
+        ("log", "practice-goal", "set"),
+        ("log", "practice-goal", "remove"),
     }
     assert confirmable >= SIX
 

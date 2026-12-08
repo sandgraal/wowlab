@@ -173,6 +173,13 @@ _COACH_NOTES = [
     "An auto-repeating spell (a wand's Shoot, Auto Shot) may be logged once per shot rather "
     "than once per key press; that has not been checked against a real log, so its count "
     "may be high.",
+    "Action buttons on more than one key, on a modifier with a movement key, or on two or more "
+    "modifiers are judged from the lab-addon's record of the key bindings alone, with no log. "
+    "A fix moves a button to the cheapest key the record shows free that costs less than the "
+    "high-cost mark (never the mouse's left or right button, nor a modifier on a movement "
+    "key); a key bound to a command the record leaves out may look free. A fix changes "
+    "nothing by itself: the Keybinds view of wowlab ui turns it into changes you check and "
+    "confirm.",
 ]
 _SPAN_TIME = re.compile(r"\d{1,2}:\d{2}:\d{2}")
 
@@ -227,6 +234,13 @@ class BindsCoachReport(_Out):
     never_cast_withheld: bool
     cannot_judge: list[bindscoach.CannotJudge]
     caveats: list[str]
+    # M25-44: judged from the record's bindings alone, with no log; each
+    # finding above and here carries a `fix` (the changes of a proposal) or
+    # says why it has none (`no_fix`).
+    duplicate_keys: list[bindscoach.DuplicateKeys]
+    movement_conflicts: list[bindscoach.MovementConflict]
+    modifier_overload: list[bindscoach.ModifierOverload]
+    layout_cannot_judge: str | None  # why those three could not be judged
     notes: list[str]
 
 
@@ -616,6 +630,30 @@ ApplyExpectOpt = Annotated[
 ]
 
 
+def _coach_file_binds(
+    lay: layout.Layout,
+    acct: layout.Account,
+    record: labaddon.CharDB | None,
+    folder: Folder | None,
+) -> dict[str, str] | None:
+    """Every `bind KEY ACTION` of the bindings file the game loads for the
+    character (the one `--apply` writes), read as data, or None when the
+    record cannot name it or it cannot be read (M25-44): the coach never
+    calls a key bound there free."""
+    in_use = _bindings_in_use(record)
+    if in_use is None or (in_use == "character" and folder is None):
+        return None
+    where = None if in_use == "account" else folder
+    try:
+        read = _read_wtf(lay, acct, where, "bindings-cache.wtf", wtfconfig.BINDINGS_BUDGET)
+        if read.data is None:
+            return None
+        doc = wtfconfig.parse_bindings(read.data)
+    except (CliError, OSError, ValueError):
+        return None
+    return {b.key: b.action for b in doc.bindings}
+
+
 def _binds_coach_run(
     account: str | None,
     character: str | None,
@@ -651,7 +689,12 @@ def _binds_coach_run(
     else:
         no_record = f"no lab-addon record ({bindscoach.GET_RECORD})"
     result = bindscoach.coach(
-        counts, record, costs.table, no_record=no_record, no_log=f"{_NO_LOG}. {_COMBATLOG_ON}"
+        counts,
+        record,
+        costs.table,
+        no_record=no_record,
+        no_log=f"{_NO_LOG}. {_COMBATLOG_ON}",
+        file_binds=_coach_file_binds(lay, acct, record, folder),
     )
     report = BindsCoachReport(
         flavor_folder=chosen.folder,
@@ -676,6 +719,10 @@ def _binds_coach_run(
         never_cast_withheld=result.never_cast_withheld,
         cannot_judge=result.cannot_judge,
         caveats=result.caveats,
+        duplicate_keys=result.duplicate_keys,
+        movement_conflicts=result.movement_conflicts,
+        modifier_overload=result.modifier_overload,
+        layout_cannot_judge=result.layout_cannot_judge,
         notes=[_COMBATLOG_ON, f"{_BATCHES[:1].upper()}{_BATCHES[1:]}.", *_COACH_NOTES],
     )
     return report, acct
@@ -916,6 +963,39 @@ def _say_coach(
     for b in report.bound_never_cast:
         name = b.spell_name or "a spell the spellbook record does not name"
         _say(f"  {_key_words(b.keys)}: slot {b.slot}, {name} ({b.spell_id})")
+    # M25-44: the layout, from the bindings record alone; a section is said
+    # only when it found something (a record that cannot be used is said above).
+    layout_rows: list[tuple[str, list[tuple[str, str, bindscoach.Fix | None, str | None]]]] = [
+        (
+            "Action buttons on more than one key",
+            [
+                (f"{d.command} (slot {d.slot})", d.detail, d.fix, d.no_fix)
+                for d in report.duplicate_keys
+            ],
+        ),
+        (
+            "Action buttons on a modifier with a movement key",
+            [
+                (f"{c.key}: {c.command} (slot {c.slot})", c.detail, c.fix, c.no_fix)
+                for c in report.movement_conflicts
+            ],
+        ),
+        (
+            "Action buttons on two or more modifiers",
+            [
+                (f"{o.key} (cost {o.cost}): {o.command} (slot {o.slot})", o.detail, o.fix, o.no_fix)
+                for o in report.modifier_overload
+            ],
+        ),
+    ]
+    for title, rows in layout_rows:
+        if not rows:
+            continue
+        _say(f"{title}: {len(rows)}")
+        for what, detail, fix, no_fix in rows:
+            _say_prose(f"{what}: {detail}", indent="  ", hang="    ")
+            said = f"Fix: {fix.words}" if fix is not None else f"No fix: {no_fix}"
+            _say_prose(said, indent="    ", hang="      ")
     # Each reason once, in full, when a count line gave it short; the
     # withheld sample has its own line above.
     shown = [c for c in report.cannot_judge if not (withheld and c.report == "bound-never-cast")]
