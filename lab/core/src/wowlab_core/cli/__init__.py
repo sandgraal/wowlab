@@ -228,6 +228,7 @@ if TYPE_CHECKING:
     from wowlab_core.cli import _cmd_char as _cmd_char
     from wowlab_core.cli import _cmd_charadvise as _cmd_charadvise
     from wowlab_core.cli import _cmd_charmodel as _cmd_charmodel
+    from wowlab_core.cli import _cmd_charspells as _cmd_charspells
     from wowlab_core.cli import _cmd_crew as _cmd_crew
     from wowlab_core.cli import _cmd_cvar as _cmd_cvar
     from wowlab_core.cli import _cmd_db2 as _cmd_db2
@@ -982,6 +983,9 @@ if TYPE_CHECKING:
         _char_binds_file as _char_binds_file,
     )
     from wowlab_core.cli._cmd_char import (
+        _char_binds_read as _char_binds_read,
+    )
+    from wowlab_core.cli._cmd_char import (
         _char_binds_run as _char_binds_run,
     )
     from wowlab_core.cli._cmd_char import (
@@ -1451,6 +1455,54 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_charmodel import (
         char_model as char_model,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _LINKED_TYPES as _LINKED_TYPES,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _SPELLBOOK_NEEDS as _SPELLBOOK_NEEDS,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _SPELLS_NOTES as _SPELLS_NOTES,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        CharSpell as CharSpell,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        CharSpellKey as CharSpellKey,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        CharSpellsReport as CharSpellsReport,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _book as _book,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _char_spells_run as _char_spells_run,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _icons as _icons,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _keys_by_slot as _keys_by_slot,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _link as _link,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _no_key as _no_key,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _say_char_spells as _say_char_spells,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _slots_of as _slots_of,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        _spell_words as _spell_words,
+    )
+    from wowlab_core.cli._cmd_charspells import (
+        char_spells as char_spells,
     )
     from wowlab_core.cli._cmd_crew import (
         _LINKS_NOTE as _LINKS_NOTE,

@@ -904,6 +904,8 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         # M21-08: `char sim-export` reads only without --out, which the sweep never passes.
         for sub in ("show", "gear", "binds", "macros", "history", "sim-export"):
             sweep.cli("char", sub, *ch, "--json")
+        # M25-31: the spellbook; icons from the cached tables only, never fetched.
+        sweep.cli("char", "spells", *ch, "--json")
         # M21-03: the addresses saved for this character, from wowlab's links.json.
         sweep.cli("char", "link", "list", *ch, "--json")
         # M25-20: a proposal is checked against the character and the AddOns

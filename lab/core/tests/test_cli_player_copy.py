@@ -466,6 +466,9 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["char", "binds"],
         ["char", "macros"],
         ["char", "history"],
+        # M25-31: the spellbook; no game table is cached, so no icons.
+        ["char", "spells"],
+        ["char", "spells", "--notes"],
         ["char", "kept"],
         ["char", "kept", "--notes"],
         # M21-08: no game table is cached in the sandbox, so the talents are
@@ -489,6 +492,7 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
                 ["char", "binds"],
                 ["char", "macros"],
                 ["char", "history"],
+                ["char", "spells"],  # M25-31
                 ["char", "sim-export"],
                 ["binds", "list"],
                 ["macros", "list"],
