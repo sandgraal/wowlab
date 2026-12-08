@@ -63,12 +63,14 @@ def test_a_realm_packed_with_text_strings_reads_the_same_constructed() -> None:
 
 
 def test_whole_number_floats_and_number_day_keys_read_as_numbers_constructed() -> None:
+    """Whole floats are read as numbers and not counted as rounded."""
     record = {"7": item({DAY: 50, DAY + 1: 60}, {DAY + 1: 40}, {DAY: 2}, int_days=True)}
     db = auctionator.parse(auctionator_file({"R": cbor(record, floats=True)}))
     rows = _rows(db, "R")
     assert rows["7", DAY + 1] == PriceRow("7", DAY + 1, 40, 60, None)
     assert rows["7", DAY] == PriceRow("7", DAY, 50, 50, 2)
     assert all(type(v) is int for r in rows.values() for v in (r.day, r.low, r.high))
+    assert db.realms[0].rounded == 0
 
 
 def test_every_byte_survives_the_lua_escapes_constructed() -> None:
@@ -111,9 +113,71 @@ def test_what_is_not_kept_is_counted_not_read_constructed() -> None:
     [r] = db.realms
     assert r.items == 2
     assert r.skipped_items == 3
-    assert r.skipped_days == 3
+    assert r.skipped_days == 2  # -5 and the key "soon"
     assert r.days_without_high == 1
-    assert sorted(k for k, _ in _rows(db, "R")) == ["1", "4"]
+    assert r.rounded == 1  # 1.5 is floored to 1, not skipped
+    assert r.unknown_fields == 0
+    rows = _rows(db, "R")
+    assert sorted({k for k, _ in rows}) == ["1", "4"]
+    assert rows["4", DAY + 1] == PriceRow("4", DAY + 1, 1, 1, None)
+
+
+def test_fractional_prices_and_counts_are_floored_and_counted_constructed() -> None:
+    # A full scan of the modern auction house stores buyout / count, unrounded.
+    record = {"h": {str(DAY): 123.75}, "l": {str(DAY): 99.999}, "a": {str(DAY): 4.5}, "m": 99.5}
+    db = auctionator.parse(auctionator_file({"R": cbor({"5": record})}))
+    [r] = db.realms
+    assert _rows(db, "R")["5", DAY] == PriceRow("5", DAY, 99, 123, 4)
+    assert (r.rounded, r.skipped_days) == (4, 0)
+    # A day key stays whole-only; a negative, infinite or NaN amount is skipped.
+    bad = {"h": {str(DAY) + ".5": 1, str(DAY + 1): -0.5, str(DAY + 2): float("inf")}}
+    db = auctionator.parse(auctionator_file({"R": cbor({"6": bad})}))
+    [r] = db.realms
+    assert (len(r.rows), r.skipped_days, r.rounded) == (0, 3, 0)
+
+
+def test_a_low_that_cannot_be_read_gives_no_row_constructed() -> None:
+    record = {"h": {str(DAY): 50, str(DAY + 1): 60}, "l": {str(DAY): "x"}}
+    db = auctionator.parse(auctionator_file({"R": cbor({"7": record})}))
+    rows = _rows(db, "R")
+    assert list(rows) == [("7", DAY + 1)]  # never the high in place of an unread low
+    assert rows["7", DAY + 1].low == 60  # no `l` entry that day: the low is the high
+    not_table = {"h": {str(DAY): 50}, "l": "x"}
+    db = auctionator.parse(auctionator_file({"R": cbor({"8": not_table})}))
+    [r] = db.realms
+    assert r.rows == () and r.skipped_days == 2
+
+
+def test_fields_beyond_the_record_are_counted_constructed() -> None:
+    record = dict(item({DAY: 5}), seller="Inventa-Fakerealm", pending=True)
+    db = auctionator.parse(auctionator_file({"R": cbor({"9": record})}))
+    [r] = db.realms
+    assert r.unknown_fields == 2
+    assert len(r.rows) == 1  # the prices are read; the other fields are not
+
+
+def test_both_realm_key_forms_and_gear_keys_constructed() -> None:
+    # Version 321's legacy half keys a realm "<Realm> <Faction>" and gear by
+    # its suffix; the modern half by the root name and the item level.
+    legacy = {"gr:15211:of the Bear": item({DAY: 31000}), "15211": item({DAY: 900})}
+    modern = {"g:15211:180": item({DAY: 25000})}
+    db = auctionator.parse(auctionator_file({"Inventa Alliance": cbor(legacy), "Inventa": modern}))
+    assert sorted(r.realm for r in db.realms) == ["Inventa", "Inventa Alliance"]
+    kinds = {auctionator.key_kind(row.key)[0] for _, row in auctionator.iter_rows(db)}
+    assert kinds == {"gear_suffix", "item", "gear"}
+
+
+def test_a_file_past_the_row_limit_is_refused_constructed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(auctionator, "MAX_ROWS", 9)
+    at = auctionator_file({"A": REALM_TABLE})  # 9 rows: at the bound, read
+    assert len(auctionator.parse(at).realms[0].rows) == 9
+    over = auctionator_file({"A": REALM_TABLE, "B": cbor({"1": item({DAY: 1})})})
+    with pytest.raises(auctionator.AuctionatorError, match="more than 9 item days"):
+        auctionator.parse(over)
+    with pytest.raises(auctionator.AuctionatorError, match="more than 9 item days"):
+        auctionator.parse(auctionator_file({"A": cbor(dict(REALM_TABLE, x=item({DAY: 2})))}))
 
 
 def test_key_kinds_constructed() -> None:

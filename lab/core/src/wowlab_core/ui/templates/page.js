@@ -13425,15 +13425,19 @@
 
   const economyNum = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-  // Copper as gold, silver and copper: "12g 3s 4c".
+  // Copper as gold, silver and copper, the command line's rule too: gold
+  // with thousands separators, and a zero silver or copper left out when a
+  // larger coin is shown ("1,234g 5c", "4s", "0c").
   function money(copper) {
-    const c = economyNum(copper);
-    if (c === null || c < 0) return NOT_RECORDED;
+    const n = economyNum(copper);
+    if (n === null || n < 0) return NOT_RECORDED;
+    const c = Math.floor(n);
     const gold = Math.floor(c / 10000);
     const silver = Math.floor((c % 10000) / 100);
+    const cop = c % 100;
     const parts = gold ? [grouped(gold) + "g"] : [];
-    if (gold || silver) parts.push(silver + "s");
-    parts.push(Math.round(c % 100) + "c");
+    if (silver) parts.push(silver + "s");
+    if (cop || parts.length === 0) parts.push(cop + "c");
     return parts.join(" ");
   }
 

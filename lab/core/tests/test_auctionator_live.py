@@ -12,14 +12,22 @@ being definite and its numbers), and that a sync yields rows. The store
 goes to a user data directory in `tmp_path`; the install's WTF folder is
 compared before and after (L1: nothing is written in it).
 
+It also prints, as counts, which of Auctionator's two forms the file uses
+(realm keys ending in a faction or holding a space, and the item keys of
+each kind; docs/LAB_FORMATS.md §4.5 marks this [verify] for Forever), and
+asserts that no day was skipped, no record holds a field beyond m, h, l
+and a, and no item key is of an unknown kind.
+
 It prints counts only: never a price, an item, a realm, a name, a path or
-the account folder, and no assertion message holds one.
+the account folder. Every assertion is on a plain boolean or count, so a
+failure prints no path or value read from the install.
 """
 
 from __future__ import annotations
 
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -59,24 +67,49 @@ def test_sync_reads_the_real_auctionator_file(
         result = CliRunner().invoke(
             cli.app, ["market", "sync", "--root", str(root), "--flavor", folder, "--json"]
         )
-        after = tree_state(wtf)
-        assert after == before, f"flavor {index}: the WTF folder changed (L1)"
-        assert result.exit_code == 0, f"flavor {index}: market sync exited {result.exit_code}"
+        same = tree_state(wtf) == before
+        assert same, f"flavor {index}: the WTF folder changed (L1)"
+        code = result.exit_code
+        assert code == 0, f"flavor {index}: market sync exited {code}"
         report = json.loads(result.stdout)
         realms = [r for f in report["files"] for r in f["realms"]]
         errors = sum(1 for f in report["files"] if f["error"] is not None)
         encoded = sum(1 for r in realms if r["encoded"])
         items = sum(r["items"] for r in realms)
         rows = sum(r["rows"] for r in realms)
-        skipped = sum(r["skipped_items"] + r["skipped_days"] for r in realms)
+        skipped_items = sum(r["skipped_items"] for r in realms)
+        skipped_days = sum(r["skipped_days"] for r in realms)
+        rounded = sum(r["rounded"] for r in realms)
+        unknown = sum(r["unknown_fields"] for r in realms)
+        names = [str(r["realm"]) for r in realms]
+        faction = sum(1 for n in names if n.endswith((" Alliance", " Horde")))
+        spaced = sum(1 for n in names if " " in n)
+        # The kind of every item key, read again from the file itself.
+        lay = layout.Layout.for_flavor(
+            next(f for f in found.flavors if f.folder == folder), found.root
+        )
+        kinds: Counter[str] = Counter()
+        for f in auctionator.auctionator_files(lay.saved_variables()):
+            database = auctionator.read(lay.flavor_path / f.path, root=lay.install_root)
+            keys = {row.key for realm in database.realms for row in realm.rows}
+            kinds.update(auctionator.key_kind(k)[0] for k in keys)
         versions = sorted({f["db_version"] for f in report["files"]}, key=str)
         print(
-            f"flavor {index}: {count} file(s), {errors} error(s), {len(realms)} realm(s), "
-            f"{encoded} packed, {items} items, {rows} rows, {skipped} skipped, "
-            f"versions {versions}, warnings {len(report['warnings'])}"
+            f"flavor {index}: {count} file(s), {errors} error(s), {len(names)} realm key(s) "
+            f"({faction} ending in a faction, {spaced} with a space), {encoded} packed, "
+            f"{items} items, {rows} rows, {skipped_items} items and {skipped_days} days "
+            f"skipped, {rounded} rounded, {unknown} unknown fields, key kinds "
+            f"{dict(sorted(kinds.items()))}, versions {versions}, "
+            f"warnings {len(report['warnings'])}"
         )
         assert errors == 0, f"flavor {index}: {errors} file(s) could not be read"
         assert rows > 0, f"flavor {index}: no rows"
+        assert skipped_days == 0, f"flavor {index}: {skipped_days} days skipped"
+        assert unknown == 0, f"flavor {index}: {unknown} unknown record fields"
+        others = kinds["other"]
+        assert others == 0, f"flavor {index}: {others} item keys of no known kind"
         store = Path(report["store"])
-        assert not store.is_relative_to(found.root), "the store is inside the install"
-        assert store.is_relative_to(home), "the store is not in the test's user data directory"
+        outside = not store.is_relative_to(found.root)
+        assert outside, "the store is inside the install"
+        in_home = store.is_relative_to(home)
+        assert in_home, "the store is not in the test's user data directory"

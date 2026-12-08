@@ -279,38 +279,67 @@ AUCTIONATOR_PRICE_DATABASE = {
 
 - `__dbversion` is 8 (`VERSION_KEY_SERIALIZED`); any other is read the same
   way, with a warning.
-- A realm key is the connected realms' root name
-  (`GetConnectedRealmRoot`). At `PLAYER_LOGOUT` Auctionator replaces the
-  current realm's table with `C_EncodingUtil.SerializeCBOR(table)` (older
-  clients: `LibCBOR-1.0`'s `Serialize`), and other realms' tables are packed
-  the same way a frame after login, so a saved file normally holds strings.
-  The string's bytes after the Lua escapes (§4.2) are one CBOR item
-  (RFC 8949). A realm table may hold `version = 2`, which is not an item.
-  An item whose value is a string is an older Auctionator's per-item CBOR,
-  which `InitializeDatabase` still reverses; it is read the same way.
+- A realm key is what `GetConnectedRealmRoot` returns, and version 321 has
+  two halves that return different forms. Its TOC loads the modern
+  auction-house half (`Source_ModernAH`) on Cataclysm, Mists and the
+  current game: the key is the connected realms' normalized root name, and
+  gear at item level 168 and up is keyed `"g:<item>:<item level>"`. It
+  loads the legacy half (`Source_LegacyAH`) on Classic, Burning Crusade
+  and Wrath: the key is `"<Realm> <Faction>"` (with a space, such as
+  `"Inventa Alliance"`), and gear with a random suffix is keyed
+  `"gr:<item>:<suffix text>"`. **[verify]** Forever's client is neither
+  list's (its build reports "camelot"), so which half Auctionator 352
+  loads there is not known from the source; the reader takes both forms,
+  and the `@live` test counts the realm keys with a faction ending or a
+  space and the keys of each kind. A change of connected realms gives a
+  new root name, so the history of one place splits into two books in
+  wowlab's store.
+- A realm's value is a table of items or a CBOR string. At `PLAYER_LOGOUT`
+  the current realm's table is replaced by
+  `C_EncodingUtil.SerializeCBOR(table)` only when the game has
+  `C_EncodingUtil`; without it the current realm stays a plain table. A
+  frame after each login, one other realm still held as a table is packed
+  (`C_EncodingUtil.SerializeCBOR`, else `LibCBOR-1.0`'s `Serialize`), one
+  realm per login, so a file can hold both forms. The string's bytes after
+  the Lua escapes (§4.2) are one CBOR item (RFC 8949). A realm table may
+  hold `version = 2`, which is not an item. An item whose value is a
+  string is an older Auctionator's per-item CBOR, which
+  `InitializeDatabase` still reverses; it is read the same way.
 - An item key is the item id (`"2589"`), `"p:<species>"` for a battle pet,
-  `"g:<item>:<item level>"` for gear at or over Auctionator's item-level
-  threshold, or `"gr:<item>:<suffix text>"` for gear with a random suffix
-  on the legacy auction house.
+  or gear as above. The plain item id also holds gear under the item-level
+  threshold, every level and suffix in one row, so a move there may be a
+  different version of the item.
 - A day is a whole number of days since `SCAN_DAY_0 =
-  time({year=2020, month=1, day=1, hour=0})`: local midnight of 2020-01-01
-  on the machine that scanned. Day keys are strings (`tostring(day)`).
-  `l` holds a day only when it differs from `h` (the low is then the
-  high); `a` is missing in records from before December 2020. Prices are
-  copper. Auctionator prunes days older than its `PRICE_HISTORY_DAYS`
-  setting.
-- No seller, buyer or character name is in the price database: `SetPrice`
-  records only the prices and the count.
+  time({year=2020, month=1, day=1, hour=0})`, computed once when
+  Auctionator loads (`daysSinceZero`, at login or `/reload`): the day of
+  the load, counted from local midnight of 2020-01-01 on that machine, not
+  the moment of the scan. Day keys are strings (`tostring(day)`).
+- `h` and `l` are prices in copper; `l` holds a day only when it differs
+  from `h` (the low is then the high). A full scan of the modern auction
+  house records a stack's buyout divided by its count, unrounded, so a
+  price can be a fraction: the reader floors it to copper and counts it
+  (`rounded`). A finite, non-negative float is accepted for `h`, `l`, `a`
+  and `m`; a day key stays whole-only. A low that is there but cannot be
+  read gives no row for its day (it never falls back to the high). `a` is
+  missing in records from before December 2020 and for a day priced only
+  from the player's own post (the Selling tab), which `SetPrice` records
+  with no count. Auctionator prunes days older than its
+  `PRICE_HISTORY_DAYS` setting. A record field other than `m`, `h`, `l`
+  and `a` is counted (`unknown_fields`), not read.
+- No seller, buyer or character name is in the price database, by
+  Auctionator 321's source: `SetPrice` records only the prices and the
+  count. The `@live` test checks that no record holds another field.
 
 Not in the source, and checked only by the owner-run `@live` test
 (`test_auctionator_live.py`): whether `SerializeCBOR` writes a Lua string
 as a CBOR byte string or a text string (both are read), whether it ever
 writes an indefinite length (refused, with the byte offset), and whether a
 whole-number price can come back as a CBOR float (one that is whole is read
-as the number). The decoder reads definite-length integers, byte and text
+as the number; a fraction is floored). The decoder reads definite-length integers, byte and text
 strings, arrays, maps, tags (the tag number is not used), `false`, `true`,
 `null`, `undefined` and floats, bounded by a nesting depth of 16, every
-length checked against the bytes left, and one item per byte at most.
+length checked against the bytes left, and one item per byte at most;
+a file giving more than `MAX_ROWS` (10 000 000) item days is refused.
 
 ## 5. `Config.wtf` and `config-cache.wtf`
 

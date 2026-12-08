@@ -197,7 +197,7 @@ def test_opening_the_tab_syncs_then_lists_the_moves_constructed(
         "Inventa (90000001#6): 4 items, newest day 2026-01-03. Sudden moves on the newest day, "
         "largest first"
     ]
-    assert opened["moves"] == [["item 2589", "2026-01-03", "4s 0c", "1s 23c", "up", "Chart"]]
+    assert opened["moves"] == [["item 2589", "2026-01-03", "4s", "1s 23c", "up", "Chart"]]
     assert any("no seller" in n for n in opened["notes"])
     # Shown again, nothing is read again: the sync ran when the tab opened.
     assert _bodies(again) == []
@@ -222,7 +222,7 @@ def test_a_chart_reads_one_item_of_its_realm_constructed(
     ]
     assert charted["itemHidden"] is False
     assert charted["itemTitle"] == "item 2589 in Inventa (90000001#6): 5 days kept"
-    assert charted["days"][0] == ["2026-01-03", "4s 0c", "4s 0c", "3", "up"]
+    assert charted["days"][0] == ["2026-01-03", "4s", "4s", "3", "up"]
     assert charted["days"][-1] == ["2025-12-30", "1s 20c", "1s 20c", "40", ""]
     assert len(charted["days"]) == 5
     assert (charted["lines"], charted["dots"]) == (3, 1)  # the axis, high and low; one move
@@ -235,7 +235,7 @@ def test_a_typed_item_and_one_not_kept_constructed(server: Any, two: Path, tmp_p
     _, typed, missing = out["steps"]
     assert _bodies(typed) == [{"command": HISTORY, "params": {"flavor": FLAVOR, "items": ["p:39"]}}]
     assert typed["itemTitle"] == "pet species 39 in Inventa (90000001#6): 1 day kept"
-    assert typed["days"] == [["2026-01-02", "90s 0c", "90s 0c", "not recorded", ""]]
+    assert typed["days"] == [["2026-01-02", "90s", "90s", "not recorded", ""]]
     assert missing["itemHidden"] is True
     assert missing["status"] == "Not in the price history: 777."
 
@@ -305,6 +305,22 @@ def test_hostile_keys_and_realms_are_shown_as_text_constructed(
     [opened] = out["steps"]
     assert opened["captions"][0].startswith("<img src=x>⟨U+202E⟩Evil (90000001#6)")
     assert opened["moves"][1][0] == "<img src=x>⟨U+202E⟩Evil"
+
+
+def test_money_follows_the_command_lines_rule_constructed(
+    server: Any, two: Path, tmp_path: Path
+) -> None:
+    _put(two, auctionator_file({REALM: REALM_TABLE}))
+    scenario = _scenario(server, [{"economy_tab": True}])
+    run = _run(scenario, HISTORY, {"flavor": FLAVOR})
+    report = json.loads(run["stdout"])
+    item = report["books"][0]["items"][0]
+    item["points"][-1]["low"] = 12_345_678
+    item["median"] = 10_003.6
+    run["stdout"] = json.dumps(report)
+    out = _drive(tmp_path / "node", scenario)
+    [opened] = out["steps"]
+    assert opened["moves"][0][2:4] == ["1,234g 56s 78c", "1g 4c"]
 
 
 # ─── what the tab may do ─────────────────────────────────────────────────────

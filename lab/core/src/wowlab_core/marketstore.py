@@ -190,14 +190,18 @@ def _read_bytes(path: Path) -> bytes | None:
 
 def _check(file: StoreFile, path: Path) -> None:
     """What the model cannot say: each item's days strictly in order, each
-    in range, low not above high, and no book twice."""
+    in range, low not above high, no book twice, and no name or item key
+    holding a control character (as the reader keeps them)."""
     seen: set[BookKey] = set()
     for book in file.books:
         if book.key in seen:
             raise MarketStoreError(f"{path} is not a price history file (a book is listed twice)")
         seen.add(book.key)
+        names = (book.key.flavor, book.key.account, book.key.realm)
+        if any(auctionator.key_text(n) != n for n in names):
+            raise MarketStoreError(f"{path} is not a price history file (a book's name)")
         for key, days in book.items.items():
-            if not 0 < len(key) <= auctionator.MAX_KEY_CHARS:
+            if auctionator.key_text(key) != key:
                 raise MarketStoreError(f"{path} is not a price history file (an item key)")
             last = -1
             for day, low, high, available in days:

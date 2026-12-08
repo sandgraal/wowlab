@@ -21,41 +21,59 @@ graded on constructed records built to that shape and on an owner-run
 
 - `AUCTIONATOR_PRICE_DATABASE["__dbversion"]` is 8 (`VERSION_KEY_SERIALIZED`).
   Any other value is read the same way, with a warning.
-- Every other key is a realm: the connected realm's root name
-  (`GetConnectedRealmRoot`). Its value is either a table of items or, after
-  a logout, a string: the table serialized as CBOR (RFC 8949) by the game's
-  `C_EncodingUtil.SerializeCBOR` (older clients: `LibCBOR-1.0`'s
-  `Serialize`). The string's bytes, after Lua's escapes, are the CBOR.
+- Every other key is a realm, as `GetConnectedRealmRoot` names it. Version
+  321 has two halves: its modern auction-house half (loaded on Cataclysm,
+  Mists and the current game) keys a realm by the connected realms' root
+  name and gear by `"g:<item>:<level>"` from item level 168 up; its legacy
+  half (Classic, Burning Crusade, Wrath) keys a realm as `"<Realm>
+  <Faction>"`, with a space, and gear with a random suffix by
+  `"gr:<item>:<suffix text>"`. Which half Forever loads is not known from
+  the source ([verify]; the `@live` test counts both forms). Both are read.
+  A change of connected realms gives a new key, so the history of one
+  place can split into two books.
+- A realm's value is a table of items, or a string: the table serialized
+  as CBOR (RFC 8949) by the game's `C_EncodingUtil.SerializeCBOR` (older
+  clients: `LibCBOR-1.0`'s `Serialize`). At logout the current realm is
+  packed only when the game has `C_EncodingUtil`; otherwise it stays a
+  table. One other realm still a table is packed a frame after each login.
+  The string's bytes, after Lua's escapes, are the CBOR.
 - A realm's table maps an item key (`dbKey`) to the item's record. A
   record that is itself a string is one item serialized as CBOR (a format
   of an older Auctionator that `InitializeDatabase` still reverses).
   A realm table may also hold `version` (2): it is not an item.
 - An item key is the item id (`"12345"`), a battle pet's species
-  (`"p:<species>"`), a piece of gear with its item level (`"g:<item>:<level>"`)
-  or, on the legacy auction house, gear with its random suffix
-  (`"gr:<item>:<suffix text>"`).
+  (`"p:<species>"`), or gear as above. The plain item id also holds gear
+  below the item-level threshold, every level and suffix together.
 - An item's record is `{m = <last seen lowest price>, h = {[day] = <highest
   lowest price of the day>}, l = {[day] = <lowest lowest price of the
   day>}, a = {[day] = <most of it on sale at once that day>}}`. `l` holds a
   day only when it differs from `h`; `a` is missing from records older
-  than December 2020. Prices are in copper.
+  than December 2020, and for a day priced only from a price the player
+  posted. Prices are in copper, and a full scan of the modern auction house
+  stores a stack's buyout divided by its count, unrounded: a fraction is
+  floored to copper here and counted (`rounded`). A field other than these
+  four is counted (`unknown_fields`), not read.
 - A day is a whole number of days since Auctionator's day 0,
-  `time({year=2020, month=1, day=1, hour=0})`: local midnight of
-  2020-01-01 on the machine that scanned. The day's keys are strings
-  (`tostring(day)`) since an older conversion; numbers are read too.
+  `time({year=2020, month=1, day=1, hour=0})`: the day Auctionator was
+  loaded (the login or the last /reload), counted from local midnight of
+  2020-01-01 on that machine. The day's keys are strings (`tostring(day)`)
+  since an older conversion; numbers are read too.
 
-**No seller names.** The price database holds what `SetPrice` records: per
-item, the day's lowest and highest lowest buyout and the quantity on sale.
-No seller, no buyer and no character name is in it (the ticket's question,
-answered from `Database/Mixin.lua`). wowlab keeps none in any case: a row
-is the key, the day, two prices and a count.
+**No seller names, by Auctionator 321's source.** The price database holds
+what `SetPrice` records: per item, the day's lowest and highest lowest
+buyout and the quantity on sale. No seller, no buyer and no character name
+is in it (the ticket's question, answered from `Database/Mixin.lua`), and
+the `@live` test checks that no record holds a field beyond those. wowlab
+keeps none in any case: a row is the key, the day, two prices and a count.
 
 Not confirmed from the source, checked by the owner-run `@live` test only:
 whether `C_EncodingUtil.SerializeCBOR` writes Lua strings as CBOR byte
 strings or text strings (both are read), whether it writes a table's
 lengths as definite (an indefinite length is refused, with a message), and
-whether a whole-number price can come back as a CBOR float (one that is a
-whole number is read as that number).
+whether a price can come back as a CBOR float (a fraction is floored).
+
+A file is refused past `MAX_ROWS` item days in all, so a crafted file
+cannot hold memory unbounded.
 
 The CBOR decoder here reads only what RFC 8949 defines for the items a Lua
 table can turn into (integers, byte and text strings, arrays, maps, tags,
@@ -87,6 +105,7 @@ __all__ = [
     "MAX_DAY",
     "MAX_KEY_CHARS",
     "MAX_PRICE",
+    "MAX_ROWS",
     "AuctionatorError",
     "CborError",
     "Database",
@@ -99,6 +118,7 @@ __all__ = [
     "is_auctionator_file_name",
     "iter_rows",
     "key_kind",
+    "key_text",
     "parse",
     "read",
     "read_database",
@@ -119,6 +139,11 @@ MAX_DAY: Final = 100_000
 MAX_PRICE: Final = 2**53
 MAX_KEY_CHARS: Final = 128
 MAX_CBOR_DEPTH: Final = 16
+# The most rows one file may give (every realm together): past it the file
+# is refused, so a crafted file cannot hold the sync's memory unbounded.
+MAX_ROWS: Final = 10_000_000
+# The fields of an item's record (`SetPrice`).
+_RECORD_FIELDS: Final = frozenset({"m", "h", "l", "a"})
 
 ItemKind = Literal["item", "pet", "gear", "gear_suffix", "other"]
 
@@ -163,8 +188,10 @@ class RealmPrices:
     items: int
     rows: tuple[PriceRow, ...]
     skipped_items: int  # a record that is not a table, or a key wowlab does not keep
-    skipped_days: int  # a day or a value that is not a whole number in range
+    skipped_days: int  # a day, or a price or count, that is not a number in range
     days_without_high: int  # a day in `l` or `a` with none in `h` (Auctionator lists only `h`)
+    rounded: int  # prices or counts with a fraction, floored to copper (or to a whole count)
+    unknown_fields: int  # fields of an item's record other than m, h, l and a
 
 
 # ─── CBOR (RFC 8949), bounded ───────────────────────────────────────────────
@@ -288,7 +315,7 @@ def key_kind(key: str) -> tuple[ItemKind, int | None]:
     return "other", None
 
 
-def _key_text(key: object) -> str | None:
+def key_text(key: object) -> str | None:
     """An item key as kept: text of 1 to `MAX_KEY_CHARS` characters with no
     control character, or a whole number (written as its digits)."""
     if isinstance(key, bool):
@@ -326,44 +353,94 @@ def _whole(value: object, high: int = MAX_PRICE) -> int | None:
     return number if 0 <= number <= high else None
 
 
-def _days(value: object) -> tuple[dict[int, int], int]:
-    """A `h`, `l` or `a` table: day to value, and how many entries were
-    skipped. A table written as a Lua list (`{[1] = …}` loaded as a list)
-    is read by position."""
+def _amount(value: object) -> tuple[int | None, bool]:
+    """A price or a count: a whole number, or a finite non-negative float
+    floored to a whole number (a full scan of the modern auction house
+    stores a stack's buyout divided by its count, unrounded), from 0 to
+    `MAX_PRICE`; and whether it was floored. Anything else is None."""
+    if isinstance(value, float) and math.isfinite(value) and not value.is_integer():
+        if not 0 <= value <= MAX_PRICE:
+            return None, False
+        return math.floor(value), True
+    return _whole(value), False
+
+
+@dataclass(slots=True)
+class _Days:
+    """One `h`, `l` or `a` table as read: day to amount, the days whose
+    amount could not be read (their day key could), and counts."""
+
+    values: dict[int, int]
+    bad_days: set[int]
+    skipped: int
+    rounded: int
+    present: bool  # the record has the field at all
+    not_table: bool  # it does, and it is not a table
+
+
+def _days(value: object) -> _Days:
+    """A `h`, `l` or `a` table. A table written as a Lua list (`{[1] = …}`
+    loaded as a list) is read by position. A field that is there and is
+    not a table counts as one skipped entry."""
     entries: Iterable[tuple[object, object]]
+    if value is None:
+        return _Days({}, set(), 0, 0, False, False)
     if isinstance(value, dict):
         entries = value.items()
     elif isinstance(value, list):
         entries = enumerate(value, 1)
     else:
-        return {}, 0
-    out: dict[int, int] = {}
-    skipped = 0
+        return _Days({}, set(), 1, 0, True, True)
+    out = _Days({}, set(), 0, 0, True, False)
     for day_key, number in entries:
         day = _whole(day_key, MAX_DAY)
-        amount = _whole(number)
+        amount, floored = _amount(number)
         if day is None or amount is None:
+            out.skipped += 1
+            if day is not None:
+                out.bad_days.add(day)
+            continue
+        out.values[day] = amount
+        out.rounded += floored
+    return out
+
+
+@dataclass(slots=True)
+class _Item:
+    rows: list[PriceRow]
+    skipped: int
+    orphan: int
+    rounded: int
+    unknown: int
+
+
+def _rows_of(key: str, record: dict[object, object]) -> _Item:
+    """One item's rows and what was not read. A day's low falls back to its
+    high only when `l` has no entry for that day (Auctionator writes one
+    only when it differs); a day whose `l` entry, or whose `l` itself,
+    cannot be read gives no row."""
+    high = _days(record.get("h"))
+    low = _days(record.get("l"))
+    available = _days(record.get("a"))
+    _, m_rounded = _amount(record.get("m"))
+    unknown = sum(1 for k in record if k not in _RECORD_FIELDS)
+    rows: list[PriceRow] = []
+    skipped = high.skipped + low.skipped + available.skipped
+    for day in sorted(high.values):
+        top = high.values[day]
+        if day in low.bad_days or low.not_table:
             skipped += 1
             continue
-        out[day] = amount
-    return out, skipped
+        bottom = low.values.get(day, top)
+        rows.append(
+            PriceRow(key, day, min(bottom, top), max(bottom, top), available.values.get(day))
+        )
+    orphan = len((set(low.values) | set(available.values)) - set(high.values))
+    rounded = high.rounded + low.rounded + available.rounded + int(m_rounded)
+    return _Item(rows, skipped, orphan, rounded, unknown)
 
 
-def _rows_of(key: str, record: dict[object, object]) -> tuple[list[PriceRow], int, int]:
-    """One item's rows, the entries skipped, and the days with no `h`."""
-    high, skipped_h = _days(record.get("h"))
-    low, skipped_l = _days(record.get("l"))
-    available, skipped_a = _days(record.get("a"))
-    rows: list[PriceRow] = []
-    for day in sorted(high):
-        top = high[day]
-        bottom = low.get(day, top)
-        rows.append(PriceRow(key, day, min(bottom, top), max(bottom, top), available.get(day)))
-    orphan = len((set(low) | set(available)) - set(high))
-    return rows, skipped_h + skipped_l + skipped_a, orphan
-
-
-def _realm(name: str, value: object) -> RealmPrices:
+def _realm(name: str, value: object, budget: int = MAX_ROWS) -> RealmPrices:
     encoded = isinstance(value, str)
     if encoded:
         assert isinstance(value, str)
@@ -376,7 +453,7 @@ def _realm(name: str, value: object) -> RealmPrices:
     else:
         raise AuctionatorError(f"the price data of realm {name!r} is not a table")
     rows: list[PriceRow] = []
-    items = skipped_items = skipped_days = orphan_days = 0
+    items = skipped_items = skipped_days = orphan_days = rounded = unknown = 0
     for raw_key, record in entries:
         if raw_key == _REALM_VERSION_KEY:
             continue
@@ -387,15 +464,21 @@ def _realm(name: str, value: object) -> RealmPrices:
             except CborError:
                 skipped_items += 1
                 continue
-        key = _key_text(raw_key)
+        key = key_text(raw_key)
         if key is None or not isinstance(record, dict):
             skipped_items += 1
             continue
-        item_rows, skipped, orphan = _rows_of(key, record)
+        item = _rows_of(key, record)
         items += 1
-        rows.extend(item_rows)
-        skipped_days += skipped
-        orphan_days += orphan
+        rows.extend(item.rows)
+        if len(rows) > budget:
+            raise AuctionatorError(
+                f"Auctionator's price data holds more than {MAX_ROWS} item days; it was not read"
+            )
+        skipped_days += item.skipped
+        orphan_days += item.orphan
+        rounded += item.rounded
+        unknown += item.unknown
     return RealmPrices(
         realm=name,
         encoded=encoded,
@@ -404,6 +487,8 @@ def _realm(name: str, value: object) -> RealmPrices:
         skipped_items=skipped_items,
         skipped_days=skipped_days,
         days_without_high=orphan_days,
+        rounded=rounded,
+        unknown_fields=unknown,
     )
 
 
@@ -458,7 +543,8 @@ def read_database(values: dict[str, object]) -> Database:
         if name is None:
             unnamed += 1
             continue
-        realms.append(_realm(name, value))
+        realm = _realm(name, value, MAX_ROWS - sum(len(r.rows) for r in realms))
+        realms.append(realm)
     if unnamed:
         warnings.append(f"{unnamed} realm key(s) were not text wowlab keeps and were not read")
     return Database(realms=tuple(realms), db_version=version, warnings=tuple(warnings), found=True)

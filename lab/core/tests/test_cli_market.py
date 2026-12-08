@@ -104,6 +104,7 @@ def test_sync_copies_every_realm_into_the_store_constructed(env: Env) -> None:
     assert realms["Inventa"]["encoded"] is True and realms["Fakerealm"]["encoded"] is False
     for r in realms.values():
         assert (r["items"], r["rows"], r["rows_added"], r["rows_total"]) == (4, 9, 9, 9)
+        assert (r["rounded"], r["unknown_fields"], r["skipped_days"]) == (0, 0, 0)
     stored = marketstore.read()
     assert [b.key.realm for b in stored.books] == ["Fakerealm", "Inventa"]
 
@@ -257,10 +258,24 @@ def test_history_text_shows_money_constructed(env: Env) -> None:
     env.put(FILE, auctionator_file({"Inventa": REALM_TABLE}))
     env.sync()
     out = env.run("market", "history", "g:15211:18", root=False).output
-    assert "2026-01-01  low 2g 50s 0c  high 2g 50s 0c  1 on sale" in out
+    assert "2026-01-01  low 2g 50s  high 2g 50s  1 on sale" in out
     assert "notes: --notes shows them" in out
 
 
 def test_history_refuses_too_many_items_constructed(env: Env) -> None:
     result = env.run("market", "history", *[str(i) for i in range(51)], root=False)
     assert result.exit_code == 2
+
+
+def test_money_is_written_by_one_rule_constructed() -> None:
+    from wowlab_core.cli._cmd_market import _market_money
+
+    assert [_market_money(c) for c in (0, 5, 123, 400, 10_003, 12_345_678)] == [
+        "0c",
+        "5c",
+        "1s 23c",
+        "4s",
+        "1g 3c",
+        "1,234g 56s 78c",
+    ]
+    assert _market_money(None) == "none"

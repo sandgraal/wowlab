@@ -47,41 +47,57 @@ from wowlab_core.errors import WowlabError
 
 _MARKET_SOURCE = (
     "The prices come from the Auctionator addon: it records them when it scans the auction "
-    "house, and saves them when you log out or type /reload. wowlab reads what it saved and "
-    "never changes Auctionator's file."
+    "house or you post an item, and saves them when you log out or type /reload, so what is "
+    "shown is as of your last logout or /reload. wowlab reads what it saved and never "
+    "changes Auctionator's file."
 )
 _MARKET_FIGURES = (
-    "For each item and day: low is the lowest price Auctionator saw that day, high the "
-    "highest of the day's lowest prices, and on sale the most it counted on sale at once "
-    "(older Auctionator data has no count). Prices are per item, in gold, silver and copper."
+    "For each item and day: low is the lowest price Auctionator saw or you posted that day, "
+    "high the highest of the day's lowest prices, and on sale the most it counted on sale at "
+    "once (older Auctionator data, and a day priced only from a price you posted, has no "
+    "count). Prices are per item, in gold, silver and copper; a price Auctionator kept with a "
+    "fraction of a copper is rounded down."
 )
 _MARKET_DAYS = (
-    "A day is Auctionator's scan day: it starts at midnight on the computer that scanned."
+    "A day is the day Auctionator was loaded (your login or your last /reload), counted from "
+    "midnight on that computer, so a scan after midnight in a session that began the day "
+    "before counts for the day before."
 )
 _MARKET_KEPT = (
     "Auctionator keeps a few weeks of days (its price history setting) and drops older ones. "
     "wowlab keeps every day it has synced, in its own data folder, so the history grows each "
     "time you sync. A day synced twice is kept once: the lower low, the higher high and the "
-    "larger count."
+    "larger count. Prices are kept per realm as Auctionator names it: if your realm joins "
+    "other realms, Auctionator may start a new name, and the history continues as a second "
+    "realm."
 )
 _MARKET_NAMES = (
-    "Auctionator's price data holds no seller's or buyer's name, and wowlab keeps none: only "
-    "the item, the day, the two prices and the count."
+    "By Auctionator's own code, its price data holds no seller's or buyer's name, and wowlab "
+    "keeps none: only the item, the day, the two prices and the count."
 )
 _MARKET_MOVES = (
     f"A sudden move: a day whose low is at least {marketstore.MOVE_RATIO:g} times the middle "
     f"value of the item's lows on up to {marketstore.MOVE_WINDOW} earlier days (at least "
     f"{marketstore.MOVE_MIN_DAYS}, within {marketstore.MOVE_LOOKBACK_DAYS} days), or at most "
-    "that value divided by the same. A move may be one cheap or dear listing, not a change in "
-    "the market."
+    "that value divided by the same. A move may be one cheap or dear listing, or a price you "
+    "posted, not a change in the market."
 )
 _MARKET_KEYS = (
     "An item is named by Auctionator's key: the item number, p: and a pet's species number, "
-    "g: with an item number and an item level for gear, or gr: with an item number and a "
-    "name ending for gear of the old auction house."
+    "g: with an item number and an item level for gear of a high enough level, or gr: with an "
+    "item number and a name ending for gear of the old auction house. Gear under the "
+    "item-level line is kept under its plain item number, every level and name ending "
+    "together, so a move there may only be a different version of the item selling."
 )
 _MARKET_SYNC_NOTES = [_MARKET_SOURCE, _MARKET_KEPT, _MARKET_NAMES, _MARKET_DAYS]
-_MARKET_HISTORY_NOTES = [_MARKET_FIGURES, _MARKET_MOVES, _MARKET_KEYS, _MARKET_DAYS, _MARKET_NAMES]
+_MARKET_HISTORY_NOTES = [
+    _MARKET_SOURCE,
+    _MARKET_FIGURES,
+    _MARKET_MOVES,
+    _MARKET_KEYS,
+    _MARKET_DAYS,
+    _MARKET_NAMES,
+]
 
 _MARKET_DAYS_DEFAULT = 60
 _MARKET_DAYS_MAX = 3650
@@ -91,15 +107,18 @@ _MARKET_ITEMS_MAX = 50
 
 
 def _market_money(copper: int | None) -> str:
-    """Copper as gold, silver and copper (`12g 3s 4c`); `none` for None."""
+    """Copper as gold, silver and copper, the page's rule too: gold with
+    thousands separators, and a zero silver or copper left out when a
+    larger coin is shown (`1,234g 5c`, `4s`, `0c`); `none` for None."""
     if copper is None:
         return "none"
     gold, rest = divmod(copper, 10_000)
     silver, cop = divmod(rest, 100)
-    parts = [f"{gold}g"] if gold else []
-    if gold or silver:
+    parts = [f"{gold:,}g"] if gold else []
+    if silver:
         parts.append(f"{silver}s")
-    parts.append(f"{cop}c")
+    if cop or not parts:
+        parts.append(f"{cop}c")
     return " ".join(parts)
 
 
@@ -109,7 +128,8 @@ def _market_money(copper: int | None) -> str:
 class MarketSyncRealm(_Out):
     """One realm of one file: what Auctionator's file held (`items`,
     `rows`, and what was skipped: `skipped_items`, `skipped_days`,
-    `days_without_high`, counts only) and what the sync did to wowlab's book
+    `days_without_high`, counts only; `rounded`, prices floored to copper;
+    `unknown_fields`, record fields wowlab does not read) and what the sync did to wowlab's book
     for it (`rows_added`, `rows_changed`, `rows_unchanged`, `rows_total`,
     `items_total`). `encoded`: Auctionator had packed the realm's data into
     one string (it does so at logout)."""
@@ -121,6 +141,8 @@ class MarketSyncRealm(_Out):
     skipped_items: int
     skipped_days: int
     days_without_high: int
+    rounded: int
+    unknown_fields: int
     rows_added: int
     rows_changed: int
     rows_unchanged: int
@@ -212,6 +234,8 @@ def market_sync(
                     skipped_items=realm.skipped_items,
                     skipped_days=realm.skipped_days,
                     days_without_high=realm.days_without_high,
+                    rounded=realm.rounded,
+                    unknown_fields=realm.unknown_fields,
                     **done,
                     **totals,
                 )

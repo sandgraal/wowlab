@@ -273,3 +273,20 @@ def test_the_median_takes_the_last_seven_days_within_two_weeks() -> None:
     # Days more than two weeks before do not count.
     old = [(D, 100, 100, None), (D + 1, 100, 100, None), (D + 2, 100, 100, None)]
     assert marketstore.move_of([*old, (D + 30, 300, 300, None)], 3) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        b'{"format":1,"books":[{"key":{"flavor":"f","account":"a","realm":"r"},'
+        b'"synced_at":"t","items":{"1\\u001b[2J":[[5,1,1,null]]}}]}',
+        b'{"format":1,"books":[{"key":{"flavor":"f","account":"a","realm":"r\\u202f\\u2028"},'
+        b'"synced_at":"t","items":{}}]}',
+    ],
+    ids=["item-key", "realm"],
+)
+def test_a_name_or_key_with_a_control_character_is_refused(tmp_path: Path, text: bytes) -> None:
+    path = tmp_path / "prices.json"
+    path.write_bytes(text)
+    with pytest.raises(MarketStoreError, match="not a price history file"):
+        marketstore.read(path)
