@@ -162,7 +162,8 @@ def test_a_long_drift_lists_five_and_points_at_the_command_constructed(
     assert state["title"] == "7 settings differ from your desired state"
     assert len(state["items"]) == 5
     assert state["items"][0] == (
-        "Sandgraal-Rizzen: CVar wanted0 has no line (the game's default), the file wants “1”"
+        "Sandgraal-Rizzen: CVar wanted0 has no line (set elsewhere or the game's default), "
+        "the file wants “1”"
     )
     assert state["detail"].endswith("wowlab state plan lists everything.")
 
@@ -250,6 +251,27 @@ def test_an_addon_reads_as_addon_constructed(server: Any, both: Path, tmp_path: 
     assert state["items"] == [
         "Sandgraal-Rizzen: addon NotInstalled has no line (the game's default), "
         "the file wants \u201cenabled\u201d"
+    ]
+
+
+def test_a_cvar_with_no_line_may_be_set_elsewhere_constructed(
+    server: Any, both: Path, tmp_path: Path
+) -> None:
+    """Domain re-check: a CVar Config.wtf has no line for may still be set
+    by a config-cache.wtf, which the file does not keep; any other setting
+    with no line is at the game's default."""
+    path = _import(server)
+    _edit(path, "[cvars]\n", '[cvars]\n"wantedCVar" = "1"\n')
+    _edit(path, "[addons]\n", '[addons]\n"NotInstalled" = "enabled"\n')
+    state, _ = _state(tmp_path, _scenario(server))
+    plan = json.loads(hub_tab._run_of(server, PLAN, {})["stdout"])
+    [item] = [d for d in plan["files"][0]["drift"] if d["name"] == "wantedCVar"]
+    assert (item["section"], item["have"]) == ("cvars", None)
+    assert state["items"] == [
+        "Sandgraal-Rizzen: CVar wantedCVar has no line (set elsewhere or the game's default), "
+        "the file wants \u201c1\u201d",
+        "Sandgraal-Rizzen: addon NotInstalled has no line (the game's default), "
+        "the file wants \u201cenabled\u201d",
     ]
 
 

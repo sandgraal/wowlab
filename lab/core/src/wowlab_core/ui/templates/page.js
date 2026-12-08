@@ -9882,6 +9882,9 @@
     character_macros: "macro",
   };
   const STATE_NO_LINE = "no line (the game's default)";
+  // A CVar may still be set by the account's or the character's own
+  // config-cache.wtf, which the file does not keep.
+  const STATE_NO_CVAR_LINE = "no line (set elsewhere or the game's default)";
   const STATE_SAVED = "As the game last saved them, when it last exited; only the settings each file lists are compared.";
 
   async function takeHomeState() {
@@ -9922,7 +9925,10 @@
     else if (macro && item.field === "body") says = what + ": its text differs";
     else if (macro) says = what + ": its " + visible(String(item.field)) + " is " + stateValue(item.have) +
       ", the file wants " + stateValue(item.want);
-    else if (typeof item.have !== "string") says = what + " has " + STATE_NO_LINE + ", the file wants " + stateValue(item.want);
+    else if (typeof item.have !== "string") {
+      says = what + " has " + (item.section === "cvars" ? STATE_NO_CVAR_LINE : STATE_NO_LINE) +
+        ", the file wants " + stateValue(item.want);
+    }
     else says = what + " is " + stateValue(item.have) + ", the file wants " + stateValue(item.want);
     return stateWho(plan) + ": " + says;
   }

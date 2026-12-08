@@ -56,6 +56,7 @@ from wowlab_core.lookstore import refuse_install
 from wowlab_core.snapshot import make_private_dirs
 
 __all__ = [
+    "MAX_KEY_DOTS",
     "MAX_STATE_BYTES",
     "MAX_STATE_FILES",
     "SECTIONS",
@@ -85,8 +86,12 @@ __all__ = [
 STATE_FORMAT: Literal["wowlab-desired-state"] = "wowlab-desired-state"
 STATE_VERSION: Literal[1] = 1
 #: The largest desired-state file read or written. A real character's is a
-#: few tens of kilobytes (the 70888 capture's: under 20 KB).
-MAX_STATE_BYTES = 4 * 1024 * 1024
+#: few tens of kilobytes (the 70888 capture's: about 10 KB).
+MAX_STATE_BYTES = 1024 * 1024
+#: The most `.` a line may hold outside strings and comments: a key of more
+#: parts slows `tomllib` sharply (a 40,000-part key took 15 s), and this
+#: file's keys have none (every key is quoted).
+MAX_KEY_DOTS = 16
 #: The most desired-state files `list_files` reads from the store folder.
 MAX_STATE_FILES = 500
 _SUFFIX = ".toml"
@@ -475,11 +480,60 @@ def _problem(exc: ValidationError) -> str:
     return f"{exc.error_count()} problem(s); first at {where}: {first['msg']}"
 
 
+def _too_many_parts(text: str) -> int | None:
+    """The 1-based number of the first line holding more than
+    `MAX_KEY_DOTS` dots outside strings and comments, or None. A plain
+    scanner, linear in the text: `"..."` (with its backslash escapes) and
+    `'...'` end at their quote or the line's end, the two multi-line
+    strings (three quotes of either kind) run across lines, and `#` starts a
+    comment to the line's end."""
+    line = 1
+    dots = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\n":
+            line += 1
+            dots = 0
+            i += 1
+        elif ch == "#":
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+        elif text.startswith('"""', i) or text.startswith("'''", i):
+            close = text[i : i + 3]
+            j = i + 3
+            while j < n and not text.startswith(close, j):
+                j += 2 if close == '"""' and text[j] == "\\" else 1
+            crossed = text.count("\n", i, min(j, n))
+            if crossed:
+                line += crossed
+                dots = 0
+            i = j + 3
+        elif ch in "\"'":
+            j = i + 1
+            while j < n and text[j] != ch and text[j] != "\n":
+                j += 2 if ch == '"' and text[j] == "\\" else 1
+            i = j + 1 if j < n and text[j] == ch else j
+        else:
+            if ch == ".":
+                dots += 1
+                if dots > MAX_KEY_DOTS:
+                    return line
+            i += 1
+    return None
+
+
 def from_toml(text: str, where: str = "the text") -> DesiredState:
     """Read a desired-state document. Raises `StateFileError` with the first
-    problem when the text is not TOML or not this file's shape."""
+    problem when the text is not TOML or not this file's shape. A file over
+    `MAX_STATE_BYTES`, or with a key of more parts than `MAX_KEY_DOTS`
+    allows, is refused before `tomllib` reads it (security review)."""
     if len(text.encode("utf-8", "surrogatepass")) > MAX_STATE_BYTES:
         raise StateFileError(f"{where} is over the {MAX_STATE_BYTES}-byte limit")
+    long_key = _too_many_parts(text)
+    if long_key is not None:
+        raise StateFileError(f"{where} has a key with too many parts (line {long_key})")
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
