@@ -260,6 +260,14 @@ CONTROLS: tuple[Control, ...] = (
         "the Talents panel",
         ("talents char",),
     ),
+    # M25-31: the character's recorded spellbook, its Wowhead pages and keys.
+    Control(
+        "Characters > Character",
+        "Spells: Show the spells",
+        "char-spells-show",
+        "the Spells panel",
+        ("char spells",),
+    ),
     Control(
         "Characters > Character",
         "History",

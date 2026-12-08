@@ -102,6 +102,9 @@ READS = {
     # the model under wowlab's user data directory (`--out` is refused from
     # the UI); no confirm step, no --yes.
     ("char", "model"),
+    # M25-31: the Spells panel, on a click of Show the spells; it reads the
+    # record and the cached game tables only, and downloads nothing.
+    ("char", "spells"),
 }
 # M25-43: the one request with no body the tab makes besides the command
 # list: the paperdoll's model, read on Show in 3D from the route whose path

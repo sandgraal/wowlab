@@ -212,6 +212,9 @@ def test_the_link_is_static_markup_with_no_href(server: Any) -> None:
         *(static(f"char-gaps-wowhead-{n}", "gaps-name gaps-wowhead") for n in range(20)),
         *(static(f"char-gear-wowhead-{n}", "gear-name gear-wowhead") for n in range(20)),
         *(static(i) for i in twink),
+        # M25-31: the Spells panel's three hundred Wowhead links, after the
+        # Talents panel (test_ui_spells_panel.py).
+        *(static(f"char-spells-wowhead-{n}", "spell-name spell-wowhead") for n in range(300)),
         *(
             static(f"{panel}-profile-{slot}")
             for panel in ("crew", "spy")
@@ -222,9 +225,9 @@ def test_the_link_is_static_markup_with_no_href(server: Any) -> None:
         static("addons-act-link"),
     ]
     body = _page(server).body.decode("utf-8")
-    # 41, M25-21's one Addons page link and M25-12's 21 in the twink gap
-    # side panel.
-    assert body.count('target="_blank" rel="noopener noreferrer"') == 41 + 1 + 21
+    # 41, M25-21's one Addons page link, M25-12's 21 in the twink gap
+    # side panel, and M25-31's 300 in the Spells panel.
+    assert body.count('target="_blank" rel="noopener noreferrer"') == 41 + 1 + 21 + 300
     assert '<span class="unseen">See it dressed on Wowhead</span></a>' in body
 
 
