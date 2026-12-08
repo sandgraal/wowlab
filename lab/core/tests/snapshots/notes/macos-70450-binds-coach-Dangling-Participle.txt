@@ -43,4 +43,4 @@ Binds to spells not cast in this log: withheld, this log has 6 of your casts,
   under the minimum sample of 200
 A spell listed as cast with no bind may be reached by one of the bindings the
   coach cannot see (said at the top).
-9 notes: --notes shows them
+8 notes: --notes shows them

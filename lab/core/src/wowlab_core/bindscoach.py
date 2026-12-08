@@ -925,9 +925,13 @@ class _FreeKeys:
                     found.append((cost.cost, rank, order, cost))
         found.sort(key=lambda f: f[:3])
         self._left = [] if blocked else [f[3] for f in found]
+        self.given = 0  # keys handed out: a fix bound one
 
     def take(self) -> KeyCost | None:
-        return self._left.pop(0) if self._left else None
+        if not self._left:
+            return None
+        self.given += 1
+        return self._left.pop(0)
 
 
 def _move(command: str, old: list[str], free: _FreeKeys) -> tuple[Fix | None, str | None]:
@@ -969,11 +973,6 @@ def _with_layout(
         if left_out >= LEFT_OUT_LIMIT
         else None
     )
-    caveats = list(result.caveats)
-    if blocked is None and (left_out or keys_left_out):
-        caveats.append(FREE_KEY_CAVEAT)
-    elif blocked is None and file_binds is None and isinstance(binds, labaddon.BindingsV5):
-        caveats.append(FREE_KEY_ADDON_CAVEAT)
     free = _FreeKeys(taken, costs, blocked)
 
     frequent: list[FrequentOnHighCost] = []
@@ -1101,6 +1100,21 @@ def _with_layout(
                         no_fix=no_fix,
                     )
                 )
+
+    def caveats() -> list[str]:
+        """The report's caveats, and, when a fix binds a key it calls free,
+        why that key may not be: bindings the record counts and leaves out,
+        or, with no bindings file read, an addon's buttons a schema-5 record
+        may not list."""
+        out = list(result.caveats)
+        if not free.given:
+            return out
+        if left_out or keys_left_out:
+            out.append(FREE_KEY_CAVEAT)
+        elif file_binds is None and isinstance(binds, labaddon.BindingsV5):
+            out.append(FREE_KEY_ADDON_CAVEAT)
+        return out
+
     return result.model_copy(
         update={
             "frequent_on_high_cost": frequent,
@@ -1109,6 +1123,6 @@ def _with_layout(
             "duplicate_keys": sorted(duplicates, key=lambda d: d.slot),
             "movement_conflicts": sorted(conflicts, key=lambda c: c.key),
             "modifier_overload": sorted(overload, key=lambda o: o.key),
-            "caveats": caveats,
+            "caveats": caveats(),
         }
     )

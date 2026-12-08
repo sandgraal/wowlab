@@ -494,11 +494,16 @@ def test_constructed_a_key_the_bindings_file_binds_is_never_free(tmp_path: Path)
 def test_without_the_bindings_file_a_schema_5_record_says_a_free_key_may_not_be(
     tmp_path: Path,
 ) -> None:
-    got = bindscoach.coach(None, _record(tmp_path), _table())
+    """Said only when a fix binds a key it calls free (CI on #852: a report
+    with no such fix has nothing to warn about)."""
+    rec = _record(tmp_path, ("ACTIONBUTTON8", "CTRL-SHIFT-1"), sole=True)
+    got = bindscoach.coach(None, rec, _table())
     assert got.caveats == [bindscoach.FREE_KEY_ADDON_CAVEAT]
     assert "(said at the top)" not in bindscoach.FREE_KEY_ADDON_CAVEAT
-    got = bindscoach.coach(None, _record(tmp_path), _table(), file_binds={})
+    got = bindscoach.coach(None, rec, _table(), file_binds={})
     assert bindscoach.FREE_KEY_ADDON_CAVEAT not in got.caveats
+    # No fix binds a key: no caveat.
+    assert bindscoach.coach(None, _record(tmp_path / "plain"), _table()).caveats == []
 
 
 def test_constructed_binds_coach_never_offers_a_key_the_file_binds_to_a_click(

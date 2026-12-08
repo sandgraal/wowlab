@@ -1609,8 +1609,6 @@
     if (tabShown !== "keybinds" || character.keysAsked === seq) return;
     character.keysAsked = seq;
     await loadKeys(entry, params, seq);
-    if (seq !== character.seq) return;
-    await kbLoadCoach(params, seq); // M25-44: the coach's findings, on the map
   }
 
   // Every box a pick draws into, emptied, and what was read for the last one.
@@ -5609,15 +5607,15 @@
   // One finding as the panel says it: its line, the keys it names and its fix.
   function kbFinding(part, f) {
     const keyList = (keys) => objects(keys).filter((k) => typeof k.key === "string").map((k) => k.key);
-    const casts = (n) => plural(n, "cast", "casts");
+    const castWords = (n) => plural(n, "cast", "casts");
     let text = "";
     let keys = [];
     if (part === "frequent_on_high_cost") {
       const share = typeof f.share === "number" ? " (" + Math.round(f.share * 100) + "%)" : "";
-      text = visible(String(f.spell_name)) + ": " + casts(f.casts) + share + ", on " + kbKeyWords(f.keys);
+      text = visible(String(f.spell_name)) + ": " + castWords(f.casts) + share + ", on " + kbKeyWords(f.keys);
       keys = keyList(f.keys);
     } else if (part === "cast_without_bind") {
-      text = visible(String(f.spell_name)) + ": " + casts(f.casts) + ", " + shown(String(f.detail));
+      text = visible(String(f.spell_name)) + ": " + castWords(f.casts) + ", " + shown(String(f.detail));
     } else if (part === "bound_never_cast") {
       const name = typeof f.spell_name === "string" ? visible(f.spell_name) : "spell " + numberWords(f.spell_id);
       text = kbKeyWords(f.keys) + ": " + name + ", on " + kbCommandWords(String(f.command));
@@ -5651,12 +5649,27 @@
     return out;
   }
 
-  async function kbLoadCoach(params, seq) {
+  // What the panel says before the coach is asked: the page's own sentence,
+  // kept on first use (before anything replaces it).
+  function kbCoachIntro() {
+    if (typeof kb.intro !== "string") kb.intro = byId("kb-findings-said").textContent;
+    return kb.intro;
+  }
+
+  // On "Ask the coach": the picked character's findings. It reads the newest
+  // combat log with the character's casts, so it runs on a click, not on
+  // every pick.
+  async function kbLoadCoach() {
+    const params = character.params;
+    if (!params) return;
+    const seq = character.seq;
     kb.coach = null;
     kb.coachError = null;
+    byId("kb-coach-ask").disabled = true;
     kbDrawFindings("Asking the coach about these keys…");
     const reply = await runJson(["binds", "coach"], params);
     if (seq !== character.seq) return;
+    byId("kb-coach-ask").disabled = false;
     const report = reply.data;
     const known = report && typeof report === "object" && KB_FINDINGS.every((s) => Array.isArray(report[s.part]));
     if (reply.error || !known) {
@@ -5669,13 +5682,14 @@
   }
 
   function kbDrawFindings(saying) {
+    const intro = kbCoachIntro();
     const box = byId("kb-findings");
     const said = byId("kb-findings-said");
     box.replaceChildren();
     said.classList.toggle("error", Boolean(kb.coachError));
     const report = kb.coach;
     if (!report) {
-      said.textContent = saying || kb.coachError || "";
+      said.textContent = saying || kb.coachError || intro;
       return;
     }
     let found = 0;
@@ -5772,6 +5786,7 @@
     picker.disabled = !usable;
     byId("kb-copy").disabled = !usable;
     byId("kb-sheet-show").disabled = !read;
+    byId("kb-coach-ask").disabled = !read || !character.params;
   }
 
   async function kbCopy() {
@@ -5851,6 +5866,7 @@
   }
 
   byId("kb-copy").addEventListener("click", () => kbCopy());
+  byId("kb-coach-ask").addEventListener("click", () => kbLoadCoach());
 
   // ─── Keybinds: macros on no action bar ───
 
@@ -5988,8 +6004,9 @@
     kb.coach = null;
     kb.coachError = null;
     byId("kb-findings").replaceChildren();
-    byId("kb-findings-said").textContent = "";
+    byId("kb-findings-said").textContent = kbCoachIntro();
     byId("kb-findings-said").classList.remove("error");
+    byId("kb-coach-ask").disabled = true;
     byId("kb-unused").replaceChildren();
     byId("kb-unused").hidden = true;
     byId("kb-copy-from").replaceChildren();

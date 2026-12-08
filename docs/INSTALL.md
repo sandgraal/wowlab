@@ -429,8 +429,8 @@ What to look for:
   press Confirm with the game closed, and `wowlab undo` puts it back.
   The keys and macros are the answers `wowlab char binds` and
   `wowlab char macros` give, keys as the bindings file the game loads for
-  that character has them. What the coach found (`wowlab binds coach`) is
-  listed under the map and its keys are marked on it: spells cast often on
+  that character has them. Ask the coach runs `wowlab binds coach`; what
+  it found is listed under the map and its keys are marked on it: spells cast often on
   a hard reach, spells cast with no key, a button on more than one key, on
   a modifier with a movement key or on two or more modifiers. Fix adds a
   finding's changes to the list. Copy their keys adds the changes that give

@@ -69,6 +69,7 @@ function kb44View() {
     sheet: sheet.map((tb) => ({ caption: tb.children[0].textContent,
       rows: tb.all().filter((e) => e.tagName === "tr").map((r) => r.children.map((c) => c.textContent)) })),
     printed: printed,
+    coachOn: !ids["kb-coach-ask"].disabled,
   };
 }
 // test_ui_keybinds.py's settle gives up after about 60 s with a run still in
@@ -133,7 +134,12 @@ def _harness() -> str:
     return text.replace(first, _STEPS.lstrip("\n") + first, 1)
 
 
-def _drive(keys: Keys, folder: Path, steps: list[dict[str, Any]]) -> dict[str, Any]:
+def _drive(
+    keys: Keys, folder: Path, steps: list[dict[str, Any]], *, ask: bool = True
+) -> dict[str, Any]:
+    """Open Keybinds, then (with `ask`) press Ask the coach, then `steps`.
+    With `ask`, the first step returned is the view after the coach's run,
+    and opening the view is checked to have run no coach."""
     folder.mkdir(parents=True, exist_ok=True)
     scenario = {
         "ids": _page_ids(),
@@ -144,7 +150,11 @@ def _drive(keys: Keys, folder: Path, steps: list[dict[str, Any]]) -> dict[str, A
         "explains": {},
         "runs": [],
         "held": [],
-        "steps": [{"kb_tab": True, "kb44": True}, *steps],
+        "steps": [
+            {"kb_tab": True, "kb44": True},
+            *([{"kb44_click": "kb-coach-ask"}] if ask else []),
+            *steps,
+        ],
         "kb_server": f"http://127.0.0.1:{keys.server.port}",
         "kb_token": keys.server.token,
     }
@@ -165,6 +175,14 @@ def _drive(keys: Keys, folder: Path, steps: list[dict[str, Any]]) -> dict[str, A
     assert "error" not in out, out["error"]
     assert not out["traps"], out["traps"]
     assert not [s for s in out["steps"] if "missing" in s], out["steps"]
+    if ask:
+        opened, asked = out["steps"][0], out["steps"][1]
+        assert not [b for b in _bodies(opened) if b["command"] == COACH]
+        assert opened["coachOn"] is True
+        assert [b for b in _bodies(asked) if b["command"] == COACH] == [
+            {"command": COACH, "params": PARAMS}
+        ]
+        out["steps"] = out["steps"][1:]
     return out
 
 
@@ -632,3 +650,16 @@ def test_the_sheet_folds_left_and_right_modifiers_and_has_cmd(keys: Keys, tmp_pa
         "CTRL-SHIFT-TAB",
         "CTRL-SHIFT-PAGEDOWN",
     ]
+
+
+def test_opening_keybinds_runs_no_coach_until_asked(keys: Keys, tmp_path: Path) -> None:
+    """The coach reads a combat log: it runs on Ask the coach, never on a
+    pick, and the panel says what it reads until then."""
+    out = _drive(keys, tmp_path / "node", [], ask=False)
+    (tab,) = out["steps"]
+    assert not [b for b in _bodies(tab) if b["command"] == COACH]
+    assert tab["coachOn"] is True
+    assert tab["heads"] == [] and tab["flagged"] == []
+    assert tab["said"] == (
+        "The coach reads these keys and your newest combat log with this character's casts."
+    )

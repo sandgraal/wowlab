@@ -1341,7 +1341,7 @@ span.gear-name { cursor: auto; }
   #kb-sheet:not([hidden]), #kb-sheet:not([hidden]) * { visibility: visible; }
   #kb-sheet:not([hidden]) { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; }
   #kb-sheet .kb-sheet-buttons { display: none; }
-  .kb-sheet-table th, .kb-sheet-table td { color: #000; border-bottom-color: #888; }
+  .kb-sheet-table th, .kb-sheet-table td { color: inherit; border-bottom-color: currentColor; }
 }
 /* At a narrow window the map is a list: one key a line, its cap and what
    is on it side by side, every key at the same left edge. */
