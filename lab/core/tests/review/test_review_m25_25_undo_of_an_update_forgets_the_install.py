@@ -33,6 +33,7 @@ from test_cli_addons_install import (
     _flavor,
     _ok,
     _report,
+    _run,
     _serve,
     game,  # noqa: F401
     github,  # noqa: F401
@@ -93,6 +94,12 @@ def test_update_all_still_updates_a_folder_after_an_undone_update(
     _serve(github, _newer(), tag="v12.17.0")
     _ok("addons", "install", "Questie", "--yes")
     _ok("undo", "--yes")
-    report = _report(_ok("addons", "update", "--all", "--json"))
+    # No --yes: the plan is made and declined (nothing written); its report
+    # is still printed.
+    result = _run("addons", "update", "--all", "--json")
+    report = _report(result)
+    assert not report.written
     untracked = [s for s in report.skipped if "no record of installing" in s.reason]
     assert untracked == [], [s.reason for s in untracked]
+    planned = {f.folder: f.change for sp in report.sources for f in sp.folders}
+    assert planned.get("Questie") == "update", planned
