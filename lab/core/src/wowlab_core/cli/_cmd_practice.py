@@ -84,9 +84,18 @@ def _store_read() -> practicestore.StoreFile:
         raise CliError(_STORE_UNREAD.format(exc)) from None
 
 
-def _store_write(file: practicestore.StoreFile) -> None:
+def _store_read_stamped() -> tuple[practicestore.StoreFile, practicestore.Stamp]:
+    """The store and its stamp as read, for a change written back with
+    `_store_write`: a run that changed the file meanwhile is refused."""
     try:
-        practicestore.write(file)
+        return practicestore.read_stamped()
+    except practicestore.PracticeStoreError as exc:
+        raise CliError(_STORE_UNREAD.format(exc)) from None
+
+
+def _store_write(file: practicestore.StoreFile, stamp: practicestore.Stamp) -> None:
+    try:
+        practicestore.write(file, expect=stamp)
     except practicestore.PracticeStoreError as exc:
         raise CliError(str(exc)) from None
 
@@ -219,7 +228,7 @@ def log_practice_save(
         scan.segments[segment - 1],
         _practice_timings(chosen.version),
     )
-    stored = _store_read()
+    stored, stamp = _store_read_stamped()
     try:
         after, session, dropped = practicestore.add_session(stored, summary, path.name, label=label)
     except practicestore.PracticeStoreError as exc:
@@ -251,7 +260,7 @@ def log_practice_save(
         for line in plan:
             _say_prose(line, keep=[rel])
     _confirm("Keep this session?", yes)
-    _store_write(after)
+    _store_write(after, stamp)
     if json_out:
         _emit(report(True))
         return
@@ -313,6 +322,7 @@ def _metric(name: str) -> practicestore.Metric:
 
 def _goal_change(
     stored: practicestore.StoreFile,
+    stamp: practicestore.Stamp,
     after: practicestore.StoreFile,
     plan: list[str],
     changed: bool,
@@ -347,7 +357,7 @@ def _goal_change(
         for line in plan:
             _say_prose(line)
     _confirm(question, yes)
-    _store_write(after)
+    _store_write(after, stamp)
     if json_out:
         _emit(report(True))
         return
@@ -392,7 +402,7 @@ def practice_goal_set(
         value = practicestore.parse_target(name, target)
     except practicestore.PracticeStoreError as exc:
         raise CliError(str(exc), EXIT_USAGE) from None
-    stored = _store_read()
+    stored, stamp = _store_read_stamped()
     try:
         after, goal, old = practicestore.set_goal(stored, name, value, spell)
     except practicestore.PracticeStoreError as exc:
@@ -409,6 +419,7 @@ def practice_goal_set(
         plan = [f"New goal: {words}"]
     _goal_change(
         stored,
+        stamp,
         after,
         plan,
         not same,
@@ -437,7 +448,7 @@ def practice_goal_remove(
     \f
     JSON: PracticeGoalChangeReport."""
     name = _metric(metric)
-    stored = _store_read()
+    stored, stamp = _store_read_stamped()
     after, old = practicestore.remove_goal(stored, name, spell)
     if old is None:
         what = name if not spell else f"{name} of {spell.strip()}"
@@ -445,7 +456,17 @@ def practice_goal_remove(
     else:
         plan = [f"Remove the goal {practicestore.goal_words(old)}"]
     _goal_change(
-        stored, after, plan, old is not None, None, old, "Remove this goal?", dry_run, yes, json_out
+        stored,
+        stamp,
+        after,
+        plan,
+        old is not None,
+        None,
+        old,
+        "Remove this goal?",
+        dry_run,
+        yes,
+        json_out,
     )
 
 

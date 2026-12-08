@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -309,6 +310,66 @@ def test_a_list_past_its_bound_in_the_file_is_refused_constructed(data: Path) ->
     data.write_text(json.dumps(body), encoding="ascii")
     with pytest.raises(PracticeStoreError, match="is not a practice file"):
         practicestore.read()
+
+
+@pytest.mark.parametrize(
+    ("body", "where"),
+    [
+        ('{"format": 1, "next_id": ' + "9" * 5000 + "}", "top level"),
+        ('{"format": 1, "next_id": 2147483649}', "next_id"),
+        (
+            '{"format": 1, "goals": [{"metric": "dps", "target": 1e400, "set_at": "x"}]}',
+            "goals.0.target",
+        ),
+        (
+            '{"format": 1, "goals": [{"metric": "dps", "target": NaN, "set_at": "x"}]}',
+            "goals.0.target",
+        ),
+    ],
+    ids=["5000-digit-next-id", "next-id-past-2**31", "1e400-target", "nan-target"],
+)
+def test_hostile_numbers_are_refused_cleanly_constructed(data: Path, body: str, where: str) -> None:
+    """CONSTRUCTED hostile files: a number too long or too large, and a
+    float that is not finite, refused as a practice file, never a traceback."""
+    data.parent.mkdir(parents=True)
+    data.write_text(body, encoding="ascii")
+    with pytest.raises(PracticeStoreError, match="is not a practice file") as caught:
+        practicestore.read()
+    assert where in str(caught.value)
+
+
+def test_a_value_past_finite_in_a_session_is_refused_constructed(data: Path) -> None:
+    f, _, _ = practicestore.add_session(StoreFile(), _beta(), BETA.name, now=NOW)
+    text = json.dumps(f.model_dump(mode="json")).replace('"dps": ', '"dps": 1e400, "x": ', 1)
+    data.parent.mkdir(parents=True)
+    data.write_text(text, encoding="ascii")
+    with pytest.raises(PracticeStoreError, match="is not a practice file"):
+        practicestore.read()
+
+
+def test_a_write_refuses_a_file_changed_since_it_was_read(data: Path) -> None:
+    """Two runs read the store; the first writes its change; the second is
+    refused rather than replacing the first one's change."""
+    practicestore.write(StoreFile())
+    first, stamp_a = practicestore.read_stamped()
+    second, stamp_b = practicestore.read_stamped()
+    assert stamp_a == stamp_b is not None
+    one, _, _ = practicestore.set_goal(first, "dps", 10.0)
+    practicestore.write(one, expect=stamp_a)
+    two, _, _ = practicestore.set_goal(second, "gcd-busy", 0.9)
+    with pytest.raises(PracticeStoreError, match=re.escape(practicestore.CHANGED_MEANWHILE)):
+        practicestore.write(two, expect=stamp_b)
+    assert practicestore.read() == one  # the first change is kept
+    assert [p.name for p in data.parent.iterdir()] == ["practice.json"]  # no temporary left
+
+
+def test_a_write_refuses_a_file_made_since_none_was_read(data: Path) -> None:
+    empty, stamp = practicestore.read_stamped()
+    assert stamp is None
+    practicestore.write(StoreFile(next_id=5))
+    with pytest.raises(PracticeStoreError, match="changed meanwhile"):
+        practicestore.write(empty, expect=stamp)
+    assert practicestore.read().next_id == 5
 
 
 def test_never_inside_an_install_constructed(tmp_path: Path) -> None:

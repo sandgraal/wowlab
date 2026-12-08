@@ -220,6 +220,35 @@ def test_goal_set_remove_and_list(root: Path, store: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["log", "practice-goal", "set", "dps", "10", "--yes"],
+        ["log", "practice-goal", "remove", "gcd-busy", "--yes"],
+        ["log", "practice-save", "--segment", "1", "--yes"],
+    ],
+    ids=["goal-set", "goal-remove", "save"],
+)
+def test_a_change_made_meanwhile_is_not_lost(
+    root: Path, store: Path, monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> None:
+    """Another run writes the store after this one read it (here, while it
+    asks): this run is refused and the other run's change is kept."""
+    _ok("log", "practice-goal", "set", "gcd-busy", "90", "--yes")
+
+    def meanwhile(question: str, yes: bool) -> None:
+        other = practicestore.read(store)
+        changed, _, _ = practicestore.set_goal(other, "idle", 0.1)
+        practicestore.write(changed, store)
+
+    monkeypatch.setattr(cli, "_confirm", meanwhile)
+    result = run(*args)
+    assert result.exit_code == 1, result.stdout
+    assert "practice.json changed meanwhile; run it again" in _flat(result.stderr)
+    kept = practicestore.read(store)
+    assert [g.metric for g in kept.goals] == ["gcd-busy", "idle"] and kept.sessions == ()
+
+
 def test_no_goals_listed(root: Path, store: Path) -> None:
     assert "No practice goals." in _ok("log", "practice-goal", "list")
 

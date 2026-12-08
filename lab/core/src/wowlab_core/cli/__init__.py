@@ -2889,6 +2889,9 @@ if TYPE_CHECKING:
         _store_read as _store_read,
     )
     from wowlab_core.cli._cmd_practice import (
+        _store_read_stamped as _store_read_stamped,
+    )
+    from wowlab_core.cli._cmd_practice import (
         _store_write as _store_write,
     )
     from wowlab_core.cli._cmd_practice import (

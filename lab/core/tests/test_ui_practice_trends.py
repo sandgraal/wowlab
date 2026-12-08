@@ -133,13 +133,18 @@ def test_keeping_and_goals_go_through_the_confirm_step(
     assert sorted(p.name for p in data.iterdir()) == ["practice.json"]
 
 
-def test_a_plan_that_changes_nothing_offers_no_confirm(
+def test_a_plan_that_changes_nothing_reports_changed_false(
     real_cli: tuple[ui.UiServer, Path, Path],
 ) -> None:
-    served, _data, _root = real_cli
+    """The server mints a token for any whole dry-run plan, as it does for
+    `char link set`; the page offers Confirm only when the report says
+    `changed` (graded in test_a_plan_that_changes_nothing_says_so below),
+    and a confirmed no-op writes nothing."""
+    served, data, _root = real_cli
     plan = _plan(served, GOAL_REMOVE, {"metric": "dps"})
     assert plan["exit_code"] == 0
     assert json.loads(plan["stdout"])["changed"] is False
+    assert not (data / "practice.json").exists()
 
 
 def test_the_practice_leaves_say_a_killed_run_changes_only_wowlabs_file() -> None:

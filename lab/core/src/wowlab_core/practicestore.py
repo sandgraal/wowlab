@@ -50,7 +50,9 @@ from wowlab_core.lookstore import LookLocationError, refuse_install
 from wowlab_core.snapshot import make_private_dirs
 
 __all__ = [
+    "CHANGED_MEANWHILE",
     "MAX_GOALS",
+    "MAX_INT",
     "MAX_LABEL",
     "MAX_NAMED",
     "MAX_SESSIONS",
@@ -75,6 +77,7 @@ __all__ = [
     "numbers_of",
     "parse_target",
     "read",
+    "read_stamped",
     "remove_goal",
     "set_goal",
     "shown_value",
@@ -91,6 +94,8 @@ MAX_NAMED = 30
 """Spells, cooldowns, buffs and debuffs kept per session, each: the largest."""
 MAX_SPELL_TEXT = 128
 MAX_LABEL = 80
+MAX_INT = 2**31
+"""The largest session number, segment number and next number kept."""
 _WHAT = "saved practice sessions"
 _TEXT = Field(min_length=1, max_length=512)
 _NAME = Field(min_length=1, max_length=MAX_SPELL_TEXT)
@@ -104,6 +109,11 @@ type Metric = Literal[
 type Kind = Literal["share", "rate", "seconds"]
 type Direction = Literal["at_least", "at_most"]
 type UptimeSource = Literal["on_units", "on_you"]
+type Stamp = tuple[int, int] | None
+"""A store file's modification time in nanoseconds and size as read, or None
+when there was no file."""
+
+CHANGED_MEANWHILE = "practice.json changed meanwhile; run it again"
 
 
 class PracticeStoreError(WowlabError):
@@ -112,7 +122,8 @@ class PracticeStoreError(WowlabError):
 
 
 class _Model(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    # Every number finite: a hand-edited 1e400 or NaN is refused, never kept.
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
 
 
 class MetricInfo(_Model):
@@ -248,12 +259,12 @@ class SavedSession(_Model):
     first and last times as the log writes them, the game version the log's
     header names, and its numbers."""
 
-    id: int = Field(ge=1)
+    id: int = Field(ge=1, le=MAX_INT)
     saved_at: str = Field(min_length=1, max_length=40)
     label: str | None = Field(default=None, min_length=1, max_length=MAX_LABEL)
     character: str | None = Field(default=None, max_length=512)
     log: str = _TEXT
-    segment: int = Field(ge=1)
+    segment: int = Field(ge=1, le=MAX_INT)
     start: str = Field(min_length=1, max_length=64)
     end: str = Field(min_length=1, max_length=64)
     log_patch: str | None = Field(default=None, max_length=64)
@@ -273,7 +284,7 @@ class Goal(_Model):
 
 class StoreFile(_Model):
     format: Literal[1] = STORE_FORMAT
-    next_id: int = Field(default=1, ge=1)
+    next_id: int = Field(default=1, ge=1, le=MAX_INT)
     sessions: tuple[SavedSession, ...] = Field(default=(), max_length=MAX_SESSIONS)
     goals: tuple[Goal, ...] = Field(default=(), max_length=MAX_GOALS)
 
@@ -571,8 +582,8 @@ def remove_goal(
 # ─── the file ────────────────────────────────────────────────────────────────
 
 
-def _read_bytes(path: Path) -> bytes | None:
-    """The file's bytes, or None when there is none."""
+def _read_bytes(path: Path) -> tuple[bytes, Stamp] | None:
+    """The file's bytes and its stamp as read, or None when there is none."""
     try:
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
     except FileNotFoundError:
@@ -600,7 +611,18 @@ def _read_bytes(path: Path) -> bytes | None:
     data = b"".join(chunks)
     if len(data) > MAX_STORE_BYTES:
         raise PracticeStoreError(f"{path} is over the {MAX_STORE_BYTES}-byte limit")
-    return data
+    return data, (st.st_mtime_ns, st.st_size)
+
+
+def _stamp_now(path: Path) -> Stamp:
+    """The file's stamp now, or None when there is none."""
+    try:
+        st = path.lstat()
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise PracticeStoreError(f"{path}: {exc.strerror or exc}") from exc
+    return (st.st_mtime_ns, st.st_size)
 
 
 def _refuse(folder: Path) -> None:
@@ -613,13 +635,21 @@ def _refuse(folder: Path) -> None:
 def read(path: Path | None = None) -> StoreFile:
     """The saved sessions and goals. No file: none. Raises
     `PracticeStoreError` for a file that cannot be read or is not one."""
+    return read_stamped(path)[0]
+
+
+def read_stamped(path: Path | None = None) -> tuple[StoreFile, Stamp]:
+    """`read`, and the file's stamp as read (its modification time in
+    nanoseconds and its size; None when there is no file), which `write`
+    takes as `expect` to refuse replacing a file another run changed."""
     path = default_path() if path is None else path
     _refuse(path.parent)
-    data = _read_bytes(path)
-    if data is None:
-        return StoreFile()
+    found = _read_bytes(path)
+    if found is None:
+        return StoreFile(), None
+    data, stamp = found
     try:
-        return StoreFile.model_validate_json(data)
+        return StoreFile.model_validate_json(data), stamp
     except ValidationError as exc:
         first = exc.errors()[0]
         where = ".".join(str(p) for p in first["loc"]) or "(top level)"
@@ -635,11 +665,23 @@ def _encoded(file: StoreFile) -> bytes:
     return data.encode("ascii")
 
 
-def write(file: StoreFile, path: Path | None = None) -> None:
+def _unchanged(path: Path, expect: Stamp | Literal["any"]) -> None:
+    if expect != "any" and _stamp_now(path) != expect:
+        raise PracticeStoreError(CHANGED_MEANWHILE)
+
+
+def write(
+    file: StoreFile, path: Path | None = None, *, expect: Stamp | Literal["any"] = "any"
+) -> None:
     """Write the file whole: a temporary file beside it, renamed over it.
     The folder is refused before and after it is made when it is in an
-    install. Raises `PracticeStoreError`."""
+    install. With `expect` (the stamp `read_stamped` gave), the file is
+    replaced only if it is still as it was read: another run that saved or
+    changed a goal meanwhile is refused (`CHANGED_MEANWHILE`), not lost; it
+    is checked before the temporary file is written and again just before
+    the rename. Raises `PracticeStoreError`."""
     path = default_path() if path is None else path
+    _unchanged(path, expect)
     data = _encoded(file)
     if len(data) > MAX_STORE_BYTES:
         raise PracticeStoreError(
@@ -658,7 +700,11 @@ def write(file: StoreFile, path: Path | None = None) -> None:
             out.write(data)
             out.flush()
             os.fsync(out.fileno())
+        _unchanged(path, expect)
         temporary.replace(path)
+    except PracticeStoreError:
+        temporary.unlink(missing_ok=True)
+        raise
     except OSError as exc:
         temporary.unlink(missing_ok=True)
         raise PracticeStoreError(f"{path}: {exc.strerror or exc}") from exc

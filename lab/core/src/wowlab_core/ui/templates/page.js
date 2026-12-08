@@ -13718,7 +13718,7 @@
     const reply = await postRun({ command: command, params: sent });
     if (seq !== practiceKept.seq) return;
     if (reply.error) {
-      keptSay(reply.error, true);
+      keptSay(shown(reply.error), true);
       return;
     }
     const result = reply.result;
@@ -13755,7 +13755,7 @@
     if (seq !== practiceKept.seq) return;
     byId("practice-kept-confirm-box").hidden = true;
     if (reply.error) {
-      keptSay(reply.error, true);
+      keptSay(shown(reply.error), true);
       return;
     }
     const result = reply.result;
