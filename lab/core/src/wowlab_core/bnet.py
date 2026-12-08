@@ -48,6 +48,7 @@ import base64
 import hashlib
 import importlib.resources
 import json
+import math
 import os
 import re
 import stat
@@ -87,6 +88,7 @@ __all__ = [
     "BnetNotConfiguredError",
     "BnetProfile",
     "BnetRefusedError",
+    "BnetStat",
     "BnetUnavailableError",
     "Credentials",
     "Game",
@@ -668,8 +670,22 @@ class BnetCharacter(_Model):
     last_login: str | None = None
 
 
+class BnetStat(_Model):
+    """One of an item's stats as Blizzard lists it: its `type` key
+    (`STAMINA`, `SPELL_POWER`, ...), its name in the reply's language, and
+    its value (a penalty is negative)."""
+
+    stat: str
+    name: str | None = None
+    value: int
+
+
 class BnetItem(_Model):
-    """One equipped item."""
+    """One equipped item. `inventory_type` is the kind of item
+    (`TWOHWEAPON`, `WEAPON`, `SHIELD`, ...), not the slot it is worn in;
+    `stats`, `armor` and `dps` (the weapon's damage per second) are what
+    the reply lists, empty or None when it lists none. Forever's replies
+    give no item `level` (the owner's saved fetches, 2026-12-08)."""
 
     slot: str | None = None
     slot_name: str | None = None
@@ -678,6 +694,10 @@ class BnetItem(_Model):
     quality: str | None = None
     item_level: int | None = None
     enchantments: list[str] = Field(default_factory=list)
+    inventory_type: str | None = None
+    stats: list[BnetStat] = Field(default_factory=list)
+    armor: int | None = None
+    dps: float | None = None
 
 
 class BnetAsset(_Model):
@@ -863,11 +883,51 @@ def _items(body: Mapping[str, Any]) -> list[BnetItem]:
                     for t in (_text(e.get("display_string")),)
                     if t is not None
                 ],
+                inventory_type=_type_of(row.get("inventory_type")),
+                stats=_stats(row.get("stats")),
+                armor=_int(row.get("armor")),
+                dps=_dps(row.get("weapon")),
             )
         )
         if len(out) >= 64:
             break
     return out
+
+
+_TYPE_KEY = re.compile(r"[A-Z][A-Z0-9_,]{0,63}")
+
+
+def _type_of(value: object) -> str | None:
+    """An object's `type` key when it is an upper-case enum word, else None."""
+    kind = value.get("type") if isinstance(value, Mapping) else None
+    return kind if isinstance(kind, str) and _TYPE_KEY.fullmatch(kind) else None
+
+
+def _stats(value: object) -> list[BnetStat]:
+    """An item's `stats` rows, each with a `type` key and a whole `value`;
+    others are passed over. At most 32."""
+    out: list[BnetStat] = []
+    for row in value if isinstance(value, list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        kind = row.get("type")
+        stat = _type_of(kind)
+        amount = _int(row.get("value"))
+        if stat is None or amount is None:
+            continue
+        out.append(BnetStat(stat=stat, name=_text(kind), value=amount))
+        if len(out) >= 32:
+            break
+    return out
+
+
+def _dps(value: object) -> float | None:
+    """A weapon's `dps.value`, a finite number, else None."""
+    dps = value.get("dps") if isinstance(value, Mapping) else None
+    number = dps.get("value") if isinstance(dps, Mapping) else None
+    if isinstance(number, bool) or not isinstance(number, int | float):
+        return None
+    return float(number) if math.isfinite(number) and 0 <= number < 1e9 else None
 
 
 _ASSET_KEY = re.compile(r"[a-z][a-z0-9-]{0,31}")
@@ -1235,6 +1295,8 @@ def load_profile(game: str, region: Region, name: Name) -> tuple[BnetProfile | N
     newest = records[0].profile
     # The saved answers the character part came from: its ruleset's id.
     character_raw = records[0].raw.get("character")
+    # The answer the equipment came from, read again below.
+    equipment_raw = records[0].raw.get("equipment")
     update: dict[str, Any] = {}
     for part, fields in _PART_FIELDS.items():
         state: PartState = getattr(newest, f"{part}_state")
@@ -1248,7 +1310,13 @@ def load_profile(game: str, region: Region, name: Name) -> tuple[BnetProfile | N
                     update[f] = getattr(older.profile, f)
                 if part == "character":
                     character_raw = older.raw.get("character")
+                if part == "equipment":
+                    equipment_raw = older.raw.get("equipment")
                 break
+    if isinstance(equipment_raw, Mapping):
+        # A fetch saved before the stats were read (2026-12-08) gains them
+        # from its saved answer, with no new fetch.
+        update["equipment"] = _items(equipment_raw)
     profile = newest.model_copy(update=update)
     ruleset = character_raw.get("ruleset") if isinstance(character_raw, Mapping) else None
     return _with_ruleset_slug(profile, _ruleset_id(ruleset)), len(records)

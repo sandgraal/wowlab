@@ -7,7 +7,9 @@ forgets it. `status` says whether one is kept and how to add one. `fetch`
 asks Blizzard for one character's profile, gear, portrait address and
 guild, through `bnet` (stdlib `urllib`, https only) and only when it is
 run; `show` prints what the last fetches saved and asks nothing. With no
-API client kept, `fetch` asks nothing and says how to add one.
+API client kept, `fetch` asks nothing and says how to add one. `compare`
+(M25-33) sets two saved profiles' gear side by side, slot by slot
+(`geardiff`), and asks nothing either.
 
 The game (where Blizzard keeps its characters) is read from the client's
 version (`bnet_games.toml`), the region from `--region` or the flavor's
@@ -20,7 +22,7 @@ from typing import Annotated
 
 import typer
 
-from wowlab_core import bnet
+from wowlab_core import bnet, geardiff
 from wowlab_core.cli._common import (
     EXIT_ERROR,
     CliError,
@@ -99,6 +101,23 @@ class BlizzardProfileReport(_Out):
     fetched: bool
     saved_fetches: int
     profile: bnet.BnetProfile | None
+
+
+class BlizzardCompareReport(_Out):
+    """`wowlab blizzard compare --json`: your saved profile's gear against
+    another player's, slot by slot (`diff`, None when one side has no saved
+    gear; `absent` says why). `yours_gear` and `theirs_gear` are how each
+    side's gear was got (None when nothing is saved for that name). Asks
+    Blizzard nothing."""
+
+    game: str
+    region: Region
+    yours: str
+    theirs: str
+    yours_gear: bnet.PartState | None
+    theirs_gear: bnet.PartState | None
+    absent: str | None
+    diff: geardiff.GearDiff | None
 
 
 def _bnet_configured(*, strict: bool) -> tuple[bnet.Credentials | None, str | None]:
@@ -380,3 +399,105 @@ def blizzard_show(
         _emit(report)
     else:
         _bnet_profile_lines(report)
+
+
+def _compare_absent(who: str, profile: bnet.BnetProfile | None, *, own: bool) -> str | None:
+    """Why one side cannot be compared, or None."""
+    if profile is None:
+        how = "fetch it from its Character page" if own else "fetch it from its Crew page"
+        return f"nothing is saved from Blizzard for {who}; {how} or with `wowlab blizzard fetch`"
+    state = profile.equipment_state
+    if state.status != "ok":
+        return f"no gear is saved from Blizzard for {who} ({_bnet_state_words(state)})"
+    return None
+
+
+@blizzard_app.command(
+    "compare", short_help="Your saved gear against another player's, slot by slot."
+)
+@_handled
+def blizzard_compare(
+    yours: Annotated[
+        str,
+        typer.Argument(
+            metavar="YOURS",
+            help="Your character's first and second name, as 'First-Second' or 'First Second'.",
+        ),
+    ],
+    theirs: Annotated[
+        str,
+        typer.Argument(
+            metavar="THEIRS",
+            help="The other player's first and second name, the same way.",
+        ),
+    ],
+    region: BnetRegionOpt = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Set your character's gear beside another player's, slot by slot, from
+    what earlier fetches from Blizzard saved for both: each slot's item
+    level and stat differences, and the slots where they out-gear you.
+    A slot is decided by item level when Blizzard gives both items one,
+    else by the stats, armor and weapon damage it lists. A two-hander
+    against a pair is compared as both hands together. Asks Blizzard
+    nothing; `wowlab blizzard fetch` gets a profile first.
+
+    \f
+    JSON: BlizzardCompareReport."""
+    game, where = _bnet_where(root, flavor, region)
+    mine = bnet.parse_name(yours)
+    other = bnet.parse_name(theirs)
+    saved_mine, _ = bnet.load_profile(game.label, where, mine)
+    saved_other, _ = bnet.load_profile(game.label, where, other)
+    absent = _compare_absent(mine.game_name, saved_mine, own=True) or _compare_absent(
+        other.game_name, saved_other, own=False
+    )
+    diff = (
+        geardiff.compare(saved_mine, saved_other)
+        if absent is None and saved_mine is not None and saved_other is not None
+        else None
+    )
+    report = BlizzardCompareReport(
+        game=game.label,
+        region=where,
+        yours=mine.game_name,
+        theirs=other.game_name,
+        yours_gear=saved_mine.equipment_state if saved_mine is not None else None,
+        theirs_gear=saved_other.equipment_state if saved_other is not None else None,
+        absent=absent,
+        diff=diff,
+    )
+    if json_out:
+        _emit(report)
+        return
+    _compare_lines(report)
+
+
+def _compare_lines(report: BlizzardCompareReport) -> None:
+    head = f"{report.yours} against {report.theirs} ({report.region.upper()})"
+    d = report.diff
+    if d is None:
+        _say_prose(f"{head}: nothing compared; {report.absent or 'no gear is saved'}.")
+        return
+    _say(f"{head}, from Blizzard's saved fetches")
+    if report.yours_gear is not None and report.theirs_gear is not None:
+        _say(
+            f"  Your gear {_bnet_state_words(report.yours_gear)}; "
+            f"theirs {_bnet_state_words(report.theirs_gear)}"
+        )
+    if d.equipped_item_level_yours is not None or d.equipped_item_level_theirs is not None:
+        mine = d.equipped_item_level_yours if d.equipped_item_level_yours is not None else "?"
+        other = d.equipped_item_level_theirs if d.equipped_item_level_theirs is not None else "?"
+        _say(f"  Equipped item level: yours {mine}, theirs {other}")
+    if d.outgeared:
+        _say_prose(f"They out-gear you in: {', '.join(d.outgeared)}", indent="  ")
+    else:
+        _say("  They out-gear you in no slot")
+    if d.totals:
+        _say_prose(f"All gear, they have {geardiff.gap_words(d.totals)}", indent="  ")
+    elif not d.stats_listed:
+        _say("  Blizzard lists no stats for either side's gear")
+    for row in d.slots:
+        _say_prose(geardiff.slot_words(row), indent="    ")
