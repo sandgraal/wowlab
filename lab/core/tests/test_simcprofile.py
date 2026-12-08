@@ -33,6 +33,7 @@ RIZZEN = (
     / "macos-71139/forever/WTF/Account/LABACCOUNTA/1/Sandgraal-Rizzen/SavedVariables/WowLab.lua"
 )
 COMMIT = "f5b13466e5eb74e5bb03dc5022243898cda19b3c"
+DATA_BUILD = "1.60.1.71309"
 TALENTS = [
     (105913, 130643, 1), (105914, 130644, 2), (105916, 130646, 1), (105917, 130647, 2),
     (105919, 130649, 2), (105920, 130650, 2), (105923, 130653, 2), (105924, 130654, 5),
@@ -91,6 +92,8 @@ def test_the_shipped_format_names_the_pinned_commits() -> None:
     assert fmt.addon.repository == "https://github.com/simulationcraft/simc-addon"
     assert fmt.profile.spec == "unknown"
     assert fmt.modifiers.content_tuning == 28
+    assert fmt.modifiers.drop_level == 9
+    assert fmt.source.data_build == DATA_BUILD
 
 
 def test_every_client_slot_has_a_simc_option() -> None:
@@ -112,6 +115,9 @@ def test_every_client_slot_has_a_simc_option() -> None:
         (('spec = "unknown"', 'spec = "un known"'), "spec"),
         (('"9" = "warlock"', '"x" = "warlock"'), "is not an id"),
         (("content_tuning = 28", "content_tuning = 0"), "content_tuning"),
+        (("drop_level = 9", "drop_level = 28"), "the same modifier type"),
+        (('data_build = "1.60.1.71309"', 'data_build = "1.60.1"'), "data_build"),
+        (('"9" = "warlock"', '"9" = "level"'), "share a name"),
     ],
     ids=lambda v: "constructed" if isinstance(v, tuple) else None,
 )
@@ -135,8 +141,43 @@ def test_the_fixture_character_is_the_recorded_profile() -> None:
     assert profile.talents_from == "loadout_string"
     assert profile.record_build == "1.60.1.71139"
     assert profile.source_commit == COMMIT
+    assert profile.data_build == DATA_BUILD
     assert profile.left_out == []
     simcprofile.check_profile(profile.text)
+
+
+def test_a_record_of_another_build_says_so() -> None:
+    """The capture was saved by 1.60.1.71139; simc-forever's data at the
+    read commit is 1.60.1.71309."""
+    note = _profile().note
+    assert note.endswith(
+        "This character was saved by game build 1.60.1.71139; simc-forever's data at the read "
+        "commit is 1.60.1.71309; items or talents of another build or game version may not load."
+    )
+
+
+def test_a_record_of_the_data_build_says_nothing_more_constructed() -> None:
+    record = _record()
+    profile = simcprofile.build(
+        labaddon.identity_of(record),
+        _slots(record),
+        name="Sandgraal",
+        level=30,
+        talents=simcprofile.talents_of(record),
+        record_build=DATA_BUILD,
+    )
+    assert "saved by game build" not in profile.note and "names no game build" not in profile.note
+    assert simcprofile.build_caveat(DATA_BUILD) is None
+    assert "# WoW 1.60.1.71309" in _lines(profile)
+
+
+@pytest.mark.parametrize("build", [None, "1.60.1", "x\nsave=y"], ids=repr)
+def test_a_record_without_a_readable_build_says_so_constructed(build: str | None) -> None:
+    caveat = simcprofile.build_caveat(build)
+    assert caveat == (
+        "The record names no game build wowlab can read; simc-forever's data at the read commit "
+        "is 1.60.1.71309; items or talents of another build or game version may not load."
+    )
 
 
 def test_the_profile_carries_every_link_field_it_writes() -> None:
@@ -260,12 +301,26 @@ def test_a_record_without_a_name_says_so_constructed() -> None:
         ('warlock="A"\rsave=x', "U\\+000D"),
         ('warlock="A"\u2028save=x', "U\\+2028"),
         ('warlock="A"\n=save=x', "starts with '='"),
-        ('warlock="A"\n save=x', "not one simc option"),
-        ('warlock="A"\nSave=x', "not one simc option"),
-        ('warlock="A"\nsave=', "not one simc option"),
-        ('warlock="A"\njust words', "not one simc option"),
+        ('warlock="A"\n save=x', "not an option wowlab writes"),
+        ('warlock="A"\nSave=x', "not an option wowlab writes"),
+        ('warlock="A"\nsave=x.simc', "not an option wowlab writes"),
+        ('warlock="A"\noutput=/tmp/x.txt', "not an option wowlab writes"),
+        ('warlock="A"\ninput=/tmp/x.simc', "not an option wowlab writes"),
+        ('warlock="A"\njson2=x.json', "not an option wowlab writes"),
+        ('warlock="A"\nmade_up=1', "not an option wowlab writes"),
+        ('warlock="A"\njust words', "not an option wowlab writes"),
+        ('warlock="A"\nhead=,id=1$(x)', "a value wowlab does not write"),
+        ('warlock="A"\nlevel=$(level)', "a value wowlab does not write"),
+        ('warlock="A"\nlevel=30 save=x.simc', "a value wowlab does not write"),
+        ('warlock="A"\nlevel=30\tsave=x', "U\\+0009"),
+        ('warlock="A"\nrace=', "a value wowlab does not write"),
+        ('warlock="A"\nrace="undead"', "a value wowlab does not write"),
+        ("warlock=A", "a value wowlab does not write"),
+        ('warlock="A B"', "a value wowlab does not write"),
+        ('warlock="A1"', "a value wowlab does not write"),
+        ('warlock="A" save=x', "a value wowlab does not write"),
     ],
-    ids=lambda v: "constructed" if "\n" in v or "\r" in v or "\u2028" in v else None,
+    ids=lambda v: "constructed" if "=" in v else None,
 )
 def test_check_profile_refuses_a_line_that_could_add_an_option_constructed(
     text: str, message: str
@@ -274,8 +329,13 @@ def test_check_profile_refuses_a_line_that_could_add_an_option_constructed(
         simcprofile.check_profile(text)
 
 
-def test_check_profile_passes_comments_blanks_and_options() -> None:
-    simcprofile.check_profile('# a comment, with = in it\n\nwarlock="A"\nhead=,id=1')
+def test_check_profile_passes_what_wowlab_writes() -> None:
+    simcprofile.check_profile(
+        '# a comment, with = and "quotes" in it\n\nwarlock="Øns"\nlevel=30\nrace=undead\n'
+        "spec=unknown\nclass_talents=1:2/3:4\nhead=,id=1,gem_id=7/0/12,bonus_id=2/3,"
+        "drop_level=25,content_tuning=5237"
+    )
+    simcprofile.check_profile(SNAPSHOT.read_text(encoding="utf-8").rstrip("\n"))
 
 
 # ─── what is left out ────────────────────────────────────────────────────────
@@ -296,23 +356,43 @@ def test_a_race_simc_lacks_is_left_out_constructed() -> None:
     assert _whats(profile) == ["race: race id 999 is not one of simc's races"]
 
 
-def test_gems_a_suffix_field_and_other_modifiers_are_listed_constructed() -> None:
+def test_gems_are_written_by_position_as_the_addon_does_constructed() -> None:
+    """The capture's links hold no gems: one is given gems 7 and 12 in its
+    first and third gem fields, written `gem_id=7/0/12` (the second field 0,
+    the empty fourth trimmed), between `enchant_id` and `bonus_id`."""
     record = _record()
     slots = _slots(record)
     head = slots[0]
-    other = itemlink.LinkModifier(type=9, value=25, raw=("9", "25"))
+    assert "item:10289::::::::30:" in head.raw_link
+    raw = head.raw_link.replace("item:10289::::::::30:", "item:10289::7::12::::30:")
+    slots[0] = head.model_copy(update={"raw_link": raw, "gem_ids": [7, 12]})
+    profile = _profile(record, slots=slots)
+    assert "head=,id=10289,gem_id=7/0/12,bonus_id=12761" in _lines(profile)
+    assert profile.left_out == []
+
+
+def test_drop_level_and_content_tuning_are_written_in_link_order_constructed() -> None:
+    """Modifier 9 is `drop_level=` and 28 `content_tuning=`, in the link's
+    order; a second of either and any other type are listed; so is the
+    link's suffix field."""
+    record = _record()
+    slots = _slots(record)
+    head = slots[0]
+    modifiers = [
+        itemlink.LinkModifier(type=28, value=77, raw=("28", "77")),
+        itemlink.LinkModifier(type=9, value=25, raw=("9", "25")),
+        itemlink.LinkModifier(type=9, value=26, raw=("9", "26")),
+        itemlink.LinkModifier(type=50, value=1, raw=("50", "1")),
+    ]
     slots[0] = head.model_copy(
-        update={
-            "gem_ids": [7],
-            "suffix_id": 3,
-            "upgrade": head.upgrade.model_copy(update={"modifiers": [other]}),
-        }
+        update={"suffix_id": 3, "upgrade": head.upgrade.model_copy(update={"modifiers": modifiers})}
     )
     profile = _profile(record, slots=slots)
-    assert "head=,id=10289,bonus_id=12761" in _lines(profile)
+    assert "head=,id=10289,bonus_id=12761,content_tuning=77,drop_level=25" in _lines(profile)
     assert _whats(profile) == [
-        "slot 1 Head: Durable Hat of Shadow Wrath: its link modifier 9:25: not written",
-        "slot 1 Head: Durable Hat of Shadow Wrath: its gems (7): not written",
+        "slot 1 Head: Durable Hat of Shadow Wrath: its link modifier 9:26: a second drop_level, "
+        "not written",
+        "slot 1 Head: Durable Hat of Shadow Wrath: its link modifier 50:1: not written",
         "slot 1 Head: Durable Hat of Shadow Wrath: its link's suffix field (3): a random "
         "suffix is its bonus id",
     ]
@@ -330,8 +410,8 @@ def test_a_slot_simc_lacks_is_listed_constructed() -> None:
 def test_the_note_says_simc_is_built_by_the_player_and_some_models_are_early() -> None:
     note = _profile().note
     assert "you build it yourself" in note
-    assert "some of its class models are early" in note
-    assert f"commit {COMMIT[:7]}" in note
+    assert "some of its class models are early and simulate few spells or none" in note
+    assert f"When its source was read (commit {COMMIT[:7]}), simc-forever published no " in note
     assert "[verify]" not in note
     # The classes are named in the docs only, never here.
     fmt = simcprofile.load_format()

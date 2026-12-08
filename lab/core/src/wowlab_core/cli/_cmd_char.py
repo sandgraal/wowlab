@@ -2383,9 +2383,10 @@ def char_simc(
     WowLab.lua was written last. Printed on its own on stdout, to paste
     into SimulationCraft or redirect to a .simc file; what the record holds
     that the profile leaves out is listed on stderr. wowlab does not run
-    simc: simc-forever publishes no ready-made program, so you build it
-    yourself. Nothing is fetched and nothing is sent anywhere. Reads only,
-    except the file --out writes in wowlab's data folder.
+    simc: when its source was read (commit f5b1346), simc-forever published
+    no ready-made program, so you build it yourself. Nothing is fetched and
+    nothing is sent anywhere. Reads only, except the file --out writes in
+    wowlab's data folder.
 
     \f
     JSON: CharSimcReport."""
@@ -2461,6 +2462,10 @@ def char_simc(
         _say_prose(f"Written to {where}", keep=[where])
     who = f"{report.character} in account {acct.folder}{_picked_words(how, tie)}"
     _note("Character: {}", who)
+    # The one caveat that applies to this result: another game build.
+    caveat = simcprofile.build_caveat(profile.record_build)
+    if caveat is not None:
+        _note("{}", caveat)
     for item in profile.left_out:
         _note("Left out: {}: {}", item.what, item.why)
     # The notes go to stderr too: stdout holds the profile alone.

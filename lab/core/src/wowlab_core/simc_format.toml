@@ -12,12 +12,17 @@
 [source]
 repository = "https://github.com/simulationcraft/simc-forever"
 commit = "f5b13466e5eb74e5bb03dc5022243898cda19b3c"
+# The game data that commit carries (engine/dbc/generated/
+# client_data_version.inc, `CLIENT_DATA_WOW_VERSION`): a profile saved by
+# another build is said to be so.
+data_build = "1.60.1.71309"
 # The files each table below was read from, at that commit.
 read = [
     "engine/player/player.cpp",
     "engine/item/item.cpp",
     "engine/util/util.cpp",
     "engine/sc_enums.hpp",
+    "engine/dbc/generated/client_data_version.inc",
     "profiles/LowLevel/warlock-10.simc",
     "profiles/LowLevel/paladin-30.simc",
 ]
@@ -38,6 +43,10 @@ spec = "unknown"
 # written as `content_tuning=` (core.lua, `ITEM_MOD_TYPE_CONTENT_TUNING`;
 # item.cpp's `content_tuning` option).
 content_tuning = 28
+# The item link modifier type whose value is the level the item dropped at,
+# written as `drop_level=` (core.lua, `ITEM_MOD_TYPE_DROP_LEVEL`; item.cpp's
+# `drop_level` option).
+drop_level = 9
 
 [classes]
 # The character's class id (a ChrClasses row id) = simc's class option name

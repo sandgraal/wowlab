@@ -34,19 +34,27 @@ What goes in, and what is left out and listed (`SimcProfile.left_out`):
   `active_entry`), and `talents_from` says which. A node whose entry is not
   known is listed. The record's legacy talents are not written (no option
   for them was found in simc-forever) and are listed when any is ranked.
-- One line per filled slot simc has, in the client's slot order:
-  `<slot>=,id=<item>` then `enchant_id=`, `bonus_id=` (every bonus id,
-  `/`-separated) and `content_tuning=` (the link modifier `[modifiers]
-  content_tuning` names), each only when set. Gems, the link's suffix
+- One line per filled slot simc has, in the client's slot order, as the
+  SimC addon writes it: `<slot>=,id=<item>` then `enchant_id=`, `gem_id=`
+  (the link's four gem fields by position, an empty one 0, trailing zeros
+  trimmed, `/`-separated), `bonus_id=` (every bonus id, `/`-separated),
+  then, in the link's order, `drop_level=` and `content_tuning=` (the link
+  modifiers `[modifiers]` names), each only when set. The link's suffix
   field and every other modifier are listed, not written.
+
+The record's game build is compared with `[source] data_build`, the game
+data simc-forever carried at the read commit: when they differ (or the
+record names none), the note says items or talents of another build may
+not load.
 
 **ADR-0048 decision 4.** No string read from the install can add an
 option: the name is letters only, every other value is a whole number or
 a name from the shipped file (checked against `_TOKEN` when it is
-loaded), and `check_profile` refuses, before anything is shown or
-written, a profile with a control or line-separator character, a line
-that starts with `=`, or a line that is not a comment, a blank or
-`<option>=<value>`.
+loaded), and `check_profile`, an allowlist, refuses before anything is
+shown or written any line but a blank, a `#` comment, or one option wowlab
+writes (a class, a slot, `level`, `race`, `spec`, `class_talents`) whose
+value is a quoted name of letters (the class line only) or of
+`[A-Za-z0-9_,=:/.-]` only, and any control or line-separator character.
 """
 
 from __future__ import annotations
@@ -61,7 +69,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from wowlab_core import gear, labaddon, talentstring
+from wowlab_core import gear, itemlink, labaddon, talentstring
 from wowlab_core.errors import WowlabError
 
 __all__ = [
@@ -76,6 +84,7 @@ __all__ = [
     "SimcTalent",
     "SimcTalents",
     "build",
+    "build_caveat",
     "check_profile",
     "class_token",
     "load_format",
@@ -93,7 +102,13 @@ _COMMIT = re.compile(r"[0-9a-f]{40}")
 _TOKEN = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _ID = re.compile(r"[1-9][0-9]{0,8}")
 _BUILD = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9}){3}")
-_OPTION_LINE = re.compile(r"[a-z][a-z0-9_]{0,63}=\S.*")
+_GEM = re.compile(r"[1-9][0-9]{0,8}")
+_GEMS = range(2, 6)  # the link's four gem fields (itemlink: fields 3 to 6)
+# `check_profile`'s allowlist: the options wowlab writes besides the class
+# and slot options of the format file, and the values they may hold.
+_PLAIN_OPTIONS = frozenset({"level", "race", "spec", "class_talents"})
+_PLAIN_VALUE = re.compile(r"[A-Za-z0-9_,=:/.-]+")
+_QUOTED_NAME = re.compile(r'"[^\W\d_]{1,64}"')
 
 
 class _Model(BaseModel):
@@ -121,20 +136,34 @@ class Source(_Model):
     read: list[str]
 
 
+class SimcSource(Source):
+    """`[source]`: simc-forever, and the game data build of the read commit."""
+
+    data_build: str = Field(pattern=f"^{_BUILD.pattern}$")
+
+
 class Profile(_Model):
     spec: str = Field(pattern=f"^{_TOKEN.pattern}$")
 
 
 class Modifiers(_Model):
     content_tuning: int = Field(ge=1, le=1_000_000)
+    drop_level: int = Field(ge=1, le=1_000_000)
+
+    @model_validator(mode="after")
+    def _distinct(self) -> Modifiers:
+        if self.content_tuning == self.drop_level:
+            raise ValueError("content_tuning and drop_level name the same modifier type")
+        return self
 
 
 class SimcFormat(_Model):
-    """The shipped file: where it was read, the `spec=` written, the
-    content-tuning modifier type, and simc's class, race and slot option
-    names by game id and client slot number."""
+    """The shipped file: where it was read and the game data build there,
+    the `spec=` written, the drop-level and content-tuning modifier types,
+    and simc's class, race and slot option names by game id and client slot
+    number."""
 
-    source: Source
+    source: SimcSource
     addon: Source
     profile: Profile
     modifiers: Modifiers
@@ -152,7 +181,14 @@ class SimcFormat(_Model):
             raise ValueError("two classes share a name")
         if len(set(self.slots.values())) != len(self.slots):
             raise ValueError("two slots share a name")
+        named = [*self.classes.values(), *self.slots.values(), *_PLAIN_OPTIONS]
+        if len(set(named)) != len(named):
+            raise ValueError("a class, a slot and an option share a name")
         return self
+
+    def options(self) -> frozenset[str]:
+        """Every option name a profile wowlab writes may hold."""
+        return frozenset({*self.classes.values(), *self.slots.values(), *_PLAIN_OPTIONS})
 
 
 def _ids(table: object, where: str) -> dict[int, object]:
@@ -235,6 +271,8 @@ class SimcProfile(_Model):
     talents_from: Literal["loadout_string", "record"] | None
     left_out: list[LeftOut]
     record_build: str | None
+    # simc-forever's game data build at the read commit (`[source] data_build`).
+    data_build: str
     source_repository: str
     source_commit: str
     note: str
@@ -244,11 +282,19 @@ class SimcProfile(_Model):
 # Which classes simc-forever models how far is said in the docs only.
 _NOTE = (
     "This is a profile for simc-forever, the SimulationCraft for WoW Forever: paste it into "
-    "SimulationCraft, or save it as a .simc file and run simc on it. simc-forever publishes no "
-    "ready-made program yet, so you build it yourself from its source, and some of its class "
-    "models are early and simulate only a few spells, so a result may be far from the game. "
-    "The profile's format was read from simc-forever at commit {commit}; wowlab has not run "
-    "this profile through simc, runs nothing itself, fetches nothing and sends nothing."
+    "SimulationCraft, or save it as a .simc file and run simc on it. When its source was read "
+    "(commit {commit}), simc-forever published no ready-made program, so you build it yourself "
+    "from its source, and some of its class models are early and simulate few spells or none, "
+    "so a result may be far from the game. wowlab has not run this profile through simc, runs "
+    "nothing itself, fetches nothing and sends nothing."
+)
+_NOTE_BUILD = (
+    "This character was saved by game build {record}; simc-forever's data at the read commit "
+    "is {data}; items or talents of another build or game version may not load."
+)
+_NOTE_NO_BUILD = (
+    "The record names no game build wowlab can read; simc-forever's data at the read commit "
+    "is {data}; items or talents of another build or game version may not load."
 )
 
 
@@ -268,20 +314,36 @@ def _unsafe_char(ch: str) -> bool:
     return category.startswith("C") or category in ("Zl", "Zp")
 
 
-def check_profile(text: str) -> None:
+def check_profile(text: str, fmt: SimcFormat | None = None) -> None:
     """Refuse (`ProfileTextError`) a profile with a control or line-separator
-    character anywhere (only `\\n` between lines), a line starting with `=`,
-    or a line that is not blank, a `#` comment or `<option>=<value>`."""
+    character anywhere (only `\\n` between lines), or a line that is not
+    blank, a `#` comment, or `<option>=<value>` where the option is one
+    wowlab writes (`SimcFormat.options`) and the value is a quoted name of
+    1 to 64 letters on the class line, `[A-Za-z0-9_,=:/.-]+` on any other:
+    an allowlist, so no space, `$`, quote or unknown option passes."""
+    fmt = fmt if fmt is not None else load_format()
+    allowed = fmt.options()
+    classes = frozenset(fmt.classes.values())
     for number, line in enumerate(text.split("\n"), start=1):
         bad = next((ch for ch in line if _unsafe_char(ch)), None)
         if bad is not None:
             raise ProfileTextError(
                 f"line {number} holds the character U+{ord(bad):04X}; nothing was written"
             )
+        if not line or line.startswith("#"):
+            continue
         if line.startswith("="):
             raise ProfileTextError(f"line {number} starts with '='; nothing was written")
-        if line and not line.startswith("#") and not _OPTION_LINE.fullmatch(line):
-            raise ProfileTextError(f"line {number} is not one simc option; nothing was written")
+        option, equals, value = line.partition("=")
+        if not equals or option not in allowed:
+            raise ProfileTextError(
+                f"line {number} is not an option wowlab writes; nothing was written"
+            )
+        shape = _QUOTED_NAME if option in classes else _PLAIN_VALUE
+        if not shape.fullmatch(value):
+            raise ProfileTextError(
+                f"line {number} holds a value wowlab does not write; nothing was written"
+            )
 
 
 # ─── the class ───────────────────────────────────────────────────────────────
@@ -423,10 +485,24 @@ def _slot_words(s: gear.GearSlot) -> str:
     return f"slot {s.slot} {s.slot_name}" if s.slot_name else f"slot {s.slot}"
 
 
+def _gem_fields(raw_link: str) -> list[int]:
+    """The link's four gem fields by position, as the SimC addon writes
+    `gem_id=`: a field that is not a positive whole number is 0, and
+    trailing zeros are trimmed."""
+    fields = itemlink.parse(raw_link).fields
+    gems = [int(fields[i]) if i < len(fields) and _GEM.fullmatch(fields[i]) else 0 for i in _GEMS]
+    while gems and gems[-1] == 0:
+        gems.pop()
+    return gems
+
+
 def _item_lines(slots: Sequence[gear.GearSlot], fmt: SimcFormat) -> tuple[list[str], list[LeftOut]]:
     lines: list[str] = []
     left_out: list[LeftOut] = []
-    tuning = fmt.modifiers.content_tuning
+    written_modifiers = {
+        fmt.modifiers.drop_level: "drop_level",
+        fmt.modifiers.content_tuning: "content_tuning",
+    }
     for s in sorted(slots, key=lambda s: s.slot):
         what = f"{_slot_words(s)}: {s.name}"
         option = fmt.slots.get(s.slot)
@@ -439,20 +515,23 @@ def _item_lines(slots: Sequence[gear.GearSlot], fmt: SimcFormat) -> tuple[list[s
         parts = [f"id={s.item_id}"]
         if s.enchant_id:
             parts.append(f"enchant_id={s.enchant_id}")
+        gems = _gem_fields(s.raw_link)
+        if gems:
+            parts.append("gem_id=" + "/".join(str(g) for g in gems))
         if s.bonus_ids:
             parts.append("bonus_id=" + "/".join(str(b) for b in s.bonus_ids))
-        tunings = [m.value for m in s.upgrade.modifiers if m.type == tuning and m.value]
-        if tunings:
-            parts.append(f"content_tuning={tunings[0]}")
-        for extra in tunings[1:]:
-            left_out.append(LeftOut(what=what, why=f"a second content tuning id ({extra})"))
+        seen: set[str] = set()
         for m in s.upgrade.modifiers:
-            if m.type != tuning:
+            key = written_modifiers.get(m.type) if m.type is not None else None
+            if key is None or m.value is None or m.value <= 0:
                 why = f"its link modifier {m.raw[0]}:{m.raw[1]}: not written"
                 left_out.append(LeftOut(what=what, why=why))
-        if s.gem_ids:
-            gems = ", ".join(str(g) for g in s.gem_ids)
-            left_out.append(LeftOut(what=what, why=f"its gems ({gems}): not written"))
+            elif key in seen:
+                why = f"its link modifier {m.raw[0]}:{m.raw[1]}: a second {key}, not written"
+                left_out.append(LeftOut(what=what, why=why))
+            else:
+                seen.add(key)
+                parts.append(f"{key}={m.value}")
         if s.suffix_id:
             why = f"its link's suffix field ({s.suffix_id}): a random suffix is its bonus id"
             left_out.append(LeftOut(what=what, why=why))
@@ -522,14 +601,31 @@ def build(
         lines.extend(items)
     left_out.extend(gear_left_out)
     text = "\n".join(lines)
-    check_profile(text)
+    check_profile(text, fmt)
+    note = _NOTE.format(commit=fmt.source.commit[:7])
+    caveat = build_caveat(record_build, fmt)
+    if caveat is not None:
+        note = f"{note} {caveat}"
     return SimcProfile(
         text=text,
         name=written,
         talents_from=talents.talents_from,
         left_out=left_out,
         record_build=record_build,
+        data_build=fmt.source.data_build,
         source_repository=fmt.source.repository,
         source_commit=fmt.source.commit,
-        note=_NOTE.format(commit=fmt.source.commit[:7]),
+        note=note,
     )
+
+
+def build_caveat(record_build: str | None, fmt: SimcFormat | None = None) -> str | None:
+    """The sentence saying the record's game build is not the one
+    simc-forever's data was at the read commit, or None when they agree."""
+    fmt = fmt if fmt is not None else load_format()
+    data = fmt.source.data_build
+    if record_build == data:
+        return None
+    if record_build is None or not _BUILD.fullmatch(record_build):
+        return _NOTE_NO_BUILD.format(data=data)
+    return _NOTE_BUILD.format(record=record_build, data=data)

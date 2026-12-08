@@ -79,6 +79,11 @@ def test_stdout_is_the_recorded_profile_alone(game: Path, user_data: Path) -> No
     assert done.stdout == EXPECTED
     err = done.stderr.splitlines()
     assert err[0] == f"Character: {WARLOCK} in account {ACCOUNT}"
+    # The one caveat shown by default: the capture's build is not the data's.
+    assert err[1] == (
+        "This character was saved by game build 1.60.1.71139; simc-forever's data at the read "
+        "commit is 1.60.1.71309; items or talents of another build or game version may not load."
+    )
     assert err[-1] == "2 notes: --notes shows them"
     assert _tree(game) == before
     assert not user_data.exists()  # without --out nothing is written anywhere
@@ -93,6 +98,15 @@ def test_notes_say_simc_is_built_by_the_player(game: Path) -> None:
     assert "[verify]" not in done.stderr
 
 
+def test_the_help_names_the_commit_the_source_was_read_at() -> None:
+    """The help's "no ready-made program" is tied to the read, as the note is."""
+    commit = simcprofile.load_format().source.commit[:7]
+    done = runner.invoke(cli.app, ["char", "simc", "--help"], terminal_width=200)
+    assert done.exit_code == 0, done.output
+    words = " ".join(done.output.replace("│", " ").split())
+    assert f"when its source was read (commit {commit}), simc-forever published no" in words
+
+
 def test_json_is_the_report_with_the_same_text(game: Path) -> None:
     done = run("--json")
     assert done.exit_code == 0, done.output
@@ -103,6 +117,7 @@ def test_json_is_the_report_with_the_same_text(game: Path) -> None:
     assert report.profile.talents_from == "loadout_string"
     assert report.profile.source_commit == simcprofile.load_format().source.commit
     assert report.profile.note in report.notes
+    assert report.profile.data_build == simcprofile.load_format().source.data_build
 
 
 def test_out_writes_only_into_the_data_folder(game: Path, user_data: Path) -> None:
