@@ -294,6 +294,22 @@ CONTROLS: tuple[Control, ...] = (
         "Keybinds: your changes",
         ("char proposal", "binds coach", "macros fix"),
     ),
+    # M25-44: the coach's findings, read with the keys; Fix adds a finding's
+    # changes to Your changes, and the control above plans them.
+    Control(
+        "Keybinds",
+        "What the coach found (each Fix adds its changes)",
+        "kb-findings-panel",
+        "Keybinds: the coach's findings",
+        ("binds coach",),
+    ),
+    Control(
+        "Keybinds",
+        "Copy the keys of another character",
+        "kb-copy",
+        "Keybinds: copy another character's keys",
+        ("char binds",),
+    ),
     # M25-08: the Crew landing is two cards, Enemies and Friends, each opening
     # its list; the table that was the landing is "Everyone in the crew book".
     Control(
@@ -415,6 +431,28 @@ CONTROLS: tuple[Control, ...] = (
         "practice-fetch",
         "practice",
         ("db2 fetch",),
+    ),
+    # M25-48: trends and goals, kept through the plan and Confirm.
+    Control(
+        "Characters > Practice",
+        "Trends and goals",
+        "practice-trends",
+        "trends and goals",
+        ("log practice-trends",),
+    ),
+    Control(
+        "Characters > Practice",
+        "Keep this segment for trends",
+        "practice-keep",
+        "trends and goals",
+        ("log practice-save",),
+    ),
+    Control(
+        "Characters > Practice",
+        "Set goal, and a goal's Remove",
+        "practice-goal-set",
+        "trends and goals",
+        ("log practice-goal set", "log practice-goal remove"),
     ),
     Control(
         "Backups",
@@ -618,6 +656,10 @@ FORM_ONLY: Mapping[str, str] = {
     "art list": _ART,
     "art clear": _ART,
     "mcp log": "the log of what your Claude Code asked wowlab mcp for has no panel yet",
+    # M25-48: the Practice tab lists the goals from log practice-trends.
+    "log practice-goal list": (
+        "Characters > Practice lists your goals with your kept sessions, from log practice-trends"
+    ),
 }
 """Commands the UI offers in the Commands form only, each with why it has no
 control of its own. A command with a control is not listed here."""
@@ -791,6 +833,15 @@ DYNAMIC_RUNS: Mapping[tuple[str, str], str] = {
     ),
     ("Keybinds: your changes", "postRun({ command: plan.command"): (
         "Confirm posts the command of the plan `kbReview` ran"
+    ),
+    # M25-48: the plan is `log practice-save`, `log practice-goal set` or
+    # `remove`, each a literal array where `keptPlan` is called.
+    ("trends and goals", "postRun({ command: command"): (
+        "`keptPlan` posts the command its caller named, and each caller names `log "
+        "practice-save`, `log practice-goal set` or `log practice-goal remove` as a literal array"
+    ),
+    ("trends and goals", "postRun({ command: plan.command"): (
+        "Confirm posts the command of the plan `keptPlan` ran"
     ),
 }
 """The runs whose command is not a literal array in the call, each pinned by
