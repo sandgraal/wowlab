@@ -438,8 +438,9 @@ def char_model(
     its look from the barber shop, and its gear, with weapons and shields
     drawn sheathed on the back or hip. Without --character, the
     character whose WowLab.lua was written last. The model and its textures
-    (PNG) go into wowlab's data folder, never into the game folder; a re-run
-    replaces them. The first run for a game version downloads the game
+    (PNG) go into wowlab's data folder, never into the game folder, with
+    <character>.json beside the model: the dates and notes wowlab ui shows
+    with it. A re-run replaces them. The first run for a game version downloads the game
     tables it needs from wago.tools; wowlab never downloads a game file. A
     character whose body model is not on this computer exits 1.
 

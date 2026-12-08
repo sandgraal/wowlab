@@ -1936,11 +1936,12 @@
   const DOLL_DRAWING =
     "Drawing the 3D model from the game's files on this computer. The first time for a game version it downloads the game tables it needs from wago.tools, which takes a while.";
   // The sentence for a run stopped at the page's limit, naming the
-  // command for this character (`params`, the run's own) to run instead.
+  // command for this character (`params`, the run's own) to run instead,
+  // each value quoted for a shell as the Addons plans quote theirs.
   function dollTimedOut(params) {
-    const line = ["wowlab char model", "--character " + params.character];
-    if (params.flavor) line.push("--flavor " + params.flavor);
-    line.push("--account " + params.account);
+    const line = ["wowlab char model", "--character " + addonsQuote(params.character)];
+    if (params.flavor) line.push("--flavor " + addonsQuote(params.flavor));
+    line.push("--account " + addonsQuote(params.account));
     return (
       "Stopped at the page's two-minute limit before the model was drawn. The game tables already downloaded are kept: Show in 3D again continues, or run " +
       visible(line.join(" ")) + " in a terminal, which has no limit."

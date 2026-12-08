@@ -817,6 +817,64 @@ def test_a_run_stopped_at_the_time_limit_says_so_constructed(scene: Any, tmp_pat
     assert view["model3d"]["modelHidden"] is True
 
 
+def _page_function(script: str, name: str) -> str:
+    start = script.index("  function " + name + "(")
+    return script[start : script.index("\n  }\n", start) + 4]
+
+
+@pytest.mark.parametrize(
+    ("params", "line"),
+    [
+        (
+            {
+                "character": "Kel'Thuzad Area 52/Labchard",
+                "account": "90000001#6",
+                "flavor": "_retail_",
+            },
+            "wowlab char model --character 'Kel'\\''Thuzad Area 52/Labchard' --flavor _retail_ "
+            "--account 90000001#6",
+        ),
+        (
+            {"character": "1/Labchard-Labrealmg", "account": "A B"},
+            "wowlab char model --character 1/Labchard-Labrealmg --account 'A B'",
+        ),
+    ],
+)
+def test_the_time_limit_command_quotes_each_value_for_a_shell_constructed(
+    tmp_path: Path, params: dict[str, str], line: str
+) -> None:
+    """Constructed folder names: a realm with a space and an apostrophe,
+    an account with a space. The command the time-limit sentence names
+    quotes each value as the Addons plans do (`addonsQuote`), so it pastes
+    into a shell as one word; the page's own functions, run under Node."""
+    script = _SCRIPT.read_text(encoding="utf-8")
+    source = "\n".join(
+        [
+            "const UNSAFE = /[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]/gu;",
+            _page_function(script, "visible"),
+            _page_function(script, "addonsQuote"),
+            _page_function(script, "dollTimedOut"),
+            "process.stdout.write(dollTimedOut(JSON.parse(process.argv[2])));",
+        ]
+    )
+    probe = tmp_path / "m25-43-quote.js"
+    probe.write_text(source, encoding="utf-8")
+    done = subprocess.run(
+        [first_stage._node(), str(probe), json.dumps(params)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=True,
+    )
+    assert done.stdout == (
+        "Stopped at the page's two-minute limit before the model was drawn. The game tables "
+        "already downloaded are kept: Show in 3D again continues, or run "
+        + line
+        + " in a terminal, which has no limit."
+    )
+
+
 def test_a_viewer_that_cannot_draw_leaves_the_art_constructed(scene: Any, tmp_path: Path) -> None:
     """The fallback when the browser cannot draw: the element's sentence,
     the art."""
