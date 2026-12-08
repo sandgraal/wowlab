@@ -44,8 +44,11 @@ it), *refused* (with the reason), or *not offered*.
 | `addons scan` | `FOLDERS`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Your addons: Scan the addons (a status chip per addon, the flags in its detail) |
 | `addons disable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: On or off… (a row's, or an issue's), the character, Show the plan, Confirm |
 | `addons enable` | `ADDON`, `--character`, `--expect` (the plan and Confirm), `--account`, `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: On or off… (a row's, or an issue's), the character, Show the plan, Confirm |
-| `addons updates` | `FOLDERS`, `--all`, `--repo`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Addons table's update buttons come with installing updates in a later change; until then the form asks GitHub about the addons named |
+| `addons updates` | `FOLDERS`, `--all`, `--repo`, `--root`, `--flavor`, `--json` (always given), `--notes` | Addons > Your addons: Update… (asks GitHub), a release or Pin it / Unpin it, Show the plan, Confirm |
 | `addons crashes` | `--root`, `--flavor`, `--json` (always given), `--notes`, `--lines` | Addons > Crashes; Advanced > Explorer > Preview |
+| `addons install` | `ADDON`, `--repo`, `--tag`, `--asset`, `--file` (refused: from the UI an addon's archive comes from GitHub, never a file's path), `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: Update… (asks GitHub), a release or Pin it / Unpin it, Show the plan, Confirm |
+| `addons update` | `FOLDERS`, `--all`, `--expect` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: Update all…, Show the plan, Confirm |
+| `addons pin` | `ADDON`, `--off`, `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: Update… (asks GitHub), a release or Pin it / Unpin it, Show the plan, Confirm |
 | `addons key set` | `SOURCE`, `--json` | Command line only: an addon site's key is typed in a terminal, not into a page |
 | `addons key remove` | `SOURCE`, `--json` | Command line only: removing an addon site's key is offered on the command line only |
 | `addon install` | `NAME`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Install the wowlab addon (a dialog on the roster: plan, Install, Undo) |
@@ -208,6 +211,8 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Addons | Your addons: On or off… (a row's, or an issue's), the character, Show the plan, Confirm | `addons-act-plan` | `addons disable`, `addons enable` |
 | Addons | Issues: Remove, Remove all of them (saved data no addon declares), Confirm | `Remove all of them` | `sv remove-orphans` |
 | Addons | Issues: Load out of date addons, Confirm | `Load out of date addons` | `cvar set` |
+| Addons | Your addons: Update… (asks GitHub), a release or Pin it / Unpin it, Show the plan, Confirm | `Update…` | `addons updates`, `addons install`, `addons pin` |
+| Addons | Your addons: Update all…, Show the plan, Confirm | `Update all…` | `addons update` |
 | Addons | Your addons: Save a copy, Save a copy of all addons | `Save a copy of all addons` | `sv list`, `profile save` |
 | Addons | Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm | `Restore all addons…` | `profile list`, `profile show`, `profile apply` |
 | Addons | Your addons: Scan the addons (a status chip per addon, the flags in its detail) | `Scan the addons` | `addons scan` |
@@ -224,4 +229,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `addons crashes`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (109) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (112) |

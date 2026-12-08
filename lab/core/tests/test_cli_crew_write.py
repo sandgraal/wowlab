@@ -934,7 +934,8 @@ def test_the_commands_tab_names_all_eleven_and_which_refuse_after_a_change() -> 
         assert f"<code>{command}</code>" in intro, command
     # M22-04: `crew send` refuses on a changed file too.
     # M25-41: and the addon fixes. M25-18: and `binds coach --apply`.
-    assert "Twelve of them refuse to run when something changed after the plan" in intro
+    # M25-25: and `addons install` and `addons update`.
+    assert "Fourteen of them refuse to run when something changed after the plan" in intro
     assert "<code>crew note</code>, <code>crew send</code>, <code>addons disable</code>" in intro
 
 

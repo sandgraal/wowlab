@@ -627,7 +627,8 @@ def undo(
     `snap restore`, `profile apply`, `sv merge`, `macros fix`, `binds coach --apply`,
     `addon install`,
     `addon remove`, `crew forget`, `crew rate`, `crew note`, `crew send`,
-    `addons disable`, `addons enable`, `cvar set` or `sv remove-orphans`, or
+    `addons disable`, `addons enable`, `cvar set`, `sv remove-orphans`,
+    `addons install` or `addons update`, or
     an earlier undo. It shows the plan and asks first, then puts your files
     back as they were before that change, from the snapshot taken before it;
     files it added are deleted.

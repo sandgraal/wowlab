@@ -156,6 +156,10 @@ REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, str]] = {
     # M25-18 (security review): no proposal file is read from the UI.
     ("binds", "coach"): {"apply": "from the UI a proposal file is not read"},
     ("macros", "fix"): {"apply": "from the UI a proposal file is not read"},
+    # M25-25: from the UI an addon's archive comes from GitHub, never a file.
+    ("addons", "install"): {
+        "file": "from the UI an addon's archive comes from GitHub, never a file's path"
+    },
     # M23-08 (security review): dropping every pin has no confirm step.
     ("art", "clear"): {"pins": "dropping every pin is offered on the command line only"},
 }

@@ -211,6 +211,20 @@ _ADDONFETCH_FILES = (
     "is removed, when it or any folder above it holds .build.info or .flavor.info, and when "
     "it is a link; the file is refused when it is a link or not a regular file"
 )
+_ADDONARCHIVE = "lab/core/src/wowlab_core/addonarchive.py"
+_ADDONARCHIVE_FILES = (
+    "downloaded addon archives (M25-25, ADR-0043 (5)): only <user data>/wowlab/addon-archives/"
+    "<sha256>.zip (0600, the folder 0700), named by the bytes' own SHA-256; the folder is "
+    "refused before and after it is made when it or any folder above it holds .build.info or "
+    ".flavor.info, and when it is a link; never the install, which only guard writes"
+)
+_ADDONMANAGER = "lab/core/src/wowlab_core/addonmanager.py"
+_ADDONMANAGER_FILES = (
+    "wowlab's record of addons (M25-25): only <user data>/wowlab/addons-state.json (0600), "
+    "its pins and install records; the folder is refused when it or any folder above it holds "
+    ".build.info or .flavor.info, and the file when it is a link; the addon files themselves "
+    "are written only through guard"
+)
 _SHARE = "lab/core/src/wowlab_core/sharestring.py"
 _SHARE_FILES = (
     "saved share strings (M22-19): only <user data>/wowlab/shares/<date>-<kind>-<12 hex>.txt "
@@ -321,6 +335,50 @@ ALLOWED: dict[tuple[str, str], str] = {
     ),
     (_ADDONFETCH, "path.unlink()"): _ADDONFETCH_FILES
     + "; `addons key remove <site>`: that site's key file only",
+    # M25-25: an addon's release archive, kept by its hash, and the record
+    # of pins and installs, both in wowlab's own data folder.
+    (_ADDONARCHIVE, "import zipfile"): _ADDONARCHIVE_FILES
+    + "; zipfile only reads an archive from memory here (io.BytesIO), never a file",
+    (_ADDONARCHIVE, "with zf.open(info) as handle:"): _ADDONARCHIVE_FILES
+    + "; this reads one archive member from memory, read mode, and writes nothing",
+    (_ADDONARCHIVE, "from wowlab_core.snapshot import make_private_dirs"): _ADDONARCHIVE_FILES
+    + "; imports the folder maker for the addon-archives folder only",
+    (_ADDONARCHIVE, "make_private_dirs(folder)"): _ADDONARCHIVE_FILES
+    + "; the addon-archives folder and its missing parents (0700)",
+    (
+        _ADDONARCHIVE,
+        "fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW | _O_BINARY, 0o600)",
+    ): _ADDONARCHIVE_FILES + "; a new temp file beside the archive, never one already there",
+    (_ADDONARCHIVE, 'with os.fdopen(fd, "wb") as handle:'): _ADDONARCHIVE_FILES
+    + "; that temp file",
+    (_ADDONARCHIVE, "tmp.replace(path)"): _ADDONARCHIVE_FILES
+    + "; the temp file onto the archive's name, whole",
+    (_ADDONARCHIVE, "tmp.unlink(missing_ok=True)"): _ADDONARCHIVE_FILES + "; its own temp file",
+    (_ADDONARCHIVE, "fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | _O_NONBLOCK)"): (
+        _ADDONARCHIVE_FILES + "; this opens a kept archive read-only (O_RDONLY, no link "
+        "followed, no wait on a pipe) and writes nothing"
+    ),
+    (_ADDONMANAGER, "from wowlab_core.snapshot import make_private_dirs"): _ADDONMANAGER_FILES
+    + "; imports the folder maker for the user data folder only",
+    (_ADDONMANAGER, "make_private_dirs(folder)"): _ADDONMANAGER_FILES
+    + "; the user data folder and its missing parents (0700)",
+    (
+        _ADDONMANAGER,
+        "fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW | _O_BINARY, 0o600)",
+    ): _ADDONMANAGER_FILES + "; a new temp file beside the record, never one already there",
+    (_ADDONMANAGER, 'with os.fdopen(fd, "wb") as handle:'): _ADDONMANAGER_FILES
+    + "; that temp file",
+    (_ADDONMANAGER, "tmp.replace(path)"): _ADDONMANAGER_FILES
+    + "; the temp file onto the record, whole",
+    (_ADDONMANAGER, "tmp.unlink(missing_ok=True)"): _ADDONMANAGER_FILES + "; its own temp file",
+    (_ADDONMANAGER, "fd = os.open(path, os.O_RDONLY | _O_NOFOLLOW | _O_BINARY | _O_NONBLOCK)"): (
+        _ADDONMANAGER_FILES + "; this opens the record read-only and writes nothing"
+    ),
+    (_ADDONMANAGER, "fd = os.open(longpath.extended(path), os.O_RDONLY | flags)"): (
+        _ADDONMANAGER_FILES + "; this opens an installed addon file read-only (`flags` is "
+        "O_RDONLY with O_BINARY, O_NOFOLLOW, O_NONBLOCK and O_CLOEXEC: no link followed, no "
+        "wait on a pipe), checked by fstat to be the file lstat saw, and writes nothing"
+    ),
     (_ARTSGDB, "from wowlab_core.snapshot import make_private_dirs"): _ARTSGDB_FILES
     + "; imports the folder maker for the steamgriddb folders only",
     (_ARTSGDB, "make_private_dirs(folder, outside=outside)"): _ARTSGDB_FILES

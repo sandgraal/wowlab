@@ -18,7 +18,7 @@ _BROWSER_WAIT_S = 1.0
 def ui_command() -> None:
     """Open the local UI in your browser and serve it until Ctrl-C.
 
-    Reading never changes anything. Sixteen commands can change game files;
+    Reading never changes anything. Eighteen commands can change game files;
     each shows a plan and runs only when you confirm, after a snapshot.
 
     The server listens on 127.0.0.1 only, at a port the system picks, and
@@ -43,18 +43,19 @@ def ui_command() -> None:
     commands that change game files are snap restore, undo, profile apply,
     sv merge, macros fix, addon install, addon remove, crew forget, crew
     rate, crew note, crew send, addons disable, addons enable, cvar set,
-    sv remove-orphans and binds coach, and `wowlab undo` reverses each of
-    them. Of these, undo, sv merge, macros fix, binds coach, crew forget,
-    crew rate, crew note, crew send, addons disable, addons enable, cvar set
-    and sv remove-orphans refuse when something changed after the plan;
+    sv remove-orphans, addons install, addons update and binds coach, and
+    `wowlab undo` reverses each of them. Of these, undo, sv merge, macros
+    fix, binds coach, crew forget, crew rate, crew note, crew send, addons
+    disable, addons enable, cvar set, sv remove-orphans, addons install and
+    addons update refuse when something changed after the plan;
     the others apply what is there when you confirm. ui itself, log tail
     --follow, looks page --out, casc cat --out, char model --out, char
-    sim-export --out, char simc --out, char proposal --file, crew scan-log PATH, share show --file, share diff
+    sim-export --out, char simc --out, char proposal --file, addons install --file, crew scan-log PATH, share show --file, share diff
     --file, share save --file, binds coach --apply, macros fix --apply, snap export, snap rm, blizzard login,
     blizzard logout, art key set, art key remove, addons key set, addons
     key remove, art clear --pins, art add, mcp allow, mcp deny and wowlab mcp
     itself are not offered, so casc cat and char model write only to their default
-    places, char sim-export and char simc write no file, a proposal is dropped into the page rather than read from a file, crew scan-log reads every combat
+    places, char sim-export and char simc write no file, a proposal is dropped into the page rather than read from a file, an addon's archive comes from GitHub rather than a file on this computer, crew scan-log reads every combat
     log in the Logs folder it has not read before, a share string is pasted
     rather than read from a file, a proposal file is applied only in a terminal, a Blizzard API client, a SteamGridDB key
     and an addon site's key are added and removed in a terminal, every art

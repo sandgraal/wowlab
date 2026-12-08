@@ -32,6 +32,9 @@ WRITERS = (
     "addons enable",
     "cvar set",
     "sv remove-orphans",
+    # M25-25: an addon's release archive.
+    "addons install",
+    "addons update",
 )
 
 
