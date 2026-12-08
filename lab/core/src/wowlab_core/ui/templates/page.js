@@ -820,7 +820,7 @@
     box.appendChild(make("h3", "Commands to copy"));
     const note = make(
       "p",
-      "Run them yourself in a terminal. Reading never changes anything. Sixteen commands can change game files; each shows a plan and runs only when you confirm, after a snapshot.",
+      "Run them yourself in a terminal. Reading never changes anything. Eighteen commands can change game files; each shows a plan and runs only when you confirm, after a snapshot.",
     );
     note.className = "hint-note";
     box.appendChild(note);
@@ -10883,6 +10883,29 @@
   const ADDONS_PROFILES = ["profile", "list"];
   const ADDONS_PROFILE = ["profile", "show"];
   const ADDONS_APPLY = ["profile", "apply"];
+  // M25-25: a row's Update… asks GitHub (`addons updates`), then plans one
+  // release (`addons install`, its archive fetched then and kept in
+  // wowlab's data folder); Update all… plans `addons update --all`; a pin
+  // (`addons pin`) writes only wowlab's own data, so it runs directly.
+  const ADDONS_UPDATES = ["addons", "updates"];
+  const ADDONS_INSTALL = ["addons", "install"];
+  const ADDONS_UPDATE = ["addons", "update"];
+  const ADDONS_PIN = ["addons", "pin"];
+  // What `addons updates` found for the addon, in the panel's words.
+  const ADDON_UPDATE_STATES = {
+    up_to_date: "It is up to date",
+    differs: "Its version differs from the latest release",
+    unknown: "Its TOC file gives no version to compare",
+    no_release: "Its repository lists no release",
+    not_found: "GitHub has no public repository by that name",
+    rate_limited: "GitHub refused for now (its limit on requests); try again later",
+    key_refused: "GitHub refused the kept token",
+    refused: "wowlab refused GitHub's answer",
+    unavailable: "wowlab could not ask GitHub",
+    not_asked: "GitHub was not asked",
+    no_source: "No GitHub repository is known for it",
+    ambiguous: "Its TOC files name more than one GitHub repository",
+  };
   // The game's "Load out of date AddOns" box: 0 is ticked.
   const ADDONS_OUT_OF_DATE = { name: "checkAddonVersion", value: "0" };
   // A backup's profile name: `addon-<folder>-<time>` for one addon,
@@ -10900,9 +10923,208 @@
 
   // Further status chips, beside the ones below: each a function of the
   // flavor's read and one addon of `addons check`, giving null or
-  // { kind, text, title }. None yet; a later check of each addon's files
-  // adds its chip here, and the row draws it with the others.
-  const ADDON_EXTRA_CHIPS = [];
+  // { kind, text, title }. The row draws them after the others; OK is
+  // decided by `addons check` alone.
+  const ADDON_EXTRA_CHIPS = [addonScanChip];
+
+  // The scan of each addon's files (`addons scan`, M25-54): every Lua file
+  // and TOC read as text, never run, each thing worth a look flagged with
+  // its file and line. It runs only when the player clicks Scan the addons,
+  // never when the page opens: a whole scan took about 20 seconds on the
+  // owner's install. Per flavor: { busy, report, at, took }. A confirmed
+  // restore, addon install or its undo drops every scan (`dropAddonScans`),
+  // as each may change the files.
+  const ADDONS_SCAN = ["addons", "scan"];
+  const addonScans = new Map();
+  // Each kind of flag in words, as the command's text output says it.
+  const ADDON_FLAG_WORDS = {
+    runs_text_as_code: "runs text as code",
+    long_line: "very long lines",
+    escaped_text: "escaped text",
+    encoded_blob: "packed data",
+    send_from_timer: "sends from a timer",
+    onupdate_every_frame: "works every frame",
+    sets_global: "sets globals",
+    toc_file_missing: "TOC names a missing file",
+    api_not_documented: "API not in the documentation",
+  };
+  // Kinds a data or database addon holds by its nature (domain review).
+  const ADDON_FLAG_USUAL = new Set(["long_line", "encoded_blob"]);
+  const ADDON_FLAG_USUAL_WORDS = " (usual in a data or database addon)";
+  const ADDON_SCAN_PARTIAL = "Part of the folder was not read: a link, which is never followed, " +
+    "a folder wowlab could not open, or more than it reads in one folder.";
+
+  const addonFlagWord = (kind) =>
+    Object.prototype.hasOwnProperty.call(ADDON_FLAG_WORDS, kind) ? ADDON_FLAG_WORDS[kind] : visible(String(kind));
+
+  // The report's notes, which `addons scan` lists in a fixed order: the
+  // API check left out (only when it was), what a flag is, what the scan
+  // reads, and why a flagged call may still work.
+  function addonScanNotes(report) {
+    const notes = texts(report.notes);
+    const [flags, limits, api] = notes.length >= 3 ? notes.slice(-3) : [null, null, null];
+    return { noApi: notes.length > 3 ? notes[0] : null, flags: flags, limits: limits, api: api };
+  }
+
+  // Whether the scan checked calls against the game's API documentation.
+  const addonApiRead = (report) => Boolean(report.scan.api) && report.scan.api.state === "read";
+
+  // The scan's entry for one addon of the flavor's read, once it is in.
+  function addonScanOf(read, addon) {
+    const scan = addonScans.get(read.flavor);
+    if (!scan || !scan.report) return null;
+    const all = objects(scan.report.scan.addons);
+    const health = all.find((a) => a.name === addon.name) ||
+      all.find((a) => patchDayFold(a.name) === patchDayFold(addon.name)) || null;
+    return health ? { health: health, scan: scan } : null;
+  }
+
+  // Every kind of flag the scan found in one addon: [kind, count].
+  function addonFlagCounts(health) {
+    const counts = health && health.counts && typeof health.counts === "object" ? health.counts : {};
+    return Object.entries(counts).filter(([, n]) => hubNum(n) !== null && n > 0);
+  }
+
+  const addonFlagTotal = (health) => addonFlagCounts(health).reduce((sum, [, n]) => sum + n, 0);
+  const addonScanPartial = (health) => health.walk_incomplete === true || objects(health.not_scanned).length > 0;
+  const addonScanAt = (scan) => "Scanned at " + scan.at + ".";
+
+  // The chip counts the kinds of flag, not the lines: one database addon
+  // holds thousands of long lines.
+  function addonScanChip(read, addon) {
+    const found = addonScanOf(read, addon);
+    if (!found) return null;
+    const { health, scan } = found;
+    const counts = addonFlagCounts(health);
+    const partial = addonScanPartial(health);
+    if (counts.length) {
+      return { kind: "flagged", text: pluralWord(counts.length, " kind") + " of flag",
+        title: "Worth a look, not a verdict: " + counts.map(([k, n]) => addonFlagWord(k) + " " + grouped(n) +
+          (ADDON_FLAG_USUAL.has(k) ? ADDON_FLAG_USUAL_WORDS : "")).join(", ") + "." +
+          (partial ? " Part of the folder was not read." : "") + " " + addonScanAt(scan) };
+    }
+    if (partial) {
+      return { kind: "partial", text: "Partly read",
+        title: "Nothing flagged in what the scan could read; the row's detail says what it could not. " + addonScanAt(scan) };
+    }
+    const api = addonApiRead(scan.report);
+    return { kind: "clean", text: api ? "Lua and TOC: nothing flagged" : "Lua and TOC: nothing flagged, calls not checked",
+      title: "The scan read its " + pluralWord(hubNum(health.files_scanned) || 0, " Lua file") +
+        " and its TOC files as text and flagged nothing in them; it does not read XML files, and it cannot tell " +
+        "whether the addon works." + (api ? "" : " Calls were not checked against the game's API documentation.") +
+        " " + addonScanAt(scan) };
+  }
+
+  // The row's detail: what the scan flagged, each with its file and line,
+  // what it could not read, and what the scan reads at all.
+  function addonScanDetail(read, addon) {
+    const found = addonScanOf(read, addon);
+    if (!found) return null;
+    const { health, scan } = found;
+    const flags = objects(health.flags);
+    const skipped = objects(health.not_scanned);
+    const partial = addonScanPartial(health);
+    if (!flags.length && !partial) return null;
+    const box = make("details");
+    box.className = "addon-flags";
+    box.appendChild(make("summary", flags.length ? "What the scan flagged" : "What the scan could not read"));
+    const list = make("ul");
+    for (const flag of flags) {
+      const line = hubNum(flag.line);
+      list.appendChild(make("li", addonFlagWord(flag.kind) + ": " + visible(String(flag.file)) +
+        (line === null ? "" : ":" + line) + ", " + visible(String(flag.detail)) +
+        (ADDON_FLAG_USUAL.has(flag.kind) ? ADDON_FLAG_USUAL_WORDS : "")));
+    }
+    const total = addonFlagTotal(health);
+    if (total > flags.length) list.appendChild(make("li", "and " + grouped(total - flags.length) + " more of the same kinds"));
+    for (const file of skipped) {
+      list.appendChild(make("li", "Not read: " + visible(String(file.file)) + ", " + visible(String(file.reason))));
+    }
+    if (health.walk_incomplete === true) list.appendChild(make("li", ADDON_SCAN_PARTIAL));
+    box.appendChild(list);
+    const limits = addonScanNotes(scan.report).limits;
+    if (limits) {
+      const said = make("p", shown(limits));
+      said.className = "addon-flags-limits";
+      box.appendChild(said);
+    }
+    return box;
+  }
+
+  // "19 seconds", from milliseconds; "less than a second" below one.
+  function addonScanTime(ms) {
+    const seconds = Math.round(ms / 1000);
+    return seconds < 1 ? "less than a second" : pluralWord(seconds, " second");
+  }
+
+  // "14:05", the local time now.
+  function addonClock() {
+    const now = new Date();
+    const two = (n) => String(n).padStart(2, "0");
+    return two(now.getHours()) + ":" + two(now.getMinutes());
+  }
+
+  // The one caveat under a scan, picked as the command picks it: the API
+  // check left out (with why), else why a flagged call may still work when
+  // one was flagged, else what a flag is.
+  function addonScanCaveat(report) {
+    const notes = addonScanNotes(report);
+    if (!addonApiRead(report)) {
+      const why = report.scan.api && hubStr(report.scan.api.reason) ? report.scan.api.reason : null;
+      if (notes.noApi === null) return why;
+      const said = notes.noApi.replace(/\s*\(--json says why\)/, "");
+      return why ? said.replace(/\.$/, "") + " (" + why + ")." : said;
+    }
+    const flaggedCall = objects(report.scan.addons).some((a) => addonFlagCounts(a).some(([k]) => k === "api_not_documented"));
+    return flaggedCall ? notes.api : notes.flags;
+  }
+
+  // After a change that may touch the addons' files: every scan goes, and
+  // its line under the table with it.
+  function dropAddonScans() {
+    if (!addonScans.size) return;
+    addonScans.clear();
+    addonsTableSay("", false);
+  }
+
+  // The click: one scan of a flavor's addons at a time, its time measured
+  // here, around the run.
+  async function scanAddons(opener, flavor, several) {
+    const held = addonScans.get(flavor);
+    if (held && held.busy) return;
+    const scan = { busy: true, report: null, at: "", took: 0 };
+    addonScans.set(flavor, scan);
+    opener.disabled = true;
+    const where = several ? " of " + visible(flavor) : "";
+    addonsTableSay("Scanning the addons" + where + "… It reads every Lua file, so it can take a minute.", false);
+    const started = Date.now();
+    const got = await runJson(ADDONS_SCAN, { flavor: flavor }, false, true);
+    const took = Date.now() - started;
+    if (addonScans.get(flavor) !== scan) {
+      // Dropped while it ran: its "Scanning" line goes too, unless another
+      // scan is under way.
+      if (![...addonScans.values()].some((s) => s.busy)) addonsTableSay("", false);
+      return;
+    }
+    scan.busy = false;
+    const data = got.data;
+    if (got.error || !data || !data.scan || !Array.isArray(data.scan.addons)) {
+      addonScans.delete(flavor);
+      addonsTableSay(got.error ? shown(got.error) : ADDONS_SAID, true);
+      drawAddonsTable();
+      return;
+    }
+    scan.report = data;
+    scan.at = addonClock();
+    scan.took = took;
+    drawAddonsTable();
+    const addons = objects(data.scan.addons);
+    const flagged = addons.filter((a) => addonFlagTotal(a) > 0).length;
+    const caveat = addonScanCaveat(data);
+    addonsTableSay("Scanned at " + scan.at + ", in " + addonScanTime(took) + ": " + pluralWord(addons.length, " addon") +
+      where + ", " + (flagged ? grouped(flagged) + " with flags." : "nothing flagged.") +
+      (caveat ? " " + shown(caveat) : ""), false);
+  }
 
   const addonsAct = {
     seq: 0, // the latest plan or read; an earlier one draws nothing
@@ -10990,13 +11212,13 @@
         title: read.interface === null ? "wowlab cannot work out this game's interface version"
           : "Its TOC file gives no interface wowlab could compare" });
     }
-    for (const more of ADDON_EXTRA_CHIPS) {
-      const chip = more(read, addon);
-      if (chip && typeof chip.text === "string" && chip.text) chips.push(chip);
-    }
     if (!chips.length) {
       chips.push({ kind: "ok", text: "OK",
         title: "Its TOC matches this game's interface, and every addon it requires is installed" });
+    }
+    for (const more of ADDON_EXTRA_CHIPS) {
+      const chip = more(read, addon);
+      if (chip && typeof chip.text === "string" && chip.text) chips.push(chip);
     }
     return chips;
   }
@@ -11110,6 +11332,8 @@
     box.className = "addons-actions";
     box.appendChild(addonStateButton(read, addon));
     if (!lab) {
+      box.appendChild(addonButton("Update…", "Ask GitHub for " + visible(addon.name) +
+        "'s latest releases, then install one through a plan", (b) => openAddonUpdate(b, read, addon)));
       box.appendChild(addonButton("Save a copy", "Keep a copy of " + visible(addon.name) +
         " and its saved settings in wowlab's own store", (b) => backUpAddon(b, read.flavor, addon)));
       box.appendChild(addonButton("Restore…", "Put back a copy of " + visible(addon.name) +
@@ -11140,6 +11364,8 @@
     const status = make("td");
     status.className = "addons-status";
     status.append(...addonChips(read, addon).map(addonChip));
+    const flags = addonScanDetail(read, addon);
+    if (flags) status.appendChild(flags);
     tr.appendChild(status);
     const size = addonSizeOf(listed, addon.name);
     const sizeCell = make("td", size && hubNum(size.bytes) !== null ? addonSize(size.bytes) + (size.complete === false ? " or more" : "")
@@ -11178,6 +11404,16 @@
       (b) => backUpAll(b, read.flavor)));
     all.appendChild(addonButton("Restore all addons…", "Put back a copy of every addon you kept",
       (b) => openRestore(b, read.flavor, null)));
+    if (read.addons.length) {
+      const scan = addonButton("Scan the addons", "Read every addon's Lua and TOC files, without running them, " +
+        "and flag what is worth a look, with its file and line. It can take a minute.",
+        (b) => scanAddons(b, read.flavor, several));
+      const held = addonScans.get(read.flavor);
+      if (held && held.busy) scan.disabled = true;
+      all.appendChild(scan);
+    }
+    all.appendChild(addonButton("Update all…", "Ask GitHub for every addon's latest release, then update " +
+      "the ones that differ through a plan", (b) => openUpdateAll(b, read.flavor)));
     item.appendChild(all);
     if (!read.addons.length) {
       item.appendChild(make("p", "No addons are installed."));
@@ -11436,7 +11672,11 @@
     said.textContent = shown(text);
     said.hidden = !text;
     byId("addons-act-status").focus();
-    if (result.exit_code === 0) readAddonsAgain();
+    if (result.exit_code === 0) {
+      // A restore, an install or an update may change an addon's files: the scans are dropped.
+      if (plan.command === ADDONS_APPLY || plan.command === ADDONS_INSTALL || plan.command === ADDONS_UPDATE) dropAddonScans();
+      readAddonsAgain();
+    }
   }
 
   // While a confirmed run or a backup is in flight, nothing else starts:
@@ -11462,7 +11702,88 @@
 
   function addonsPlanPicked() {
     const choice = addonsAct.choices[Number(byId("addons-act-pick").value)];
-    if (choice && !addonsAct.busy) planAddons(choice.command, choice.params);
+    if (!choice || addonsAct.busy) return;
+    if (choice.pin) pinAddon(choice.params);
+    else planAddons(choice.command, choice.params);
+  }
+
+  // Update one addon (M25-25): GitHub is asked for its releases when the
+  // player presses Update…, never before; each zip of the latest release
+  // (and of a newer pre-release) is a choice whose plan is `addons
+  // install`, fetched then and shown before Confirm. Pinning it, or not, is
+  // a choice too.
+  async function openAddonUpdate(opener, read, addon) {
+    if (!openAddonsAct(opener, "update", read.flavor, addon.name, "Update " + visible(addon.name),
+      "wowlab asks GitHub for its latest releases now, and only now. Pick one: the plan shows the version " +
+      "change, the folders and every file it adds, replaces or deletes before anything changes. The game must " +
+      "be closed, and wowlab undo puts the old files back; saved settings are not touched.")) return;
+    const seq = addonsAct.seq;
+    addonsActSay("Asking GitHub…", false);
+    const asked = await runJson(ADDONS_UPDATES, { flavor: read.flavor, folders: [addon.name] }, false, true);
+    if (seq !== addonsAct.seq) return;
+    const checks = asked.data && Array.isArray(asked.data.checks) ? objects(asked.data.checks) : null;
+    if (checks === null) {
+      addonsActSay(asked.error ? shown(asked.error) : ADDONS_SAID, true);
+      return;
+    }
+    const check = checks[0] || null;
+    const choices = [];
+    const releases = check ? [check.latest, check.newer_prerelease].filter((r) => r && typeof r === "object") : [];
+    for (const release of releases) {
+      if (!hubStr(release.tag)) continue;
+      for (const asset of objects(release.assets)) {
+        if (!hubStr(asset.name) || !/\.zip$/i.test(asset.name) || !hubStr(asset.download_url)) continue;
+        choices.push({
+          label: "Install " + visible(release.tag) + (release.prerelease === true ? " (a pre-release)" : "") +
+            ": " + visible(asset.name),
+          command: ADDONS_INSTALL,
+          params: { flavor: read.flavor, addon: addon.name, tag: release.tag, asset: asset.name },
+        });
+      }
+    }
+    choices.push({ label: "Pin it at its version, so Update all leaves it alone", pin: true,
+      params: { flavor: read.flavor, addon: addon.name } });
+    choices.push({ label: "Unpin it", pin: true, params: { flavor: read.flavor, addon: addon.name, off: true } });
+    addonsActSay(addonUpdateWords(check), false);
+    offerAddonsChoices("What to do", choices);
+  }
+
+  function addonUpdateWords(check) {
+    if (!check) return "GitHub was not asked.";
+    const installed = texts(check.installed).map(visible).join(", ") || "no version";
+    const latest = check.latest && hubStr(check.latest.tag) ? visible(check.latest.tag) : null;
+    const said = Object.prototype.hasOwnProperty.call(ADDON_UPDATE_STATES, check.state)
+      ? ADDON_UPDATE_STATES[check.state] : visible(String(check.state));
+    return "Installed: " + installed + "." + (latest ? " Latest release: " + latest + "." : "") + " " + said + ".";
+  }
+
+  // A pin changes only wowlab's own data: it runs at once, with no plan.
+  async function pinAddon(params) {
+    const seq = ++addonsAct.seq;
+    clearAddonsPlan();
+    const done = await runJson(ADDONS_PIN, params, false, true);
+    if (seq !== addonsAct.seq) return;
+    if (done.error) {
+      addonsActSay(shown(done.error), true);
+      return;
+    }
+    addonsActSay(done.data && done.data.pinned === true ? "Pinned: Update all leaves it alone."
+      : "Not pinned: Update all may update it.", false);
+  }
+
+  // Update all (M25-25): one plan, `addons update --all`, which asks GitHub
+  // when it runs and leaves pinned addons, ones changed since wowlab
+  // installed them, and ones wowlab did not install (by hand or another
+  // app), alone, each with a line in the plan.
+  function openUpdateAll(opener, flavor) {
+    if (!openAddonsAct(opener, "updateAll", flavor, null, "Update all addons",
+      "wowlab asks GitHub for the latest release of every addon whose repository it knows, now and only now, " +
+      "and plans to install each one whose version differs from the installed one (wowlab does not compare " +
+      "versions, so it may be older). Pinned addons, ones changed since wowlab installed them, and ones wowlab " +
+      "did not install (by hand or another app) are left alone, each with a line in the plan: to update one of " +
+      "those, use its row's Update…. The game must be closed, and wowlab undo puts every old file back.")) return;
+    offerAddonsChoices("Which", [{ label: "Every addon whose latest GitHub release differs from the installed version", command: ADDONS_UPDATE,
+      params: { flavor: flavor, all_folders: true } }]);
   }
 
   // The fixes, each opening the panel.
@@ -12530,6 +12851,8 @@
       return;
     }
     addonDialog.record = hubStr(report.transaction);
+    // A new addon folder: the Addons table's scans are dropped (M25-54).
+    dropAddonScans();
     resetAddonUndo(addonDialog.record !== null);
     addonSay("Installed. It loads the next time you start the game: log in and out once with each character.", false);
     byId("addon-dialog-title").focus();
@@ -12597,6 +12920,8 @@
       return;
     }
     addonDialog.record = null;
+    // The addon folder is back as it was: the scans are dropped (M25-54).
+    dropAddonScans();
     resetAddonUndo(false);
     clearAddonPlan();
     addonSay("Undone: the addon folder is as it was before this install.", false);

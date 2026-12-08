@@ -136,6 +136,10 @@ EXCLUDED: dict[str, str] = {
     "addons enable": "writes into the install",
     "cvar set": "writes into the install",
     "sv remove-orphans": "writes into the install",
+    # M25-25: an addon's release archive; and a pin, kept in wowlab's data.
+    "addons install": "writes into the install",
+    "addons update": "writes into the install",
+    "addons pin": "writes wowlab's own data",
     # M19-03: the crew book's write commands.
     "crew forget": "writes into the install",
     "crew rate": "writes into the install",

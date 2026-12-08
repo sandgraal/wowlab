@@ -392,7 +392,8 @@ binds_app = typer.Typer(
 macros_app = typer.Typer(help="Macros in macros-cache.txt.", no_args_is_help=True)
 addons_app = typer.Typer(
     help="Folders under Interface/AddOns/: list, check and scan read them; disable and "
-    "enable write a character's AddOns.txt through the write gate.",
+    "enable write a character's AddOns.txt, and install and update write an addon's "
+    "files, through the write gate.",
     no_args_is_help=True,
 )
 addon_app = typer.Typer(
@@ -598,6 +599,7 @@ _PART_NAMES = (
     "_cmd_addons",
     "_cmd_addonupdates",
     "_cmd_addoncrashes",
+    "_cmd_addoninstall",
     "_cmd_db2",
     "_cmd_names",
     "_changes",
@@ -639,7 +641,12 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "cvar": ("_cmd_cvar",),
     "binds": ("_cmd_binds",),
     "macros": ("_cmd_macros",),
-    "addons": ("_cmd_addons", "_cmd_addonupdates", "_cmd_addoncrashes"),
+    "addons": (
+        "_cmd_addons",
+        "_cmd_addonupdates",
+        "_cmd_addoncrashes",
+        "_cmd_addoninstall",
+    ),
     "addon": ("_cmd_addon",),
     "db2": ("_cmd_db2",),
     "names": ("_cmd_names",),
@@ -1523,6 +1530,10 @@ EXPECT_FIELDS: dict[tuple[str, ...], tuple[str, ...]] = {
     ("addons", "enable"): ("target_sha256", "edited_sha256"),
     ("cvar", "set"): ("target_sha256", "edited_sha256"),
     ("sv", "remove-orphans"): ("orphans_sha256",),
+    # M25-25: an addon's release archive, and the plan's files; an update of
+    # several addons pins the plan, which names every archive.
+    ("addons", "install"): ("archive_sha256", "plan_sha256"),
+    ("addons", "update"): ("plan_sha256",),
 }
 """For each command that confirms through `_confirm` and declares `--expect`:
 the fields of its `--json` report whose values, joined by `:` and passed
