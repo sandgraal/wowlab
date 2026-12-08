@@ -2378,7 +2378,8 @@ def char_simc(
 ) -> None:
     """One character as a SimulationCraft profile for simc-forever, the
     SimulationCraft for WoW Forever: class, race, level, class talents, and
-    each slot's item id, enchant, bonus ids and content tuning, from what
+    each slot's item id, enchant, gems, bonus ids, drop level and content
+    tuning, from what
     the lab-addon recorded. Without --character, the character whose
     WowLab.lua was written last. Printed on its own on stdout, to paste
     into SimulationCraft or redirect to a .simc file; what the record holds

@@ -277,8 +277,9 @@ only), kept by `wowlab addons key set github`.
 - SimulationCraft for Forever (M25-36, 2026-12-08): `simulationcraft/simc-forever`
   (GPL-3.0) at commit `f5b13466e5` (game data 1.60.1.71309) and the SimC
   addon, `simulationcraft/simc-addon`, at `52b37fef19`. Only option names
-  and numbers are taken from them (the class, race and slot option words
-  and the content-tuning modifier type), into
+  and numbers are taken from them (the class, race and slot option words,
+  the drop-level and content-tuning modifier types, and `data_build`, the
+  game data build of the read commit from `client_data_version.inc`), into
   `lab/core/src/wowlab_core/simc_format.toml`, which `wowlab char simc`
   writes its profile with. Read by hand at the pinned commits, never fetched
   by CI or a test, and no simc is run.
