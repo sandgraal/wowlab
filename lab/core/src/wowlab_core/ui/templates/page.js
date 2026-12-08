@@ -5649,11 +5649,12 @@
     return out;
   }
 
-  // What the panel says before the coach is asked: the page's own sentence,
-  // kept on first use (before anything replaces it).
+  // What the panel says before the coach is asked. The sentence lives here
+  // only (the page's element starts empty): a pick clears the panel to it.
+  // A function, not a constant, so a clear before this part of the script
+  // has run still finds it.
   function kbCoachIntro() {
-    if (typeof kb.intro !== "string") kb.intro = byId("kb-findings-said").textContent;
-    return kb.intro;
+    return "The coach reads these keys and your newest combat log with this character's casts.";
   }
 
   // On "Ask the coach": the picked character's findings. It reads the newest

@@ -663,3 +663,18 @@ def test_opening_keybinds_runs_no_coach_until_asked(keys: Keys, tmp_path: Path) 
     assert tab["said"] == (
         "The coach reads these keys and your newest combat log with this character's casts."
     )
+
+
+def test_the_coach_intro_is_the_scripts_one_sentence() -> None:
+    """The panel's sentence before Ask the coach is set by the script when a
+    pick clears the panel (CI on #852 read an empty one when it lived only
+    in the page's markup, which the stand-in DOM does not load): the page
+    holds none, and the clear sets it."""
+    html = (_TEMPLATES / "page.html").read_text(encoding="utf-8")
+    assert '<p id="kb-findings-said" class="kb-findings-said"></p>' in html
+    script = (_TEMPLATES / "page.js").read_text(encoding="utf-8")
+    sentence = "The coach reads these keys and your newest combat log with this character's casts."
+    assert script.count(sentence) == 1
+    clear = script[script.index("function kbClearExtras()") :]
+    clear = clear[: clear.index("\n  }\n")]
+    assert 'byId("kb-findings-said").textContent = kbCoachIntro();' in clear
