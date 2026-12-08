@@ -109,9 +109,11 @@ type Metric = Literal[
 type Kind = Literal["share", "rate", "seconds"]
 type Direction = Literal["at_least", "at_most"]
 type UptimeSource = Literal["on_units", "on_you"]
-type Stamp = tuple[int, int] | None
-"""A store file's modification time in nanoseconds and size as read, or None
-when there was no file."""
+type Stamp = tuple[int, int, int] | None
+"""A store file's modification time in nanoseconds, size and inode as read,
+through a link as the read follows it, or None when there was no file. Every
+write is a rename onto a new file, so the inode changes even when the time and
+size do not."""
 
 CHANGED_MEANWHILE = "practice.json changed meanwhile; run it again"
 
@@ -611,18 +613,18 @@ def _read_bytes(path: Path) -> tuple[bytes, Stamp] | None:
     data = b"".join(chunks)
     if len(data) > MAX_STORE_BYTES:
         raise PracticeStoreError(f"{path} is over the {MAX_STORE_BYTES}-byte limit")
-    return data, (st.st_mtime_ns, st.st_size)
+    return data, (st.st_mtime_ns, st.st_size, st.st_ino)
 
 
 def _stamp_now(path: Path) -> Stamp:
     """The file's stamp now, or None when there is none."""
     try:
-        st = path.lstat()
+        st = path.stat()  # follows a link, as the read's fstat does
     except FileNotFoundError:
         return None
     except OSError as exc:
         raise PracticeStoreError(f"{path}: {exc.strerror or exc}") from exc
-    return (st.st_mtime_ns, st.st_size)
+    return (st.st_mtime_ns, st.st_size, st.st_ino)
 
 
 def _refuse(folder: Path) -> None:
@@ -640,7 +642,7 @@ def read(path: Path | None = None) -> StoreFile:
 
 def read_stamped(path: Path | None = None) -> tuple[StoreFile, Stamp]:
     """`read`, and the file's stamp as read (its modification time in
-    nanoseconds and its size; None when there is no file), which `write`
+    nanoseconds, size and inode; None when there is no file), which `write`
     takes as `expect` to refuse replacing a file another run changed."""
     path = default_path() if path is None else path
     _refuse(path.parent)
