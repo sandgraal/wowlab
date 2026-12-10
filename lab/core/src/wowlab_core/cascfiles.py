@@ -49,7 +49,12 @@ from the one wanted only by letter case or Unicode normalisation, a regular
 file or nothing): a re-run writes a new temp file beside the old file and
 moves it over the name with `os.replace`, so the name holds the old file or
 the new, and removes a PNG of the same character that this run no longer
-makes.
+makes, and the model's facts beside it, `<character>.json` (M25-43: the
+dates and sentences `wowlab ui` shows with it). `open_character` and
+`read_character_facts` are the one reader of that folder for `wowlab ui`
+(M25-43): the same checks, then the file opened without following a link,
+a regular file with one link, bounded, and for the `.glb` a glTF 2.0
+header whose length is its size; anything else reads as no model.
 `write_new` never replaces and `check_out` refuses `characters/`, so
 `files/` and every `--out` keep never-overwrite.
 """
@@ -60,11 +65,13 @@ import hashlib
 import os
 import re
 import stat
+import struct
 import time
 import unicodedata
 import uuid
 from collections.abc import Buffer
 from pathlib import Path
+from typing import BinaryIO
 
 from wowlab_core.errors import WowlabError
 from wowlab_core.lookstore import LookLocationError, refuse_install
@@ -73,6 +80,7 @@ from wowlab_core.snapshot import make_private_dirs, user_data_dir
 __all__ = [
     "CASC_DIR",
     "CHARACTERS_DIR",
+    "FACTS_SUFFIX",
     "FILES_DIR",
     "CascOutError",
     "already_there",
@@ -84,6 +92,9 @@ __all__ = [
     "check_out",
     "default_name",
     "default_path",
+    "facts_path",
+    "open_character",
+    "read_character_facts",
     "remove_derived",
     "replace_derived",
     "safe_name",
@@ -94,6 +105,7 @@ __all__ = [
 CASC_DIR = "casc"
 FILES_DIR = "files"
 CHARACTERS_DIR = "characters"
+FACTS_SUFFIX = ".json"
 _WHAT = "extracted game files"
 # A product code (`wow`, `wow_classic_beta`) or a version string
 # (`1.60.1.70450`): letters, digits, `_` and `.`, starting with a letter or a
@@ -508,6 +520,93 @@ def remove_derived(target: Path, folder: Path) -> bool:
         return False
     target.unlink()
     return True
+
+
+# A glTF binary's header: magic, version, total length (`gltf.encode_glb`).
+_GLB_HEADER = struct.Struct("<4sII")
+_GLB_MAGIC = b"glTF"
+_GLB_VERSION = 2
+
+
+def _open_derived(target: Path, folder: Path, limit: int) -> tuple[BinaryIO, int] | None:
+    """`target` under `folder`'s `characters/`, opened for reading, and its
+    size; None when it does not pass `check_character`, does not open
+    without following a link, or is not a regular file with one link and
+    at most `limit` bytes. The caller closes the file."""
+    try:
+        target = check_character(target, folder)
+    except CascOutError:
+        return None
+    try:
+        fd = os.open(
+            target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        )
+    except OSError:
+        return None
+    handle = os.fdopen(fd, "rb")
+    try:
+        st = os.fstat(handle.fileno())
+    except OSError:
+        handle.close()
+        return None
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size > limit:
+        handle.close()
+        return None
+    return handle, st.st_size
+
+
+def open_character(target: Path, folder: Path, limit: int) -> tuple[BinaryIO, int] | None:
+    """The `.glb` `char model` wrote at `target` under the build folder
+    `folder`'s `characters/`, opened for reading and positioned at its
+    start, with its size; None when there is none to serve: `target` must
+    pass `check_character` (inside `characters/`, no link or file on the way
+    down, not in an install), open without following a link, be a regular
+    file with one link and at most `limit` bytes, and begin with a glTF 2.0
+    header whose length is its size. Only the header is read here, so a
+    large model is never held in memory; the caller copies the rest and
+    closes the file. Reads only; for `wowlab ui`'s paperdoll (M25-43),
+    which builds `target` itself."""
+    opened = _open_derived(target, folder, limit)
+    if opened is None:
+        return None
+    handle, size = opened
+    try:
+        header = handle.read(_GLB_HEADER.size)
+        handle.seek(0)
+    except OSError:
+        handle.close()
+        return None
+    if len(header) != _GLB_HEADER.size:
+        handle.close()
+        return None
+    magic, version, length = _GLB_HEADER.unpack(header)
+    if magic != _GLB_MAGIC or version != _GLB_VERSION or length != size:
+        handle.close()
+        return None
+    return handle, size
+
+
+def facts_path(glb: Path) -> Path:
+    """The facts file `char model` writes beside a model under
+    `characters/`: the same name with `.json` (M25-43)."""
+    return glb.with_suffix(FACTS_SUFFIX)
+
+
+def read_character_facts(target: Path, folder: Path, limit: int) -> bytes | None:
+    """The bytes of the facts file at `target` (`facts_path` of a model)
+    under `folder`'s `characters/`, with the checks `open_character` makes
+    but the header's, at most `limit` bytes; None when there is none to
+    serve. Reads only."""
+    opened = _open_derived(target, folder, limit)
+    if opened is None:
+        return None
+    handle, size = opened
+    with handle:
+        try:
+            data = handle.read(size + 1)
+        except OSError:
+            return None
+    return data if len(data) == size else None
 
 
 def _raced(target: Path, size: int, content_key: str) -> bool:

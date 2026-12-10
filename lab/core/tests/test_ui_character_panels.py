@@ -1019,7 +1019,7 @@ def test_the_panels_request_only_read_commands_cross_capture(
             assert body["params"] in (_gear_params(PICKED), _gear_params(NEWER)), body
     for request in out["requests"]:
         if request["body"] is None:
-            assert request["url"].startswith("/api/commands"), request
+            assert request["url"].startswith(("/api/commands", gear_tab.MODEL_ROUTE)), request
         else:
             # M21-03: the saved-links panel's buttons run a plan, never a
             # confirmed run (no token).
@@ -1036,7 +1036,14 @@ def test_the_panels_request_only_read_commands_cross_capture(
     # the keys and macros panels draw none.
     view = out["steps"][-1]
     kinds = {b.split(" ")[0] for b in view["buttons"]}
-    assert kinds == {"button.gear-more", "button.copy"}, view["buttons"]
+    # M25-43: and the paperdoll's 3D bar under the gear.
+    assert kinds == {
+        "button.gear-more",
+        "button.copy",
+        "button.doll-3d-show",
+        "button.doll-3d-again",
+        "button.doll-3d-art",
+    }, view["buttons"]
 
 
 def _character_section() -> str:

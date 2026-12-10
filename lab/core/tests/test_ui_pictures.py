@@ -65,10 +65,11 @@ AVATAR = RENDER + "/us/character/forever/12/345678-avatar.jpg"
 
 # The policy as it was before M22-10, its hashed sources taken out (since
 # M25-16 `script-src` also names the import map and the vendored three.js
-# files, test_ui_viewer.py: nine hashes).
+# files, test_ui_viewer.py: nine hashes; since M25-43 `connect-src` and
+# `img-src` also name `blob:`, ADR-0034's amendment of 2026-12-07).
 _BEFORE = (
     "default-src 'none'; script-src <hash> <hash> <hash> <hash> <hash> <hash> <hash> <hash> <hash>; style-src <hash> <hash>; "
-    "font-src data:; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; "
+    "font-src data:; connect-src 'self' blob:; img-src 'self' blob:; frame-ancestors 'none'; "
     "base-uri 'none'; form-action 'none'"
 )
 
@@ -166,8 +167,8 @@ def _edit_twink(scenario: dict[str, Any], report: dict[str, Any]) -> None:
 def test_the_csp_adds_exactly_the_two_picture_hosts_to_img_src(server: Any) -> None:
     csp = first_stage._page(server).headers["Content-Security-Policy"]
     shape = re.sub(r"'sha256-[A-Za-z0-9+/=]+'", "<hash>", csp)
-    img = f"img-src 'self' {ICON} {RENDER}"
-    assert shape == _BEFORE.replace("img-src 'self'", img)
+    img = f"img-src 'self' {ICON} {RENDER} blob:"
+    assert shape == _BEFORE.replace("img-src 'self' blob:", img)
     # Every other directive is byte for byte the one before, in its place.
     before = _BEFORE.split("; ")
     now = shape.split("; ")

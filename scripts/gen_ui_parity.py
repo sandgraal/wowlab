@@ -252,6 +252,15 @@ CONTROLS: tuple[Control, ...] = (
     Control(
         "Characters > Character", "Twink", "char-twink-panel", "the Twink panel", ("char twink",)
     ),
+    # M25-43: the paperdoll's centre shows the character's model; with none
+    # yet, Show in 3D runs `char model` once, and Draw again runs it again.
+    Control(
+        "Characters > Character",
+        "Paperdoll: Show in 3D, Draw again",
+        "doll-3d-show",
+        "the 3D character in the paperdoll's centre",
+        ("char model",),
+    ),
     # M25-47: the character's recorded talents on its tree; the button
     # downloads the talent tables the cache lacks and reads them again.
     Control(
@@ -704,7 +713,6 @@ FORM_ONLY: Mapping[str, str] = {
     "talents import-char": _TALENTS,
     "talents decode": _TALENTS,
     "char show": "the Character tab's panels draw what this record holds",
-    "char model": "it makes a 3D model file for a model viewer; no panel draws a model",
     "char link list": (
         "the Character tab shows the character's saved addresses, from char gear; addresses "
         "kept for a character folder that is gone are listed only here"

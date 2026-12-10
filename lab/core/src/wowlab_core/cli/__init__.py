@@ -1486,6 +1486,9 @@ if TYPE_CHECKING:
         _SHEATHED as _SHEATHED,
     )
     from wowlab_core.cli._cmd_charmodel import (
+        CharModelFacts as CharModelFacts,
+    )
+    from wowlab_core.cli._cmd_charmodel import (
         CharModelPlan as CharModelPlan,
     )
     from wowlab_core.cli._cmd_charmodel import (
@@ -1502,6 +1505,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_charmodel import (
         _look_words as _look_words,
+    )
+    from wowlab_core.cli._cmd_charmodel import (
+        _model_facts as _model_facts,
     )
     from wowlab_core.cli._cmd_charmodel import (
         _partly as _partly,

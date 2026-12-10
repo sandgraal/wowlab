@@ -286,11 +286,12 @@ def test_the_csp_is_byte_identical_but_for_the_hashes(server: Any) -> None:
     csp = first_stage._page(server).headers["Content-Security-Policy"]
     masked = re.sub(r"'sha256-[A-Za-z0-9+/=]+'", "'sha256-*'", csp)
     # M25-16 (ADR-0034): `script-src` also names the import map and the six
-    # vendored three.js files (test_ui_viewer.py).
+    # vendored three.js files (test_ui_viewer.py); M25-43 adds `blob:` to
+    # `connect-src` and `img-src` (ADR-0034's amendment of 2026-12-07).
     assert masked == (
         "default-src 'none'; script-src 'sha256-*' 'sha256-*' 'sha256-*' 'sha256-*' 'sha256-*' 'sha256-*' 'sha256-*' 'sha256-*' 'sha256-*'; style-src 'sha256-*' "
-        "'sha256-*'; font-src data:; connect-src 'self'; img-src 'self' "
-        "https://wow.zamimg.com https://render.worldofwarcraft.com; frame-ancestors 'none'; "
+        "'sha256-*'; font-src data:; connect-src 'self' blob:; img-src 'self' "
+        "https://wow.zamimg.com https://render.worldofwarcraft.com blob:; frame-ancestors 'none'; "
         "base-uri 'none'; form-action 'none'"
     )
     assert "steamgriddb" not in csp
