@@ -100,6 +100,9 @@ READS = {
     # pick's parameters only, it downloads nothing (`--fetch` is sent only by
     # the Download the talent tables button, shown when the tables are missing).
     ("talents", "char"),
+    # M25-39: the Codex, on a click of Open the codex: the PvP record, read
+    # from wowlab's crew database with no sync (test_ui_codex.py).
+    ("char", "pvp"),
     # M25-31: the Spells panel, on a click of Show the spells; it reads the
     # record and the cached game tables only, and downloads nothing.
     ("char", "spells"),

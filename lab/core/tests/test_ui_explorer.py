@@ -606,6 +606,9 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # only reads, each on a click or a drop (graded in test_ui_advise.py).
         ("char", "advise"),
         ("char", "proposal"),
+        # M25-39: the Codex reads the PvP record with `char pvp`, which reads
+        # wowlab's crew database and never syncs into it (test_ui_codex.py).
+        ("char", "pvp"),
         # M25-44: Keybinds reads the coach's findings with `binds coach`, as a
         # read (no proposal, no --yes), on its Ask the coach button; graded in
         # test_ui_keybinds_coach.py.

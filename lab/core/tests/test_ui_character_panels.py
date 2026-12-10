@@ -1083,6 +1083,8 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # gap side panel's Close, which runs nothing (test_ui_twink_gaps.py).
     # Since M25-36, SimulationCraft profile, which runs `char simc` without
     # --out and writes nothing (test_ui_simc.py).
+    # Since M25-39, Open the codex, which runs the reads `char pvp`, `talents
+    # char` and `char history` and opens the book (test_ui_codex.py).
     # M25-31: the Spells panel's Show the spells, which runs the read
     # `char spells`, and its No key only filter, which runs nothing
     # (test_ui_spells_panel.py).
@@ -1097,6 +1099,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "bnet-char-fetch", "button"),
         ("button", "char-advise-button", "button"),
         ("button", "char-back", "button"),
+        ("button", "char-codex-button", "button"),
         ("button", "char-gaps-close", "button"),
         ("button", "char-saved-confirm", "button"),
         ("button", "char-saved-ft-build-forget", "button"),
