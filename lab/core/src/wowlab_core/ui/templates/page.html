@@ -27,6 +27,46 @@
 </div>
 </header>
 <main>
+<section id="codex-view" class="codex-view" aria-labelledby="codex-title" hidden>
+<div class="toolbar panel codex-bar">
+<button id="codex-close" class="link-button char-back" type="button"><span aria-hidden="true">← </span>Close the codex</button>
+<button id="codex-print" type="button" disabled>Print or save as PDF</button>
+<p id="codex-status" role="status"></p>
+</div>
+<article id="codex-book" class="panel codex-book">
+<header id="codex-banner" class="codex-banner">
+<div id="codex-mark" class="codex-mark" aria-hidden="true"></div>
+<div class="codex-who">
+<h2 id="codex-title" class="codex-title">Codex</h2>
+<p id="codex-line" class="codex-line card-class"></p>
+</div>
+</header>
+<section class="codex-part codex-part-gear" aria-labelledby="codex-gear-title">
+<h3 id="codex-gear-title">Gear</h3>
+<div id="codex-gear"></div>
+</section>
+<section class="codex-part" aria-labelledby="codex-profs-title">
+<h3 id="codex-profs-title">Professions</h3>
+<div id="codex-profs"></div>
+</section>
+<section class="codex-part" aria-labelledby="codex-talents-title">
+<h3 id="codex-talents-title">Talents</h3>
+<div id="codex-talents"></div>
+</section>
+<section class="codex-part" aria-labelledby="codex-journal-title">
+<h3 id="codex-journal-title">Journal</h3>
+<div id="codex-journal"></div>
+</section>
+<section class="codex-part" aria-labelledby="codex-pvp-title">
+<h3 id="codex-pvp-title">PvP record</h3>
+<div id="codex-pvp"></div>
+</section>
+<p id="codex-foot" class="codex-foot"></p>
+</article>
+<details class="about"><summary>About this data</summary>
+<p class="intro">The character as the game last saved it at logout or /reload, with the saves your backups keep and the fights wowlab keeps from its crew book and combat logs. Print or save as PDF uses your browser's own print.</p>
+</details>
+</section>
 <nav id="characters-tabs" class="tabs" role="tablist" aria-label="Characters">
 <button id="tab-account" class="tab" type="button" role="tab" aria-selected="true" aria-controls="account-view">All characters</button>
 <button id="tab-character" class="tab" type="button" role="tab" aria-selected="false" aria-controls="character-view">Character</button>
@@ -174,6 +214,7 @@
 <span id="bnet-char-status" class="bnet-status"></span>
 </p>
 <p class="char-profiles"><button id="char-advise-button" class="sim-button" type="button" aria-controls="char-advise" aria-expanded="false" hidden>Ask an assistant</button>
+<button id="char-codex-button" class="sim-button" type="button" aria-controls="codex-view" hidden>Open the codex</button>
 </p>
 <div id="char-sim" class="char-sim" hidden>
 <p id="char-sim-status" class="sim-status"></p>
