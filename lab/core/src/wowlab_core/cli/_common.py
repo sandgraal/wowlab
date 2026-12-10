@@ -599,6 +599,17 @@ mcp_app = typer.Typer(
     invoke_without_command=True,
 )
 app.add_typer(mcp_app, name="mcp", short_help="A local MCP server for your own Claude Code.")
+state_app = typer.Typer(
+    help="Desired state: one character's settings kept as a TOML file in wowlab's data "
+    "folder (the CVars this computer's Config.wtf holds for every character of this flavor, "
+    "the account's and the character's key bindings and macros, and the addons this "
+    "character folder's AddOns.txt turns on), and where the game's files now differ from it. "
+    "Nothing here changes the game folder.",
+    no_args_is_help=True,
+)
+app.add_typer(
+    state_app, name="state", short_help="A character's settings as a file, and what differs."
+)
 
 # The modules of this package in the order they register their commands when
 # all are imported, which is the order `wowlab --help` lists them in. Each
@@ -645,6 +656,7 @@ _PART_NAMES = (
     "_cmd_talents",
     "_cmd_market",
     "_cmd_mcp",
+    "_cmd_state",
     "_cmd_ui",
 )
 # The modules to import before a root command or group is looked up (M15-22):
@@ -674,6 +686,7 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "snap": ("_cmd_snap", "_cmd_restore"),
     "log": ("_cmd_log", "_cmd_practice"),
     "profile": ("_cmd_profile",),
+    "state": ("_cmd_state",),
     "looks": ("_cmd_looks",),
     "char": (
         "_cmd_char",

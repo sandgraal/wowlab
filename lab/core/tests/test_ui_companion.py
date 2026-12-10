@@ -229,10 +229,10 @@ def test_the_mark_is_inline_and_coloured_through_its_class() -> None:
     svgs = re.findall(r"<svg\b[^>]*>.*?</svg>", html, flags=re.DOTALL)
     # M18-04 adds the two status cards' icons on the Characters home: each is
     # inline too, hidden from screen readers, and coloured through its class
-    # by the card's state.
+    # by the card's state. M25-37 adds a third, the desired-state card's.
     marks = [s for s in svgs if s in _header()]
     icons = [s for s in svgs if s not in _header()]
-    assert len(marks) == 1 and len(icons) == 2
+    assert len(marks) == 1 and len(icons) == 3
     for icon in icons:
         assert re.match(
             r'<svg class="status-mark"[^>]*aria-hidden="true"[^>]*focusable="false"', icon

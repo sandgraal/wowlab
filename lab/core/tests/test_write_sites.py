@@ -100,6 +100,13 @@ _PRACTICE_FILE = (
     "the path a test gives), whose folder write() refuses, before and after creating it, when "
     "it or any folder above it holds .build.info or .flavor.info"
 )
+_DESIREDSTATE = "lab/core/src/wowlab_core/desiredstate.py"
+_STATE_FILE = (
+    "desired-state files (M25-37): only the one .toml file `state import` writes, under the "
+    "user data directory's state/ folder or at the --out path the player names, which write() "
+    "refuses, before and after creating its folder, when it or any folder above it holds "
+    ".build.info or .flavor.info"
+)
 _ARTSTORE = "lab/core/src/wowlab_core/artstore.py"
 _ART_DIR = (
     "the art store (ADR-0041 (4), M23-05): only inside ArtStore.root, the user data "
@@ -558,6 +565,15 @@ ALLOWED: dict[tuple[str, str], str] = {
     + "; a new temp name beside the file (x mode)",
     (_PRACTICESTORE, "temporary.replace(path)"): _PRACTICE_FILE + "; the temp file onto it, whole",
     (_PRACTICESTORE, "temporary.unlink(missing_ok=True)"): _PRACTICE_FILE + "; its own temp file",
+    (_DESIREDSTATE, "from wowlab_core.snapshot import make_private_dirs"): _STATE_FILE
+    + "; imports the folder maker for that file's folder only",
+    (_DESIREDSTATE, "make_private_dirs(folder)"): _STATE_FILE
+    + "; the file's folder and its missing parents (0700 under the user data directory)",
+    (_DESIREDSTATE, 'with temporary.open("xb") as out:'): _STATE_FILE
+    + "; a new temp name beside the file (x mode)",
+    (_DESIREDSTATE, "temporary.replace(path)"): _STATE_FILE + "; the temp file onto it, whole",
+    (_DESIREDSTATE, "temporary.unlink(missing_ok=True)"): _STATE_FILE + "; its own temp file",
+    (_DESIREDSTATE, "path.hardlink_to(temporary)"): _STATE_FILE + "; publishes without replacing",
     (_ARTSTORE, "from wowlab_core.snapshot import make_private_dirs"): _ART_DIR
     + "; imports the folder maker for the art folder only",
     (_ARTSTORE, "make_private_dirs(self.images_dir)"): _ART_DIR

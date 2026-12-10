@@ -86,6 +86,8 @@ SERIAL_FILES: frozenset[str] = frozenset(
         "lab/core/tests/review/test_cr_m25_14_timeline_quadratic_on_debuffs_still_on_time_target.py",
         # CPU time of practice trends, goals and debuff uptime at their bounds (M25-48).
         "lab/core/tests/test_practicestore_linear_constructed.py",
+        # CPU time of a desired-state file with a key of 40,000 parts (M25-37).
+        "lab/core/tests/test_desiredstate_long_key_constructed.py",
     }
 )
 

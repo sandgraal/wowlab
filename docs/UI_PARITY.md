@@ -156,6 +156,8 @@ it), *refused* (with the reason), or *not offered*.
 | `mcp log` | `--last`, `--json` (always given) | Commands form only: the log of what your Claude Code asked wowlab mcp for has no panel yet |
 | `mcp allow` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
 | `mcp deny` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
+| `state import` | `--character`, `--account`, `--out` (refused: from the UI the file goes only to its default place in wowlab's data folder), `--replace` (refused: from the UI a desired-state file already there is never written over), `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Characters home shows what differs from your desired-state files; keeping a character's settings as one is the form's, to wowlab's data folder only |
+| `state plan` | `--file` (refused: from the UI only the files in wowlab's data folder are planned), `--character`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > All characters > Desired state (status card: what differs from your desired-state files) |
 
 ## Controls
 
@@ -173,6 +175,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > All characters | Install the wowlab addon (a dialog on the roster: plan, Install, Undo) | `Install the wowlab addon` | `install show`, `addon install`, `undo` |
 | Characters > All characters | Back up now (backup card) | `home-backup-now` | `snap create`, `snap diff` |
 | Characters > All characters | Restore (backup card, opens its form) | `home-restore` | `snap restore` |
+| Characters > All characters | Desired state (status card: what differs from your desired-state files) | `home-state` | `state plan` |
 | Characters > Character | Character picker | `char-picker` | `char list` |
 | Characters > Character | Gear | `char-gear-panel` | `char gear` |
 | Characters > Character | Banner: its art, its mark (crest or class icon) and the background | `char-art` | `art show`, `art fill` |
@@ -257,4 +260,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `addons crashes`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (123) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (127) |

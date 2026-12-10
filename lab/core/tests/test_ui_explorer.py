@@ -539,7 +539,11 @@ def test_the_script_holds_no_file_map_logic() -> None:
     # command, not a row, and is the only one let through.
     command = 'const ADDON_INSTALL = ["addon", "install"];'
     assert script.count(command) == 1
-    ids_free = script.replace(command, "")
+    # M25-37: the desired-state card's word for an addon, the same word as
+    # that row's id; the one constant is a card's word, not a row.
+    word = 'const STATE_ADDON_WORD = "addon";'
+    assert script.count(word) == 1
+    ids_free = script.replace(command, "").replace(word, "")
     for entry in loaded.entries:
         assert f'"{entry.id}"' not in ids_free, entry.id
         assert entry.what not in script, entry.id
@@ -633,6 +637,9 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # M25-48: and the read `log practice-trends`, its kept sessions and
         # goals from wowlab's practice.json (graded in test_ui_practice_trends.py).
         ("log", "practice-trends"),
+        # M25-37: the Characters home's desired-state card runs the read
+        # `state plan`, with no parameter (graded in test_ui_state.py).
+        ("state", "plan"),
         ("looks", "page"),
         ("snap", "create"),
         ("snap", "diff"),

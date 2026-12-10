@@ -468,6 +468,13 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["log", "practice-goal", "list"],
         ["log", "practice-trends"],
         ["log", "practice-trends", "--notes"],
+        # M25-37: the desired state; import writes only into wowlab's user
+        # data directory (redirected into tmp_path), then plan reads it back.
+        ["state", "plan"],
+        ["state", "import", "--character", "Labchard"],
+        ["state", "import", "--character", "Labchard", "--notes", "--replace"],
+        ["state", "plan"],
+        ["state", "plan", "--notes"],
         ["char", "list"],
         ["char", "list", "--summary"],
         ["char", "list", "--summary", "--notes"],

@@ -1124,6 +1124,9 @@ span.gear-name { cursor: auto; }
 .status-said { margin: var(--space-1) 0 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .status-said:empty { display: none; }
 .status-said.error { color: var(--ruin); }
+.status-wide { grid-column: 1 / -1; }
+.status-list { margin: var(--space-1) 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.status-list:empty { display: none; }
 .status-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .status-open {
   min-height: 44px; padding: 0 var(--space-4); cursor: pointer; font-weight: 500; color: var(--text);

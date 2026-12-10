@@ -134,6 +134,15 @@ CONTROLS: tuple[Control, ...] = (
         "backups on the Account tab",
         ("snap restore",),
     ),
+    # M25-37: the desired-state card reads every file in wowlab's data
+    # folder with `state plan`, after the cards' gains.
+    Control(
+        "Characters > All characters",
+        "Desired state (status card: what differs from your desired-state files)",
+        "home-state",
+        "the desired-state card",
+        ("state plan",),
+    ),
     Control(
         "Characters > Character",
         "Character picker",
@@ -718,6 +727,11 @@ FORM_ONLY: Mapping[str, str] = {
     "talents show": _TALENTS,
     "talents compare": _TALENTS,
     "talents import-char": _TALENTS,
+    # M25-37: the Characters home shows what differs; keeping a file is the form's.
+    "state import": (
+        "the Characters home shows what differs from your desired-state files; keeping a "
+        "character's settings as one is the form's, to wowlab's data folder only"
+    ),
     "talents decode": _TALENTS,
     "char show": "the Character tab's panels draw what this record holds",
     "char link list": (
