@@ -714,6 +714,10 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         ("blizzard", "fetch"),
         # M25-09: the portrait run asks whether a client is kept before fetching; reads nothing from Blizzard.
         ("blizzard", "status"),
+        # M25-33: a crew player's Compare gear runs `blizzard compare`, which
+        # reads two saved profiles and asks Blizzard nothing, on its click
+        # (graded in test_ui_bnet_compare.py).
+        ("blizzard", "compare"),
         # M22-19: the Addons view's Share strings panel runs `share show` and
         # `share diff`, which only read (`diff --config` reads Config.wtf),
         # and `share save`, which writes only into wowlab's data folder, each

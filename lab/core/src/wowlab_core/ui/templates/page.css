@@ -759,6 +759,14 @@ span.gear-name { cursor: auto; }
 .bnet-lines, .bnet-gear { margin: var(--space-2) 0; padding-left: var(--space-5); }
 .bnet-lines:empty, .bnet-gear:empty { display: none; }
 .bnet-url { overflow-wrap: anywhere; font-family: var(--font-mono); }
+/* Gear against theirs (M25-33): a slot they out-gear you in is marked Ruin,
+   one you out-gear them in Order. */
+.bnet-compare li { padding-left: var(--space-2); border-left: 3px solid transparent; }
+.bnet-compare .compare-theirs { border-left-color: var(--ruin-border); }
+.bnet-compare .compare-yours { border-left-color: var(--order-border); }
+.bnet-compare .badge { margin-left: var(--space-2); }
+.bnet-compare .badge-theirs { color: var(--ruin); background: var(--ruin-bg); border-color: var(--ruin-border); }
+.bnet-compare .badge-yours { color: var(--order); background: var(--order-bg); border-color: var(--order-border); }
 .twink-links { margin: var(--space-2) 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
 .twink-slots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .twink-slot { min-width: 0; padding: var(--space-2) var(--space-3); background: var(--gear-ground); border: 1px solid var(--line); border-radius: var(--radius-row); }

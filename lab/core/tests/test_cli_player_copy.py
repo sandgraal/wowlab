@@ -669,6 +669,8 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["blizzard", "fetch", "Sandgraal-Rizzen", "--region", "us"],
         ["blizzard", "login"],
         ["blizzard", "logout"],
+        # M25-33: nothing is saved in the sandbox, so compare says what to fetch.
+        ["blizzard", "compare", "Sandgraal-Rizzen", "Gorvak-Rizzen", "--region", "us"],
         # M23-08: the art commands, on the redirected (empty) art folder; the
         # pin names an image the folder does not hold, so it is refused.
         ["art", "show"],

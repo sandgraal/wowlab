@@ -947,6 +947,14 @@
 <div id="bnet-crew-portrait" class="bnet-portrait" hidden></div>
 <ul id="bnet-crew-lines" class="bnet-lines"></ul>
 <ul id="bnet-crew-gear" class="bnet-gear"></ul>
+<p class="bnet-intro">Compare gear sets your character's saved armory gear beside theirs, slot by slot: item level and stat differences, and the slots where they out-gear you. It reads only what earlier fetches saved. Fetch your own character from its Character page first; each side is as of its own fetch, shown below. On Forever, a slot counts as theirs when their item has at least as much of every listed stat, armor and weapon damage, and more of one. Enchants, gems, on-use and equip effects and set bonuses are not counted.</p>
+<div class="toolbar bnet-tools">
+<label>Your character <select id="bnet-crew-you" disabled></select></label>
+<button id="bnet-crew-compare" type="button" disabled>Compare gear</button>
+</div>
+<p id="bnet-crew-compare-status" class="bnet-status"></p>
+<ul id="bnet-crew-compare-lines" class="bnet-lines"></ul>
+<ul id="bnet-crew-compare-slots" class="bnet-gear bnet-compare"></ul>
 </section>
 <div id="crew-actions" class="crew-actions" hidden>
 <div class="crew-action"><label>Your rating <select id="crew-rate-value"></select></label><button id="crew-rate" type="button">Show the plan</button></div>
