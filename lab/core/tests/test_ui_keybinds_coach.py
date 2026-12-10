@@ -32,7 +32,9 @@ from typing import Any
 
 import pytest
 import test_ui_character as char_tab
+import test_ui_codex as codex_page
 import test_ui_keybinds as kbt
+from _browser import no_browser
 from test_bindscoach_layout import _sole
 from test_cli_proposal_apply import ACCOUNT_MACROS, CHAR_BINDS, CHAR_DIR, CHAR_MACROS, CHAR_RECORD
 from test_ui_explorer import _node, _page_ids
@@ -40,6 +42,10 @@ from test_ui_keybinds import COACH, FIX, PARAMS, Keys, _bodies, _plans_then_conf
 from test_ui_keybinds import keys as keys  # the fixture
 
 _TEMPLATES = kbt._TEMPLATES
+# The real server over the captured install, for the browser print test (M25-39).
+server = codex_page.server
+install = codex_page.install
+home = codex_page.home
 
 # ─── the harness: test_ui_keybinds.py's, with these parts read too ───────────
 
@@ -548,8 +554,105 @@ def test_the_sheet_says_unconfirmed_changes_are_not_on_it(keys: Keys, tmp_path: 
 def test_the_print_rules_print_the_sheet_alone() -> None:
     css = (_TEMPLATES / "page.css").read_text(encoding="utf-8")
     rules = css[css.index("@media print {") :]
-    assert "body:has(#kb-sheet:not([hidden])) * { visibility: hidden; }" in rules
-    assert "#kb-sheet:not([hidden]), #kb-sheet:not([hidden]) * { visibility: visible; }" in rules
+    # M25-39: the codex, when open, prints instead; the sheet's own rule
+    # outweighs the one that hides the rest (its browser test is below).
+    assert (
+        "body:not(:has(#codex-view:not([hidden]))):has(#kb-sheet:not([hidden])) * "
+        "{ visibility: hidden; }"
+    ) in rules
+    assert (
+        "html body:not(:has(#codex-view:not([hidden]))) #kb-sheet:not([hidden]),\n"
+        "  html body:not(:has(#codex-view:not([hidden]))) #kb-sheet:not([hidden]) * "
+        "{ visibility: visible; }"
+    ) in rules
+
+
+_PRINT_JS = r"""
+"use strict";
+let playwright;
+try {
+  playwright = require("playwright");
+} catch (error) {
+  console.log(JSON.stringify({ skip: "Playwright is not installed for Node: " + error.message }));
+  process.exit(0);
+}
+(async () => {
+  let browser;
+  try {
+    browser = await playwright.chromium.launch();
+  } catch (error) {
+    console.log(JSON.stringify({ skip: "Chromium does not launch: " + String(error.message).split("\n")[0] }));
+    return;
+  }
+  const res = {};
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(process.argv[2]);
+    await page.waitForSelector("#char-cards .char-card", { timeout: 60000 });
+    await page.click("#sec-keybinds");
+    await page.waitForSelector("#kb-sheet-show:not([disabled])", { timeout: 60000 });
+    await page.click("#kb-sheet-show");
+    await page.waitForSelector("#kb-sheet:not([hidden])", { timeout: 60000 });
+    await page.emulateMedia({ media: "print" });
+    for (const [format, inches] of [["A4", 210 / 25.4], ["Letter", 8.5]]) {
+      await page.setViewportSize({ width: Math.floor((inches - 0.8) * 96), height: 1000 });
+      res[format] = await page.evaluate(() => {
+        const vis = (sel) => {
+          const e = document.querySelector(sel);
+          return e ? getComputedStyle(e).visibility : null;
+        };
+        const cells = Array.from(document.querySelectorAll("#kb-sheet .kb-sheet-table td"));
+        return {
+          title: vis("#kb-sheet-title"),
+          sheet: vis("#kb-sheet"),
+          cells: cells.length,
+          cellsShown: cells.filter((c) => getComputedStyle(c).visibility === "visible").length,
+          banner: vis("header.banner"),
+          buttons: getComputedStyle(document.querySelector("#kb-sheet .kb-sheet-buttons")).display,
+        };
+      });
+      const pdf = await page.pdf({ format: format });
+      res[format].pdf = pdf.slice(0, 5).toString("latin1");
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(JSON.stringify(res));
+})().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack ? e.stack : e) })); });
+"""
+
+
+def test_the_cheat_sheet_prints_alone_at_a4_and_letter(
+    tmp_path: Path, install: Path, server: Any
+) -> None:
+    """In Chromium through Playwright on the real server over the captured
+    install (M25-39 review, after #852): printing with the sheet open shows
+    the sheet, its title and its cells, and hides the rest. Skips without
+    Playwright unless `WOWLAB_REQUIRE_BROWSER=1`."""
+    node = shutil.which("node")
+    if node is None:
+        no_browser("node is not on PATH")
+    script = tmp_path / "m25-39-sheet-print.js"
+    script.write_text(_PRINT_JS, encoding="utf-8")
+    done = subprocess.run(
+        [node, str(script), server.url],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=300,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    out: dict[str, Any] = json.loads(done.stdout.strip().splitlines()[-1])
+    if "skip" in out:
+        no_browser(out["skip"])
+    assert "error" not in out, out["error"]
+    for format in ("A4", "Letter"):
+        got = out[format]
+        assert got["title"] == "visible" and got["sheet"] == "visible", (format, got)
+        assert got["cells"] > 0 and got["cellsShown"] == got["cells"], (format, got)
+        assert got["banner"] == "hidden" and got["buttons"] == "none", (format, got)
+        assert got["pdf"] == "%PDF-", (format, got)
 
 
 def test_the_script_names_no_coach_rule() -> None:

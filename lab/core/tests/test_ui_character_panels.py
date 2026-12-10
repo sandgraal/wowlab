@@ -36,6 +36,7 @@ import test_ui_character as gear_tab
 import test_ui_explorer as first_stage
 from test_ui_character import (
     ACCOUNT,
+    COPIES,
     NEWER,
     OLDER,
     PLANS,
@@ -1001,9 +1002,13 @@ def test_the_panels_request_only_read_commands_cross_capture(
     scenario = _scenario(server, steps, [PICKED, NEWER])
     out = _drive(tmp_path / "node", scenario)
     asked = _tab_requests(out, 0)
-    assert {tuple(b["command"]) for b in asked} - PLANS == READS
+    # M25-15: Save a copy of this character runs `profile save` after the
+    # page's own Confirm (COPIES): it writes only wowlab's backups.
+    assert {tuple(b["command"]) for b in asked} - PLANS - COPIES == READS
     for body in asked:
-        if tuple(body["command"]) in PLANS:  # the pick's params and the button's own
+        if tuple(body["command"]) in COPIES:
+            assert set(body["params"]) <= {"name", "subtree", "flavor"}, body
+        elif tuple(body["command"]) in PLANS:  # the pick's params and the button's own
             mine = {
                 k: v for k, v in body["params"].items() if k in ("character", "account", "flavor")
             }
@@ -1018,7 +1023,9 @@ def test_the_panels_request_only_read_commands_cross_capture(
         else:
             # M21-03: the saved-links panel's buttons run a plan, never a
             # confirmed run (no token).
-            assert tuple(request["body"]["command"]) in READS | PLANS | {("tree",)}, request
+            assert tuple(request["body"]["command"]) in READS | PLANS | COPIES | {("tree",)}, (
+                request
+            )
             assert "confirm" not in request["body"], request
     offered = {tuple(c["path"]): c for c in scenario["commands"]["commands"]}
     for path in READS:
@@ -1081,6 +1088,14 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # writing only wowlab's game-table cache), and its Plan over it picker,
     # which runs nothing (test_ui_talent_panel.py). Since M25-12, the twink
     # gap side panel's Close, which runs nothing (test_ui_twink_gaps.py).
+    # Since M25-15, the Today strip's note field, its Show the plan, Clear the
+    # note and Confirm, which run `char note set` and `char note clear`
+    # through the confirm step and change only wowlab's own notes file, and
+    # Save a copy of this character with its Confirm and Cancel, which run
+    # `profile save` (it writes only wowlab's backups, never the game folder;
+    # test_ui_char_today.py).
+    # Since M25-39, Open the codex, which runs the reads `char pvp`, `talents
+    # char` and `char history` and opens the book (test_ui_codex.py).
     # M25-31: the Spells panel's Show the spells, which runs the read
     # `char spells`, and its No key only filter, which runs nothing
     # (test_ui_spells_panel.py).
@@ -1095,7 +1110,14 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "bnet-char-fetch", "button"),
         ("button", "char-advise-button", "button"),
         ("button", "char-back", "button"),
+        ("button", "char-codex-button", "button"),
+        ("button", "char-copy-button", "button"),
+        ("button", "char-copy-cancel", "button"),
+        ("button", "char-copy-confirm", "button"),
         ("button", "char-gaps-close", "button"),
+        ("button", "char-note-clear", "button"),
+        ("button", "char-note-confirm", "button"),
+        ("button", "char-note-plan", "button"),
         ("button", "char-saved-confirm", "button"),
         ("button", "char-saved-ft-build-forget", "button"),
         ("button", "char-saved-ft-profile-forget", "button"),
@@ -1117,6 +1139,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("select", "char-talent-plan", ""),
         ("select", "char-twink-bracket", ""),
         ("select", "char-twink-weights", ""),
+        ("textarea", "char-note-input", ""),
     ]
     assert "<form" not in section and "contenteditable" not in section
     # M25-19: the keys and the macros, and their filters, are the Keybinds

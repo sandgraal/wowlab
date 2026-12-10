@@ -74,7 +74,7 @@ it), *refused* (with the reason), or *not offered*.
 | `log practice-goal set` | `METRIC`, `TARGET`, `--spell`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Practice > Set goal, and a goal's Remove |
 | `log practice-goal remove` | `METRIC`, `--spell`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Practice > Set goal, and a goal's Remove |
 | `log practice-goal list` | `--json` (always given) | Commands form only: Characters > Practice lists your goals with your kept sessions, from log practice-trends |
-| `profile save` | `NAME`, `--preset`, `--subtree`, `--root`, `--flavor`, `--json` (always given) | Addons > Your addons: Save a copy, Save a copy of all addons |
+| `profile save` | `NAME`, `--preset`, `--subtree`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Today: Save a copy of this character; Addons > Your addons: Save a copy, Save a copy of all addons |
 | `profile list` | `--json` (always given) | Addons > Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm |
 | `profile show` | `NAME`, `--json` (always given) | Addons > Your addons: Restore…, Restore all addons…, the backup, Show the plan, Confirm |
 | `profile delete` | `NAME`, `--json` (always given) | Commands form only: the Addons table keeps and restores addon backups as profiles; deleting a profile has no panel yet |
@@ -93,15 +93,19 @@ it), *refused* (with the reason), or *not offered*.
 | `char twink` | `--character`, `--account`, `--root`, `--flavor`, `--bracket`, `--weights`, `--top`, `--json` (always given), `--notes` | Characters > Character > Twink |
 | `char binds` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Keys: the keyboard map and every key's line; Keybinds > Copy the keys of another character |
 | `char macros` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Macros |
-| `char history` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > All characters > Gains on each card; Characters > Character > History |
+| `char history` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > All characters > Gains on each card; Characters > Character > History; Characters > Character > Open the codex (a printable book of the character) |
 | `char kept` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > A character kept only in a backup |
 | `char model` | `--character`, `--account`, `--out` (refused: from the UI the model goes only to its default place in wowlab's data folder), `--no-held`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: it makes a 3D model file for a model viewer; no panel draws a model |
 | `char advise` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: the packet to copy |
 | `char proposal` | `TEXT`, `--file` (refused: from the UI a proposal is dropped into the page, not read from a file), `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: drop or choose a proposal file; Keybinds > Your changes: Check and show the plan, then Confirm |
+| `char pvp` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Open the codex (a printable book of the character) |
 | `char spells` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Spells: Show the spells |
 | `char link set` | `ADDRESS`, `--character`, `--site`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Edit links (saved addresses): save, forget |
 | `char link list` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the Character tab shows the character's saved addresses, from char gear; addresses kept for a character folder that is gone are listed only here |
 | `char link forget` | `--character`, `--site`, `--kind`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Edit links (saved addresses): save, forget |
+| `char note set` | `TEXT`, `--character`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Today: your note (save, clear) |
+| `char note show` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given) | Commands form only: the character page shows the note from the character's own read; this prints it on the command line |
+| `char note clear` | `--character`, `--account`, `--root`, `--flavor`, `--dry-run` (the plan and Confirm), `--yes` (the plan and Confirm), `--json` (always given) | Characters > Character > Today: your note (save, clear) |
 | `casc stat` | `--fdid`, `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `casc cat` | `--fdid`, `--out` (refused: from the UI a file goes only to its default place in wowlab's data folder), `--root`, `--flavor`, `--json` (always given) | Commands form only: a look into the game's own tables or files, for checking what wowlab reads |
 | `crew list` | `--rated`, `--noted`, `--search`, `--faced`, `--allied`, `--map`, `--since`, `--world`, `--nemeses`, `--rivals`, `--spy`, `--seen-since`, `--class`, `--min-level`, `--max-level`, `--min-met`, `--limit`, `--offset`, `--sort`, `--no-links`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Crew > Everyone in the crew book (the table); Characters > Crew > Enemies and Friends cards; Characters > Crew > Previous page, Next page, Seen once; Characters > Crew > Last seen, class and level filters |
@@ -144,7 +148,9 @@ it), *refused* (with the reason), or *not offered*.
 | `talents compare` | `A`, `B`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Character page's Talents panel shows a character's talents with saved plans laid over them; plans are made, listed and compared from the form |
 | `talents import-char` | `NAME`, `--character`, `--account`, `--replace`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Character page's Talents panel shows a character's talents with saved plans laid over them; plans are made, listed and compared from the form |
 | `talents decode` | `STRING`, `--tree`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: the Character page's Talents panel shows a character's talents with saved plans laid over them; plans are made, listed and compared from the form |
-| `talents char` | `--character`, `--account`, `--fetch`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Talents: Show the talents; Characters > Character > Talents: download the talent tables |
+| `talents char` | `--character`, `--account`, `--fetch`, `--build`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Talents: Show the talents; Characters > Character > Talents: download the talent tables; Characters > Character > Open the codex (a printable book of the character) |
+| `market sync` | `--root`, `--flavor`, `--account`, `--json` (always given), `--notes` | Characters > Economy > Economy (opening the tab); Characters > Economy > Sync from Auctionator |
+| `market history` | `ITEMS`, `--flavor`, `--account`, `--realm`, `--days`, `--limit`, `--json` (always given), `--notes` | Characters > Economy > Economy (opening the tab); Characters > Economy > Sync from Auctionator; Characters > Economy > Show its history; Characters > Economy > A sudden move's Chart |
 | `mcp log` | `--last`, `--json` (always given) | Commands form only: the log of what your Claude Code asked wowlab mcp for has no panel yet |
 | `mcp allow` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
 | `mcp deny` | `WHAT` | Command line only: what wowlab mcp may hand your Claude Code is set in a terminal only |
@@ -178,6 +184,8 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Choose art: Art level | `art-level` | `art level` |
 | Characters > Character | A character kept only in a backup | `char-kept` | `char kept` |
 | Characters > Character | Edit links (saved addresses): save, forget | `char-saved-address` | `char link set`, `char link forget` |
+| Characters > Character | Today: your note (save, clear) | `char-note-input` | `char note set`, `char note clear` |
+| Characters > Character | Today: Save a copy of this character | `char-copy-button` | `profile save` |
 | Characters > Character | Copy for WoWSims, Open in WoWSims | `char-sim-button` | `char sim-export` |
 | Characters > Character | Ask an assistant: the packet to copy | `char-advise-button` | `char advise` |
 | Characters > Character | Ask an assistant: drop or choose a proposal file | `char-advise-drop` | `char proposal` |
@@ -187,6 +195,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Talents: download the talent tables | `char-talent-fetch` | `talents char` |
 | Characters > Character | Spells: Show the spells | `char-spells-show` | `char spells` |
 | Characters > Character | History | `char-history-panel` | `char history` |
+| Characters > Character | Open the codex (a printable book of the character) | `char-codex-button` | `char pvp`, `talents char`, `char history` |
 | Characters > Character | Fetch from Blizzard (the saved profile: portrait, gear differences) | `bnet-char-fetch` | `blizzard show`, `blizzard fetch` |
 | Keybinds | Keys: the keyboard map and every key's line | `char-keys-panel` | `char binds` |
 | Keybinds | Macros | `char-macros-panel` | `char macros` |
@@ -217,6 +226,10 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Practice | Trends and goals | `practice-trends` | `log practice-trends` |
 | Characters > Practice | Keep this segment for trends | `practice-keep` | `log practice-save` |
 | Characters > Practice | Set goal, and a goal's Remove | `practice-goal-set` | `log practice-goal set`, `log practice-goal remove` |
+| Characters > Economy | Economy (opening the tab) | `tab-economy` | `market sync`, `market history` |
+| Characters > Economy | Sync from Auctionator | `economy-sync` | `market sync`, `market history` |
+| Characters > Economy | Show its history | `economy-show` | `market history` |
+| Characters > Economy | A sudden move's Chart | `economy-chart-open` | `market history` |
 | Backups | Take a backup now | `backup-now` | `snap create`, `snap diff` |
 | Backups | Restore this backup… (opens its form) | `backup-restore` | `snap restore` |
 | Backups | Undo the last change… (opens its form) | `backup-undo` | `undo` |
@@ -242,4 +255,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `addons crashes`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (119) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (125) |
