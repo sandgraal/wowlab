@@ -1095,6 +1095,8 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # writing only wowlab's game-table cache), and its Plan over it picker,
     # which runs nothing (test_ui_talent_panel.py). Since M25-12, the twink
     # gap side panel's Close, which runs nothing (test_ui_twink_gaps.py).
+    # Since M25-36, SimulationCraft profile, which runs `char simc` without
+    # --out and writes nothing (test_ui_simc.py).
     # Since M25-15, the Today strip's note field, its Show the plan, Clear the
     # note and Confirm, which run `char note set` and `char note clear`
     # through the confirm step and change only wowlab's own notes file, and
@@ -1131,6 +1133,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "char-saved-plan", "button"),
         ("button", "char-saved-wcl-report-forget", "button"),
         ("button", "char-sim-button", "button"),
+        ("button", "char-simc-button", "button"),
         ("button", "char-spells-show", "button"),  # M25-31
         ("button", "char-talent-fetch", "button"),
         ("button", "char-talent-show", "button"),

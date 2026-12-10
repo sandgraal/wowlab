@@ -967,6 +967,9 @@ if TYPE_CHECKING:
         CharShowReport as CharShowReport,
     )
     from wowlab_core.cli._cmd_char import (
+        CharSimcReport as CharSimcReport,
+    )
+    from wowlab_core.cli._cmd_char import (
         CharSimExportReport as CharSimExportReport,
     )
     from wowlab_core.cli._cmd_char import (
@@ -1334,6 +1337,9 @@ if TYPE_CHECKING:
     )
     from wowlab_core.cli._cmd_char import (
         char_sim_export as char_sim_export,
+    )
+    from wowlab_core.cli._cmd_char import (
+        char_simc as char_simc,
     )
     from wowlab_core.cli._cmd_char import (
         char_twink as char_twink,

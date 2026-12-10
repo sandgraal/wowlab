@@ -192,7 +192,8 @@ _CREW_DB = (
 )
 _SIMEXPORT = "lab/core/src/wowlab_core/simexport.py"
 _SIM_FILE = (
-    "`wowlab char sim-export --out` (M21-08): only <user data>/wowlab/sim-exports/<name>, "
+    "`wowlab char sim-export --out` (M21-08) and `wowlab char simc --out` (M25-36): only "
+    "<user data>/wowlab/sim-exports/<name>, "
     "<name> a plain file name (letters, digits, '.', '_' and '-', no separator, no '..'); "
     "the folder is refused before and after it is made when it or any folder above it holds "
     ".build.info or .flavor.info, and when it is a link; the file is refused when it is a "
