@@ -7870,6 +7870,7 @@
     byId("bnet-" + where + "-gear").replaceChildren();
     byId("bnet-" + where + "-portrait").hidden = true;
     bnetSay(where, "", false);
+    if (where === "crew") clearCompare();
   }
 
   // Remembers who the panel is for; runs nothing. `name` is a character
@@ -7881,6 +7882,7 @@
     state.name = name;
     state.params = Object.assign({}, params || {}, { name: name });
     byId("bnet-" + where + "-show").disabled = false;
+    if (where === "crew") compareFor();
   }
 
   function bnetTime(value) {
@@ -7985,6 +7987,157 @@
 
   byId("bnet-crew-show").addEventListener("click", () => runBnet("crew", "show"));
   byId("bnet-crew-fetch").addEventListener("click", () => runBnet("crew", "fetch"));
+
+  // ─── gear against theirs (M25-33) ───
+  // Compare gear runs `blizzard compare` on its click alone: the chosen
+  // character of yours against the crew player, both from what earlier
+  // fetches saved (no request to the armory). Your characters are the
+  // Character page's list, the one picked there first; before that page
+  // has listed them there is nothing to choose. Every word about an item is
+  // the report's, drawn as text.
+  const compare = { seq: 0 };
+  const COMPARE_BADGE = { theirs: "They out-gear you", yours: "You out-gear them" };
+  // The words the text output gives the other verdicts.
+  const COMPARE_WORDS = { even: "even", mixed: "each ahead in something", unknown: "nothing to compare" };
+
+  function clearCompare() {
+    compare.seq += 1;
+    byId("bnet-crew-compare-lines").replaceChildren();
+    byId("bnet-crew-compare-slots").replaceChildren();
+    bnetSay("crew-compare", "", false);
+  }
+
+  // Fills Your character from the Character page's list; runs nothing.
+  function compareFor() {
+    const select = byId("bnet-crew-you");
+    const kept = select.value;
+    select.replaceChildren();
+    const picked = character.entry && hubStr(character.entry.label) ? character.entry.label : null;
+    // Only characters of the crew book's game version: a profile is kept per game.
+    const flavor = crew.report && hubStr(crew.report.flavor_folder) ? crew.report.flavor_folder : null;
+    const same = (e) => !flavor || (hubStr(e.flavor) || character.flavor) === flavor;
+    const labels = [...new Set(character.entries.filter((e) => readable(e) && hubStr(e.label) && same(e)).map((e) => e.label))];
+    if (picked && labels.includes(picked)) {
+      labels.splice(labels.indexOf(picked), 1);
+      labels.unshift(picked);
+    }
+    for (const label of labels) {
+      const option = make("option", visible(label));
+      option.value = label;
+      select.appendChild(option);
+    }
+    select.value = labels.includes(kept) ? kept : labels.length ? labels[0] : "";
+    select.disabled = !labels.length;
+    byId("bnet-crew-compare").disabled = !labels.length;
+    if (!labels.length) bnetSay("crew-compare", "Open the Character page once to list your characters here.", false);
+  }
+
+  function compareNumber(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return "";
+    return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  }
+
+  function compareSigned(value) {
+    const said = compareNumber(value);
+    return said && value > 0 ? "+" + said : said;
+  }
+
+  // A stat's name: a trailing comma (some keys carry one) dropped, and
+  // "(hidden)" after one the game's tooltip does not show.
+  function compareStat(g) {
+    const label = (bnetText(g.name) || bnetText(g.stat)).replace(/,+$/, "").trim();
+    return g.hidden === true ? label + " (hidden)" : label;
+  }
+
+  // Stat gaps as "+3 Stamina, -40 Armor" (theirs less yours), eight at most.
+  function compareGaps(gaps) {
+    const rows = objects(gaps).filter((g) => typeof g.difference === "number");
+    const said = rows.slice(0, 8).map((g) => compareSigned(g.difference) + " " + compareStat(g));
+    return said.join(", ") + (rows.length > 8 ? " and " + (rows.length - 8) + " more" : "");
+  }
+
+  function compareItems(items) {
+    const rows = objects(items);
+    if (!rows.length) return "nothing";
+    return rows.map((i) => bnetText(i.name) || (bnetNumber(i.item_id) ? "item " + bnetNumber(i.item_id) : "an item")).join(" and ");
+  }
+
+  function compareSlot(row) {
+    const parts = ["you " + compareItems(row.yours) + ", they " + compareItems(row.theirs)];
+    const mine = compareNumber(row.item_level_yours);
+    const theirs = compareNumber(row.item_level_theirs);
+    if (mine && theirs) parts.push("item level " + mine + " against " + theirs);
+    const hands = (list) => (Array.isArray(list) ? list.map(compareNumber).filter((x) => x) : []);
+    const dpsMine = hands(row.dps_yours);
+    const dpsTheirs = hands(row.dps_theirs);
+    if (dpsMine.length || dpsTheirs.length) {
+      parts.push("damage per second by hand: yours " + (dpsMine.join(" and ") || "none") + ", theirs " +
+        (dpsTheirs.join(" and ") || "none"));
+    }
+    const gaps = compareGaps(row.stats);
+    if (gaps) parts.push("they have " + gaps);
+    const verdict = typeof row.verdict === "string" ? row.verdict : "";
+    const li = make("li", (bnetText(row.slot_name) || "A slot") + ": " + parts.join("; "));
+    if (verdict === "theirs" || verdict === "yours") {
+      li.className = "compare-" + verdict;
+      const badge = make("span", COMPARE_BADGE[verdict]);
+      badge.className = "badge badge-" + verdict;
+      li.appendChild(badge);
+    } else if (COMPARE_WORDS[verdict]) {
+      li.appendChild(make("span", " (" + COMPARE_WORDS[verdict] + ")"));
+    }
+    return li;
+  }
+
+  function drawCompare(report) {
+    const lines = byId("bnet-crew-compare-lines");
+    const slots = byId("bnet-crew-compare-slots");
+    const d = report.diff && typeof report.diff === "object" ? report.diff : null;
+    if (!d) {
+      const why = bnetText(report.absent);
+      bnetSay("crew-compare", "Nothing compared" + (why ? ": " + why : "") + ".", false);
+      return;
+    }
+    bnetSay("crew-compare", "", false);
+    const add = (text) => lines.appendChild(make("li", text));
+    const out = Array.isArray(d.outgeared) ? d.outgeared.filter((x) => typeof x === "string") : [];
+    const counts = d.counts && typeof d.counts === "object" ? d.counts : {};
+    const mixed = typeof counts.mixed === "number" && counts.mixed > 0 ? counts.mixed : 0;
+    add((out.length
+      ? "They out-gear you in " + plural(out.length, "slot", "slots") + ": " + out.map(visible).join(", ")
+      : "They out-gear you in no slot") +
+      (mixed ? "; " + plural(mixed, "slot is", "slots are") + " mixed (each ahead in something)" : "") + ".");
+    const mine = bnetNumber(d.equipped_item_level_yours);
+    const theirs = bnetNumber(d.equipped_item_level_theirs);
+    if (mine || theirs) add("Equipped item level: yours " + (mine || "?") + ", theirs " + (theirs || "?"));
+    const totals = compareGaps(d.totals);
+    if (totals) add("All gear: they have " + totals);
+    else if (d.stats_listed !== true) add("No stats are listed for either side's gear.");
+    add("Your gear " + bnetPartWords(report.yours_gear) + "; theirs " + bnetPartWords(report.theirs_gear));
+    for (const row of objects(d.slots)) slots.appendChild(compareSlot(row));
+  }
+
+  async function runCompare() {
+    const state = bnetState.crew;
+    const you = byId("bnet-crew-you").value;
+    if (!state.params || typeof you !== "string" || !you) return;
+    clearCompare();
+    const seq = compare.seq;
+    bnetSay("crew-compare", "Reading the saved gear of " + visible(you) + " and " + visible(state.name) + "…", false);
+    const params = { yours: you, theirs: state.name };
+    if (typeof state.params.flavor === "string") params.flavor = state.params.flavor;
+    const reply = await runJson(["blizzard", "compare"], params);
+    if (seq !== compare.seq) return;
+    const report = reply.data;
+    if (!report || typeof report !== "object" || typeof report.theirs !== "string") {
+      bnetSay("crew-compare", reply.error ? shown(reply.error) : "wowlab printed something this page does not know.", true);
+      return;
+    }
+    drawCompare(report);
+    if (reply.error) bnetSay("crew-compare", shown(reply.error), true);
+  }
+
+  byId("bnet-crew-compare").addEventListener("click", () => runCompare());
 
   // ─── the character's saved armory profile (M25-07) ───
   // The Character page has no armory panel. Once the character's other
