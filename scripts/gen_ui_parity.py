@@ -204,6 +204,23 @@ CONTROLS: tuple[Control, ...] = (
         "addresses the player saved",
         ("char link set", "char link forget"),
     ),
+    # M25-15: the Today strip's note, through the plan and Confirm, and
+    # Save a copy of this character, which runs `profile save` after the
+    # page's own Confirm.
+    Control(
+        "Characters > Character",
+        "Today: your note (save, clear)",
+        "char-note-input",
+        "Today, the note and Save a copy",
+        ("char note set", "char note clear"),
+    ),
+    Control(
+        "Characters > Character",
+        "Today: Save a copy of this character",
+        "char-copy-button",
+        "Today, the note and Save a copy",
+        ("profile save",),
+    ),
     Control(
         "Characters > Character",
         "Copy for WoWSims, Open in WoWSims",
@@ -662,6 +679,8 @@ FORM_ONLY: Mapping[str, str] = {
     "sv merge": "an expert's change between two addon data files, by key path; the form shows its plan before Confirm",
     "cvar get": "one setting by name; the Explorer's Preview of a config file lists every setting in it",
     "macros check": "the macro checks have no panel yet",
+    # M25-15: the note is shown on the character page from `char gear`.
+    "char note show": "the character page shows the note from the character's own read; this prints it on the command line",
     "addon remove": "the Characters home offers installing the lab-addon; removing it is the form's plan and Confirm",
     "db2 builds": _GAME_TABLES,
     "db2 head": _GAME_TABLES,
@@ -826,7 +845,7 @@ def runs_in(text: str, leaves: Iterable[str]) -> set[str]:
 
 
 # A call that runs a command: the helpers that post one to `/api/run`.
-_RUN_CALL = re.compile(r"\b(runJson|savedPlan|crewPlan|postRun)\(\s*")
+_RUN_CALL = re.compile(r"\b(runJson|savedPlan|crewPlan|notePlan|postRun)\(\s*")
 # The run endpoint as a string in any of JavaScript's three quotes.
 _RUN_URL = re.compile(r"""['"`]/api/run['"`]""")
 _BOUND = r"\bconst\s+{name}\s*=\s*(\[[^\]]*\])\s*;"
@@ -849,6 +868,12 @@ DYNAMIC_RUNS: Mapping[tuple[str, str], str] = {
     ),
     ("addresses the player saved", "postRun({ command: plan.command"): (
         "Confirm posts the command of the plan `savedPlan` ran"
+    ),
+    ("Today, the note and Save a copy", "postRun({ command: command"): (
+        "`notePlan` posts the command its caller named, and each caller is checked"
+    ),
+    ("Today, the note and Save a copy", "postRun({ command: plan.command"): (
+        "Confirm posts the command of the plan `notePlan` ran"
     ),
     ("the crew book", "postRun({ command: command"): (
         "`crewPlan` posts the command its caller named, and each caller is checked"

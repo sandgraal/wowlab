@@ -18,7 +18,6 @@ import pydantic
 
 from wowlab_core import (
     charhistory,
-    charname,
     combatlog,
     crewbook,
     gear,
@@ -29,7 +28,12 @@ from wowlab_core import (
     snapshot,
     worldpvp,
 )
-from wowlab_core.cli._cmd_char import _gear_change_words, _history_names
+from wowlab_core.cli._cmd_char import (
+    _gear_change_words,
+    _history_names,
+    _live_names,
+    _live_syndicator,
+)
 from wowlab_core.cli._cmd_log import _logs_dir
 from wowlab_core.cli._common import (
     AccountOpt,
@@ -212,37 +216,6 @@ def _live_crew(
             rival=record is not None and record.team.rival,
         )
     return crew, None
-
-
-def _live_syndicator(lay: layout.Layout, account: str) -> layout.SavedVariablesFile | None:
-    for f in lay.saved_variables("account"):
-        if (
-            f.account == account
-            and not f.backup
-            and f.addon is not None
-            and f.addon.casefold() == "syndicator"
-        ):
-            return f
-    return None
-
-
-def _live_names(target: layout.SavedVariablesFile) -> list[str]:
-    """How Syndicator may name the character: the folder name; `First
-    Second` for a `First-Second` folder (the in-game form); and
-    `Name-Realm` under a realm-name folder (a digits-only folder names no
-    realm)."""
-    folder = target.character_folder or ""
-    realm = target.realm_folder or ""
-    numeric = charname.is_numeric_folder(realm)
-    out = [folder]
-    first, second = charname.split_folder(folder, numeric=numeric)
-    if second is not None:
-        out.append(charname.game_name(first, second))
-    elif "-" in folder:
-        out.append(folder.replace("-", " ", 1))
-    if realm and not numeric:
-        out.append(f"{folder}-{realm}")
-    return out
 
 
 def _live_items_before(

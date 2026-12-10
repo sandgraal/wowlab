@@ -166,6 +166,9 @@ EXCLUDED: dict[str, str] = {
     # M21-03: the addresses a player pastes, kept in wowlab's links.json.
     "char link set": "writes into wowlab's user data directory",
     "char link forget": "writes into wowlab's user data directory",
+    # M25-15: the note a player keeps, in wowlab's notes.json (show runs).
+    "char note set": "writes into wowlab's user data directory",
+    "char note clear": "writes into wowlab's user data directory",
     # M25-48: practice sessions and goals, kept in wowlab's practice.json.
     "log practice-save": "writes into wowlab's user data directory",
     "log practice-goal set": "writes into wowlab's user data directory",
@@ -924,6 +927,8 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         sweep.cli("char", "spells", *ch, "--json")
         # M21-03: the addresses saved for this character, from wowlab's links.json.
         sweep.cli("char", "link", "list", *ch, "--json")
+        # M25-15: the note kept for this character, from wowlab's notes.json.
+        sweep.cli("char", "note", "show", *ch, "--json")
         # M25-20: a proposal is checked against the character and the AddOns
         # folder, read only; nothing is planned or written.
         proposal = f'character = "{row["label"]}"\n[[change]]\nop = "unbind"\nkey = "CTRL-F"\n'

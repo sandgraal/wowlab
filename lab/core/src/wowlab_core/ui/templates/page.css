@@ -692,6 +692,18 @@ span.gear-name { cursor: auto; }
 .saved-text { overflow-wrap: anywhere; }
 .saved-title, .saved-none, .saved-hint { color: var(--muted); }
 .saved-hint { font-size: 13px; margin: var(--space-2) 0 0; }
+/* Today, the note and Save a copy, under the banner (M25-15) */
+.char-today { flex-basis: 100%; max-width: 60rem; margin: var(--space-2) 0 0; }
+.today-when { margin: 0 0 var(--space-1); color: var(--muted); font-size: 13px; }
+.today-items { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.today-item { padding: var(--space-1) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-row); font-size: 14px; overflow-wrap: anywhere; }
+.today-bags { border-color: var(--accent); }
+.note-text { margin: var(--space-2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.char-note-edit { margin: var(--space-2) 0 0; }
+.note-label { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-2) 0 0; }
+.note-label textarea { width: 100%; max-width: 40rem; font: inherit; }
+.note-actions, .char-copy { margin: var(--space-2) 0 0; }
+.saved-status:empty { display: none; }
 .sim-status, .sim-note { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
 .sim-note { color: var(--muted); font-size: 13px; }
 .sim-text {

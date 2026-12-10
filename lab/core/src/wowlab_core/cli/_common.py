@@ -627,6 +627,7 @@ _PART_NAMES = (
     "_cmd_addon",
     "_cmd_char",
     "_cmd_charlink",
+    "_cmd_charnote",
     "_cmd_looks",
     "_cmd_casc",
     "_cmd_charmodel",
@@ -677,6 +678,7 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "char": (
         "_cmd_char",
         "_cmd_charlink",
+        "_cmd_charnote",
         "_cmd_charmodel",
         "_cmd_charadvise",
         "_cmd_charspells",
