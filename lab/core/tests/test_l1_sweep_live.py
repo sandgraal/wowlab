@@ -924,8 +924,18 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         sweep.cli("macros", "check", *ch, "--json")
         sweep.cli("sv", "list", *ch, "--json")
         # M21-08: `char sim-export` reads only without --out, which the sweep never passes.
+        # M25-36: `char simc` reads without --out, which the sweep never passes.
         # M25-39: `char pvp` reads wowlab's crew database and never syncs into it.
-        for sub in ("show", "gear", "binds", "macros", "history", "sim-export", "pvp"):
+        for sub in (
+            "show",
+            "gear",
+            "binds",
+            "macros",
+            "history",
+            "sim-export",
+            "simc",
+            "pvp",
+        ):
             sweep.cli("char", sub, *ch, "--json")
         # M25-31: the spellbook; icons from the cached tables only, never fetched.
         sweep.cli("char", "spells", *ch, "--json")

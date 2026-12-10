@@ -386,10 +386,11 @@ def test_the_csp_and_no_store_are_unchanged_constructed(art: Art) -> None:
         assert reply.all("X-Content-Type-Options") == ["nosniff"]
         assert reply.all("Cross-Origin-Resource-Policy") == ["same-origin"]
     directives = dict(d.split(" ", 1) for d in expected.split("; "))
-    # `img-src 'self'` covers the route: no `blob:`, no `data:`, no new host.
-    assert directives["img-src"] == "'self' " + " ".join(pictures.ORIGINS.values())
+    # `img-src 'self'` covers the route: no `data:`, no new host; `blob:`
+    # is the paperdoll model's textures (M25-43, ADR-0034's amendment).
+    assert directives["img-src"] == "'self' " + " ".join(pictures.ORIGINS.values()) + " blob:"
     assert directives["default-src"] == "'none'"
-    assert directives["connect-src"] == "'self'"
+    assert directives["connect-src"] == "'self' blob:"
     assert directives["frame-ancestors"] == "'none'"
 
 

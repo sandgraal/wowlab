@@ -138,6 +138,8 @@ REFUSED_PARAMS: Mapping[tuple[str, ...], Mapping[str, str]] = {
     },
     # M21-08: from the UI the export is shown to copy; `--out` writes a file.
     ("char", "sim-export"): {"out": "from the UI the export is shown to copy, not written"},
+    # M25-36: the SimulationCraft profile likewise.
+    ("char", "simc"): {"out": "from the UI the profile is shown to copy, not written"},
     # M20-18: `crew scan-log` reads only the Logs folder from the UI (M20-19:
     # every log there not read before).
     ("crew", "scan-log"): {

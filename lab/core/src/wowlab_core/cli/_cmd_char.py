@@ -38,6 +38,7 @@ from wowlab_core import (
     pictures,
     questiedb,
     region,
+    simcprofile,
     simexport,
     simlink,
     snapshot,
@@ -2694,6 +2695,145 @@ def char_sim_export(
         for item in opened.left_out:
             _note("Not in the link: {}: {}", item.what, item.why)
     # The notes go to stderr too: stdout holds the export alone.
+    if notes_out:
+        _say_err("Notes:")
+        for note in notes:
+            _say_err("  - " + _player_copy(note))
+    else:
+        them = "it" if len(notes) == 1 else "them"
+        _say_err(f"{_plural(len(notes), 'note')}: --notes shows {them}")
+
+
+class CharSimcReport(_Out):
+    """`wowlab char simc --json` (M25-36): one character as a
+    SimulationCraft profile for simc-forever (`simcprofile.SimcProfile`:
+    `text` to paste or save, `left_out`, what the record holds that the
+    profile does not carry, each with why, and its note), and `path`, the
+    file `--out` wrote, or None. wowlab runs no simc."""
+
+    character: str  # "<realm folder>/<character folder>"
+    file: str  # relative to the flavor folder
+    mtime_ns: int
+    flavor_folder: str
+    profile: simcprofile.SimcProfile
+    path: str | None
+    notes: list[str]
+
+
+@char_app.command("simc", short_help="One character as a SimulationCraft profile for simc-forever.")
+@_handled
+def char_simc(
+    character: CharacterOpt = None,
+    account: AccountOpt = None,
+    out: Annotated[
+        str | None,
+        typer.Option(
+            "--out",
+            metavar="<name>",
+            help=f"Write the profile to this file name in wowlab's {simexport.EXPORTS_DIR} folder "
+            "(under its data folder), replacing an earlier file of that name, instead of "
+            "printing it. A plain file name only, such as sandgraal.simc.",
+        ),
+    ] = None,
+    root: RootOpt = None,
+    flavor: FlavorOpt = None,
+    json_out: JsonOpt = False,
+    notes_out: NotesOpt = False,
+) -> None:
+    """One character as a SimulationCraft profile for simc-forever, the
+    SimulationCraft for WoW Forever: class, race, level, class talents, and
+    each slot's item id, enchant, gems, bonus ids, drop level and content
+    tuning, from what
+    the lab-addon recorded. Without --character, the character whose
+    WowLab.lua was written last. Printed on its own on stdout, to paste
+    into SimulationCraft or redirect to a .simc file; what the record holds
+    that the profile leaves out is listed on stderr. wowlab does not run
+    simc: when its source was read (commit f5b1346), simc-forever published
+    no ready-made program, so you build it yourself. Nothing is fetched and
+    nothing is sent anywhere. Reads only, except the file --out writes in
+    wowlab's data folder.
+
+    \f
+    JSON: CharSimcReport."""
+    if out is not None:
+        try:
+            simexport.out_path(out)
+        except simexport.OutError as exc:
+            raise CliError(str(exc), EXIT_USAGE) from exc
+    _, chosen, lay = _open_char(root, flavor, account)
+    acct = _select_account(lay, account)
+    files = [f for f in lay.saved_variables() if f.account == acct.folder and _is_lab_file(f)]
+    target, how, tie = _lab_char_file(acct, files, character)
+    record = _listed(labaddon.read_char, lay, target.path)
+    identity = labaddon.identity_of(record)
+    gear_absent = _no_gear(record, target.path)
+    slots: list[gear.GearSlot] = []
+    if gear_absent is None:
+        section = record.gear
+        assert isinstance(section, labaddon.Gear)  # _no_gear said so
+        try:
+            slots, _ = gear.rows(section, _slot_table().table)
+        except itemlink.ItemLinkError as exc:  # the record reader admits no such link
+            raise CliError(f"{target.path}: an item link wowlab cannot read: {exc}") from exc
+    own = getattr(record, "identity", None)
+    name = getattr(own, "name", None)
+    try:
+        profile = simcprofile.build(
+            identity,
+            slots,
+            name=name if isinstance(name, str) else None,
+            level=dressing.level_of(record),
+            talents=simcprofile.talents_of(record),
+            record_build=labaddon.client_build(record),
+            gear_absent=gear_absent,
+        )
+    except simcprofile.FormatError as exc:
+        raise CliError(f"the shipped {simcprofile.FORMAT_FILE} cannot be used: {exc}") from exc
+    except (simcprofile.SimcProfileError, simcprofile.ProfileTextError) as exc:
+        raise CliError(f"{target.path}: no profile: {exc}") from exc
+    notes = _char_notes(record)
+    if how == "latest":
+        notes.append(
+            "The character is the one whose WowLab.lua has the newest modification time; "
+            "choose another with --character."
+        )
+    notes.append(profile.note)
+    path: Path | None = None
+    if out is not None:
+        try:
+            path = simexport.write_export(profile.text, out)
+        except simexport.OutError as exc:
+            raise CliError(str(exc)) from exc
+    report = CharSimcReport(
+        character=f"{target.realm_folder}/{target.character_folder}",
+        file=target.path,
+        mtime_ns=target.mtime_ns,
+        flavor_folder=chosen.folder,
+        profile=profile,
+        path=None if path is None else str(path),
+        notes=notes,
+    )
+    if json_out:
+        _emit(report)
+        return
+    if path is None:
+        # The profile alone on stdout, one `_say` per line (check_profile
+        # passed it: no line holds a control character), so it can be
+        # redirected to a .simc file.
+        for line in profile.text.split("\n"):
+            _say(line)
+    else:
+        where = _home_words(str(path))
+        _say_prose(f"Written to {where}", keep=[where])
+    who = f"{report.character} in account {acct.folder}{_picked_words(how, tie)}"
+    _note("Character: {}", who)
+    # The one caveat that applies to this result: another game build.
+    caveat = simcprofile.build_caveat(profile.record_build)
+    if caveat is not None:
+        _note("{}", caveat)
+    for item in profile.left_out:
+        _note("Left out: {}: {}", item.what, item.why)
+    # The notes go to stderr too: stdout holds the profile alone.
     if notes_out:
         _say_err("Notes:")
         for note in notes:

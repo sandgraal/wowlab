@@ -81,6 +81,9 @@ READS = {
     # M21-08: Copy for WoWSims, on a click; without --out (which the server
     # refuses) it writes nothing.
     ("char", "sim-export"),
+    # M25-36: the SimulationCraft profile, on a click; without --out (which
+    # the server refuses) it writes nothing.
+    ("char", "simc"),
     # M22-06: the Twink panel, on Show the gaps or a picker change; it reads,
     # and downloads only into wowlab's own game-table cache.
     ("char", "twink"),
@@ -97,6 +100,11 @@ READS = {
     # pick's parameters only, it downloads nothing (`--fetch` is sent only by
     # the Download the talent tables button, shown when the tables are missing).
     ("talents", "char"),
+    # M25-43: the paperdoll's Show in 3D (when the character has no model
+    # yet) and Draw again, on a click. It reads the install and writes only
+    # the model under wowlab's user data directory (`--out` is refused from
+    # the UI); no confirm step, no --yes.
+    ("char", "model"),
     # M25-39: the Codex, on a click of Open the codex: the PvP record, read
     # from wowlab's crew database with no sync (test_ui_codex.py).
     ("char", "pvp"),
@@ -104,6 +112,10 @@ READS = {
     # record and the cached game tables only, and downloads nothing.
     ("char", "spells"),
 }
+# M25-43: the one request with no body the tab makes besides the command
+# list: the paperdoll's model, read on Show in 3D from the route whose path
+# the server builds from the character's folder names.
+MODEL_ROUTE = "/api/char-model?"
 # M21-03: the saved-links panel's buttons run the plan of `char link set`
 # or `char link forget` (a dry run); a confirmed run needs the server's token.
 PLANS = {
@@ -614,7 +626,7 @@ def test_the_tab_runs_only_its_reads(server: Any, timed: Path, tmp_path: Path) -
     # anyway (the command list, the explorer's tree) or one of the five.
     for request in out["requests"]:
         if request["body"] is None:
-            assert request["url"].startswith("/api/commands"), request
+            assert request["url"].startswith(("/api/commands", MODEL_ROUTE)), request
         else:
             assert tuple(request["body"]["command"]) in READS | PLANS | COPIES | {("tree",)}, (
                 request

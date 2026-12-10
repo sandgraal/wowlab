@@ -148,7 +148,8 @@ def test_the_csp_names_no_new_picture_host(planted: Any) -> None:
     reply = srv._send(planted, "GET", "/site-icon/blizzard.png")
     (csp,) = reply.all("Content-Security-Policy")
     (img_src,) = [d.strip() for d in csp.split(";") if d.strip().startswith("img-src ")]
-    assert img_src == "img-src 'self' " + " ".join(ui._image_origins().values())
+    # M25-43 added `blob:` (ADR-0034's amendment), not a host.
+    assert img_src == "img-src 'self' " + " ".join(ui._image_origins().values()) + " blob:"
     for origin in links.origins().values():
         assert origin not in csp
 
