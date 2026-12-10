@@ -340,6 +340,8 @@ _ROUTES = {
     "/api/art/add",  # M25-04's upload route (#823)
     "/site-icon/",
     "/vendor/three/",  # M25-16: the vendored three.js (ADR-0034)
+    "/api/char-model",  # M25-43: the paperdoll's 3D model
+    "/api/char-model-facts",  # M25-43: the facts beside it
 }
 
 
@@ -364,6 +366,8 @@ def test_no_new_endpoint(crew_at: Any) -> None:
         "/api/looks-page",
         "/api/live",
         "/api/art/add",  # M25-04's one upload (#823)
+        "/api/char-model",  # M25-43: the paperdoll's 3D model
+        "/api/char-model-facts",  # M25-43: the facts beside it
     }
     assert len(re.findall(r"\bfetch\(", script)) == len(re.findall(r'\bfetch\(api\("', script))
     crew = crew_at(_three())
