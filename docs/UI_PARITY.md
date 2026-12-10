@@ -126,6 +126,7 @@ it), *refused* (with the reason), or *not offered*.
 | `blizzard logout` | `--json` | Command line only: removing the API client is offered on the command line only |
 | `blizzard fetch` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Fetch from Blizzard (the saved profile: portrait, gear differences); Characters > Crew > Fetch portraits for this page; Characters > Crew > Blizzard profile |
 | `blizzard show` | `NAME`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Character > Fetch from Blizzard (the saved profile: portrait, gear differences); Characters > Crew > Blizzard profile |
+| `blizzard compare` | `YOURS`, `THEIRS`, `--region`, `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Blizzard profile: Compare gear |
 | `art show` | `--character`, `--all`, `--account`, `--root`, `--flavor`, `--json` (always given) | Characters > All characters > Art on each card (class, race and spec icons); Characters > Character > Banner: its art, its mark (crest or class icon) and the background |
 | `art icons` | `--root`, `--flavor`, `--json` (always given) | Characters > Crew > Enemies or Friends list: class and race icons |
 | `art fill` | `--character`, `--slot`, `--account`, `--root`, `--flavor`, `--choices`, `--page`, `--json` (always given) | Characters > Character > Banner: its art, its mark (crest or class icon) and the background; Characters > Character > Choose art (opens the picker); Characters > Character > Choose art: More (SteamGridDB's next pictures) |
@@ -216,6 +217,7 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Crew | Send records to the game | `crew-send` | `crew send` |
 | Characters > Crew | A sync waits for you: show the plan, Confirm | `crew-held` | `crew sync` |
 | Characters > Crew | Blizzard profile | `bnet-crew-panel` | `blizzard show`, `blizzard fetch` |
+| Characters > Crew | Blizzard profile: Compare gear | `bnet-crew-compare` | `blizzard compare` |
 | Characters > Crew | Seen by Spy | `spy-panel` | `spy list`, `spy show` |
 | Characters > Look up | Search | `lookup-query` | `lookup` |
 | Characters > Practice | Practice log | `practice-log` | `log practice` |

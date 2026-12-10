@@ -448,6 +448,13 @@ CONTROLS: tuple[Control, ...] = (
         ("blizzard show", "blizzard fetch"),
     ),
     Control(
+        "Characters > Crew",
+        "Blizzard profile: Compare gear",
+        "bnet-crew-compare",
+        "gear against theirs",
+        ("blizzard compare",),
+    ),
+    Control(
         "Characters > Crew", "Seen by Spy", "spy-panel", "Seen by Spy", ("spy list", "spy show")
     ),
     Control("Characters > Look up", "Search", "lookup-query", "look up", ("lookup",)),
