@@ -502,6 +502,8 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
             for cmd in (
                 ["char", "show"],
                 ["char", "gear"],
+                # M25-15: no note saved in the sandbox, so it says so.
+                ["char", "note", "show"],
                 ["char", "binds"],
                 ["char", "macros"],
                 ["char", "history"],
@@ -758,6 +760,9 @@ NOT_RUN = {
     # M21-03: test_cli_char_link.py runs them and checks their text.
     ("char", "link", "set"): "writes into wowlab's user data directory",
     ("char", "link", "forget"): "writes into wowlab's user data directory",
+    # M25-15: test_cli_char_note.py runs them and checks their text.
+    ("char", "note", "set"): "writes into wowlab's user data directory",
+    ("char", "note", "clear"): "writes into wowlab's user data directory",
     ("ui",): "runs a local server",
 }
 
