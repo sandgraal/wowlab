@@ -5092,7 +5092,7 @@ Saving goes through CLI commands, as ADR-0029 requires of every change the UI ma
 
 *Note 2026-12-08 (conductor):* built in #848 as `log practice-save`, `log practice-goal set|remove|list` and `log practice-trends`: the page runs only Click leaves, so `log practice` stays a leaf rather than becoming a group.
 
-## [ ] M25-15 — "Today" and notes on the character page
+## [x] M25-15 — "Today" and notes on the character page
 **Size:** S · **Depends on:** M25-07, M25-11
 
 A small strip under the banner with what the files already say: rested XP where recorded, bags nearly full, the next profession skill-up range, and a free-text note the player keeps per character, saved by a new `wowlab char note set|show|clear` command (ADR-0029: every change the UI makes is a CLI command) under the user data directory. A "Back up this character" button that runs the existing profile save for that character through the confirm flow.
@@ -5106,7 +5106,7 @@ Vendor three.js as ADR-0034 sets out (pinned, hashed, no build step) and add a v
 
 **Acceptance:** the vendored file's hash test; a UI test with a constructed glTF. Reviewed also by `security-reviewer` (vendored script).
 
-## [ ] M25-43 — The 3D character in the paperdoll's centre
+## [x] M25-43 — The 3D character in the paperdoll's centre
 **Size:** M · **Depends on:** M25-06, M25-16
 
 Show the glTF that `charmodel.py`/`compositor.py`/`gltf.py` already build from the player's install in the paperdoll's centre. The model is built on demand by a CLI command, cached under the user data directory (L5, keyed by build), and never shipped (ADR-0033). Falls back to the banner art when the model cannot be built.
@@ -5289,7 +5289,7 @@ A pick on a list's page 5 or later spends most of a fill's budget, and past item
 
 **Acceptance:** tests on recorded replies. Reviewed also by `security-reviewer`.
 
-## [ ] M25-31 — A spellbook view, and the Wowhead spell link
+## [x] M25-31 — A spellbook view, and the Wowhead spell link
 **Size:** S · **Depends on:** M25-11 · **Sources:** `docs/handoffs/M21-review.md` (M21-04's spellbook clause; `wowhead_spell` has no caller)
 
 A Spells section (or tab) from the character's recorded spellbook: icon, name, rank, and the Wowhead spell link through the existing builder. It also feeds the Keybinds map's "unbound important spells".
@@ -5300,7 +5300,7 @@ A Spells section (or tab) from the character's recorded spellbook: icon, name, r
 
 *Owner decision, 2026-12-01, in session:* from the ideas menu the owner picked deep-diff, intent-log, market-memory, simc-bridge, wow-as-code, addon-ready-link, codex and lab-mcp.
 
-## [ ] M25-33 — deep-diff: your gear against an opponent's
+## [x] M25-33 — deep-diff: your gear against an opponent's
 **Size:** S · **Depends on:** M25-08, M25-11 · **Sources:** LAB_IDEAS deep-diff; M22-11
 
 From a Crew entry or a Live opponent with a saved Blizzard profile: both paperdolls side by side, slot by slot, with item level and stat differences and the slots where they out-gear you. Uses the opponent's saved profile equipment (fetched on the player's click under ADR-0040 (2)); nothing new is fetched by the comparison itself.
@@ -5314,7 +5314,7 @@ The lab-addon records, behind its own switch, whether a key or macro press led t
 
 **Acceptance:** addon tests with the stub client; a reader graded on constructed records and an owner capture; a UI test. Reviewed also by `domain-reviewer` and `security-reviewer`.
 
-## [ ] M25-35 — market-memory: your own price history
+## [x] M25-35 — market-memory: your own price history
 **Size:** M · **Depends on:** M25-11 · **Sources:** LAB_IDEAS market-memory
 
 A new `wowlab market sync` command (run by the player, or by the UI's Economy view when it opens, as a CLI command under ADR-0029) reads Auctionator's saved price data (luadata, read-only) into a price store under the user data directory, one row per item and scan day, so the history outlives Auctionator's own window. An Economy view: price charts for items you hold or watch, and sudden moves flagged. Whether the scan data holds seller names is [verify]; none are kept in any case. The build-diff link ("a recipe change in a patch moved this price") waits for build-diff and is not part of this ticket.
@@ -5323,7 +5323,7 @@ A new `wowlab market sync` command (run by the player, or by the UI's Economy vi
 
 *Amendment 2026-12-08 (owner decision in session, "Test data + live test"):* `scripts/lab_capture.py` refuses the owner's `Auctionator.lua` (2,192 email-shaped runs inside its packed price strings), so the reader is graded on constructed records labelled as constructed plus an owner-run `@live` test, under an L8 exception recorded in AGENTS.md. No real Auctionator bytes enter the repository. The owner's `@live` run on Auctionator 352 (Forever) found the realm stored as `serialized = true` plus numbered CBOR chunks, which the reader now reads (35,595 items, 136,719 rows, no unknown fields). Seller names: none in the price database (Auctionator's own source). "Items you hold or watch" is not built: the Economy view shows sudden moves and the items the player names; a watch list is M25-63.
 
-## [ ] M25-36 — simc-bridge: a SimulationCraft run from the character page
+## [x] M25-36 — simc-bridge: a SimulationCraft run from the character page
 **Size:** M · **Depends on:** M25-11
 
 Step one is a spike: does SimulationCraft support Forever's classes and items (the class data simc ships)? Report before building. If it does: `wowlab char simc` writes a simc profile from the character's gear and talents, runs the player's own installed `simc` as a child process per ADR-0048, and stores the result beside the character; the character page shows DPS and the stat weights, and the twink gap panel can use those weights.
@@ -5332,12 +5332,14 @@ Step one is a spike: does SimulationCraft support Forever's classes and items (t
 
 *Amendment 2026-12-08 (owner decision in session, "Profile export only"):* the spike found simulationcraft/simc-forever with current Forever data but early class models (the warlock's four spells, an empty mage) and no published binary. This ticket builds only `wowlab char simc`, the profile writer (gear with gems, drop level and content tuning, talents as `class_talents`, ADR-0048 decision-4 escaping and an option allowlist) and a "SimulationCraft profile" panel with Copy. Running simc, `--set-path`, the result store and the DPS and weights panel are M25-64, gated on simc-forever shipping binaries and modelling more classes.
 
-## [ ] M25-37 — wow-as-code: one desired-state file
+## [x] M25-37 — wow-as-code: one desired-state file
 **Size:** L · **Depends on:** M25-18, M25-41, M25-11 · **Sources:** LAB_IDEAS wow-as-code; LAB_PLAN §16.5 · split into import and plan first, apply second, if it grows
 
 A TOML desired-state file (the Lab's data format; no YAML dependency) for CVars, binds, macros and enabled addons per character. `wowlab state import` writes the current state (a small TOML writer in the package for this file's flat shape; the standard library only reads TOML, and any new dependency is named in the PR body); `state plan` shows the drift; `state apply` builds proposals and applies them through the bindings and macros writers (M25-18) and the `AddOns.txt` and `Config.wtf` writers (M25-41), in one guard transaction; CVars beyond what M25-41's writer allows are planned and reported, not written, until a ticket widens it; `wowlab undo` rolls back. The UI shows drift on the Home page.
 
 **Acceptance:** import, plan and apply round-trips on the real WTF fixtures (L4); refusal while the client runs; UI test for drift. Reviewed also by `security-reviewer` and `domain-reviewer`.
+
+*Split 2026-12-08 (conductor, under this ticket's own "split … if it grows"):* import, plan and the Home drift card were built in #857; `state apply`, its refusal while the client runs, and undo moved to M25-70.
 
 ## [x] M25-38 — addon-ready-link: Forever compatibility per addon
 **Size:** XS · **Depends on:** M25-21
@@ -5348,7 +5350,7 @@ Beside each addon in the Addons table, a link to readycheck.fyi's Forever compat
 
 *Closed 2026-12-07 (owner, in session: "Close the ticket"):* readycheck.fyi has no stable per-addon address, only `/forever/addons` with anchors of its own making, so there is nothing to link to per addon. Reopen as a new ticket if the site gains one.
 
-## [ ] M25-39 — codex: a printable book of a character
+## [x] M25-39 — codex: a printable book of a character
 **Size:** M · **Depends on:** M25-06, M25-13, M25-47
 
 A "Codex" page per character, made for the browser's print to PDF (print CSS, no new dependency): the banner and portrait, the paperdoll, professions, talents, the timeline's milestones written as a short journal (firsts, levels, notable fights from the crew book), and the PvP record. Nothing is generated by a model; the journal is assembled from recorded facts.
@@ -5521,6 +5523,13 @@ A lab-addon schema bump records each spellbook tab's name (`GetSpellBookSkillLin
 
 **Acceptance:** tests for both.
 
+
+## [ ] M25-70 — wow-as-code stage two: `state apply`
+**Size:** M · **Depends on:** M25-37 · **Sources:** M25-37 split
+
+`wowlab state apply` builds proposals from a desired-state file's drift and applies them through the bindings and macros writers (M25-18) and the `AddOns.txt` and `Config.wtf` writers (M25-41), in one guard transaction. It is refused while the client runs, and `wowlab undo` rolls it back. CVars beyond M25-41's writer are planned and reported, not written. Bindings go to the set the lab-addon record says is in use (M25-37's `bindings_in_use`); with no record, nothing is written to bindings and the plan says why. The UI offers it from the Home drift card through plan → Confirm.
+
+**Acceptance:** apply round-trips on the real WTF fixtures (L4); refusal while the client runs; undo restores every file byte for byte; a UI test for the Confirm step. Reviewed also by `security-reviewer` and `domain-reviewer`.
 ## [ ] M25-O1 — Owner: one batched in-game session for M25
 **Size:** S · **owner** · **Sources:** M19-07, M20-06/M24-O1, M21-O2, M22-O1, M24-review "owed", M12-11
 
