@@ -1554,6 +1554,8 @@
     if (tabShown === "crew") loadCrew();
     // The Practice tab reads the new flavor's logs (M22-20).
     resetPractice();
+    // The Economy tab syncs the new flavor's Auctionator file (M25-35).
+    resetEconomy();
     drawHomeStatus();
   }
 
@@ -1601,6 +1603,9 @@
       if (seq !== character.seq) return;
     }
     character.done = seq;
+    // The codex (M25-39) once the pick's runs are done: it reuses their
+    // reports, and its own runs never overlap them.
+    byId("char-codex-button").hidden = false;
     charNote();
     artPick();
   }
@@ -1625,6 +1630,7 @@
     clearPurist();
     clearSim();
     clearAdvise();
+    clearCodex();
     clearKeybinds();
     clearSaved();
     clearTalents();
@@ -2555,6 +2561,7 @@
     cards: [], // [row, class box, race box, spec box] of every card drawn
     boxes: null, // the banner's `hero` (the art) and `mark`, and the paperdoll's `figure`
     portrait: null, // the picked character's saved portrait address, or null
+    markFor: null, // the banner mark's picture and slot, for the codex (M25-39)
     pics: new WeakMap(), // a box: its picture and that picture's address
     ground: "", // the background's address, "" for the gradient
     groundSeq: 0,
@@ -2765,7 +2772,9 @@
     artInto(boxes.hero, hero);
     artInto(boxes.figure, hero);
     const mark = ready(ART_MARK);
-    artMark(boxes.mark, slots.get(mark), mark);
+    // The codex (M25-39) draws the same mark through `artMark` again.
+    art.markFor = { c: slots.get(mark), slot: mark };
+    artMark(boxes.mark, art.markFor.c, mark);
     const w = artWho();
     byId("art-open").hidden = !w || !artOffered();
     if (!w || w.k != art.pickFor) byId("art-pick").hidden = true;
@@ -4631,6 +4640,357 @@
     const verdict = overlay.refused === true ? "the tables refuse it" : "the tables do not refuse it";
     const spent = talentInt(overlay.spent);
     talentSay("Plan " + visible(String(overlay.name)) + ": " + (spent === null ? "?" : spent) + " points spent; " + verdict + ". A number pair on a talent is its recorded rank, then the plan's.", false);
+  });
+
+  // ─── the Codex (M25-39) ───
+  // A printable book of the picked character, its own page over the rest:
+  // the banner and portrait, the gear as a paperdoll, the professions, the
+  // talents, a journal of the Timeline's milestones and the notable fights,
+  // and the PvP record. Every fact is a report's: `char gear` (read with the
+  // pick), the card row's professions, `char history` (the Timeline's
+  // report, its milestones in the Timeline's own words), `talents char`
+  // (the Talents panel's report, else one run of it, never with `fetch`)
+  // and `char pvp`, which reads wowlab's crew database without a sync. One
+  // run at a time; a later pick or a close drops a late reply. Text goes in
+  // through textContent only. Print or save as PDF hands the page to the
+  // browser's own print; the style sheet's print rules show the book alone.
+  const codex = { seq: 0 };
+  const CODEX_BOXES = ["codex-mark", "codex-line", "codex-gear", "codex-profs", "codex-talents", "codex-journal", "codex-pvp", "codex-foot"];
+  const CODEX_KINDS = { bg: "Battlegrounds", arena: "Arena matches", shuffle: "Solo shuffles" };
+
+  function codexSay(text, isError) {
+    const node = byId("codex-status");
+    node.textContent = text;
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  // Before a pick, and when the pick changes: the book emptied and closed,
+  // its button hidden until a character is picked.
+  function clearCodex() {
+    codex.seq += 1;
+    for (const id of CODEX_BOXES) byId(id).replaceChildren();
+    byId("codex-title").textContent = "Codex";
+    byId("codex-banner").className = "codex-banner";
+    byId("codex-print").disabled = true;
+    codexSay("", false);
+    byId("codex-view").hidden = true;
+    byId("char-codex-button").hidden = true;
+  }
+
+  function closeCodex() {
+    codex.seq += 1;
+    byId("codex-view").hidden = true;
+    byId("codex-print").disabled = true;
+    const button = byId("char-codex-button");
+    if (!button.hidden) button.focus();
+  }
+
+  // The one line a part shows when it has nothing else.
+  function codexNone(box, text) {
+    box.replaceChildren(charLine(text, "codex-none"));
+  }
+
+  // `report` when it is the picked character's (the same character folder,
+  // account and flavor as the pick), else null.
+  function codexOwn(report) {
+    const params = character.params;
+    if (!report || typeof report !== "object" || !params) return null;
+    if (report.character !== params.character || report.account !== params.account) return null;
+    if (params.flavor && report.flavor_folder !== params.flavor) return null;
+    return report;
+  }
+
+  async function openCodex() {
+    const entry = character.entry;
+    const params = character.params;
+    if (!entry || !params || character.kept || character.done !== character.seq) return;
+    const seq = ++codex.seq;
+    // The keybinds cheat sheet, if left open, is closed: the book prints alone.
+    byId("kb-sheet").hidden = true;
+    byId("kb-sheet-show").setAttribute("aria-expanded", "false");
+    for (const id of CODEX_BOXES) byId(id).replaceChildren();
+    byId("codex-print").disabled = true;
+    byId("codex-view").hidden = false;
+    codexBanner();
+    codexGear();
+    codexProfessions();
+    codexSay("Reading the talents, the saves and the PvP record…", false);
+    byId("codex-close").focus();
+    let talents = codexOwn(talentTree.report);
+    if (!talents) {
+      const reply = await runJson(["talents", "char"], Object.assign({}, params));
+      if (seq !== codex.seq) return;
+      talents = !reply.error && reply.data && typeof reply.data === "object" ? reply.data : null;
+      if (!talents) codexNone(byId("codex-talents"), reply.error ? shown(reply.error) : "wowlab talents char printed something this page does not know.");
+    }
+    if (talents) codexTalents(talents);
+    let history = codexOwn(timeline.report);
+    if (!history) {
+      const reply = await runJson(["char", "history"], Object.assign({}, params), true);
+      if (seq !== codex.seq) return;
+      history = reply.data && Array.isArray(reply.data.rows) ? reply.data : null;
+    }
+    const reply = await runJson(["char", "pvp"], Object.assign({}, params));
+    if (seq !== codex.seq) return;
+    const pvp = !reply.error && reply.data && typeof reply.data === "object" ? reply.data : null;
+    codexJournal(history, pvp);
+    if (pvp) codexPvp(pvp);
+    else codexNone(byId("codex-pvp"), reply.error ? shown(reply.error) : "wowlab char pvp printed something this page does not know.");
+    byId("codex-foot").textContent =
+      "Made by wowlab on " + localTime(Date.now() * 1e6).split(" ")[0] +
+      ", from what the game saved at this character's logouts and what wowlab keeps of its fights.";
+    byId("codex-print").disabled = false;
+    codexSay("The codex is ready. Print or save as PDF prints the book alone.", false);
+  }
+
+  // The banner: the name, "Level 29 Race Class · game" and the class's
+  // look, with the portrait the character page shows, else its mark's
+  // picture, else the level in the frame.
+  function codexBanner() {
+    const entry = character.entry;
+    const report = character.gear;
+    const card = hubRowOf(entry);
+    const row = report ? identityRow(report) : card || {};
+    const look = classLook(row);
+    byId("codex-banner").className = look ? "codex-banner " + look : "codex-banner";
+    byId("codex-title").textContent = card ? cardName(card) : visible(entry.label);
+    const level = hubNum(row.level);
+    const flavor = charFlavor(entry);
+    const kind = [level !== null ? "Level " + level : null, cardWho(row)].filter((x) => x).join(" ");
+    byId("codex-line").textContent = [kind, flavor ? visible(gameWords(flavor)) : null].filter((x) => x).join(" · ");
+    // The banner's own mark, drawn again through `artMark` (its one check
+    // for each picture): the saved portrait, else the stored crest or class
+    // icon, else the level in the frame.
+    const box = make("span", level !== null ? String(level) : "?");
+    byId("codex-mark").replaceChildren(box);
+    const shownMark = art.markFor || { c: null, slot: "class_icon" };
+    artMark(box, shownMark.c, shownMark.slot);
+  }
+
+  // The gear as the character sheet lays it out (the paperdoll's columns,
+  // then any other slot): each slot's icon, its name, the item in its
+  // quality's colour on screen, the quality in words and the item level.
+  function codexGear() {
+    const box = byId("codex-gear");
+    const report = character.gear;
+    if (!report || !Array.isArray(report.slots)) {
+      codexNone(box, "The gear could not be read; the character page says why.");
+      return;
+    }
+    const icons = slotIcons(report.item_icons);
+    const bySlot = new Map();
+    for (const slot of objects(report.slots)) if (typeof slot.slot === "number") bySlot.set(slot.slot, { slot: slot, filled: true });
+    for (const slot of objects(report.empty_slots)) {
+      if (typeof slot.slot === "number" && !bySlot.has(slot.slot)) bySlot.set(slot.slot, { slot: slot, filled: false });
+    }
+    const placed = new Set(GEAR_COLUMNS.flat());
+    const rest = Array.from(bySlot.keys()).filter((n) => !placed.has(n)).sort((a, b) => a - b);
+    const doll = make("div");
+    doll.className = "codex-doll";
+    GEAR_COLUMNS.forEach((numbers, at) => {
+      const list = make("ul");
+      list.className = "codex-col";
+      for (const n of at === GEAR_COLUMNS.length - 1 ? numbers.concat(rest) : numbers) {
+        const row = bySlot.get(n);
+        if (row) list.appendChild(codexSlot(row.slot, row.filled, icons));
+      }
+      if (list.children.length) doll.appendChild(list);
+    });
+    box.replaceChildren(doll);
+    const ilvl = hubNum(charObj(report.average).equipped);
+    if (ilvl !== null) box.appendChild(charLine("Equipped item level " + ilvl.toFixed(1) + ", as the game gave it.", "codex-note"));
+  }
+
+  function codexSlot(slot, filled, icons) {
+    const li = make("li");
+    li.className = filled ? "codex-slot" : "codex-slot codex-slot-empty";
+    li.appendChild(picture(filled ? icons.get(slot.slot) : null, "icon"));
+    const words = make("div");
+    words.className = "codex-slot-words";
+    const where = make("span", slotLabel(slot));
+    where.className = "codex-slot-name";
+    words.appendChild(where);
+    if (!filled) {
+      words.appendChild(make("span", "Empty"));
+    } else {
+      const name = make("span", visible(String(slot.name)));
+      const colour = colourClass(slot.colour);
+      name.className = colour ? "item-name " + colour : "item-name";
+      words.appendChild(name);
+      const facts = [];
+      if (typeof slot.quality === "string" && slot.quality) facts.push(visible(slot.quality));
+      if (typeof slot.item_level === "number") facts.push("item level " + slot.item_level);
+      if (facts.length) {
+        const line = make("span", facts.join(" · "));
+        line.className = "codex-slot-facts";
+        words.appendChild(line);
+      }
+    }
+    li.appendChild(words);
+    return li;
+  }
+
+  // The professions of the card row, as the character page shows them.
+  function codexProfessions() {
+    const box = byId("codex-profs");
+    const row = hubRowOf(character.entry);
+    const list = row && Array.isArray(row.professions) ? objects(row.professions) : null;
+    if (list === null) {
+      codexNone(box, "Not recorded for this character.");
+      return;
+    }
+    if (!list.length) {
+      codexNone(box, "No professions yet.");
+      return;
+    }
+    const chips = make("div");
+    chips.className = "char-profs codex-profs";
+    for (const p of list) chips.appendChild(cardProfession(p));
+    box.replaceChildren(chips);
+  }
+
+  // The talents with a rank, by name, in the report's order, and the
+  // loadout string; with none, the report's reason in its words. The
+  // report's "[verify]" reads "(not yet confirmed)", once.
+  function codexTalents(report) {
+    const box = byId("codex-talents");
+    box.replaceChildren();
+    const unsure = talentTree.unsure;
+    talentTree.unsure = false;
+    try {
+      if (typeof report.absent === "string" && report.absent) {
+        codexNone(box, "No class talents: " + talentText(visible(report.absent)) + ".");
+        return;
+      }
+      const label = typeof charObj(report.tree).label === "string" ? visible(report.tree.label) : "";
+      if (label) box.appendChild(charLine(label, "codex-note"));
+      const held = talentRanks(report.plan);
+      const nodes = talentNodes(report).filter((n) => (held.get(n.id) || { rank: 0 }).rank > 0);
+      if (nodes.length) {
+        const list = make("ul");
+        list.className = "codex-talents";
+        for (const node of nodes) {
+          const mine = held.get(node.id);
+          const most = talentMost(node, mine);
+          list.appendChild(make("li", talentName(node) + " " + mine.rank + (most === null ? "" : "/" + most)));
+        }
+        box.appendChild(list);
+      } else if (texts(report.tables_missing).length) {
+        box.appendChild(charLine("The talent names need the game's talent tables: Download the talent tables in the Talents panel, then open the codex again.", "codex-none"));
+      } else {
+        box.appendChild(charLine("No talent with a rank is recorded.", "codex-none"));
+      }
+      if (typeof report.loadout === "string" && report.loadout) {
+        const line = make("p");
+        line.className = "codex-loadout";
+        const code = make("code", visible(report.loadout));
+        code.className = "talent-string";
+        line.append("Loadout string ", code);
+        box.appendChild(line);
+      }
+    } finally {
+      talentTree.unsure = unsure;
+    }
+  }
+
+  // The journal, oldest first: the first save wowlab holds, each later
+  // save's milestones as the Timeline words them (a save that changed
+  // nothing is left out), and each notable fight `char pvp` gives, with its
+  // first killing blow on record (`first_kill`, read over every notable
+  // fight, not only the ones listed).
+  function codexJournal(history, pvp) {
+    const box = byId("codex-journal");
+    const entries = [];
+    const rows = history ? objects(history.rows).filter((r) => historyNum(r.saved_at_ns) !== null) : [];
+    rows.forEach((row, at) => {
+      if (at === 0) {
+        const level = historyNum(row.level);
+        const spec = historyNum(charObj(row.spec).id) !== null ? historySpec(row) : null;
+        const text = "The first save wowlab holds" + (level !== null ? ", at level " + level : "") + (spec ? ", " + spec : "");
+        entries.push({ ns: row.saved_at_ns, kind: "first", text: text });
+        return;
+      }
+      const found = timelineMarks(row, rows[at - 1]);
+      if (!found.marks.length) return;
+      const names = found.items.slice(0, CHANGE_ITEMS).map((g) => visible(String(g.after.name)));
+      const more = found.items.length > CHANGE_ITEMS ? " and " + (found.items.length - CHANGE_ITEMS) + " more" : "";
+      const text = found.marks.map((m) => m[1]).join(" · ") + (names.length ? ": " + names.join(", ") + more : "");
+      entries.push({ ns: row.saved_at_ns, kind: found.marks[0][0], text: text });
+    });
+    const fights = pvp ? objects(pvp.fights).filter((f) => typeof f.at === "number" && typeof f.words === "string") : [];
+    // The first kill on record is the report's, read over every notable
+    // fight: it marks the listed fight it is, else it is a line of its own.
+    const first = pvp && pvp.first_kill && typeof pvp.first_kill === "object" ? pvp.first_kill : null;
+    const firstOk = Boolean(first && typeof first.at === "number" && typeof first.foe === "string");
+    const firstListed = firstOk
+      ? fights.find((f) => f.at === first.at && Array.isArray(f.your_kills) && f.your_kills.includes(first.foe)) || null
+      : null;
+    for (const f of fights) {
+      const lead = f === firstListed ? "First killing blow on record. " : "";
+      entries.push({ ns: f.at * 1e9, kind: "fight", text: lead + visible(f.words) });
+    }
+    if (firstOk && !firstListed) {
+      const where = typeof first.zone === "string" && first.zone ? visible(first.zone) : "a zone not recorded";
+      entries.push({ ns: first.at * 1e9, kind: "fight", text: "First killing blow on record: in " + where + ", you killed " + visible(first.foe) });
+    }
+    entries.sort((a, b) => a.ns - b.ns);
+    if (!entries.length) {
+      codexNone(box, history ? "No milestone yet: the journal fills as your backups keep saves of this character." : "The saves could not be read; the character page says why.");
+      return;
+    }
+    const list = make("ol");
+    list.className = "codex-journal";
+    for (const e of entries) {
+      const li = make("li");
+      li.className = "codex-entry codex-" + e.kind;
+      const when = make("span", (playedDay(e.ns) || "Time unknown") + ": ");
+      when.className = "codex-when";
+      li.append(when, make("span", e.text));
+      list.appendChild(li);
+    }
+    box.replaceChildren(list);
+  }
+
+  // The PvP record: the game account's matches by kind, then this
+  // character's own fights, each a figure the report gives.
+  function codexPvp(report) {
+    const box = byId("codex-pvp");
+    box.replaceChildren();
+    if (report.database !== "read") {
+      codexNone(box, "No PvP record: " + visible(String(report.database_words || "the crew database could not be read")) + ".");
+      return;
+    }
+    const facts = make("dl");
+    facts.className = "codex-facts";
+    const fact = (term, value) => facts.append(make("dt", term), make("dd", value));
+    const tallies = objects(report.matches).filter((t) => Object.prototype.hasOwnProperty.call(CODEX_KINDS, t.kind) && typeof t.played === "number");
+    for (const t of tallies) {
+      if (t.kind === "shuffle") {
+        fact(CODEX_KINDS[t.kind], t.played + " played");
+        continue;
+      }
+      const parts = [t.played + " played", t.won + " won", t.lost + " lost"];
+      if (t.no_winner) parts.push(t.no_winner + " with no winner recorded");
+      fact(CODEX_KINDS[t.kind], parts.join(" · "));
+    }
+    if (!tallies.length) fact("Battlegrounds and arenas", "none kept");
+    if (typeof report.world_encounters === "number") {
+      fact("In the open world", plural(report.world_encounters, "encounter", "encounters") + " · " +
+        plural(report.world_kills, "killing blow", "killing blows") + " · " + plural(report.world_deaths, "death", "deaths"));
+      fact("In battlegrounds, from combat logs", plural(report.battleground_kills, "killing blow", "killing blows") + " · " +
+        plural(report.battleground_deaths, "death", "deaths"));
+    }
+    box.appendChild(facts);
+    box.appendChild(charLine("Battlegrounds and arenas are the game account's, every character's: the crew book does not say which character played.", "codex-note"));
+    if (typeof report.character_absent === "string" && report.character_absent) {
+      box.appendChild(charLine("This character's own fights: not known: " + visible(report.character_absent) + ".", "codex-note"));
+    }
+  }
+
+  byId("char-codex-button").addEventListener("click", () => openCodex());
+  byId("codex-close").addEventListener("click", () => closeCodex());
+  byId("codex-print").addEventListener("click", () => {
+    if (typeof window.print === "function") window.print();
   });
 
   // ─── the Spells panel (M25-31) ───
@@ -15099,6 +15459,306 @@
     practiceKept.seq += 1;
     clearKeptConfirm();
     keptSay("Nothing was changed.", false);
+  });
+
+  // ─── economy (M25-35) ───
+  // Your own auction-house price history. Opening the tab runs `market sync`
+  // (Auctionator's saved prices into wowlab's own history, under its data
+  // folder) and then `market history` (the items whose newest day was a
+  // sudden move); a row's Chart, or an item typed, runs `market history`
+  // with that item. Neither run takes a path. Item keys and realm names are
+  // Auctionator's text: they reach the page only as text, through
+  // `visible()`; the chart's shapes go through the number-only SVG helpers.
+  const economyView = {
+    seq: 0, // the latest sync or list read; an earlier one draws nothing
+    itemSeq: 0, // the latest item read
+    synced: false, // a sync ran since the tab was first shown (or the flavor changed)
+  };
+  SECTIONS.characters.push("economy");
+  TABS.push("economy");
+  VIEWS.push("economy");
+
+  const ECONOMY_CHART = { width: 360, height: 120, left: 10, right: 10, top: 10, bottom: 16 };
+  const ECONOMY_MOVES = { up: "up", down: "down" };
+
+  function economySay(text, isError) {
+    const node = byId("economy-status");
+    announce(node, text, Boolean(isError));
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  const economyNum = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+  // Copper as gold, silver and copper, the command line's rule too: gold
+  // with thousands separators, and a zero silver or copper left out when a
+  // larger coin is shown ("1,234g 5c", "4s", "0c").
+  function money(copper) {
+    const n = economyNum(copper);
+    if (n === null || n < 0) return NOT_RECORDED;
+    const c = Math.floor(n);
+    const gold = Math.floor(c / 10000);
+    const silver = Math.floor((c % 10000) / 100);
+    const cop = c % 100;
+    const parts = gold ? [grouped(gold) + "g"] : [];
+    if (silver) parts.push(silver + "s");
+    if (cop || parts.length === 0) parts.push(cop + "c");
+    return parts.join(" ");
+  }
+
+  // What an item key names, in words; the key's own text through `visible()`.
+  function economyItem(item) {
+    const id = economyNum(item.item_id);
+    const key = typeof item.key === "string" ? item.key : "";
+    if (item.kind === "item" && id !== null) return "item " + id;
+    if (item.kind === "pet" && id !== null) return "pet species " + id;
+    const parts = key.split(":");
+    if (item.kind === "gear" && id !== null) return "item " + id + ", item level " + visible(parts[2] || "");
+    if (item.kind === "gear_suffix" && id !== null) return "item " + id + ", " + visible(parts.slice(2).join(":"));
+    return visible(key);
+  }
+
+  function economyMove(move) {
+    return Object.prototype.hasOwnProperty.call(ECONOMY_MOVES, move) ? ECONOMY_MOVES[move] : "";
+  }
+
+  function drawEconomyNotes(notes) {
+    const list = Array.isArray(notes) ? notes.filter((n) => typeof n === "string") : [];
+    byId("economy-notes").replaceChildren(...list.map((n) => make("li", visible(n))));
+  }
+
+  // What a realm's data held that was not read as it stood, the counts
+  // above zero only, as `market sync` writes it; "" when every count is zero.
+  function economyProblems(r) {
+    const parts = [
+      [r.skipped_items, " item", "not read"],
+      [r.skipped_days, " day", "not read"],
+      [r.days_without_high, " day", "with a low or a count but no high price, left out"],
+      [r.rounded, " price", "rounded down to copper"],
+      [r.unknown_fields, " record field", "wowlab does not read"],
+    ].filter(([n]) => (economyNum(n) || 0) > 0).map(([n, noun, what]) => pluralWord(n, noun) + " " + what);
+    return parts.length ? visible(String(r.realm)) + ": " + parts.join(", ") + "." : "";
+  }
+
+  function drawSynced(report) {
+    const lines = [];
+    const files = Array.isArray(report.files) ? report.files : [];
+    if (files.length === 0) {
+      lines.push("No Auctionator price data in this game version yet. Scan at the auction house with Auctionator, then log out or type /reload.");
+    }
+    for (const f of files) {
+      if (!f || typeof f !== "object") continue;
+      if (typeof f.error === "string") {
+        lines.push("Auctionator's file could not be read: " + visible(f.error));
+        continue;
+      }
+      const realms = Array.isArray(f.realms) ? f.realms : [];
+      if (realms.length === 0) lines.push("Auctionator's file holds no realm's prices yet.");
+      for (const r of realms) {
+        if (!r || typeof r !== "object") continue;
+        lines.push(
+          visible(String(r.realm)) + ": " + pluralWord(economyNum(r.items) || 0, " item") + " and " +
+          pluralWord(economyNum(r.rows) || 0, " day") + " of prices read, " + grouped(economyNum(r.rows_added) || 0) +
+          " new; the history keeps " + pluralWord(economyNum(r.rows_total) || 0, " day") + " of " +
+          pluralWord(economyNum(r.items_total) || 0, " item") + ".");
+        const problems = economyProblems(r);
+        if (problems) lines.push(problems);
+      }
+    }
+    for (const w of Array.isArray(report.warnings) ? report.warnings : []) {
+      if (typeof w === "string") lines.push(visible(w));
+    }
+    byId("economy-synced").replaceChildren(...lines.map((l) => make("li", l)));
+  }
+
+  function economyTable(caption, heads, rows) {
+    const table = make("table");
+    table.appendChild(make("caption", caption));
+    const head = make("tr");
+    for (const text of heads) head.appendChild(make("th", text));
+    const thead = make("thead");
+    thead.appendChild(head);
+    table.appendChild(thead);
+    const body = make("tbody");
+    for (const cells of rows) {
+      const tr = make("tr");
+      for (const cell of cells) {
+        const td = make("td");
+        if (cell !== null && typeof cell === "object") td.appendChild(cell);
+        else td.textContent = String(cell);
+        tr.appendChild(td);
+      }
+      body.appendChild(tr);
+    }
+    table.appendChild(body);
+    return table;
+  }
+
+  function bookName(book) {
+    return visible(String(book.realm)) + " (" + visible(String(book.account)) + ")";
+  }
+
+  function drawMoves(report) {
+    const box = byId("economy-moves");
+    const books = Array.isArray(report.books) ? report.books.filter((b) => b && typeof b === "object") : [];
+    if (books.length === 0) {
+      box.replaceChildren(make("p", "No price history yet. Scan at the auction house with Auctionator, then log out or type /reload, and open this tab again."));
+      return;
+    }
+    const parts = [];
+    for (const book of books) {
+      const items = Array.isArray(book.items) ? book.items.filter((i) => i && typeof i === "object") : [];
+      const newest = typeof book.newest_date === "string" ? book.newest_date : NOT_RECORDED;
+      const caption = bookName(book) + ": " + pluralWord(economyNum(book.items_total) || 0, " item") +
+        ", newest day " + visible(newest);
+      if (items.length === 0) {
+        parts.push(make("p", caption + ". No item moved suddenly on its newest day."));
+        continue;
+      }
+      const rows = items.map((item) => {
+        const points = Array.isArray(item.points) ? item.points : [];
+        const last = points.length ? points[points.length - 1] : {};
+        const chart = make("button", "Chart");
+        chart.type = "button";
+        chart.classList.add("economy-chart-open");
+        chart.addEventListener("click", () => showEconomyItem(item.key, book));
+        return [
+          economyItem(item),
+          typeof last.date === "string" ? visible(last.date) : NOT_RECORDED,
+          money(last.low),
+          economyNum(item.median) === null ? NOT_RECORDED : money(Math.round(item.median)),
+          economyMove(item.move),
+          chart,
+        ];
+      });
+      parts.push(economyTable(caption + ". Sudden moves on the newest day, largest first", ["Item", "Day", "Low", "Usual low", "Moved", ""], rows));
+    }
+    box.replaceChildren(...parts);
+  }
+
+  function drawEconomyChart(points) {
+    const k = ECONOMY_CHART;
+    const days = points.map((p) => economyNum(p.day));
+    const values = points.flatMap((p) => [economyNum(p.low), economyNum(p.high)]).filter((v) => v !== null);
+    const box = byId("economy-chart");
+    if (points.length === 0 || values.length === 0 || days.some((d) => d === null)) {
+      box.replaceChildren();
+      return;
+    }
+    const first = days[0];
+    const span = Math.max(1, days[days.length - 1] - first);
+    const top = Math.max(...values);
+    const bottom = Math.min(...values);
+    const range = Math.max(1, top - bottom);
+    const x = (d) => k.left + ((d - first) / span) * (k.width - k.left - k.right);
+    const y = (v) => k.top + (1 - (v - bottom) / range) * (k.height - k.top - k.bottom);
+    const chart = svgChart(k.width, k.height);
+    svgLine(chart, [[k.left, k.height - k.bottom], [k.width - k.right, k.height - k.bottom]], "history-axis");
+    const at = (field) => points.filter((p) => economyNum(p[field]) !== null).map((p) => [x(p.day), y(p[field])]);
+    svgLine(chart, at("high"), "economy-high");
+    svgLine(chart, at("low"), "history-line");
+    for (const p of points) {
+      if (economyMove(p.move) && economyNum(p.low) !== null) svgDot(chart, x(p.day), y(p.low), 3.5, "economy-move");
+    }
+    box.replaceChildren(chart);
+  }
+
+  async function showEconomyItem(key, book) {
+    if (typeof key !== "string" || key === "") return;
+    const seq = ++economyView.itemSeq;
+    const params = { items: [key] };
+    if (book) {
+      params.account = String(book.account);
+      params.realm = String(book.realm);
+    }
+    economySay("Reading the history of " + visible(key) + "…", false);
+    const reply = await runJson(["market", "history"], params);
+    if (seq !== economyView.itemSeq) return;
+    const report = reply.data;
+    if (reply.error || !report || !Array.isArray(report.books)) {
+      economySay(reply.error || "wowlab market history did not print a report.", true);
+      return;
+    }
+    let found = null;
+    let where = null;
+    for (const b of report.books) {
+      const items = b && Array.isArray(b.items) ? b.items : [];
+      if (items.length && !found) {
+        found = items[0];
+        where = b;
+      }
+    }
+    const panel = byId("economy-item-panel");
+    if (!found) {
+      panel.hidden = true;
+      economySay("Not in the price history: " + visible(key) + ".", false);
+      return;
+    }
+    economySay("", false);
+    const points = Array.isArray(found.points) ? found.points.filter((p) => p && typeof p === "object") : [];
+    byId("economy-item-title").textContent = economyItem(found) + " in " + bookName(where) + ": " +
+      pluralWord(economyNum(found.days_kept) || 0, " day") + " kept";
+    drawEconomyChart(points);
+    const rows = points.slice().reverse().map((p) => [
+      typeof p.date === "string" ? visible(p.date) : NOT_RECORDED,
+      money(p.low),
+      money(p.high),
+      economyNum(p.available) === null ? NOT_RECORDED : grouped(p.available),
+      economyMove(p.move),
+    ]);
+    byId("economy-days").replaceChildren(economyTable("Each day, newest first", ["Day", "Low", "High", "On sale", "Moved"], rows));
+    panel.hidden = false;
+  }
+
+  async function loadMoves(seq) {
+    const reply = await runJson(["market", "history"], {});
+    if (seq !== economyView.seq) return;
+    const report = reply.data;
+    if (reply.error || !report || !Array.isArray(report.books)) {
+      economySay(reply.error || "wowlab market history did not print a report.", true);
+      return;
+    }
+    drawMoves(report);
+    drawEconomyNotes(report.notes);
+  }
+
+  async function syncMarket() {
+    const seq = ++economyView.seq;
+    economyView.synced = true;
+    economySay("Copying Auctionator's prices…", false);
+    const reply = await runJson(["market", "sync"], {}, true);
+    if (seq !== economyView.seq) return;
+    if (reply.data && Array.isArray(reply.data.files)) drawSynced(reply.data);
+    if (reply.error) economySay(reply.error, true);
+    else economySay("", false);
+    await loadMoves(seq);
+  }
+
+  // A new flavor: its own Auctionator file and history.
+  function resetEconomy() {
+    economyView.seq += 1;
+    economyView.itemSeq += 1;
+    economyView.synced = false;
+    byId("economy-synced").replaceChildren();
+    byId("economy-moves").replaceChildren();
+    byId("economy-item-panel").hidden = true;
+    byId("economy-chart").replaceChildren();
+    byId("economy-days").replaceChildren();
+    economySay("", false);
+    if (tabShown === "economy") syncMarket();
+  }
+
+  byId("tab-economy").addEventListener("click", () => {
+    showTab("economy");
+    if (!economyView.synced) syncMarket();
+  });
+  byId("economy-sync").addEventListener("click", () => syncMarket());
+  byId("economy-show").addEventListener("click", () => {
+    const key = byId("economy-item").value.trim();
+    if (key === "") {
+      economySay("Type an item number or an Auctionator key, such as 2589 or p:39.", false);
+      return;
+    }
+    showEconomyItem(key, null);
   });
 
   load();
