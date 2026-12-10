@@ -8838,3 +8838,7 @@ text is what M20-07 is built from.
 *Moved on 2026-11-19, unchanged, to `docs/handoffs/LAB_PLAN-appendix-A.md`: this file had
 reached the repository's 512 KB limit. A reference to "Appendix A", "A.1" to "A.8", or to an
 older wording of §6.10 resolves there.*
+
+## M26 — Web companion
+
+Owner decision, 2026-12-10. M25 ships as the local release. M26 adds a web companion for WoW Forever while preserving every existing local workflow and previously saved data. The [M26 handoff](handoffs/M26-web-companion.md) records the first player workflows, the continuity checks against the final M25 release, and where implementation should start.
