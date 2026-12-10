@@ -697,10 +697,12 @@ def _section() -> str:
 def test_the_panels_run_only_blizzard_show_and_fetch_and_draw_text_only() -> None:
     body = _section()
     code = "\n".join(line for line in body.splitlines() if not line.strip().startswith("//"))
-    # The crew panel's two runs, then the character page's (M25-07).
+    # The crew panel's two runs, its Compare gear (M25-33), then the
+    # character page's (M25-07).
     assert re.findall(r"runJson\(\[([^\]]*)\]", code) == [
         '"blizzard", "fetch"',
         '"blizzard", "show"',
+        '"blizzard", "compare"',
         '"blizzard", "fetch"',
         '"blizzard", "show"',
     ]
