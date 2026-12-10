@@ -961,6 +961,10 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         sweep.cli("live", "recap", *ch, "--json")
         # M22-11: what earlier fetches saved for this name; asks Blizzard nothing.
         sweep.cli("blizzard", "show", *fl, "--json", "--", str(row["label"]))
+        # M25-33: the same name's saved gear against itself; with nothing
+        # saved it says so (`absent`) and writes nothing; asks Blizzard nothing.
+        label = str(row["label"])
+        sweep.cli("blizzard", "compare", *fl, "--json", "--", label, label)
         # M23-08: the art resolver reads wowlab's art folder and the cache only.
         sweep.cli("art", "show", *ch, "--json")
         sweep.cli("art", "show", "--all", *fl, "--json")
