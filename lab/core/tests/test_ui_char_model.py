@@ -630,8 +630,8 @@ NONE = (
     "game's files on this computer."
 )
 TIMED_OUT = (
-    "Stopped at the page's two-minute limit before the model was drawn. The game tables already "
-    "downloaded are kept: Show in 3D again continues, or run wowlab char model --character "
+    "The page's two-minute limit ended the run before the model was drawn. The game tables "
+    "already downloaded are kept: Show in 3D again continues, or run wowlab char model --character "
     f"{NEWER} --flavor {FLAVOR} --account {ACCOUNT} in a terminal, which has no limit."
 )
 NO_FACTS = "Drawn from the last logout or /reload; not an exact picture of the character in game."
@@ -868,8 +868,8 @@ def test_the_time_limit_command_quotes_each_value_for_a_shell_constructed(
         check=True,
     )
     assert done.stdout == (
-        "Stopped at the page's two-minute limit before the model was drawn. The game tables "
-        "already downloaded are kept: Show in 3D again continues, or run "
+        "The page's two-minute limit ended the run before the model was drawn. The game "
+        "tables already downloaded are kept: Show in 3D again continues, or run "
         + line
         + " in a terminal, which has no limit."
     )
