@@ -481,9 +481,16 @@ def test_the_csp_names_the_hashes_of_the_current_looks_templates(
         "script-src": [_sha(own_script), _sha(lookspage._SCRIPT), *viewer_script_sources()],
         "style-src": [_sha(own_style), _sha(lookspage._STYLE)],
         "font-src": ["data:"],  # M16-51 (ADR-0035): the page's own fonts
-        "connect-src": ["'self'"],
+        # M25-43 (ADR-0034's amendment of 2026-12-07): `blob:`, the textures
+        # inside the paperdoll's model, in connect-src and img-src only.
+        "connect-src": ["'self'", "blob:"],
         # M22-10 (ADR-0040 (1)): the two picture hosts.
-        "img-src": ["'self'", "https://wow.zamimg.com", "https://render.worldofwarcraft.com"],
+        "img-src": [
+            "'self'",
+            "https://wow.zamimg.com",
+            "https://render.worldofwarcraft.com",
+            "blob:",
+        ],
         "frame-ancestors": ["'none'"],
         "base-uri": ["'none'"],
         "form-action": ["'none'"],
