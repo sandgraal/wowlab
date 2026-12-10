@@ -16,7 +16,7 @@
 <div class="bar">
 <h1 class="brand"><svg class="mark" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/></svg>wowlab</h1>
 <div class="sections" role="tablist" aria-label="Sections">
-<button id="sec-characters" class="sec" type="button" role="tab" aria-selected="true" aria-controls="account-view character-view crew-view lookup-view practice-view">Characters</button>
+<button id="sec-characters" class="sec" type="button" role="tab" aria-selected="true" aria-controls="account-view character-view crew-view lookup-view practice-view economy-view">Characters</button>
 <button id="sec-backups" class="sec" type="button" role="tab" aria-selected="false" aria-controls="backups-view">Backups</button>
 <button id="sec-addons" class="sec" type="button" role="tab" aria-selected="false" aria-controls="addons-view">Addons</button>
 <button id="sec-keybinds" class="sec" type="button" role="tab" aria-selected="false" aria-controls="keybinds-view">Keybinds</button>
@@ -27,12 +27,53 @@
 </div>
 </header>
 <main>
+<section id="codex-view" class="codex-view" aria-labelledby="codex-title" hidden>
+<div class="toolbar panel codex-bar">
+<button id="codex-close" class="link-button char-back" type="button"><span aria-hidden="true">← </span>Close the codex</button>
+<button id="codex-print" type="button" disabled>Print or save as PDF</button>
+<p id="codex-status" role="status"></p>
+</div>
+<article id="codex-book" class="panel codex-book">
+<header id="codex-banner" class="codex-banner">
+<div id="codex-mark" class="codex-mark" aria-hidden="true"></div>
+<div class="codex-who">
+<h2 id="codex-title" class="codex-title">Codex</h2>
+<p id="codex-line" class="codex-line card-class"></p>
+</div>
+</header>
+<section class="codex-part codex-part-gear" aria-labelledby="codex-gear-title">
+<h3 id="codex-gear-title">Gear</h3>
+<div id="codex-gear"></div>
+</section>
+<section class="codex-part" aria-labelledby="codex-profs-title">
+<h3 id="codex-profs-title">Professions</h3>
+<div id="codex-profs"></div>
+</section>
+<section class="codex-part" aria-labelledby="codex-talents-title">
+<h3 id="codex-talents-title">Talents</h3>
+<div id="codex-talents"></div>
+</section>
+<section class="codex-part" aria-labelledby="codex-journal-title">
+<h3 id="codex-journal-title">Journal</h3>
+<div id="codex-journal"></div>
+</section>
+<section class="codex-part" aria-labelledby="codex-pvp-title">
+<h3 id="codex-pvp-title">PvP record</h3>
+<div id="codex-pvp"></div>
+</section>
+<p id="codex-foot" class="codex-foot"></p>
+</article>
+<details class="about"><summary>About this data</summary>
+<p class="intro">The character as the game last saved it at logout or /reload, with the saves your backups keep and the fights wowlab keeps from its crew book and combat logs. Print or save as PDF uses your browser's own print.</p>
+</details>
+</section>
 <nav id="characters-tabs" class="tabs" role="tablist" aria-label="Characters">
 <button id="tab-account" class="tab" type="button" role="tab" aria-selected="true" aria-controls="account-view">All characters</button>
 <button id="tab-character" class="tab" type="button" role="tab" aria-selected="false" aria-controls="character-view">Character</button>
 <button id="tab-crew" class="tab" type="button" role="tab" aria-selected="false" aria-controls="crew-view">Crew</button>
 <button id="tab-lookup" class="tab" type="button" role="tab" aria-selected="false" aria-controls="lookup-view">Look up</button>
 <button id="tab-practice" class="tab" type="button" role="tab" aria-selected="false" aria-controls="practice-view">Practice</button>
+<button id="tab-economy" class="tab" type="button" role="tab" aria-selected="false" aria-controls="economy-view">Economy</button>
 </nav>
 <nav id="advanced-tabs" class="tabs" role="tablist" aria-label="Advanced" hidden>
 <button id="tab-explorer" class="tab" type="button" role="tab" aria-selected="false" aria-controls="explorer-view">Explorer</button>
@@ -194,6 +235,7 @@
 <span id="bnet-char-status" class="bnet-status"></span>
 </p>
 <p class="char-profiles"><button id="char-advise-button" class="sim-button" type="button" aria-controls="char-advise" aria-expanded="false" hidden>Ask an assistant</button>
+<button id="char-codex-button" class="sim-button" type="button" aria-controls="codex-view" hidden>Open the codex</button>
 </p>
 <div id="char-sim" class="char-sim" hidden>
 <p id="char-sim-status" class="sim-status"></p>
@@ -1038,6 +1080,32 @@
 <p class="intro">The combat log is only read: this page runs <code>wowlab log practice</code> on a combat log in your game folder's Logs, and <strong>Download spell timings</strong> runs <code>wowlab db2 fetch SpellCooldowns</code> once for your game version. Trends and goals run <code>wowlab log practice-trends</code>, and keeping a segment or setting or removing a goal runs <code>wowlab log practice-save</code> or <code>wowlab log practice-goal</code> through their plan and Confirm, which change only a small file in wowlab's own data folder. Spell, buff and unit names are the log's own text.</p>
 <div id="practice-about" class="practice-about">
 <ul id="practice-notes" class="crew-notes"></ul>
+</div>
+</details>
+</section>
+<section id="economy-view" role="tabpanel" aria-labelledby="tab-economy" hidden>
+<div class="chars-head">
+<h2 class="page-title">Economy</h2>
+<span class="chars-when">your own auction-house price history, from Auctionator</span>
+</div>
+<p class="crew-words">The first time this tab opens it copies the prices the Auctionator addon saved into wowlab's own price history, one row per item and day, so the days Auctionator drops are kept; <strong>Sync from Auctionator</strong> copies again. Below are the items whose newest day was a sudden move; choose <strong>Chart</strong> on one, or type an item number or Auctionator key, to see its days.</p>
+<div class="toolbar panel">
+<button id="economy-sync" type="button">Sync from Auctionator</button>
+<label>Item <input id="economy-item" type="text" maxlength="128" autocomplete="off" spellcheck="false"></label>
+<button id="economy-show" type="button">Show its history</button>
+</div>
+<p id="economy-status" role="status"></p>
+<ul id="economy-synced" class="crew-lines" aria-label="Last sync"></ul>
+<div id="economy-moves" class="panel hub-table" role="region" aria-label="Sudden moves" tabindex="0"></div>
+<section id="economy-item-panel" class="panel crew-player" aria-labelledby="economy-item-title" hidden>
+<h3 id="economy-item-title" tabindex="-1"></h3>
+<div id="economy-chart" class="economy-chart"></div>
+<div id="economy-days" class="hub-table"></div>
+</section>
+<details class="about"><summary>About this data</summary>
+<p class="intro">This tab runs <code>wowlab market sync</code>, which reads Auctionator's file in your game folder and never changes it, and writes only wowlab's own price history in its data folder; and <code>wowlab market history</code>, which reads only that history. Nothing in Auctionator's file is run.</p>
+<div id="economy-about" class="economy-about">
+<ul id="economy-notes" class="crew-notes"></ul>
 </div>
 </details>
 </section>

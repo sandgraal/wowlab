@@ -1566,6 +1566,57 @@ if TYPE_CHECKING:
     from wowlab_core.cli._cmd_charnote import (
         note_app as note_app,
     )
+    from wowlab_core.cli._cmd_charpvp import (
+        _PVP_KIND_WORDS as _PVP_KIND_WORDS,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        _PVP_NO_GUID as _PVP_NO_GUID,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        _PVP_NOTES as _PVP_NOTES,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        PVP_FIGHTS_SHOWN as PVP_FIGHTS_SHOWN,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        CharPvpReport as CharPvpReport,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        PvpDatabase as PvpDatabase,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        PvpFight as PvpFight,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        PvpFirstKill as PvpFirstKill,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        PvpKind as PvpKind,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        PvpMatchTally as PvpMatchTally,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        _pvp_date as _pvp_date,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        _pvp_fight_words as _pvp_fight_words,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        _pvp_guid_of as _pvp_guid_of,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        _pvp_names as _pvp_names,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        _pvp_tallies as _pvp_tallies,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        _pvp_tally_line as _pvp_tally_line,
+    )
+    from wowlab_core.cli._cmd_charpvp import (
+        char_pvp as char_pvp,
+    )
     from wowlab_core.cli._cmd_charspells import (
         _CONDITIONS as _CONDITIONS,
     )
