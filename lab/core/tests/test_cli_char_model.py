@@ -202,8 +202,21 @@ def test_writes_the_glb_and_its_pngs_into_characters(env: Env) -> None:
     assert report["glb"]["bytes"] == len(data)
     names = sorted(p.name for p in glb.parent.iterdir())
     assert names == sorted(
-        ["Sangraal-Sett.glb", *(f"Sangraal-Sett.{n}.png" for n in ("body", "hair", "eyes"))]
+        [
+            "Sangraal-Sett.glb",
+            "Sangraal-Sett.json",  # M25-43: the facts `wowlab ui` shows with it
+            *(f"Sangraal-Sett.{n}.png" for n in ("body", "hair", "eyes")),
+        ]
     )
+    # M25-43: the facts file beside it, what the text output says of it.
+    assert report["facts_path"] == str(glb.with_name("Sangraal-Sett.json"))
+    facts = cli.CharModelFacts.model_validate_json(Path(report["facts_path"]).read_bytes())
+    assert facts.version == report["version"] and facts.character == report["character"]
+    assert facts.gear_saved_ns == report["mtime_ns"] and facts.gear_drawn is True
+    assert facts.gear_why is None and facts.stand_in == report["stand_in"]
+    assert (facts.rest_pose, facts.likeness) == (report["rest_pose"], report["likeness"])
+    sheathed = any(m["placed"] and m.get("sheathed") for m in report["models"])
+    assert facts.sheathed == (cli._SHEATHED if sheathed else None)
     assert [p["name"] for p in report["pngs"]] == ["body", "hair", "eyes"]
     assert report["gear_as_of"]["source"] == "record"
     assert report["look_as_of"]["source"] == "record" and report["stand_in_look"] is False
@@ -391,7 +404,7 @@ def test_constructed_hyphens_in_realm_and_character_never_share_a_file(
         assert glb == env.folder() / "characters" / cb.ACCOUNT / "1" / "Sangraal-Sett.glb"
         assert {p: p.read_bytes() for p in glb.parent.iterdir()} == before
         assert sorted(p.name for p in other.parent.iterdir()) == sorted(
-            ["Sett.glb", *(f"Sett.{n}.png" for n in ("body", "hair", "eyes"))]
+            ["Sett.glb", "Sett.json", *(f"Sett.{n}.png" for n in ("body", "hair", "eyes"))]
         )
 
 
@@ -554,6 +567,8 @@ def test_out_writes_inside_the_build_folder_and_never_over_another_file(env: Env
     target = env.folder() / "mine.glb"
     assert report["path"] == str(target) and report["outcome"] == "written"
     assert (env.folder() / "mine.body.png").is_file()
+    # M25-43: no facts file with --out; it is the UI's, beside the default model.
+    assert report["facts_path"] is None and not (env.folder() / "mine.json").exists()
     again = json.loads(
         env.run("--character", "Sangraal-Sett", "--out", "mine.glb", "--json").stdout
     )

@@ -1,0 +1,25 @@
+# SimulationCraft profile for simc-forever, written by wowlab
+# WoW 1.60.1.71139
+warlock="Sandgraal"
+level=30
+race=undead
+spec=unknown
+class_talents=130643:1/130644:2/130646:1/130647:2/130649:2/130650:2/130653:2/130654:5/130655:2/137874:2
+
+head=,id=10289,bonus_id=12761
+neck=,id=12028,bonus_id=12755
+shoulder=,id=6617,bonus_id=12761
+shirt=,id=4344
+chest=,id=14184,enchant_id=8484,bonus_id=12734
+waist=,id=6908,content_tuning=5237
+legs=,id=253943
+feet=,id=4320
+wrist=,id=251486,enchant_id=254
+hands=,id=7047,enchant_id=8484
+finger1=,id=12009,bonus_id=12748
+finger2=,id=6414
+trinket1=,id=276895
+trinket2=,id=21566
+back=,id=6614,bonus_id=12761
+main_hand=,id=15109
+ranged=,id=7001

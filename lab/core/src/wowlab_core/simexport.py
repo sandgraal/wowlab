@@ -667,7 +667,9 @@ def write_export(text: str, out: str) -> Path:
     tmp = folder / f".{target.name}.{uuid.uuid4().hex}.tmp"
     try:
         with tmp.open("xb") as handle:
-            handle.write((text + "\n").encode("ascii"))
+            # UTF-8: a sim export is ASCII (json.dumps, ensure_ascii); a
+            # simc profile (M25-36) may hold a name with other letters.
+            handle.write((text + "\n").encode("utf-8"))
         tmp.replace(target)
     finally:
         tmp.unlink(missing_ok=True)

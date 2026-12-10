@@ -1019,7 +1019,7 @@ def test_the_panels_request_only_read_commands_cross_capture(
             assert body["params"] in (_gear_params(PICKED), _gear_params(NEWER)), body
     for request in out["requests"]:
         if request["body"] is None:
-            assert request["url"].startswith("/api/commands"), request
+            assert request["url"].startswith(("/api/commands", gear_tab.MODEL_ROUTE)), request
         else:
             # M21-03: the saved-links panel's buttons run a plan, never a
             # confirmed run (no token).
@@ -1036,7 +1036,14 @@ def test_the_panels_request_only_read_commands_cross_capture(
     # the keys and macros panels draw none.
     view = out["steps"][-1]
     kinds = {b.split(" ")[0] for b in view["buttons"]}
-    assert kinds == {"button.gear-more", "button.copy"}, view["buttons"]
+    # M25-43: and the paperdoll's 3D bar under the gear.
+    assert kinds == {
+        "button.gear-more",
+        "button.copy",
+        "button.doll-3d-show",
+        "button.doll-3d-again",
+        "button.doll-3d-art",
+    }, view["buttons"]
 
 
 def _character_section() -> str:
@@ -1088,6 +1095,8 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
     # writing only wowlab's game-table cache), and its Plan over it picker,
     # which runs nothing (test_ui_talent_panel.py). Since M25-12, the twink
     # gap side panel's Close, which runs nothing (test_ui_twink_gaps.py).
+    # Since M25-36, SimulationCraft profile, which runs `char simc` without
+    # --out and writes nothing (test_ui_simc.py).
     # Since M25-15, the Today strip's note field, its Show the plan, Clear the
     # note and Confirm, which run `char note set` and `char note clear`
     # through the confirm step and change only wowlab's own notes file, and
@@ -1124,6 +1133,7 @@ def test_the_tab_offers_no_edit_control_and_says_so() -> None:
         ("button", "char-saved-plan", "button"),
         ("button", "char-saved-wcl-report-forget", "button"),
         ("button", "char-sim-button", "button"),
+        ("button", "char-simc-button", "button"),
         ("button", "char-spells-show", "button"),  # M25-31
         ("button", "char-talent-fetch", "button"),
         ("button", "char-talent-show", "button"),

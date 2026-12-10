@@ -90,12 +90,13 @@ it), *refused* (with the reason), or *not offered*.
 | `char list` | `--account`, `--root`, `--flavor`, `--json` (always given), `--brief`, `--summary`, `--notes` | Header > Game version picker; Characters > All characters > Character cards; Characters > Character > Character picker |
 | `char gear` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Gear; Characters > Character > Open my talents: download the talent tables |
 | `char sim-export` | `--character`, `--account`, `--out` (refused: from the UI the export is shown to copy, not written), `--link`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Copy for WoWSims, Open in WoWSims |
+| `char simc` | `--character`, `--account`, `--out` (refused: from the UI the profile is shown to copy, not written), `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > SimulationCraft profile: the profile to copy |
 | `char twink` | `--character`, `--account`, `--root`, `--flavor`, `--bracket`, `--weights`, `--top`, `--json` (always given), `--notes` | Characters > Character > Twink |
 | `char binds` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Keys: the keyboard map and every key's line; Keybinds > Copy the keys of another character |
 | `char macros` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Keybinds > Macros |
 | `char history` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > All characters > Gains on each card; Characters > Character > History; Characters > Character > Open the codex (a printable book of the character) |
 | `char kept` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > A character kept only in a backup |
-| `char model` | `--character`, `--account`, `--out` (refused: from the UI the model goes only to its default place in wowlab's data folder), `--no-held`, `--root`, `--flavor`, `--json` (always given), `--notes` | Commands form only: it makes a 3D model file for a model viewer; no panel draws a model |
+| `char model` | `--character`, `--account`, `--out` (refused: from the UI the model goes only to its default place in wowlab's data folder), `--no-held`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Paperdoll: Show in 3D, Draw again |
 | `char advise` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: the packet to copy |
 | `char proposal` | `TEXT`, `--file` (refused: from the UI a proposal is dropped into the page, not read from a file), `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Ask an assistant: drop or choose a proposal file; Keybinds > Your changes: Check and show the plan, then Confirm |
 | `char pvp` | `--character`, `--account`, `--root`, `--flavor`, `--json` (always given), `--notes` | Characters > Character > Open the codex (a printable book of the character) |
@@ -188,10 +189,12 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Characters > Character | Today: your note (save, clear) | `char-note-input` | `char note set`, `char note clear` |
 | Characters > Character | Today: Save a copy of this character | `char-copy-button` | `profile save` |
 | Characters > Character | Copy for WoWSims, Open in WoWSims | `char-sim-button` | `char sim-export` |
+| Characters > Character | SimulationCraft profile: the profile to copy | `char-simc-button` | `char simc` |
 | Characters > Character | Ask an assistant: the packet to copy | `char-advise-button` | `char advise` |
 | Characters > Character | Ask an assistant: drop or choose a proposal file | `char-advise-drop` | `char proposal` |
 | Characters > Character | Open my talents: download the talent tables | `char-talents-fetch` | `db2 fetch`, `char gear` |
 | Characters > Character | Twink | `char-twink-panel` | `char twink` |
+| Characters > Character | Paperdoll: Show in 3D, Draw again | `doll-3d-show` | `char model` |
 | Characters > Character | Talents: Show the talents | `char-talent-show` | `talents char` |
 | Characters > Character | Talents: download the talent tables | `char-talent-fetch` | `talents char` |
 | Characters > Character | Spells: Show the spells | `char-spells-show` | `char spells` |
@@ -257,4 +260,4 @@ command's form in Advanced > Commands and runs nothing until the player asks.
 | Advanced > Explorer | Preview | `explain-preview` | `install show`, `cvar list`, `sv dump`, `binds list`, `macros list`, `addons list`, `addons check`, `addons crashes`, `log tail` |
 | Advanced > Gaps | Gaps | `gaps-view` | `filemap gaps` |
 | Advanced > Looks | Write the looks page | `looks-write` | `looks page` |
-| Advanced | Commands | `commands` | every command not marked *Command line only* (125) |
+| Advanced | Commands | `commands` | every command not marked *Command line only* (127) |

@@ -30,14 +30,14 @@ def test_every_command_the_page_refuses_is_named() -> None:
     sentence = (
         "ui itself, log tail --follow, looks page --out, casc cat --out, char model --out, "
         # M25-25: and `addons install --file`, whose archive comes from GitHub.
-        "char sim-export --out, char proposal --file, addons install --file, crew scan-log PATH, share show --file, share diff --file, "
+        "char sim-export --out, char simc --out, char proposal --file, addons install --file, crew scan-log PATH, share show --file, share diff --file, "
         "share save --file, binds coach --apply, macros fix --apply, snap export, snap rm, blizzard login, blizzard logout, art key "
         "set, art key remove, addons key set, addons key remove, art clear --pins, art add, "
         # M25-37: the desired-state file's path is never named from the page.
         "state import --out, state import --replace, state plan --file, "
         "mcp allow, "
         "mcp deny and wowlab mcp itself are not offered, so casc cat and char model write only "
-        "to their default places, char sim-export writes no file, "
+        "to their default places, char sim-export and char simc write no file, "
         "a desired-state file is kept and planned only in wowlab's data folder and never "
         "written over, a proposal is dropped into the page rather than read from a file, "
         "an addon's archive comes from GitHub rather than a file on this computer, crew scan-log reads every "

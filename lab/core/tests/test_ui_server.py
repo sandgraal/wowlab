@@ -922,7 +922,10 @@ def test_a_refused_post_is_refused_before_its_body_is_read(
 
 
 _HASH_SOURCE = re.compile(r"'sha(256|384|512)-[a-z0-9+/]+={0,2}'")
-_IMG_SRC = ["'self'", "https://wow.zamimg.com", "https://render.worldofwarcraft.com"]
+# M25-43 (ADR-0034's amendment of 2026-12-07): `blob:` for the textures
+# inside the paperdoll's `.glb`, in img-src and connect-src only.
+_IMG_SRC = ["'self'", "https://wow.zamimg.com", "https://render.worldofwarcraft.com", "blob:"]
+_CONNECT_SRC = ["'self'", "blob:"]
 
 
 def _csp_problems(value: str) -> list[str]:
@@ -951,6 +954,8 @@ def _csp_problems(value: str) -> list[str]:
             continue  # M16-51 (ADR-0035): `data:` only as the whole of font-src
         if name == "img-src" and sources == _IMG_SRC:
             continue  # M22-10 (ADR-0040 (1)): the two picture hosts, img-src only
+        if name == "connect-src" and sources == _CONNECT_SRC:
+            continue  # M25-43 (ADR-0034's amendment): blob:, the model's textures
         for source in sources:
             if source not in ("'self'", "'none'") and not _HASH_SOURCE.fullmatch(source):
                 problems.append(f"{name} allows {source}")
@@ -972,9 +977,14 @@ _FRAME = "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         (f"default-src 'self'; img-src data:; {_FRAME}", False),
         (
             f"default-src 'none'; img-src 'self' https://wow.zamimg.com "
-            f"https://render.worldofwarcraft.com; {_FRAME}",
+            f"https://render.worldofwarcraft.com blob:; {_FRAME}",
             True,
         ),
+        (f"default-src 'none'; connect-src 'self' blob:; {_FRAME}", True),
+        (f"default-src 'none'; script-src 'self' blob:; {_FRAME}", False),
+        (f"default-src 'none'; connect-src blob:; {_FRAME}", False),
+        (f"default-src blob:; {_FRAME}", False),
+        (f"default-src 'none'; img-src 'self' blob: data:; {_FRAME}", False),
         (f"default-src 'none'; img-src 'self' https://wow.zamimg.com; {_FRAME}", False),
         (
             f"default-src 'none'; img-src 'self' https://wow.zamimg.com "
@@ -1290,6 +1300,20 @@ def test_char_sim_export_out_is_refused(real: Any, recorder: Recorder, out: str)
     assert recorder.calls() == []
     argv = _argv_of(_run(real, ["char", "sim-export"], {"character": "Sangraal-Sett"}))
     parsed = _parsed(_real_tree(), ["char", "sim-export"], argv)
+    assert (parsed["out"], parsed["character"]) == (None, "Sangraal-Sett"), argv
+    assert len(recorder.calls()) == 1
+
+
+@pytest.mark.parametrize("out", ["mine.simc", "-", "../../x.simc", ""])
+def test_char_simc_out_is_refused(real: Any, recorder: Recorder, out: str) -> None:
+    """M25-36: from the UI the SimulationCraft profile is shown to copy;
+    `char simc --out` writes a file in the data folder, so it is refused
+    whatever its value, and `char simc` without it runs."""
+    reply = _run(real, ["char", "simc"], {"out": out, "character": "Sangraal-Sett"})
+    assert (reply.status, reply.error()) == (403, "excluded"), reply.body[:300]
+    assert recorder.calls() == []
+    argv = _argv_of(_run(real, ["char", "simc"], {"character": "Sangraal-Sett"}))
+    parsed = _parsed(_real_tree(), ["char", "simc"], argv)
     assert (parsed["out"], parsed["character"]) == (None, "Sangraal-Sett"), argv
     assert len(recorder.calls()) == 1
 
