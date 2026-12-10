@@ -8,6 +8,13 @@ Level: 15
 Class: WARLOCK (class id 9)
 Race: race id 5
 Spec: spec id 1490 (index 1, from C_SpecializationInfo)
+As of your last logout or /reload (<local time>):
+  Rested XP: not recorded (no file wowlab reads records rested XP)
+  Bags: not recorded (the Syndicator addon saves no bags in this account)
+  skill line 182: 9, 66 to this rank's cap of 75
+  skill line 393: 119, 31 to this rank's cap of 150
+  skill line 129: 71, 79 to this rank's cap of 150
+  skill line 185: 59, 91 to this rank's cap of 150
 Gear (slots 1 to 19 as the client numbers them, 11 filled):
   slot  1 Head       empty
   slot  2 Neck       empty

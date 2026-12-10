@@ -717,6 +717,10 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         ("share", "show"),
         ("share", "diff"),
         ("share", "save"),
+        # M25-15: the Character page's Save a copy of this character runs
+        # `profile save` after the page's own Confirm; it writes only into
+        # wowlab's own store (graded in test_ui_char_today.py).
+        ("profile", "save"),
     }, used
     for path in used:
         assert path in offered, path

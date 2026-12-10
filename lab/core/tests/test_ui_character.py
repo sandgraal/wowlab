@@ -109,7 +109,17 @@ READS = {
 }
 # M21-03: the saved-links panel's buttons run the plan of `char link set`
 # or `char link forget` (a dry run); a confirmed run needs the server's token.
-PLANS = {("char", "link", "set"), ("char", "link", "forget")}
+PLANS = {
+    ("char", "link", "set"),
+    ("char", "link", "forget"),
+    # M25-15: the Today strip's note, through the same confirm step.
+    ("char", "note", "set"),
+    ("char", "note", "clear"),
+}
+# M25-15: Save a copy of this character runs `profile save` after the page's
+# own Confirm; it writes only wowlab's backups, never the game folder, and
+# takes no --yes (test_ui_char_today.py).
+COPIES = {("profile", "save")}
 # The picker asks for no record (M13-72): `char list --json --brief`.
 LIST_PARAMS = {"brief": True}
 # M25-07: a pick on the Character tab no longer runs `char binds` (it has no
@@ -588,6 +598,9 @@ def test_the_tab_runs_only_its_reads(server: Any, timed: Path, tmp_path: Path) -
         if tuple(body["command"]) in PLANS:
             assert "confirm" not in body, body
             continue
+        if tuple(body["command"]) in COPIES:
+            assert set(body["params"]) <= {"name", "subtree", "flavor"}, body
+            continue
         assert tuple(body["command"]) in READS, body
         if body["command"] == ARMORY:
             assert body["params"] in (_armory_params(NEWER), _armory_params(OLDER)), body
@@ -606,7 +619,9 @@ def test_the_tab_runs_only_its_reads(server: Any, timed: Path, tmp_path: Path) -
         if request["body"] is None:
             assert request["url"].startswith("/api/commands"), request
         else:
-            assert tuple(request["body"]["command"]) in READS | PLANS | {("tree",)}, request
+            assert tuple(request["body"]["command"]) in READS | PLANS | COPIES | {("tree",)}, (
+                request
+            )
             assert "confirm" not in request["body"], request
     # All five are read commands the server offers, not excluded and not a
     # confirm-step command.

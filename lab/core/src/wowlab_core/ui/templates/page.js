@@ -1634,6 +1634,7 @@
     clearCodex();
     clearKeybinds();
     clearSaved();
+    clearToday(); // M25-15
     clearTalents();
     clearProfiles();
     character.params = null;
@@ -1686,6 +1687,7 @@
     byId("char-sim-button").hidden = false;
     byId("char-simc-button").hidden = false;
     drawSaved(report.saved_links, params);
+    drawToday(report.today, params, report.flavor_folder); // M25-15
     drawTalents(report.talents, params);
     drawProfiles(report.links, report.saved_links);
   }
@@ -3069,6 +3071,282 @@
       savedPlan(["char", "link", "forget"], { site: slot.site, kind: slot.kind }),
     );
   }
+
+  // ─── Today, the note and Save a copy (M25-15) ───
+  // `char gear --json`'s `today`: a strip under the banner with what the
+  // files said at the last logout or /reload (`saved_ns`, the time shown).
+  // Bags only when Syndicator's last save shows them nearly full (general
+  // bags when the cached item table tells them apart, else every bag, said
+  // so); each profession's skill against its trained rank's cap; rested XP
+  // never, since no file records it yet (`rested_absent`). The player's note, kept
+  // by `char note set|clear` through the plan and Confirm, as the saved
+  // links are. "Save a copy of this character" runs `profile save NAME
+  // --subtree <the character's folder>`, the command the Commands tab
+  // would run, after a Confirm on the page (it writes only wowlab's
+  // backups, never the game folder).
+  const today = { params: null, flavor: null, backup: null, pending: null, copy: null, seq: 0 };
+
+  function noteSay(text, isError) {
+    const node = byId("char-note-status");
+    node.textContent = text;
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  function copySay(text, isError) {
+    const node = byId("char-copy-status");
+    node.textContent = text;
+    node.classList.toggle("error", Boolean(isError));
+  }
+
+  function clearNoteConfirm() {
+    today.pending = null;
+    byId("char-note-confirm-box").hidden = true;
+    byId("char-note-plan-lines").textContent = "";
+    byId("char-note-plan-lines").hidden = true;
+    const button = byId("char-note-confirm");
+    button.hidden = true;
+    button.disabled = true;
+  }
+
+  function clearCopyConfirm() {
+    today.copy = null;
+    byId("char-copy-confirm-box").hidden = true;
+    byId("char-copy-plan").textContent = "";
+    byId("char-copy-confirm").disabled = true;
+  }
+
+  function clearToday() {
+    today.params = null;
+    today.flavor = null;
+    today.backup = null;
+    today.seq += 1;
+    clearNoteConfirm();
+    clearCopyConfirm();
+    byId("char-today-items").replaceChildren();
+    byId("char-today-items").hidden = true;
+    byId("char-today-when").textContent = "";
+    byId("char-today-when").hidden = true;
+    byId("char-note-text").textContent = "";
+    byId("char-note-text").hidden = true;
+    byId("char-note-input").value = "";
+    noteSay("", false);
+    copySay("", false);
+    byId("char-copy-button").hidden = true;
+    byId("char-today").hidden = true;
+  }
+
+  // A profession's words: "Tailoring: 133, 17 to this rank's cap of 150".
+  function todayProfession(p) {
+    const name = hubStr(p.name) ? visible(p.name) : typeof p.skill_line === "number" ? "Skill line " + p.skill_line : "A profession";
+    const left = p.to_cap === 0 ? "at this rank's cap of " + p.max_rank : p.to_cap + " to this rank's cap of " + p.max_rank;
+    return name + ": " + p.rank + ", " + left;
+  }
+
+  // The bags' words: the general bags when they are known, else every bag, said so.
+  function todayBags(bags) {
+    if (bags.general_only === true && typeof bags.general_free === "number" && typeof bags.general_slots === "number") {
+      return "Bags nearly full: " + bags.general_free + " of " + bags.general_slots + " slots free in general bags";
+    }
+    return "Bags nearly full: " + bags.free + " of " + bags.slots + " slots free (all bags, profession bags included)";
+  }
+
+  function drawTodayItems(data) {
+    const list = byId("char-today-items");
+    list.replaceChildren();
+    const bags = charObj(data.bags);
+    if (bags.nearly_full === true && typeof bags.free === "number" && typeof bags.slots === "number") {
+      const item = make("li", todayBags(bags));
+      item.className = "today-item today-bags";
+      item.title = "As Syndicator last saved them, at logout or /reload";
+      list.appendChild(item);
+    }
+    const profs = Array.isArray(data.professions) ? objects(data.professions) : [];
+    for (const p of profs) {
+      if (typeof p.to_cap !== "number" || typeof p.rank !== "number" || typeof p.max_rank !== "number") continue;
+      const item = make("li", todayProfession(p));
+      item.className = "today-item today-prof";
+      list.appendChild(item);
+    }
+    list.hidden = list.children.length === 0;
+    const when = byId("char-today-when");
+    when.textContent = list.hidden ? "" : "As of your last logout or /reload (" + localTime(data.saved_ns) + ")";
+    when.hidden = list.hidden;
+  }
+
+  function drawNote(note) {
+    const text = note && typeof note === "object" && typeof note.text === "string" ? note.text : null;
+    const shownNote = byId("char-note-text");
+    // The player's own line breaks and tabs stay; anything else unsafe is shown as its code.
+    const kept = (t) => t.split("\n").map((line) => line.split("\t").map(visible).join("\t")).join("\n");
+    shownNote.textContent = text === null ? "" : kept(text);
+    shownNote.hidden = text === null;
+    byId("char-note-input").value = text === null ? "" : text;
+  }
+
+  // The pick's Today strip; `params` is the pick's (character, account,
+  // flavor), `flavor` the flavor folder the report was read in.
+  function drawToday(data, params, flavor) {
+    clearToday();
+    if (!data || typeof data !== "object" || !params || typeof params !== "object") return;
+    today.params = Object.assign({}, params);
+    today.flavor = hubStr(flavor) ? flavor : null;
+    drawTodayItems(data);
+    drawNote(data.note);
+    if (hubStr(data.note_absent)) noteSay(shown(data.note_absent), true);
+    const backup = charObj(data.backup);
+    if (hubStr(backup.subtree) && hubStr(backup.name_stem)) {
+      const names = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x !== "") : []);
+      today.backup = { subtree: backup.subtree, stem: backup.name_stem, files: names(backup.files), folders: names(backup.folders) };
+      byId("char-copy-button").hidden = false;
+    }
+    byId("char-today").hidden = false;
+  }
+
+  // The plan run of `char note set` or `clear`; Confirm only with the
+  // server's token and a plan that changes something.
+  async function notePlan(command, extra) {
+    if (today.params === null) return;
+    const seq = ++today.seq;
+    clearNoteConfirm();
+    noteSay("Working out what would change…", false);
+    const params = withFlavor(command, Object.assign({}, today.params, extra));
+    const reply = await postRun({ command: command, params: params });
+    if (seq !== today.seq) return;
+    if (reply.error) {
+      noteSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    const offer = result.confirm && result.confirm.stage === "plan" ? result.confirm : null;
+    const token = offer && typeof offer.token === "string" && offer.token ? offer.token : null;
+    let report = null;
+    try {
+      report = JSON.parse(result.stdout);
+    } catch (_) {
+      // no report: the command's own words say why
+    }
+    if (!token || !report || report.changed !== true) {
+      const nothing = result.exit_code === 0 && Boolean(report) && report.changed === false;
+      const text = String(result.stderr || "").trim();
+      noteSay(nothing ? "Nothing would change: it is already so." : text ? shown(text) : "This change could not be planned.", !nothing);
+      return;
+    }
+    today.pending = { command: command, params: params, token: token };
+    noteSay("Confirm changes only wowlab's own file of your notes; nothing in the game folder changes.", false);
+    const lines = Array.isArray(report.plan_lines) ? report.plan_lines.filter((l) => typeof l === "string") : [];
+    const planLines = byId("char-note-plan-lines");
+    planLines.textContent = lines.map(visible).join("\n");
+    planLines.hidden = lines.length === 0;
+    const button = byId("char-note-confirm");
+    button.hidden = false;
+    button.disabled = false;
+    byId("char-note-confirm-box").hidden = false;
+  }
+
+  async function noteConfirm() {
+    const plan = today.pending;
+    if (plan === null) return;
+    today.pending = null;
+    const seq = ++today.seq;
+    const button = byId("char-note-confirm");
+    button.disabled = true;
+    button.hidden = true;
+    noteSay("Saving…", false);
+    const reply = await postRun({ command: plan.command, params: plan.params, confirm: plan.token });
+    if (seq !== today.seq) return;
+    byId("char-note-confirm-box").hidden = true;
+    if (reply.error) {
+      noteSay(reply.error, true);
+      return;
+    }
+    const result = reply.result;
+    let report = null;
+    try {
+      report = JSON.parse(result.stdout);
+    } catch (_) {
+      // no report: a refusal, said below
+    }
+    if (result.exit_code !== 0 || !report || typeof report !== "object" || !("note" in report)) {
+      const text = String(result.stderr || "").trim();
+      noteSay(text ? shown(text) : "The change was not made.", true);
+      return;
+    }
+    drawNote(report.note);
+    noteSay(plan.command[2] === "set" ? "Saved." : "Cleared.", false);
+  }
+
+  // The profile name: the character's stem and the local time of the click,
+  // YYYYMMDD-HHMMSS as the Addons page's copies carry it.
+  function copyName(stem) {
+    const now = new Date();
+    const two = (n) => String(n).padStart(2, "0");
+    return stem + "-" + now.getFullYear() + two(now.getMonth() + 1) + two(now.getDate()) + "-" +
+      two(now.getHours()) + two(now.getMinutes()) + two(now.getSeconds());
+  }
+
+  function copyPlan() {
+    if (today.backup === null) return;
+    clearCopyConfirm();
+    copySay("", false);
+    const name = copyName(today.backup.stem);
+    const params = { name: name, subtree: [today.backup.subtree] };
+    if (today.flavor) params.flavor = today.flavor;
+    today.copy = { params: params };
+    byId("char-copy-plan").textContent = copyWords(today.backup, name);
+    byId("char-copy-confirm").disabled = false;
+    byId("char-copy-confirm-box").hidden = false;
+  }
+
+  // What the copy holds, from what the character's folder held when it was
+  // listed, and what it does not: `profile save --subtree` takes that one
+  // folder, less the lab-addon's own record.
+  function copyWords(backup, name) {
+    const held = backup.files.map(visible);
+    if (backup.folders.includes("SavedVariables")) held.push("SavedVariables (your addons' saved data for this character)");
+    for (const f of backup.folders) if (f !== "SavedVariables") held.push(visible(f));
+    const what = held.length ? held.join(", ") : "nothing yet: the folder is empty";
+    return "Keeps this character's folder (" + visible(backup.subtree) + ") in wowlab's own store, as " + name + ": " +
+      what + ". Not in the copy: the account's shared settings, key bindings and macros, other characters, your " +
+      "addons themselves, the lab-addon's own record and the game. A copy holds what the game last saved, at your " +
+      "last logout or /reload. Nothing in your game folder changes; wowlab profile apply " + name + " puts it back.";
+  }
+
+  async function copyConfirm() {
+    const plan = today.copy;
+    if (plan === null) return;
+    clearCopyConfirm();
+    const seq = ++today.seq;
+    copySay("Saving a copy…", false);
+    const reply = await runJson(["profile", "save"], plan.params);
+    if (seq !== today.seq) return;
+    const report = reply.data;
+    const profile = report && typeof report === "object" ? charObj(report.profile) : {};
+    if (reply.error || !hubStr(profile.name)) {
+      copySay(reply.error ? shown(reply.error) : "The copy was not saved.", true);
+      return;
+    }
+    const files = typeof profile.files === "number" ? " (" + profile.files + (profile.files === 1 ? " file)" : " files)") : "";
+    // `profile save`'s own caveat (it could not confirm the game was closed), when it gives one.
+    const note = hubStr(reply.note) ? " " + shown(reply.note) : "";
+    copySay("Saved a copy as the profile " + visible(profile.name) + files + "." + note, false);
+  }
+
+  byId("char-note-plan").addEventListener("click", () => {
+    const text = byId("char-note-input").value;
+    if (!text.trim()) {
+      noteSay("Write a note first, or clear it.", true);
+      return;
+    }
+    notePlan(["char", "note", "set"], { text: text });
+  });
+  byId("char-note-clear").addEventListener("click", () => notePlan(["char", "note", "clear"], {}));
+  byId("char-note-confirm").addEventListener("click", () => noteConfirm());
+  byId("char-copy-button").addEventListener("click", () => copyPlan());
+  byId("char-copy-confirm").addEventListener("click", () => copyConfirm());
+  byId("char-copy-cancel").addEventListener("click", () => {
+    clearCopyConfirm();
+    copySay("", false);
+  });
 
   // ─── profile and guild links (M21-04) ───
   // `char gear --json`'s `links` (and `char kept`'s gear): the character's

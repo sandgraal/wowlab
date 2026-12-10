@@ -361,6 +361,53 @@
   "saved_links": [],
   "item_icons": [],
   "icons_absent": "the item icon tables are not downloaded for this game version; the Twink panel of wowlab ui downloads them, or run wowlab db2 fetch <table> --build 1.60.1.69913 for each of \"Item\", \"ItemModifiedAppearance\", \"ItemAppearance\" and \"ManifestInterfaceData\"",
+  "today": {
+    "saved_ns": 1700000000000000000,
+    "rested_absent": "no file wowlab reads records rested XP",
+    "bags": null,
+    "bags_absent": "the Syndicator addon saves no bags in this account",
+    "professions": [
+      {
+        "skill_line": 182,
+        "name": null,
+        "rank": 9,
+        "max_rank": 75,
+        "to_cap": 66
+      },
+      {
+        "skill_line": 393,
+        "name": null,
+        "rank": 119,
+        "max_rank": 150,
+        "to_cap": 31
+      },
+      {
+        "skill_line": 129,
+        "name": null,
+        "rank": 71,
+        "max_rank": 150,
+        "to_cap": 79
+      },
+      {
+        "skill_line": 185,
+        "name": null,
+        "rank": 59,
+        "max_rank": 150,
+        "to_cap": 91
+      }
+    ],
+    "professions_absent": null,
+    "note": null,
+    "note_absent": null,
+    "backup": {
+      "subtree": "WTF/Account/90000001#6/1/Sangraal-Sett",
+      "name_stem": "Sangraal-Sett",
+      "files": [],
+      "folders": [
+        "SavedVariables"
+      ]
+    }
+  },
   "talents": {
     "link": {
       "link": "talents",
