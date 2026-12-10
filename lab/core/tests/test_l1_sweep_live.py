@@ -166,6 +166,9 @@ EXCLUDED: dict[str, str] = {
     # M21-03: the addresses a player pastes, kept in wowlab's links.json.
     "char link set": "writes into wowlab's user data directory",
     "char link forget": "writes into wowlab's user data directory",
+    # M25-15: the note a player keeps, in wowlab's notes.json (show runs).
+    "char note set": "writes into wowlab's user data directory",
+    "char note clear": "writes into wowlab's user data directory",
     # M25-48: practice sessions and goals, kept in wowlab's practice.json.
     "log practice-save": "writes into wowlab's user data directory",
     "log practice-goal set": "writes into wowlab's user data directory",
@@ -204,6 +207,8 @@ EXCLUDED: dict[str, str] = {
     "addons updates": "asks GitHub about addon releases",
     "addons key set": "asks for an addon site's key and writes wowlab's settings folder",
     "addons key remove": "removes an addon site's key from wowlab's settings folder",
+    # M25-35: the price history; `market history` runs, reading it only.
+    "market sync": "writes wowlab's price history in its user data directory",
     # M25-40: lab-mcp (test_mcp.py grades these and `wowlab mcp` itself).
     "mcp allow": "needs a terminal and writes wowlab's settings folder",
     "mcp deny": "writes wowlab's settings folder",
@@ -850,6 +855,8 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         # the archives (M25-22).
         sweep.cli("addons", "scan", *fl, "--json")
         sweep.cli("addons", "crashes", *fl, "--json")
+        # Reads only wowlab's own price history (M25-35).
+        sweep.cli("market", "history", *fl, "--json")
         # Reads the flavor's QuestieDB and the cached item and zone tables
         # (M22-08); never `--fetch`, so it never goes online. Exit 1 where
         # there is nothing to search.
@@ -913,12 +920,15 @@ def run_commands(inst: install.Install, sweep: Sweep) -> None:
         sweep.cli("macros", "check", *ch, "--json")
         sweep.cli("sv", "list", *ch, "--json")
         # M21-08: `char sim-export` reads only without --out, which the sweep never passes.
-        for sub in ("show", "gear", "binds", "macros", "history", "sim-export"):
+        # M25-39: `char pvp` reads wowlab's crew database and never syncs into it.
+        for sub in ("show", "gear", "binds", "macros", "history", "sim-export", "pvp"):
             sweep.cli("char", sub, *ch, "--json")
         # M25-31: the spellbook; icons from the cached tables only, never fetched.
         sweep.cli("char", "spells", *ch, "--json")
         # M21-03: the addresses saved for this character, from wowlab's links.json.
         sweep.cli("char", "link", "list", *ch, "--json")
+        # M25-15: the note kept for this character, from wowlab's notes.json.
+        sweep.cli("char", "note", "show", *ch, "--json")
         # M25-20: a proposal is checked against the character and the AddOns
         # folder, read only; nothing is planned or written.
         proposal = f'character = "{row["label"]}"\n[[change]]\nop = "unbind"\nkey = "CTRL-F"\n'

@@ -9,6 +9,13 @@ Level: 10
 Class: MAGE (class id 8)
 Race: race id 2
 Spec: spec id 1482 (index 1, from C_SpecializationInfo)
+As of your last logout or /reload (<local time>):
+  Rested XP: not recorded (no file wowlab reads records rested XP)
+  Bags: not recorded (Syndicator lists no character of this name)
+  skill line 197: 7, 68 to this rank's cap of 75
+  skill line 393: 85, 65 to this rank's cap of 150
+  skill line 129: 19, 56 to this rank's cap of 75
+  skill line 185: 11, 64 to this rank's cap of 75
 Gear (slots 1 to 19 as the client numbers them, 9 filled):
   slot  1 Head       empty
   slot  2 Neck       empty

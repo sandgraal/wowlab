@@ -214,6 +214,7 @@ def test_account_is_the_first_tab_and_opens_by_default(server: Any) -> None:
         "crew",
         "lookup",
         "practice",
+        "economy",  # M25-35
         "explorer",
         "gaps",
         "commands",

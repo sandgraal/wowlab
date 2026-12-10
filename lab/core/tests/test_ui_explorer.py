@@ -603,6 +603,9 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # only reads, each on a click or a drop (graded in test_ui_advise.py).
         ("char", "advise"),
         ("char", "proposal"),
+        # M25-39: the Codex reads the PvP record with `char pvp`, which reads
+        # wowlab's crew database and never syncs into it (test_ui_codex.py).
+        ("char", "pvp"),
         # M25-44: Keybinds reads the coach's findings with `binds coach`, as a
         # read (no proposal, no --yes), on its Ask the coach button; graded in
         # test_ui_keybinds_coach.py.
@@ -610,6 +613,10 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         # M22-20: the Practice tab runs the read `log practice`, and on a
         # click its one-time `db2 fetch SpellCooldowns` into wowlab's cache.
         ("log", "practice"),
+        # M25-35: market sync writes only wowlab's price history under the
+        # user data folder; the market-only check is in test_ui_economy.py.
+        ("market", "sync"),
+        ("market", "history"),
         ("db2", "fetch"),
         # M25-48: and the read `log practice-trends`, its kept sessions and
         # goals from wowlab's practice.json (graded in test_ui_practice_trends.py).
@@ -711,6 +718,10 @@ def test_the_explorer_runs_only_listed_read_commands(server: Any) -> None:
         ("share", "show"),
         ("share", "diff"),
         ("share", "save"),
+        # M25-15: the Character page's Save a copy of this character runs
+        # `profile save` after the page's own Confirm; it writes only into
+        # wowlab's own store (graded in test_ui_char_today.py).
+        ("profile", "save"),
     }, used
     for path in used:
         assert path in offered, path

@@ -488,6 +488,9 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         # M25-20: the packet is written into the sandbox's data folder.
         ["char", "advise"],
         ["char", "advise", "--notes"],
+        # M25-39: the sandbox keeps no crew database, so it says so.
+        ["char", "pvp"],
+        ["char", "pvp", "--notes"],
         # A proposal written here (constructed): refused, every reason said.
         ["char", "proposal", 'character = "Nobody-Here"\n[[change]]\nop = "unbind"\nkey = "?"\n'],
         ["char", "proposal", 'character = "Nobody-Here"', "--notes"],
@@ -499,11 +502,14 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
             for cmd in (
                 ["char", "show"],
                 ["char", "gear"],
+                # M25-15: no note saved in the sandbox, so it says so.
+                ["char", "note", "show"],
                 ["char", "binds"],
                 ["char", "macros"],
                 ["char", "history"],
                 ["char", "spells"],  # M25-31
                 ["char", "sim-export"],
+                ["char", "pvp"],
                 ["binds", "list"],
                 ["macros", "list"],
                 ["macros", "check"],
@@ -560,6 +566,13 @@ def read_commands(root: Path, tmp_path: Path) -> list[list[str]]:
         ["spy", "list"],
         ["spy", "list", "--notes"],
         ["spy", "show", "Inventeda-Fakerealm"],
+        # M25-35: the sandbox holds no Auctionator file, so sync says so and
+        # the history is empty; test_cli_market.py runs both on a constructed
+        # Auctionator file.
+        ["market", "sync"],
+        ["market", "sync", "--notes"],
+        ["market", "history"],
+        ["market", "history", "--notes"],
         ["db2", "builds"],
         ["db2", "fetch", "ChrClasses", "--build", TABLE_BUILD],
         ["db2", "head", "ChrClasses", "--build", TABLE_BUILD],
@@ -749,6 +762,9 @@ NOT_RUN = {
     # M21-03: test_cli_char_link.py runs them and checks their text.
     ("char", "link", "set"): "writes into wowlab's user data directory",
     ("char", "link", "forget"): "writes into wowlab's user data directory",
+    # M25-15: test_cli_char_note.py runs them and checks their text.
+    ("char", "note", "set"): "writes into wowlab's user data directory",
+    ("char", "note", "clear"): "writes into wowlab's user data directory",
     ("ui",): "runs a local server",
 }
 

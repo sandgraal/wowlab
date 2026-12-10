@@ -1527,6 +1527,11 @@ _KILLED_STORE_NOTE = (
 _LINKS_ONLY: frozenset[tuple[str, ...]] = frozenset(
     {("char", "link", "set"), ("char", "link", "forget")}
 )
+# M25-15: `char note set` and `clear` write only wowlab's own notes file,
+# replaced whole (`_KILLED_NOTES_NOTE`).
+_NOTES_ONLY: frozenset[tuple[str, ...]] = frozenset(
+    {("char", "note", "set"), ("char", "note", "clear")}
+)
 # A held `crew sync` writes in one SQLite transaction, so a run killed before
 # it ends wrote none of it.
 _CREWDB_ONLY: frozenset[tuple[str, ...]] = frozenset({("crew", "sync")})
@@ -1540,7 +1545,7 @@ _PRACTICE_ONLY: frozenset[tuple[str, ...]] = frozenset(
     }
 )
 _STORE_ONLY: frozenset[tuple[str, ...]] = (
-    frozenset({("snap", "gc"), _DOCTOR}) | _LINKS_ONLY | _CREWDB_ONLY | _PRACTICE_ONLY
+    frozenset({("snap", "gc"), _DOCTOR}) | _LINKS_ONLY | _NOTES_ONLY | _CREWDB_ONLY | _PRACTICE_ONLY
 )
 _KILLED_CREWDB_NOTE = (
     "It was stopped before it finished. It changes only wowlab's own crew database, never "
@@ -1548,6 +1553,10 @@ _KILLED_CREWDB_NOTE = (
 )
 _KILLED_LINKS_NOTE = (
     "It was stopped before it finished. It changes only wowlab's own list of your links, "
+    "never your game files, and that file is replaced whole or not at all: run it again."
+)
+_KILLED_NOTES_NOTE = (
+    "It was stopped before it finished. It changes only wowlab's own file of your notes, "
     "never your game files, and that file is replaced whole or not at all: run it again."
 )
 _KILLED_PRACTICE_NOTE = (
@@ -1566,6 +1575,8 @@ def _confirmed_note(leaf: _Leaf, run: _Run) -> str | None:
     if run.timed_out or run.truncated:
         if leaf.path in _LINKS_ONLY:
             return _KILLED_LINKS_NOTE
+        if leaf.path in _NOTES_ONLY:
+            return _KILLED_NOTES_NOTE
         if leaf.path in _PRACTICE_ONLY:
             return _KILLED_PRACTICE_NOTE
         if leaf.path in _CREWDB_ONLY:

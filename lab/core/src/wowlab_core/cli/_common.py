@@ -575,6 +575,17 @@ app.add_typer(
     name="talents",
     short_help="Class talent trees, and talent plans checked against them.",
 )
+market_app = typer.Typer(
+    help="Your own auction-house price history: the prices the Auctionator addon saved, "
+    "copied into wowlab's data folder one day at a time, so days Auctionator drops are kept. "
+    "Read only: Auctionator's file is never changed.",
+    no_args_is_help=True,
+)
+app.add_typer(
+    market_app,
+    name="market",
+    short_help="Your auction-house price history, from Auctionator (read only).",
+)
 mcp_app = typer.Typer(
     help="A local MCP server for your own Claude Code: wowlab mcp, with no command after it, "
     "is what Claude Code starts (add it with: claude mcp add wowlab -- wowlab mcp). It talks "
@@ -616,10 +627,12 @@ _PART_NAMES = (
     "_cmd_addon",
     "_cmd_char",
     "_cmd_charlink",
+    "_cmd_charnote",
     "_cmd_looks",
     "_cmd_casc",
     "_cmd_charmodel",
     "_cmd_charadvise",
+    "_cmd_charpvp",
     "_cmd_charspells",
     "_cmd_crew",
     "_cmd_crewsend",
@@ -630,6 +643,7 @@ _PART_NAMES = (
     "_cmd_art",
     "_cmd_share",
     "_cmd_talents",
+    "_cmd_market",
     "_cmd_mcp",
     "_cmd_ui",
 )
@@ -664,9 +678,11 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "char": (
         "_cmd_char",
         "_cmd_charlink",
+        "_cmd_charnote",
         "_cmd_charmodel",
         "_cmd_charadvise",
         "_cmd_charspells",
+        "_cmd_charpvp",
     ),
     "casc": ("_cmd_casc",),
     "crew": ("_cmd_crew", "_cmd_crewsend"),
@@ -677,6 +693,7 @@ _COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "art": ("_cmd_art",),
     "share": ("_cmd_share",),
     "talents": ("_cmd_talents",),
+    "market": ("_cmd_market",),
     "mcp": ("_cmd_mcp",),
 }
 
