@@ -73,11 +73,13 @@ def test_the_commands_carry_the_shipped_allowlist(server: Any) -> None:
 # M22-10 (ADR-0040 (1)) adds the two picture hosts to `img-src`, and
 # nothing else; no link origin is in it (test_ui_pictures.py). M25-16
 # (ADR-0034) adds the import map's and the vendored three.js files' hashes to
-# `script-src` (test_ui_viewer.py), and nothing else.
+# `script-src` (test_ui_viewer.py), and nothing else. M25-43 (ADR-0034's
+# amendment of 2026-12-07) adds `blob:` to `connect-src` and `img-src`, for
+# the textures inside the paperdoll's model, and nothing else.
 _CSP_SHAPE = (
     "default-src 'none'; script-src <hash> <hash> <hash> <hash> <hash> <hash> <hash> <hash> <hash>; style-src <hash> <hash>; "
-    "font-src data:; connect-src 'self'; "
-    "img-src 'self' https://wow.zamimg.com https://render.worldofwarcraft.com; "
+    "font-src data:; connect-src 'self' blob:; "
+    "img-src 'self' https://wow.zamimg.com https://render.worldofwarcraft.com blob:; "
     "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 )
 

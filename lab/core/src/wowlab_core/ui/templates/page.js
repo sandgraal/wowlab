@@ -1956,7 +1956,7 @@
     if (params.flavor) line.push("--flavor " + addonsQuote(params.flavor));
     line.push("--account " + addonsQuote(params.account));
     return (
-      "Stopped at the page's two-minute limit before the model was drawn. The game tables already downloaded are kept: Show in 3D again continues, or run " +
+      "The page's two-minute limit ended the run before the model was drawn. The game tables already downloaded are kept: Show in 3D again continues, or run " +
       visible(line.join(" ")) + " in a terminal, which has no limit."
     );
   }

@@ -457,7 +457,10 @@ def test_the_report_is_read_again_after_a_commands_tab_run_constructed(
         ["addons", "check"],
         ["sv", "list"],
         ["sv", "list"],
-    ] * 2
+    ] * 2 + [
+        # M25-37: the Home card's state plan, read with the report again.
+        ["state", "plan"],
+    ]
     [beta] = [line for line in reread["backup"]["lines"] if line["text"].startswith(BETA + ": ")]
     assert re.match(f"{BETA}: {_AGE}, taken on version {NEWER}\\.", beta["text"])
     assert beta["updated"] is None
