@@ -12,10 +12,11 @@ wowlab (the Lab) is a local toolchain for each player's own machine. It reads
 a World of Warcraft install directly, explains what every file in it is,
 snapshots it, and lets the player change the client's configurable state and
 change it back. Its base is a Python library and a CLI (`wowlab_core`,
-`wowlab`). Players install it from a tagged GitHub release. Before M26 it
-uploaded nothing except the opt-in `wowlab char advise --send` (ADR-0032).
+`wowlab`). Players install it from a tagged GitHub release. It uploads
+nothing except what the player opted into through `wowlab sync` and the
+companion (ADR-0050).
 
-**From M26 (ADR-0050), wowlab is the battleground companion for Forever.**
+**wowlab (ADR-0050) is the battleground companion for Forever.**
 It has three parts:
 - a public site under `web/` (Vercel and Supabase, Battle.net sign-in),
   whose name contains neither "WoW" nor "Warcraft";
@@ -29,10 +30,11 @@ Its rules:
 - The site keeps other players' names private to the uploader. It keeps
   Blizzard's API terms (30-day cache, deletion on de-link, no paid tiers).
   It has no analytics beyond one cookieless page counter.
-- `wowlab ui` is frozen at the M25 release. The site takes over what it and
-  the CLI do (ADR-0050 amendments of 2026-12-14; milestone M27), including
-  the areas first dropped, except what has to run on the player's computer. 3D works only on files the player opens
-  in their own browser. No game-extracted or third-party art is published.
+- There is no local web app: `wowlab ui` was removed (ADR-0055). The site
+  does what it did (milestone M27), except what has to run on the player's
+  computer, which the CLI and the companion do. 3D works only on files the
+  player opens in their own browser. No game-extracted or third-party art is
+  published.
 - The core loop is match recap, history, readiness, opponents and coach. It
   no longer holds back other web features.
 
@@ -183,18 +185,13 @@ One language per purpose, each admitted by an ADR (ADR-0030):
 - Python for everything in the Lab.
 - Lua only under `lab/addon/`, run only by the game client (ADR-0026).
 - HTML, CSS and plain JavaScript only as template text inside the package,
-  with no build step (ADR-0027, ADR-0029).
-- One pinned, vendored third-party JavaScript library for the viewer:
-  three.js r185 in `ui/templates/vendor/three/` (ADR-0034).
+  with no build step (ADR-0027: the generated `looks page`).
 - Optional, never in the core's dependencies: `pystray` and `Pillow` (with the
   pyobjc frameworks on macOS) as the extra `wowlab[tray]`, for the companion's
   tray icon on macOS and Windows, imported only by `wowlab_core/tray.py`
   (ADR-0053).
-- Data rather than languages:
-  - eight pinned OFL font files (ADR-0035);
-  - five site favicons in `ui/site_icons/` (ADR-0045).
-- Node's Playwright and a Chromium headless shell, CI-only, pinned under
-  `.github/playwright` (ADR-0042). Never shipped.
+- Node's Playwright and a Chromium headless shell, CI-only, for the web
+  app's browser tests under `web/` (ADR-0042, ADR-0051). Never shipped.
 - TypeScript (strict) on Next.js, only under `web/` (ADR-0051):
   - Node 22 LTS on Vercel, with dependencies pinned by
     `web/package-lock.json`;

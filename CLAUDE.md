@@ -59,7 +59,7 @@ Three tiers:
      For a docs-only or tests-only branch the conductor passes
      `model: "sonnet"` instead.
    - It is pinned on `security-reviewer`, which is dispatched only for
-     guard, luadata, process, the UI server, capture and workflows.
+     guard, luadata, process, sync and the companion, capture and workflows.
 
    The conductor also passes `model: "opus"` to `Agent` for:
    - an `implementer` or `test-writer` on `guard.py`, `luadata.py` or
